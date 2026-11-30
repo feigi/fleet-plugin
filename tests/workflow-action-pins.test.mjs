@@ -156,10 +156,10 @@ test("a ref that is not exactly 40 lowercase hex characters reds as not pinned, 
   }
 });
 
-test("a version comment that is not exactly `vX.Y.Z` reds, with text after it or before it", () => {
+test("a version comment that is not exactly `vX.Y.Z` reds, with text after it or before it, or with no leading `v`", () => {
   const sha = checkoutRef(REAL[RELEASE]);
-  // text after the version (a pre-release tag, then any other), and text before it
-  for (const bad of ["v5.1.0-rc", "v5.1.0 extra", "release v5.1.0"]) {
+  // text after the version (a pre-release tag, then any other), text before it, and a bare version
+  for (const bad of ["v5.1.0-rc", "v5.1.0 extra", "release v5.1.0", "5.1.0"]) {
     assertBroken(
       { ...REAL, [RELEASE]: swap(REAL[RELEASE], `actions/checkout@${sha} # v5.1.0`, `actions/checkout@${sha} # ${bad}`) },
       RELEASE,
