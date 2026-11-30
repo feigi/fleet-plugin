@@ -126,6 +126,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { runInNewContext } from "node:vm";
 import { ghBudget } from "../plugin/scripts/arg.mjs";
 
 const SCRIPTS = fileURLToPath(new URL("../plugin/scripts/", import.meta.url));
@@ -2358,6 +2359,50 @@ test("a class method and a function that share a name are each judged by its own
     "a method handed another command": CLASS(`exec(cmd) { return spawnSync(cmd, [], { timeout: 5_000 }); }\ngo() { this.exec("git"); return this.exec(process.execPath); }`),
   };
   for (const [name, src] of Object.entries(quiet)) assert.deepEqual(sweep({ "x.mjs": src }), { spawns: [], problems: [] }, name);
+});
+
+// #4498. methodOf() stops at a class it has already visited, so a cyclic or
+// self `extends` ends its walk. sweep() is synchronous: with that check gone,
+// a plain call on such a fixture never returns. Each call here runs under a vm
+// `timeout`, which ends a synchronous loop inside the host function it calls,
+// so the test fails when the timeout fires instead of hanging.
+const SWEEP_MS = 10_000;
+const sweptWithin = (sources, name) => {
+  try {
+    return runInNewContext("sweep(sources)", { sweep, sources }, { timeout: SWEEP_MS });
+  } catch (e) {
+    if (e?.code !== "ERR_SCRIPT_EXECUTION_TIMEOUT") throw e;
+    return assert.fail(`${name}: sweep() did not return within ${SWEEP_MS} ms`);
+  }
+};
+
+test("a cyclic or self `extends` is walked once: the sweep returns, with no spawn and no problem", () => {
+  const missing = (call) => `go() { return ${call}.missing(); }`;
+  const cyclic = {
+    "a class that extends itself": MOD(`class A extends A {\n${missing("this")}\n}`),
+    "a class that extends itself, called through super": MOD(`class A extends A {\n${missing("super")}\n}`),
+    "a class expression that extends the name it is bound to": MOD(`const A = class extends A {\n${missing("this")}\n};`),
+    "two classes that extend each other": MOD(`class A extends B {}\nclass B extends A {\n${missing("this")}\n}`),
+    "two classes that extend each other, called through super": MOD(`class A extends B {}\nclass B extends A {\n${missing("super")}\n}`),
+    "three classes in a ring": MOD(`class A extends C {}\nclass B extends A {}\nclass C extends B {\n${missing("this")}\n}`),
+    "a class that extends into a ring it is not in": MOD(`class A extends B {}\nclass B extends A {}\nclass P extends A {\n${missing("this")}\n}`),
+    "a class that extends into a class that extends itself": MOD(`class A extends A {}\nclass P extends A {\n${missing("this")}\n}`),
+  };
+  for (const [name, src] of Object.entries(cyclic)) assert.deepEqual(sweptWithin({ "x.mjs": src }, name), { spawns: [], problems: [] }, name);
+});
+
+test("a ring of `extends` is no reason to stop looking: a method one of its classes declares is still found and judged", () => {
+  const judged = (src, name) => sweptWithin({ "x.mjs": src }, name).spawns.map(({ bounded, reaches, range }) => ({ bounded, reaches, range }));
+  const timed = "run(cmd, args) { return spawnSync(cmd, args, { timeout: 5_000 }); }";
+  const shapes = {
+    "a method of the other class of a ring": (run) => MOD(`class A extends B {\n${run}\n}\nclass B extends A {\n${GO('["x"]')}\n}`),
+    "a method of a class the ring is reached through": (run) => MOD(`class A extends B {\n${run}\n}\nclass B extends A {}\nclass P extends B {\n${GO('["x"]')}\n}`),
+    "a method of a class that extends itself": (run) => MOD(`class P extends P {\n${run}\n${GO('["x"]')}\n}`),
+  };
+  for (const [name, shape] of Object.entries(shapes)) {
+    assert.deepEqual(judged(shape(UNBOUNDED), name), [{ bounded: false, reaches: [], range: ["takes no timeout value"] }], `${name}, unbounded`);
+    assert.deepEqual(judged(shape(timed), name), [{ bounded: true, reaches: [], range: [] }], `${name}, bounded`);
+  }
 });
 
 // #4485. A timeout written through a destructuring pattern, a `for…of` or
