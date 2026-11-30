@@ -144,6 +144,30 @@ test("a SHA with no version comment, or a malformed one, reds", () => {
   assertBroken({ ...REAL, [RELEASE]: swap(REAL[RELEASE], `actions/checkout@${sha} # v5.1.0`, `actions/checkout@${sha} # v5`) }, RELEASE, /no `# vX.Y.Z` comment/);
 });
 
+test("a ref that is not exactly 40 lowercase hex characters reds as not pinned, naming the ref", () => {
+  const sha = checkoutRef(REAL[RELEASE]);
+  // a 7-hex short SHA, a 41-hex one, and an uppercase one
+  for (const bad of [sha.slice(0, 7), `${sha}a`, "A".repeat(40)]) {
+    assertBroken(
+      { ...REAL, [RELEASE]: swap(REAL[RELEASE], `actions/checkout@${sha}`, `actions/checkout@${bad}`) },
+      RELEASE,
+      new RegExp(`not pinned to a 40-hex commit SHA \\(ref \`${bad}\`\\)`),
+    );
+  }
+});
+
+test("a version comment that is not exactly `vX.Y.Z` reds, with text after it or before it, or with no leading `v`", () => {
+  const sha = checkoutRef(REAL[RELEASE]);
+  // text after the version (a pre-release tag, then any other), text before it, and a bare version
+  for (const bad of ["v5.1.0-rc", "v5.1.0 extra", "release v5.1.0", "5.1.0"]) {
+    assertBroken(
+      { ...REAL, [RELEASE]: swap(REAL[RELEASE], `actions/checkout@${sha} # v5.1.0`, `actions/checkout@${sha} # ${bad}`) },
+      RELEASE,
+      new RegExp(`no \`# vX\\.Y\\.Z\` comment naming its release \\(comment ${JSON.stringify(bad)}\\)`),
+    );
+  }
+});
+
 test("release.yml at a SHA ci.yml does not use reds, naming release.yml and the ref", () => {
   const sha = checkoutRef(REAL[RELEASE]);
   const other = "0".repeat(40);
