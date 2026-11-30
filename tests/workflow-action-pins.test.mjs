@@ -163,6 +163,16 @@ test("a `uses:` that is not its step's first key is read too: a tag ref there re
   );
 });
 
+test("a quoted tag ref reds like an unquoted one, in double quotes and in single quotes", () => {
+  for (const quote of ['"', "'"]) {
+    assertBroken(
+      { ...REAL, [CI]: `${REAL[CI]}\n      - uses: ${quote}actions/checkout@v5${quote}\n` },
+      CI,
+      /not pinned to a 40-hex commit SHA \(ref `v5`\)/,
+    );
+  }
+});
+
 test("an action used outside ci.yml but not in ci.yml reds", () => {
   assertBroken(
     { ...REAL, [RELEASE]: `${REAL[RELEASE]}\n      - uses: owner/tool@${"a".repeat(40)} # v1.2.3\n` },
