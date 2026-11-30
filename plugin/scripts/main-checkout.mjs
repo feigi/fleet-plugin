@@ -137,7 +137,7 @@ import { lstatSync, mkdirSync, readFileSync, readlinkSync, renameSync, writeFile
 import { join } from "node:path";
 import { isCLI } from "./is-cli.mjs";
 import { makeDie, defineFlags } from "./arg.mjs";
-import { WorkspaceProbeFailed, gitEnv, mainCheckoutDirFromGitCommonDir, resolveWorkspace } from "./git-env.mjs";
+import { WorkspaceProbeFailed, gitEnv, mainCheckoutDirFromGitCommonDir, workspaceDirFromGitCommonDir } from "./git-env.mjs";
 import { isPlainFile, isRunRecord } from "./run-records.mjs";
 
 export const BASELINE_FILE = "main-checkout.sha";
@@ -192,14 +192,12 @@ export function resolveMainCheckout(cwd = process.cwd(), env = process.env) {
   if (!r.ok) return r;
   const root = mainCheckoutDirFromGitCommonDir(r.stdout, cwd);
   if (root === null) return { ok: false, why: "git rev-parse --git-common-dir answered nothing" };
-  let found;
   try {
-    found = resolveWorkspace(r.stdout, cwd);
+    return { ok: true, root, workspace: workspaceDirFromGitCommonDir(r.stdout, cwd) };
   } catch (e) {
     if (!(e instanceof WorkspaceProbeFailed)) throw e;
     return { ok: false, why: `could not resolve the workspace: ${e.message}` };
   }
-  return { ok: true, root, workspace: found.dir };
 }
 
 /** The baseline's path: under the `.fleet/` of `workspace`, never of the work tree. */
@@ -556,8 +554,9 @@ function main() {
   sweep();
   stray();
   const record = has("record");
-  if ([record, has("check"), has("root")].filter(Boolean).length !== 1) die("usage: main-checkout.mjs --record | --check | --root");
-  if (has("root")) {
+  const root = has("root");
+  if ([record, has("check"), root].filter(Boolean).length !== 1) die("usage: main-checkout.mjs --record | --check | --root");
+  if (root) {
     const where = resolveMainCheckout();
     if (!where.ok) die(`cannot find the main checkout: ${where.why}`);
     console.log(where.root);

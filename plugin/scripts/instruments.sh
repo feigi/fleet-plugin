@@ -90,7 +90,8 @@
 # so closing the gap later goes red there rather than leaving this
 # paragraph stale.
 #
-# COST: one `node` to locate the state home (it spawns one `git rev-parse`),
+# COST: one `git rev-parse` to refuse a git dir, one `node` to locate the state
+# home (its `git rev-parse` probe, and a second in the `.bare` layout),
 # one `find` over the set and one pass of `shasum` over those files; a pin or
 # a changed check runs `awk` once to read the package's version. No network,
 # no `gh`, no fetch, no subprocess per file. It is meant to be run
@@ -118,12 +119,13 @@ set -eu
 #
 # GIT_DIR is unset alongside it, and the digest is taken over the FILES ON
 # DISK under the Install root, so pointing the object database elsewhere
-# changes nothing there. The one git call is fleet-dir-path.mjs's
-# `rev-parse --git-common-dir`, which scrubs both itself (git-env.mjs's
-# `gitEnv()`); the line stays here because the pair is one hazard with one
-# remedy, and so that no future git call here can be reached around it. The
-# suite pins the line itself, which is what keeps that half from being
-# quietly dropped.
+# changes nothing there. The git calls are this script's own
+# `rev-parse --is-inside-git-dir`, which this line covers, and
+# fleet-dir-path.mjs's `rev-parse` probes, which scrub both themselves
+# (git-env.mjs's `gitEnv()`); the line covers those too because the pair is
+# one hazard with one remedy, and so that no future git call here can be
+# reached around it. The suite pins the line itself, which is what keeps that
+# half from being quietly dropped.
 unset GIT_DIR GIT_WORK_TREE
 
 NAME=instruments
@@ -182,10 +184,28 @@ done
 #
 # `target` — the CERTIFIED TREE — is the live Install root, resolved below on
 # every pin and every check and never taken from anywhere else.
-here=$(cd "$(dirname "$0")" && pwd) || die "cannot locate the directory this script runs from"
+#
+# Every `cd` here clears CDPATH, as the Install-root lines below do: with it
+# set, `cd` prints the directory it lands in, and a captured path gains a line.
+self=$(dirname "$0") || die "cannot locate the directory this script runs from"
+here=$(CDPATH='' cd -P "$self" && pwd -P) || die "cannot locate the directory this script runs from"
 where=${repo:-.}
-fleet=$(cd "$where" 2>/dev/null && node "$here/fleet-dir-path.mjs" 2>/dev/null) || {
-  why=$(cd "$where" 2>&1 && node "$here/fleet-dir-path.mjs" 2>&1 >/dev/null) || :
+# A git dir is not a checkout, and from inside one the workspace git answers is
+# the enclosing repository's: `<super>/.git/modules` resolves to the
+# superproject's `.fleet/`, so a misresolved submodule checkout would be judged
+# against the superproject's baseline and pass. Refuse it here, as
+# `--show-toplevel` did before the state home moved to the workspace. A `.bare`
+# project's top, whose `.git` is a gitfile naming `.bare`, is not inside its git
+# dir and resolves to its own workspace.
+if [ "$(git -C "$where" rev-parse --is-inside-git-dir 2>/dev/null)" = true ]; then
+  if [ -n "$repo" ]; then
+    die "$repo is inside a git directory, not a checkout — cannot locate the baseline"
+  fi
+  die "the working directory is inside a git directory, not a checkout — cannot locate the baseline"
+fi
+command -v node >/dev/null 2>&1 || die "node is not on PATH — cannot locate the baseline"
+fleet=$(CDPATH='' cd "$where" 2>/dev/null && node "$here/fleet-dir-path.mjs" 2>/dev/null) || {
+  why=$(CDPATH='' cd "$where" 2>&1 && node "$here/fleet-dir-path.mjs" 2>&1 >/dev/null) || :
   if [ -n "$repo" ]; then
     die "$repo is not inside a git checkout — cannot locate the baseline (${why:-no reason given})"
   fi

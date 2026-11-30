@@ -15,6 +15,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { bareProject } from "./bare-project.mjs";
 
 /** The environment a fixture's git (and a script under test) runs in: no ambient repository. */
 export function layoutEnv(extra = {}) {
@@ -86,6 +87,17 @@ export function submoduleWorktree(t) {
 }
 
 /**
+ * The submodule after `git sparse-checkout set` in it: git turns
+ * `extensions.worktreeConfig` on in the git dir's `config` and moves
+ * `core.worktree` out of it into the `config.worktree` beside it.
+ */
+export function sparseSubmodule(t) {
+  const f = submodule(t);
+  git(f.main, "sparse-checkout", "set");
+  return f;
+}
+
+/**
  * An ordinary clone, with the `origin/main` ref a run's baselines read.
  * `{ main, cwd: main }`.
  */
@@ -119,26 +131,21 @@ export function symlinkedGit(t) {
 }
 
 /**
- * The `.bare` layout: a bare repository in `.bare`, a `.git` gitfile naming it,
- * and a linked worktree `main` beside them. `main` is the folder holding `.bare`
- * and the gitfile — the parent of the common dir — and `cwd` is the worktree.
+ * The `.bare` layout, bare-project.mjs's shared fixture: a bare repository in
+ * `.bare`, a `.git` gitfile naming it, and a linked worktree beside them.
+ * `main` is the folder holding `.bare` and the gitfile — the parent of the
+ * common dir — and `cwd` is the worktree.
  */
 export function dotBare(t) {
   const root = tempRoot(t, "layout-dotbare-");
-  const seed = join(root, "seed");
-  initRepo(seed);
-  const top = join(root, "bare-project");
-  mkdirSync(top);
-  git(root, "clone", "-q", "--bare", seed, join(top, ".bare"));
-  writeFileSync(join(top, ".git"), "gitdir: ./.bare\n");
-  const cwd = join(top, "wt");
-  git(top, "worktree", "add", "-q", cwd, "main");
-  return { root, main: top, cwd, gitDir: join(top, ".bare") };
+  const { proj, worktrees: [cwd] } = bareProject(root, layoutEnv(), ["wt"]);
+  return { root, main: proj, cwd, gitDir: join(proj, ".bare") };
 }
 
 /**
- * A clone made with `--separate-git-dir`: the git dir elsewhere declares
- * `core.worktree`, so the same rule that names a submodule's work tree names it.
+ * A clone made with `--separate-git-dir`: its git dir lives elsewhere and
+ * declares no `core.worktree`, so the rule falls back to the git dir's parent,
+ * which is not the work tree (an unsupported layout).
  */
 export function separateGitDir(t) {
   const root = tempRoot(t, "layout-separate-");

@@ -11,12 +11,14 @@
 //
 //   (1) mainCheckoutDirFromGitCommonDir answers the submodule's work tree from
 //       the submodule and from a linked worktree of it, spelled and
-//       canonicalised, and keeps today's answer for an ordinary clone, a linked
-//       worktree of one, a symlinked `.git` and the `.bare` layout. A
-//       `--separate-git-dir` clone's config declares no `core.worktree`, so it
-//       is unchanged and pinned beside them. The refusal half is pinned too: a git dir
-//       whose config holds no `core.worktree` of its own — one a different
-//       section, a subsection or an empty value names — is not moved.
+//       canonicalised — also once `git sparse-checkout` has moved its
+//       `core.worktree` into `config.worktree` — and keeps today's answer for
+//       an ordinary clone, a linked worktree of one, a symlinked `.git` and the
+//       `.bare` layout. A `--separate-git-dir` clone's config declares no
+//       `core.worktree`, so it is unchanged and pinned beside them. The refusal
+//       half is pinned too: a git dir whose config holds no `core.worktree` of
+//       its own — one a different section, a subsection or an empty value
+//       names — is not moved.
 //   (2) The scripts that read the answer, run against a submodule and a linked
 //       worktree of it: main-checkout.mjs, instruments.sh and phase0's
 //       pin-version read agree on ONE `.fleet/` directory, the workspace's.
@@ -26,13 +28,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fleetFile } from "../plugin/scripts/fleet-dir.mjs";
 import { mainCheckoutDirFromGitCommonDir } from "../plugin/scripts/git-env.mjs";
 import { pinnedVersion } from "../plugin/scripts/phase0.mjs";
-import { dirsNamed, dotBare, git, layoutEnv, ordinary, ordinaryWorktree, separateGitDir, submodule, submoduleWorktree, symlinkedGit, tempRoot } from "./support/git-layouts.mjs";
+import { dirsNamed, dotBare, git, layoutEnv, ordinary, ordinaryWorktree, separateGitDir, sparseSubmodule, submodule, submoduleWorktree, symlinkedGit, tempRoot } from "./support/git-layouts.mjs";
 
 const SCRIPTS = fileURLToPath(new URL("../plugin/scripts/", import.meta.url));
 
@@ -43,6 +45,7 @@ const answer = (cwd, options) => mainCheckoutDirFromGitCommonDir(git(cwd, "rev-p
 const LAYOUTS = [
   { name: "a submodule", build: submodule },
   { name: "a linked worktree of a submodule", build: submoduleWorktree },
+  { name: "a submodule after git sparse-checkout (its core.worktree is in config.worktree)", build: sparseSubmodule },
   { name: "an ordinary clone", build: ordinary },
   { name: "a linked worktree of an ordinary clone", build: ordinaryWorktree },
   { name: "a symlinked .git", build: symlinkedGit },
@@ -66,11 +69,21 @@ test("the fixtures are the layouts they claim: a submodule's common dir is not n
   assert.notEqual(git(f.cwd, "rev-parse", "--show-toplevel"), f.main, "--show-toplevel answers the worktree's own root from inside one");
 });
 
-// A git dir by hand, so each line of its config is exactly what the case names.
-function gitDirWith(t, config) {
+test("the sparse-checkout fixture is the layout it claims: core.worktree is in config.worktree, not config", (t) => {
+  const f = sparseSubmodule(t);
+  const read = (file, key) => spawnSync("git", ["config", "--file", join(f.gitDir, file), key], { encoding: "utf8", env: layoutEnv() });
+  assert.equal(read("config", "core.worktree").status, 1, "config declares no core.worktree of its own");
+  assert.equal(read("config", "extensions.worktreeConfig").stdout.trim(), "true");
+  assert.equal(read("config.worktree", "core.worktree").stdout.trim(), "../../../sm");
+});
+
+// A git dir by hand, so each line of its config is exactly what the case names;
+// `perWorktree`, when given, is the `config.worktree` beside it.
+function gitDirWith(t, config, perWorktree = null) {
   const dir = join(tempRoot(t, "layout-config-"), "store.git");
   mkdirSync(dir);
   if (config !== null) writeFileSync(join(dir, "config"), config);
+  if (perWorktree !== null) writeFileSync(join(dir, "config.worktree"), perWorktree);
   return dir;
 }
 
@@ -80,6 +93,7 @@ test("core.worktree is read as git reads it: relative to the git dir or absolute
     ["[core]\n\tworktree = ../../checkout\n", (dir) => join(dir, "..", "..", "checkout")],
     [`[core]\n\tworktree = ${abs}\n`, () => abs],
     ["[core]\n\tworktree = \"../with space\"\n", (dir) => join(dir, "..", "with space")],
+    ["[core]\n\tworktree = \"  wt\"\n", (dir) => join(dir, "  wt")],
     ["[core]\n\tworktree = ../wt # the work tree\n", (dir) => join(dir, "..", "wt")],
     ["[core]\n\tworktree = ../wt ; the work tree\n", (dir) => join(dir, "..", "wt")],
     ["[CORE]\n\tWorkTree = ../wt\n", (dir) => join(dir, "..", "wt")],
@@ -92,6 +106,37 @@ test("core.worktree is read as git reads it: relative to the git dir or absolute
     const dir = gitDirWith(t, config);
     assert.equal(mainCheckoutDirFromGitCommonDir(dir), expected(dir), JSON.stringify(config));
   }
+});
+
+test("config.worktree answers only once config turns extensions.worktreeConfig on, and then wins, as git reads it", (t) => {
+  const own = "[core]\n\tworktree = ../own\n";
+  const cases = [
+    ["[extensions]\n\tworktreeConfig = true\n", own, "own"],
+    ["[core]\n\tworktree = ../shared\n[extensions]\n\tworktreeConfig = true\n", own, "own"],
+    ["[core]\n\tworktree = ../shared\n[Extensions]\n\tWorkTreeConfig = on\n", own, "own"],
+    ["[core]\n\tworktree = ../shared\n[extensions]\n\tworktreeConfig\n", own, "own"],
+    ["[core]\n\tworktree = ../shared\n[extensions]\n\tworktreeConfig = false\n", own, "shared"],
+    ["[core]\n\tworktree = ../shared\n", own, "shared"],
+    ["[core]\n\tworktree = ../shared\n[extensions]\n\tworktreeConfig = true\n", "[core]\n\tbare = false\n", "shared"],
+    ["[core]\n\tworktree = ../shared\n[extensions]\n\tworktreeConfig = true\n", null, "shared"],
+  ];
+  for (const [config, perWorktree, expected] of cases) {
+    const dir = gitDirWith(t, config, perWorktree);
+    assert.equal(mainCheckoutDirFromGitCommonDir(dir), join(dir, "..", expected), JSON.stringify([config, perWorktree]));
+  }
+});
+
+test("a relative core.worktree behind a symlinked common dir: spelled resolves through the link's location, canonicalised through its target", (t) => {
+  const root = tempRoot(t, "layout-linked-config-");
+  const store = join(root, "real", "store.git");
+  mkdirSync(store, { recursive: true });
+  writeFileSync(join(store, "config"), "[core]\n\tworktree = ../wt\n");
+  mkdirSync(join(root, "real", "wt"));
+  mkdirSync(join(root, "spelled"));
+  const link = join(root, "spelled", "store.git");
+  symlinkSync(store, link);
+  assert.equal(mainCheckoutDirFromGitCommonDir(link), join(root, "spelled", "wt"));
+  assert.equal(mainCheckoutDirFromGitCommonDir(link, root, { canonicalise: true }), join(root, "real", "wt"));
 });
 
 test("a git dir whose own config declares no core.worktree keeps the parent: another section, a subsection, an empty value, no config", (t) => {
@@ -233,6 +278,83 @@ test("instruments.sh outside any repository still refuses, naming the checkout i
   assert.equal(named.status, 2);
   assert.match(named.stderr, /not inside a git checkout/);
   assert.deepEqual(dirsNamed(outside, ".fleet"), []);
+});
+
+test("instruments.sh refuses a git dir as the checkout, where the workspace git answers is the enclosing repository's", (t) => {
+  // From `<super>/.git/modules` the workspace is the superproject's, so a
+  // submodule checkout misresolved to that directory would be judged against
+  // the superproject's baseline and pass.
+  const f = submodule(t);
+  const home = installedHome(t);
+  assert.equal(instruments(home, f.super, "--pin").status, 0);
+  const modules = join(f.super, ".git", "modules");
+  const named = instruments(home, f.main, "--repo", modules);
+  assert.equal(named.status, 2, named.stdout);
+  assert.match(named.stderr, /inside a git directory, not a checkout/);
+  assert.equal(named.stdout, "");
+  const cwd = instruments(home, modules);
+  assert.equal(cwd.status, 2, cwd.stdout);
+  assert.match(cwd.stderr, /inside a git directory, not a checkout/);
+});
+
+test("the .bare layout's top is not inside its git dir: --repo <top> reads the top's own baseline", (t) => {
+  const f = dotBare(t);
+  const home = installedHome(t);
+  const pin = instruments(home, f.main, "--pin");
+  assert.equal(pin.status, 0, pin.stderr);
+  const check = instruments(home, f.cwd, "--repo", f.main);
+  assert.equal(check.status, 0, check.stderr);
+  assert.equal(check.stdout.trim(), pin.stdout.trim());
+});
+
+test("instruments.sh under a CDPATH: a relative script path and a relative --repo still resolve", (t) => {
+  // With CDPATH set, `cd` prints the directory it finds there, and a path
+  // captured from `$(cd … && pwd)` gains a second line.
+  const f = ordinary(t);
+  const home = installedHome(t);
+  const pin = instruments(home, f.main, "--pin");
+  assert.equal(pin.status, 0, pin.stderr);
+  const repoRoot = join(SCRIPTS, "..", "..");
+  const relScript = spawnSync("sh", [join("plugin", "scripts", "instruments.sh"), "--repo", f.main], { cwd: repoRoot, encoding: "utf8", env: layoutEnv({ HOME: home, CDPATH: repoRoot }) });
+  assert.equal(relScript.status, 0, relScript.stderr);
+  assert.equal(relScript.stdout.trim(), pin.stdout.trim());
+  const relRepo = spawnSync("sh", [join(SCRIPTS, "instruments.sh"), "--repo", "clone"], { cwd: f.root, encoding: "utf8", env: layoutEnv({ HOME: home, CDPATH: f.root }) });
+  assert.equal(relRepo.status, 0, relRepo.stderr);
+  assert.equal(relRepo.stdout.trim(), pin.stdout.trim());
+});
+
+// Where this machine has `tool` on its PATH, or "".
+const onPath = (tool) => spawnSync("sh", ["-c", `command -v ${tool}`], { encoding: "utf8" }).stdout.trim();
+
+// A PATH holding only the named tools, linked from where this machine has them.
+function pathWith(t, ...tools) {
+  const bin = join(tempRoot(t, "layout-bin-"), "bin");
+  mkdirSync(bin);
+  for (const tool of tools) {
+    const at = tool === "node" ? process.execPath : onPath(tool);
+    assert.ok(at, `fixture: ${tool} is on this machine's PATH`);
+    symlinkSync(at, join(bin, tool));
+  }
+  return bin;
+}
+
+test("instruments.sh names a missing tool as the cause, never the checkout: dirname, then node", (t) => {
+  // Every shell this machine has, because they part on what a failed
+  // `$(dirname …)` leaves behind: macOS's /bin/sh refuses the `cd -P ""` it
+  // turns into, while dash and bash 5 succeed and stay in the working
+  // directory, so only the separate `dirname` step names the cause there.
+  const f = ordinary(t);
+  const home = installedHome(t);
+  const shells = [...new Set(["/bin/sh", onPath("dash"), onPath("bash")].filter(Boolean))];
+  for (const shell of shells) {
+    const run = (bin) => spawnSync(shell, [join(SCRIPTS, "instruments.sh"), "--repo", f.main], { cwd: f.main, encoding: "utf8", env: layoutEnv({ HOME: home, PATH: bin }) });
+    const noDirname = run(pathWith(t, "node", "git"));
+    assert.equal(noDirname.status, 2, shell);
+    assert.match(noDirname.stderr, /cannot locate the directory this script runs from/, shell);
+    const noNode = run(pathWith(t, "dirname", "git"));
+    assert.equal(noNode.status, 2, shell);
+    assert.match(noNode.stderr, /node is not on PATH/, shell);
+  }
 });
 
 // --- (3) the shipped prompts -------------------------------------------------

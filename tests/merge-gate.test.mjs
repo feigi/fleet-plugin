@@ -1068,8 +1068,8 @@ test("the first failing row is the reason, and the JSON still carries every read
 // --- --repo: the main checkout, whatever the cwd or the environment says ------
 
 test("from a linked worktree, instruments.sh audits the main checkout (--git-common-dir), not the worktree", (t) => {
-  // The run's baseline lives in the main checkout's .fleet/, which a
-  // worktree does not carry: --show-toplevel there would exit 2 forever.
+  // Pins the argument the gate builds: from a worktree it passes
+  // `--repo <the main checkout>`, never the worktree's own top level.
   const probe = gate(t);
   const main = probe.repo;
   git(main, "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init");
