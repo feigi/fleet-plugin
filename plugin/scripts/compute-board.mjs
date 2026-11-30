@@ -35,7 +35,7 @@
 import { assessBeat, isStalled, isReported, stallReport, NO_OWNER } from "./fleet-state.mjs";
 import { parseToken, rowPr, premisesOf, HALT_CAUSES, REVIEW, CELL, BARE_ROW_CELL, parseRoutedEntry, tierValues, cellValues, isRulePath } from "./ledger-grammar.mjs";
 import { latestFinisherAttempts, foldLedger, reviewOwed as reviewOwedState } from "./fleet-tick.mjs";
-import { computeCellEvidence } from "./compute-cell-evidence.mjs";
+import { computeCellEvidence, routingTable } from "./compute-cell-evidence.mjs";
 import { admissibleRow, lastSegment } from "./pull-attribution.mjs";
 import { dispatchModel } from "./member-outcomes.mjs";
 import { implementerCell, modelsEqual } from "./tier-roles.mjs";
@@ -352,8 +352,8 @@ function rowHref(r, table) {
 
 // The words of a recorded reason, after the draw's, and whether they name the
 // policy row. `REASON` keeps only the first thing that went wrong, and nothing
-// here guesses the rest.
-function reasonWords(r, table) {
+// here guesses the rest. `routedBy` is the table `route` routes by (cellLine's).
+function reasonWords(r, table, routedBy) {
   const drawn = r.draw !== null;
   const row = `${r.objective} row`;
   switch (r.reason) {
@@ -368,10 +368,11 @@ function reasonWords(r, table) {
     }
     case "table-cell-unrunnable": {
       // The Routing keeps the Cells the install does not run, not which Cell the row named, and a row Cell with no
-      // definition is in no list: the installed table's row for the group says, when a table was read. With none,
-      // the one listed Cell is the row's.
-      const rowCell = table === null ? undefined : (table.rows[r.objective][r.stratum] ?? table.rows[r.objective]["*"]);
-      const cell = rowCell ?? (r.unrunnable.length === 1 ? r.unrunnable[0] : null);
+      // definition is in no list: the group's row in the table `route` routes by says, when one was read. That is
+      // the table read now, so a Fit refitted since the Routing names its own row's Cell. With none, the one listed
+      // Cell is the row's.
+      const rows = routedBy?.rows[r.objective];
+      const cell = rows !== undefined ? (rows[r.stratum] ?? rows["*"]) : r.unrunnable.length === 1 ? r.unrunnable[0] : null;
       const named = cell !== null ? `${row}'s ${cell}` : r.unrunnable.length === 0 ? `${row}'s Cell` : `${row}'s Cell (one of ${r.unrunnable.join(", ")})`;
       return [part(`${named} unrunnable here${drawn ? "" : ": default Cell"}`, { href: rowHref(r, table) })];
     }
@@ -415,11 +416,12 @@ const cellHref = (cell, generation) => `#cells/${cell}${generation ? `@${generat
  * severity }`, severity `amber` or `red` (red: the Pull counts in no Cell's
  * figures). `routed` is the ledger's `## Routed` entries, `agents` its
  * `## Dispatched` member → `agent=` map, `members` each implementer's member
- * record by name (`{ model, resolvedModelIdentity, thinking, subagent_type }`)
- * and `table` the installed router table, or null. Pure: the Routing is shown
- * as recorded and never re-checked against today's guard.
+ * record by name (`{ model, resolvedModelIdentity, thinking, subagent_type }`),
+ * `table` the installed router table, or null, and `routedBy` the table `route`
+ * routes by — the Fit read, else the installed table — or null. Pure: the
+ * Routing is shown as recorded and never re-checked against today's guard.
  */
-export function cellLine({ row, issue, routed = [], agents = {}, members = new Map(), table = null }) {
+export function cellLine({ row, issue, routed = [], agents = {}, members = new Map(), table = null, routedBy = null }) {
   const names = implementersOf(row, issue);
   if (names.length === 0) return null;
 
@@ -456,7 +458,7 @@ export function cellLine({ row, issue, routed = [], agents = {}, members = new M
   const targets = isCell ? [{ cell, generation }] : [];
   if (routing !== null) {
     if (routing.draw !== null) why.push(part(`drawn ${routing.draw.k} of ${routing.draw.K}: ${routing.by === "burn-in" ? "burn-in" : "every 5th Pull"}`));
-    why.push(...reasonWords(routing, table));
+    why.push(...reasonWords(routing, table, routedBy));
   } else if (recorded !== null) {
     why.push(part(`recorded as ${recorded.raw}`));
   } else {
@@ -697,7 +699,10 @@ export function computeBoard(inputs) {
   // transcripts gather() read, this run's session's or, between runs, the
   // previous run's.
   const members = new Map((inputs.implementers || []).map((m) => [lastSegment(m.member), m]));
-  const lineInputs = { routed: ledger.routed || [], agents: ledger.agents || {}, members, table: inputs.routerTable };
+  const lineInputs = {
+    routed: ledger.routed || [], agents: ledger.agents || {}, members, table: inputs.routerTable,
+    routedBy: routingTable(inputs.fit, inputs.routerTable ?? null).table,
+  };
   // The ticket row each PR's latest attempt settled to, first row wins.
   const claimedBy = new Map();
   for (const p of parsed) if (p.impl !== null && p.pr != null && !claimedBy.has(p.pr)) claimedBy.set(p.pr, p);

@@ -460,7 +460,7 @@ const list = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", "
 // "ok", fit } | { status: "missing" } | { status: "unreadable", why }`;
 // `starting` the starting table validateTable accepted, or null. `fit` in the
 // answer is the Fit read, null when the starting table routes.
-function routingTable(fit, starting) {
+export function routingTable(fit, starting) {
   if (fit?.status === "ok") {
     const p = fit.fit;
     const n = p.table.n_rows;

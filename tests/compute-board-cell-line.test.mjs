@@ -5,6 +5,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cellLine, computeBoard } from "../plugin/scripts/compute-board.mjs";
+import { readRouterTable } from "../plugin/scripts/board-gather.mjs";
+import { join } from "node:path";
 import { formatRouting } from "../plugin/scripts/ledger-grammar.mjs";
 import { identityRoles } from "./support/label-map-seed.mjs";
 
@@ -25,13 +27,15 @@ const rec = (cell, { model = "claude-haiku-5-5", thinking = cell.split("-")[1], 
 });
 const members = (o) => new Map(Object.entries(o));
 
-// The spec's own example: a Pull drawn under burn-in, its first implementer Admissible.
+// The spec's own example: a Pull drawn under burn-in, its first implementer Admissible. `table` is both tables the
+// card reads: the installed one and the one `route` routes by.
 const drawn = (o = {}, table = null) => cellLine({
   row: "#3747 impl-3747 · tier=smol-high",
   issue: 3747,
   routed: [`impl-3747 ${routing({ cell: "smol-high", draw: { k: 2, K: 3 }, by: "burn-in", ...o })}`],
   members: members({ "impl-3747": rec("smol-high") }),
   table,
+  routedBy: table,
 });
 
 test("cellLine: the spec's example reads Cell · why, then the group's rule path · model · level", () => {
@@ -59,6 +63,7 @@ test("cellLine: a draw with a tripped Cell left out names it", () => {
 
 const undrawn = (o = {}, table = null, cell = "slow-high") => cellLine({
   row: "#9 impl-9", issue: 9, routed: [`impl-9 ${routing({ cell, policy: cell, ...o })}`], members: members({ "impl-9": rec(cell) }), table,
+  routedBy: table,
 });
 
 test("cellLine: not drawn, ok, reads the policy row, linked to it", () => {
@@ -107,7 +112,7 @@ test("cellLine: the policy row's Cell unrunnable reads the default Cell, naming 
 });
 
 test("cellLine: the policy row's Cell unrunnable is named off the table whether or not the Routing lists it", () => {
-  const table = { rows: { cost: { "*": "task-minimal", [RULE]: "task-minimal" }, speed: { "*": "slow-high" } } };
+  const table = { rows: { cost: { "*": "task-minimal", [RULE]: "task-minimal" }, speed: { "*": "task-xhigh" } } };
   const first = (o, t, draw = undrawn) => lines(draw({ reason: "table-cell-unrunnable", ...o }, t))[0];
   const undefinedRow = first({ unrunnable: ["smol-max"] }, table);
   assert.equal(undefinedRow,
@@ -122,6 +127,9 @@ test("cellLine: the policy row's Cell unrunnable is named off the table whether 
     "a several-entry list holding none of it: the row's Cell is named");
   assert.equal(first({ unrunnable: ["smol-max"], stratum: "*" }, table),
     `slow-high<#cells/slow-high@claude-haiku-5-5> · cost row's task-minimal unrunnable here: default Cell<#cells/row/cost/*>`,
+    "the root's own row");
+  assert.equal(first({ unrunnable: ["smol-max"], objective: "speed" }, table),
+    `slow-high<#cells/slow-high@claude-haiku-5-5> · speed row's task-xhigh unrunnable here: default Cell<#cells/row/speed/*>`,
     "the group has no row of its own: the * row's Cell");
   assert.equal(first({ unrunnable: ["smol-max"] }, table, drawn),
     `smol-high<#cells/smol-high@claude-haiku-5-5> · drawn 2 of 3: burn-in · cost row's task-minimal unrunnable here<#cells/row/cost/${RULE}>`,
@@ -438,4 +446,29 @@ test("computeBoard: each card's Pull is booked As-routed under its Cell's guard 
     { issue: 3885, href: "#board/3885", mark: { text: "⚑ ran as fleet-implementer-slow-high: no Admissible row, so it counts in no Cell's figures", severity: "red" } },
   ], "no Admissible row: still listed under the Cell it was routed to");
   assert.deepEqual(pulls("smol-high"), []);
+});
+
+test("computeBoard: the policy row's Cell unrunnable is named off the Fit read, else the installed table", () => {
+  const installed = readRouterTable(join(import.meta.dirname, "..", "plugin", "scripts"));
+  const fitTable = { ...installed, rows: { cost: { "*": "task-minimal" }, speed: { "*": "slow-high" } } };
+  const inputs = (fit) => ({
+    ...liveInputs(),
+    ledger: {
+      rows: ["#4100 impl-4100 · tier=slow-high"],
+      dispatched: ["impl-4100"],
+      agents: { "impl-4100": "fleet-implementer-slow-high" },
+      routed: [`impl-4100 ${routing({ reason: "table-cell-unrunnable", unrunnable: ["smol-max"] })}`],
+      filed: [], ruled: [],
+    },
+    implementers: [{ member: "impl-4100", ...rec("slow-high") }],
+    routerTable: installed,
+    fit,
+  });
+  const first = (fit) => lines(computeBoard(inputs(fit)).tickets.find((t) => t.issue === 4100).cellLine)[0];
+  assert.equal(first({ status: "ok", fit: { computed_at: null, guard_computed_at: null, tsv_blobs: null, table: fitTable } }),
+    "slow-high<#cells/slow-high@claude-haiku-5-5> · cost row's task-minimal unrunnable here: default Cell<#cells/row/cost/*>",
+    "a Fit read: the row's Cell is the Fit's, which routed the Pull");
+  assert.equal(first({ status: "missing" }),
+    "slow-high<#cells/slow-high@claude-haiku-5-5> · cost row's slow-high unrunnable here: default Cell<#cells/row/cost/*>",
+    "no Fit: the installed table routes, and its row's Cell is named");
 });
