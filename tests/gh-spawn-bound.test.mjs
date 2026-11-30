@@ -337,6 +337,16 @@ function analyse(src, file) {
   }
   const dynamic = new Set();
   let dynamicAny = false;
+  // The scan reads `import(` as a property call, not a dynamic import, when a
+  // `.` sits right before it, or a `.` then whitespace or line breaks. In that
+  // second form, a `.` after a digit or after another `.` is read as the end of
+  // a number literal or of a spread, so `1.` then a line break then
+  // `import(path)`, and `... import(path)`, stay detected. Each form has a
+  // known limit. The first misses an unspaced spread, `...import(path)`
+  // (#4547). The second refuses some property calls, in the safe direction: a
+  // `.` after an identifier ending in a digit (`a1. import(x)`), or after a
+  // number literal that already holds a `.` or an exponent (`1.5.`, `1..` or
+  // `1e5.`, then a line break, then `import(x)`).
   for (const m of skel.matchAll(/(?<![\w$.])(?<!(?<![\d.])\.\s+)import\s*\(/g)) {
     const open = m.index + m[0].length - 1;
     const named = code.slice(open + 1, closing(skel, open)).trim().match(/^(["'])(\.\/[^"']+\.mjs)\1$/);
