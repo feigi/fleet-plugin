@@ -181,14 +181,17 @@ test("an action used outside ci.yml but not in ci.yml reds", () => {
   );
 });
 
-// With no `@` the ref is empty and the SHA check reds. Each case carries a
-// well-formed `# v1.2.3`, so the version-comment check cannot red in its place:
-// only the not-pinned message proves the empty ref is what failed.
+// With no `@` the ref is empty and the SHA check reds, version comment or not.
+// The case carrying a well-formed `# v1.2.3` leaves the version-comment check
+// nothing to red on, so only the not-pinned message proves the empty ref is what
+// failed; the case with no comment pins that a missing comment exempts nothing.
 test("a `uses:` with no `@` (docker image, reusable-workflow path) reds as not pinned, version comment or not", () => {
   for (const value of ["docker://alpine:3.20", "owner/repo/.github/workflows/x.yml"]) {
     const pattern = new RegExp(`\`uses: ${value.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}\` is not pinned to a 40-hex commit SHA \\(ref \`\`\\)`);
     for (const file of [CI, RELEASE]) {
-      assertBroken({ ...REAL, [file]: `${REAL[file]}\n      - uses: ${value} # v1.2.3\n` }, file, pattern);
+      for (const comment of [" # v1.2.3", ""]) {
+        assertBroken({ ...REAL, [file]: `${REAL[file]}\n      - uses: ${value}${comment}\n` }, file, pattern);
+      }
     }
   }
 });
