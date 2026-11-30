@@ -241,10 +241,17 @@ function fixture({ spec = false } = {}) {
       writeFileSync(join(home, ".fleet", "alarm", `${OMP}.json`), typeof value === "string" ? value : JSON.stringify(value));
     },
     disarm: () => rmSync(join(home, ".fleet", "alarm"), { recursive: true, force: true }),
-    run: (args = null, { env = {}, cwd = repo, script = SCRIPT } = {}) => {
+    // `at` pins the script's argless Date and Date.now to that instant, so the archive second a rotation files under is the test's to give.
+    run: (args = null, { env = {}, cwd = repo, script = SCRIPT, at = null } = {}) => {
+      const pin = {};
+      if (at !== null) {
+        const clock = join(dir, `clock-${at}.mjs`);
+        writeFileSync(clock, `const T = ${at}; const R = Date;\nglobalThis.Date = class extends R { constructor(...a) { super(...(a.length ? a : [T])); } static now() { return T; } };\n`);
+        pin.NODE_OPTIONS = `${process.env.NODE_OPTIONS ?? ""} --import ${clock}`.trim();
+      }
       const r = spawnSync(process.execPath, [script, ...(args ?? ["--session", session])], {
         cwd, encoding: "utf8",
-        env: { ...GIT_ENV, HOME: home, PATH: `${bin}:${process.env.PATH}`, PH0_STUBS: stubs, FLEET_PROC_TABLE: procTable, ...env },
+        env: { ...GIT_ENV, HOME: home, PATH: `${bin}:${process.env.PATH}`, PH0_STUBS: stubs, FLEET_PROC_TABLE: procTable, ...pin, ...env },
       });
       const out = r.stdout.split("\n").filter(Boolean);
       return { status: r.status, out, err: r.stderr, stdout: r.stdout };
@@ -1303,10 +1310,13 @@ test("a resumed receipt recording a value that is not an objective exits 3 namin
 const SAVED = (f) => join(f.repo, ".fleet", "baseline-cell.json");
 const savedCell = (f) => (existsSync(SAVED(f)) ? JSON.parse(readFileSync(SAVED(f), "utf8")).cell : null);
 // A run of its own: the receipt there is a previous run's, so the run starts over and reads the saved value.
+// Each call runs at a second of its own, so the receipt it files lands under an archive stamp no earlier call used.
+const ROTATION_EPOCH = Date.parse("2026-03-04T05:06:07Z");
 const nextRun = (f, args = []) => {
   f.setRecord(RUN_AT);
   f.setReceipt(stale(f, { run: RUN_AT - 5 }));
-  return f.run(["--session", f.session, ...args]);
+  f.rotations = (f.rotations ?? 0) + 1;
+  return f.run(["--session", f.session, ...args], { at: ROTATION_EPOCH + f.rotations * 1000 });
 };
 // The install every Cell runs at, but for the levels `role`'s model runs.
 const installRunning = (f, role, levels) => {
