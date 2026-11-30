@@ -10,8 +10,8 @@
 //
 // THE BASELINE. Recorded once per run, in Phase 0 beside `instruments.sh
 // --pin` (after the fast-forward, before anything reads), at
-// `<main checkout>/.fleet/main-checkout.sha` (ROOT below) — instruments.sh's own
-// `.fleet/instruments.sha` precedent. It holds the main checkout's
+// `<workspace>/.fleet/main-checkout.sha` (see ROOT AND WORKSPACE below) —
+// instruments.sh's own `.fleet/instruments.sha` beside it. It holds the main checkout's
 // `git status --porcelain -uall` entries AND a content hash of every path
 // they name, so the maintainer's own uncommitted work at run start is allowed
 // (it is in the baseline) while a further edit to one of those files is still
@@ -108,12 +108,16 @@
 // judged the move could not be made. A different branch reads `dirty` before
 // any ancestry read.
 //
-// ROOT. The main checkout is the parent of `git rev-parse --git-common-dir`
-// (git-env.mjs's `mainCheckoutDirFromGitCommonDir`) — the work tree, which a
-// symlinked `.git` does not move, never git-env.mjs's store rule — and never
-// `--show-toplevel`, which answers a WORKTREE's root from inside one. Every
-// git child gets `gitEnv()`, so an ambient GIT_DIR/GIT_WORK_TREE cannot answer
-// for another repository.
+// ROOT AND WORKSPACE. The main checkout is what `git rev-parse
+// --git-common-dir` names (git-env.mjs's `mainCheckoutDirFromGitCommonDir`):
+// its parent, or the `core.worktree` the common dir declares — a submodule's
+// work tree. That is the work tree, which a symlinked `.git` does not move,
+// never git-env.mjs's store rule — and never `--show-toplevel`, which answers a
+// WORKTREE's root from inside one. The baseline's `.fleet/` is not the
+// work tree's but the workspace's (git-env.mjs's `resolveWorkspace()`), the
+// directory every other reader of the run's files resolves; the two are one
+// in an ordinary checkout. Every git child gets `gitEnv()`, so an ambient
+// GIT_DIR/GIT_WORK_TREE cannot answer for another repository.
 //
 // CLI:
 //   main-checkout.mjs --record   write the baseline (Phase 0; or the
@@ -121,6 +125,9 @@
 //                                resolved). Exit 0 written, 2 refused.
 //   main-checkout.mjs --check    print the state. Exit 0 clean, 1 dirty,
 //                                2 unknown or no baseline.
+//   main-checkout.mjs --root     print the main checkout's work tree, the one
+//                                the checks read, whichever worktree or
+//                                submodule it is run from. Exit 0, 2 refused.
 //
 // Zero deps: node builtins and sibling scripts only.
 
@@ -130,7 +137,7 @@ import { lstatSync, mkdirSync, readFileSync, readlinkSync, renameSync, writeFile
 import { join } from "node:path";
 import { isCLI } from "./is-cli.mjs";
 import { makeDie, defineFlags } from "./arg.mjs";
-import { gitEnv, mainCheckoutDirFromGitCommonDir } from "./git-env.mjs";
+import { WorkspaceProbeFailed, gitEnv, mainCheckoutDirFromGitCommonDir, resolveWorkspace } from "./git-env.mjs";
 import { isPlainFile, isRunRecord } from "./run-records.mjs";
 
 export const BASELINE_FILE = "main-checkout.sha";
@@ -172,15 +179,31 @@ function git(what, args, cwd, env) {
   return { ok: false, why: `${what} ${r.signal ? `killed by ${r.signal}` : `exited ${r.status}`}${last ? `: ${last}` : ""}`, status: r.status, stderr };
 }
 
-/** The main checkout `cwd` belongs to: `{ok, root}` or `{ok: false, why}`. */
+/**
+ * The main checkout `cwd` belongs to: `{ok, root, workspace}` or `{ok: false,
+ * why}`. `root` is its work tree, what the checks read; `workspace` is the
+ * directory whose `.fleet/` holds the baseline — git-env.mjs's
+ * `resolveWorkspace()`, the same one every other reader of the run's files
+ * resolves. The two are one directory in an ordinary checkout and part for a
+ * submodule, whose `.fleet/` is in its git dir.
+ */
 export function resolveMainCheckout(cwd = process.cwd(), env = process.env) {
   const r = git("git rev-parse --git-common-dir", ["rev-parse", "--git-common-dir"], cwd, env);
   if (!r.ok) return r;
   const root = mainCheckoutDirFromGitCommonDir(r.stdout, cwd);
-  return root === null ? { ok: false, why: "git rev-parse --git-common-dir answered nothing" } : { ok: true, root };
+  if (root === null) return { ok: false, why: "git rev-parse --git-common-dir answered nothing" };
+  let found;
+  try {
+    found = resolveWorkspace(r.stdout, cwd);
+  } catch (e) {
+    if (!(e instanceof WorkspaceProbeFailed)) throw e;
+    return { ok: false, why: `could not resolve the workspace: ${e.message}` };
+  }
+  return { ok: true, root, workspace: found.dir };
 }
 
-export const baselinePath = (root) => join(root, ".fleet", BASELINE_FILE);
+/** The baseline's path: under the `.fleet/` of `workspace`, never of the work tree. */
+export const baselinePath = (workspace) => join(workspace, ".fleet", BASELINE_FILE);
 
 // A content hash of one path porcelain named, relative to `root`. Gone is an
 // answer (a deleted tracked file is a ` D` entry); anything else that fails
@@ -421,8 +444,8 @@ export function changedPaths(baseline, current) {
 export function checkMainCheckout({ cwd = process.cwd(), env = process.env } = {}) {
   const where = resolveMainCheckout(cwd, env);
   if (!where.ok) return { state: "unknown", cause: "read", why: where.why };
-  const { root } = where;
-  const path = baselinePath(root);
+  const { root, workspace } = where;
+  const path = baselinePath(workspace);
   const base = readBaseline(path);
   if (base.status === "absent") return { state: "absent", root, baseline: path };
   const unknown = (why, cause = "read") => ({ state: "unknown", cause, root, baseline: path, why });
@@ -500,7 +523,7 @@ export function describe(check, live = null) {
 export function recordBaseline({ cwd = process.cwd(), env = process.env } = {}) {
   const where = resolveMainCheckout(cwd, env);
   if (!where.ok) return { ok: false, why: `${where.why} — cannot find the main checkout` };
-  const path = baselinePath(where.root);
+  const path = baselinePath(where.workspace);
   const prior = readBaseline(path);
   if (prior.status === "unreadable") {
     return { ok: false, why: `${prior.why} — fix it first; do NOT --record over it, --record overwrites rather than compares` };
@@ -516,7 +539,7 @@ export function recordBaseline({ cwd = process.cwd(), env = process.env } = {}) 
   const origin = originMain(where.root, env);
   if (!origin.ok) return { ok: false, why: `${origin.why} — could not look, so there is nothing to record` };
   try {
-    mkdirSync(join(where.root, ".fleet"), { recursive: true });
+    mkdirSync(join(where.workspace, ".fleet"), { recursive: true });
     const tmp = `${path}.${process.pid}.tmp`;
     writeFileSync(tmp, formatBaseline(now.entries, now.head));
     renameSync(tmp, path);
@@ -529,11 +552,17 @@ export function recordBaseline({ cwd = process.cwd(), env = process.env } = {}) 
 function main() {
   // sweep()/stray() first, so an unknown flag or a stray positional is
   // refused in arg.mjs's one wording before the usage guard can answer.
-  const { has, sweep, stray } = defineFlags(die, { flags: { record: "bool", check: "bool" } });
+  const { has, sweep, stray } = defineFlags(die, { flags: { record: "bool", check: "bool", root: "bool" } });
   sweep();
   stray();
   const record = has("record");
-  if (record === has("check")) die("usage: main-checkout.mjs --record | --check");
+  if ([record, has("check"), has("root")].filter(Boolean).length !== 1) die("usage: main-checkout.mjs --record | --check | --root");
+  if (has("root")) {
+    const where = resolveMainCheckout();
+    if (!where.ok) die(`cannot find the main checkout: ${where.why}`);
+    console.log(where.root);
+    return;
+  }
   if (record) {
     const r = recordBaseline();
     if (!r.ok) die(r.why);

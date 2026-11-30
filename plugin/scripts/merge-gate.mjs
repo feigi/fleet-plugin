@@ -242,11 +242,11 @@ const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v)
 const CHILD = { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] };
 
 // --- instruments.sh -------------------------------------------------------
-// `--repo` is the main checkout — the directory holding the git COMMON dir,
-// git-env.mjs's `mainCheckoutDirFromGitCommonDir` — where the run's baseline
-// `.fleet/instruments.sha` lives, never the cwd's
-// own top level: from a worktree that has no baseline, and instruments.sh
-// exits 2 on a missing baseline instead of comparing anything. gitEnv():
+// `--repo` is the main checkout — the work tree git-env.mjs's
+// `mainCheckoutDirFromGitCommonDir` names, a submodule's included — which
+// instruments.sh resolves to that repository's workspace, where the run's
+// baseline `.fleet/instruments.sha` lives, whichever worktree the gate runs
+// from. gitEnv():
 // an ambient GIT_DIR would otherwise answer `--git-common-dir` for a
 // different repository, and the gate would judge against that repository's
 // baseline. `--repo` locates the baseline only: instruments.sh certifies the

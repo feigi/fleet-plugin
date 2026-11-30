@@ -321,7 +321,7 @@ function pin({ cwd, fleetDir, receipt }) {
 
 // The `version=` line of the pin `instruments.sh --pin` just wrote, or null
 // when it wrote none or the file cannot be read.
-function pinnedVersion(fleetDir) {
+export function pinnedVersion(fleetDir) {
   let text;
   try {
     text = readFileSync(join(fleetDir, "instruments.sha"), "utf8");

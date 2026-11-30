@@ -205,22 +205,33 @@ const AUDIT_EXIT_RETIRED = [
 const DUTY3_KILL_RETIRED = [
   "**Duty 3 is one script, and its exit code is your verdict.** `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run finisher-label.mjs --pr <M> --pin <your dispatch pin>` (the full SHA).",
 ];
+// The main checkout is what `main-checkout.mjs --root` prints, not the parent
+// of `--git-common-dir`, which is no work tree for a submodule (#4535), so the
+// sentences that spelled the parent rule, and the `env -u` wrapper that only
+// guarded that spelling, are replaced, not lost.
+const MAIN_CHECKOUT_ROOT_FIX_APPLIER_RETIRED = [
+  "Give them the absolute worktree path on every call, mutation-probe copies included.** The main checkout is the parent of `git rev-parse --path-format=absolute --git-common-dir`.",
+];
+const MAIN_CHECKOUT_ROOT_FINISHER_RETIRED = [
+  "**Re-check the instrument set before you act on what duty 1 or duty 2 read, and again before you add the label.** `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run instruments.sh --repo \"$(dirname \"$(env -u GIT_DIR -u GIT_WORK_TREE git rev-parse --git-common-dir)\")\"`.",
+  "The `env -u GIT_DIR -u GIT_WORK_TREE` wrapper guards against an ambient `GIT_DIR` in your own shell pointing this check at the wrong tree — the script's own internal unset cannot reach back and fix a path you already resolved wrong.",
+];
 // The placeholder each argument fills, per role — the arguments are values no
 // other argument shares, so a swapped substitution cannot pass.
 const PAIRS = [
-  { role: "fix-applier", kind: "review", fixture: "fix-applier-review.md", retired: [...REPORT_FILE_RETIRED, ...DIGEST_PROJECTION_RETIRED, ...RECIPE_CHECK_RETIRED, ...CLOSED_RECORD_RETIRED],
+  { role: "fix-applier", kind: "review", fixture: "fix-applier-review.md", retired: [...REPORT_FILE_RETIRED, ...DIGEST_PROJECTION_RETIRED, ...RECIPE_CHECK_RETIRED, ...CLOSED_RECORD_RETIRED, ...MAIN_CHECKOUT_ROOT_FIX_APPLIER_RETIRED],
     args: { worktree: "/abs/wt-fix", branch: "fix-branch", testCmd: "TESTCMD-1", scratch: "/abs/scratch-fix", pr: "3293", run: "run-AbCd1234" },
     fills: { "abs-path": "worktree", branch: "branch", testCmd: "testCmd", scratch: "scratch", pr: "pr", run: "run" } },
-  { role: "fix-applier", kind: "conflict", fixture: "fix-applier-conflict.md", retired: PUSH_HELPER_RETIRED,
+  { role: "fix-applier", kind: "conflict", fixture: "fix-applier-conflict.md", retired: [...PUSH_HELPER_RETIRED, ...MAIN_CHECKOUT_ROOT_FIX_APPLIER_RETIRED],
     args: { worktree: "/abs/wt-conflict", branch: "conflict-branch", testCmd: "TESTCMD-2", scratch: "/abs/scratch-conflict" },
     fills: { "abs-path": "worktree", branch: "branch", testCmd: "testCmd", scratch: "scratch" } },
-  { role: "fix-applier", kind: "dispositions-retry", fixture: "fix-applier-dispositions-retry.md", retired: [...REPORT_FILE_RETIRED, ...DIGEST_PROJECTION_RETIRED, ...RECIPE_CHECK_RETIRED, ...CLOSED_RECORD_RETIRED],
+  { role: "fix-applier", kind: "dispositions-retry", fixture: "fix-applier-dispositions-retry.md", retired: [...REPORT_FILE_RETIRED, ...DIGEST_PROJECTION_RETIRED, ...RECIPE_CHECK_RETIRED, ...CLOSED_RECORD_RETIRED, ...MAIN_CHECKOUT_ROOT_FIX_APPLIER_RETIRED],
     args: { worktree: "/abs/wt-retry", branch: "retry-branch", testCmd: "TESTCMD-3", scratch: "/abs/scratch-retry", pr: "3294", run: "run-ZyXw9876", "mismatched-record": "/abs/scratch-retry/dispositions-fix-pr-3294.json", violations: "VIOLATION-LIST-1" },
     fills: { "abs-path": "worktree", branch: "branch", testCmd: "testCmd", scratch: "scratch", pr: "pr", run: "run", "mismatched record": "mismatched-record", violations: "violations" } },
-  { role: "finisher", kind: "fresh", fixture: "finisher-fresh.md", retired: [...DUTY3_TICKETLESS_RETIRED, ...DUTY3_KILL_RETIRED, ...INSTALL_ROOT_RETIRED, ...AUDIT_EXIT_RETIRED],
+  { role: "finisher", kind: "fresh", fixture: "finisher-fresh.md", retired: [...DUTY3_TICKETLESS_RETIRED, ...DUTY3_KILL_RETIRED, ...INSTALL_ROOT_RETIRED, ...AUDIT_EXIT_RETIRED, ...MAIN_CHECKOUT_ROOT_FINISHER_RETIRED],
     args: { worktree: "/abs/wt-fin", pin: PIN, pr: "3295", testCmd: "TESTCMD-4", scratch: "/abs/scratch-fin" },
     fills: { "abs-path": "worktree", "your dispatch pin": "pin", M: "pr", testCmd: "testCmd", scratch: "scratch" } },
-  { role: "finisher", kind: "repair", fixture: "finisher-repair.md", retired: [...DUTY3_POINTER_RETIRED, ...DUTY3_TICKETLESS_RETIRED, ...DUTY3_KILL_RETIRED, ...INSTALL_ROOT_RETIRED, ...AUDIT_EXIT_RETIRED],
+  { role: "finisher", kind: "repair", fixture: "finisher-repair.md", retired: [...DUTY3_POINTER_RETIRED, ...DUTY3_TICKETLESS_RETIRED, ...DUTY3_KILL_RETIRED, ...INSTALL_ROOT_RETIRED, ...AUDIT_EXIT_RETIRED, ...MAIN_CHECKOUT_ROOT_FINISHER_RETIRED],
     args: { worktree: "/abs/wt-fin-r", pin: PIN, pr: "3296", testCmd: "TESTCMD-5", scratch: "/abs/scratch-fin-r" },
     fills: { "abs-path": "worktree", "your dispatch pin": "pin", M: "pr", testCmd: "testCmd", scratch: "scratch" } },
   { role: "merge-bot", kind: null, fixture: "merge-bot.md", retired: PHASE_3_POINTERS_RETIRED,

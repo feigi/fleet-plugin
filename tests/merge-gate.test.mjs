@@ -28,6 +28,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { bodyDigest } from "../plugin/scripts/fleet-tick.mjs";
 import { seedLabelMap } from "./support/label-map-seed.mjs";
+import { submodule, submoduleWorktree } from "./support/git-layouts.mjs";
 
 const SCRIPT = fileURLToPath(new URL("../plugin/scripts/merge-gate.mjs", import.meta.url));
 // Every non-builtin module the copied gate imports, directly or through
@@ -185,6 +186,8 @@ function gate(
       ? readFileSync(fileURLToPath(new URL("../plugin/scripts/instruments.sh", import.meta.url)))
       : INSTRUMENTS_STUB,
   );
+  // The real script locates `.fleet/` through a sibling CLI, which the stub does not.
+  if (realInstruments) writeFileSync(join(scripts, "fleet-dir-path.mjs"), readFileSync(fileURLToPath(new URL("../plugin/scripts/fleet-dir-path.mjs", import.meta.url))));
   const log = join(root, "calls.log");
   writeFileSync(log, "");
   writeFileSync(join(root, "pr-view.json"), prView);
@@ -1258,3 +1261,48 @@ test("a plugin-less workspace with NO pin of any kind keeps its exit 2", (t) => 
   assertRow(r, 2, "unknown", "instruments-unanswerable");
   assert.equal(r.json.instruments, null);
 });
+
+// --- #4535: a submodule's main checkout is its work tree ---
+//
+// A submodule's common git dir is `<super>/.git/modules/<name>`, and the parent
+// of that is no work tree: the gate handed instruments.sh `--repo <super>/.git/
+// modules`, which refused "not inside a git checkout", and main-gain ran in a
+// directory with no HEAD. The cwd is a real submodule, and a real linked
+// worktree of one, so the gate has to derive the work tree the way git lays it
+// out.
+
+for (const { name, build } of [
+  { name: "a submodule", build: submodule },
+  { name: "a linked worktree of a submodule", build: submoduleWorktree },
+]) {
+  test(`run from ${name}, the gate reads instruments and main-gain in the submodule's work tree`, (t) => {
+    const f = build(t);
+    const r = gate(t, { cwd: f.cwd });
+    assertRow(r, 0, "mergeable", null);
+    assert.deepEqual(r.calls.slice(0, 1), [`instruments.sh --repo ${f.main}`]);
+    const mg = r.calls.find((c) => c.startsWith("main-gain.mjs"));
+    assert.ok(mg.endsWith(`(cwd ${f.main})`), mg);
+    // main-gain's `head-unreadable` is a `cat-file` in that directory: it must be a work tree.
+    assert.equal(spawnSync("git", ["cat-file", "-e", "HEAD^{commit}"], { cwd: f.main, env: cleanEnv() }).status, 0);
+  });
+
+  test(`run from ${name}, the REAL instruments.sh finds the pin the controller wrote: no "not inside a git checkout"`, (t) => {
+    const f = build(t);
+    const { home } = installedPackage(t);
+    let digest = null;
+    const r = gate(t, {
+      cwd: f.cwd,
+      realInstruments: true,
+      env: { HOME: home },
+      instrPre: ({ scripts }) => {
+        // The controller pins from the main checkout, once, at phase 0.
+        const pin = spawnSync("sh", [join(scripts, "instruments.sh"), "--pin"], { cwd: f.main, encoding: "utf8", env: { ...cleanEnv(), HOME: home } });
+        assert.equal(pin.status, 0, `fixture pin failed: ${pin.stderr}`);
+        digest = pin.stdout.trim();
+      },
+    });
+    assert.doesNotMatch(r.stderr, /not inside a git checkout/);
+    assertRow(r, 0, "mergeable", null);
+    assert.equal(r.json.instruments, digest);
+  });
+}

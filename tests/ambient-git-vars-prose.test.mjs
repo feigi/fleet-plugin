@@ -105,6 +105,15 @@ const codeLines = (src) =>
 
 const firstGitCall = (src) => codeLines(src).find(({ l }) => GIT_CALL.test(l)) ?? null;
 
+// Scripts in COVERED that run no git of their own: the one git call they depend
+// on is a child's, and the line is what keeps the ambient variables out of that
+// child's environment before it runs. instruments.sh asks fleet-dir-path.mjs
+// where the run's `.fleet/` is (#4535); that CLI spawns `rev-parse
+// --git-common-dir` through fleet-dir.mjs, with `gitEnv()`'s own scrub, so the
+// line is a second guard there — kept, and pinned ahead of the call.
+const DELEGATED = new Set(["instruments.sh"]);
+const DELEGATED_CHILD = "fleet-dir-path.mjs";
+
 for (const f of COVERED) {
   test(`${f} unsets both ambient git variables, ahead of every git call`, () => {
     const src = read(f);
@@ -124,6 +133,15 @@ for (const f of COVERED) {
     // is not a fix, exactly as a locale pin below its own pipelines is not a
     // pin — and presence alone stays green on that mutant.
     const git = firstGitCall(src);
+    if (DELEGATED.has(f)) {
+      assert.equal(git, null,
+        `${f} runs git itself now, so it belongs under the ordinary assertion, not in DELEGATED: ${JSON.stringify(git?.l)}`);
+      const child = codeLines(src).find(({ l }) => l.includes(DELEGATED_CHILD));
+      assert.ok(child, `${f} no longer runs ${DELEGATED_CHILD}, the child its git call lives in`);
+      assert.ok(at + 1 < child.n,
+        `${f} unsets the ambient git variables at line ${at + 1}, but line ${child.n} already runs ${DELEGATED_CHILD} above it: ${JSON.stringify(child.l)}`);
+      return;
+    }
     assert.ok(git,
       `${f} appears to invoke no git at all, so this assertion would hold vacuously. Either the script stopped using git — in which case it belongs in EXEMPT, not COVERED — or GIT_CALL no longer recognises the spelling it uses.`);
     assert.ok(at + 1 < git.n,

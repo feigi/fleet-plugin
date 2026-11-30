@@ -63,7 +63,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SCRIPT = fileURLToPath(new URL("../plugin/scripts/instruments.sh", import.meta.url));
@@ -71,6 +71,16 @@ const SCRIPT = fileURLToPath(new URL("../plugin/scripts/instruments.sh", import.
 // that subtree rather than the repo root itself. Every join() below reads as
 // "under the set".
 const SET = "plugin";
+
+// instruments.sh locates `.fleet/` through the sibling fleet-dir-path.mjs, so a
+// copy of the script placed in a fixture directory takes its modules with it:
+// what an installed package ships side by side.
+const SCRIPTS_DIR = fileURLToPath(new URL("../plugin/scripts/", import.meta.url));
+const SIBLINGS = ["fleet-dir-path.mjs", "fleet-dir.mjs", "git-env.mjs", "arg.mjs", "is-cli.mjs"];
+function installScript(dest) {
+  copyFileSync(SCRIPT, dest);
+  for (const m of SIBLINGS) copyFileSync(join(SCRIPTS_DIR, m), join(dirname(dest), m));
+}
 
 // An empty HOME, removed when the file's cases are done: the default for every
 // spawn below, so a case that names no fixture install refuses with "no omp
@@ -157,7 +167,7 @@ function repo(t, install = npmHome(t)) {
   git(root, "init", "-q", "-b", "main");
   mkdirSync(join(root, SET, "scripts"), { recursive: true });
   mkdirSync(join(root, SET, "skills", "run-team"), { recursive: true });
-  copyFileSync(SCRIPT, join(root, SET, "scripts", "instruments.sh"));
+  installScript(join(root, SET, "scripts", "instruments.sh"));
   writeFileSync(join(root, SET, "scripts", "ci-state.mjs"), "console.log('green');\n");
   writeFileSync(join(root, SET, "skills", "run-team", "SKILL.md"), "# runbook\n");
   writeFileSync(join(root, "unrelated.md"), "outside the set\n");
@@ -358,7 +368,7 @@ test("cwd outside a git checkout refuses instead of certifying nothing", (t) => 
   const root = realpathSync(mkdtempSync(join(tmpdir(), "instruments-bare-")));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   mkdirSync(join(root, SET, "scripts"), { recursive: true });
-  copyFileSync(SCRIPT, join(root, SET, "scripts", "instruments.sh"));
+  installScript(join(root, SET, "scripts", "instruments.sh"));
   // A package is installed under the fixture HOME, so the Install root
   // resolves and only the missing checkout can be what refuses.
   const r = run(root, ["--pin"], { env: { HOME: npmHome(t).home } });
@@ -621,7 +631,7 @@ function foreignAncestorCache(t) {
   const cacheDir = join(foreign, "plugins", "cache", "fleet-plugin", "fleet", "0.1.1", "scripts");
   mkdirSync(cacheDir, { recursive: true });
   const script = join(cacheDir, "instruments.sh");
-  copyFileSync(SCRIPT, script);
+  installScript(script);
   return { foreign, script };
 }
 
@@ -702,7 +712,7 @@ test("(4) --pin from a directory nested inside a foreign git repo never writes i
   const cacheDir = join(foreign, "plugins", "cache", "fleet-plugin", "fleet", "0.1.1", "scripts");
   mkdirSync(cacheDir, { recursive: true });
   const script = join(cacheDir, "instruments.sh");
-  copyFileSync(SCRIPT, script);
+  installScript(script);
 
   const nestedDir = join(foreign, "dev", "fleet-plugin");
   mkdirSync(nestedDir, { recursive: true });
