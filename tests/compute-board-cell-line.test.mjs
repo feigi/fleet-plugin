@@ -26,11 +26,12 @@ const rec = (cell, { model = "claude-haiku-5-5", thinking = cell.split("-")[1], 
 const members = (o) => new Map(Object.entries(o));
 
 // The spec's own example: a Pull drawn under burn-in, its first implementer Admissible.
-const drawn = (o = {}) => cellLine({
+const drawn = (o = {}, table = null) => cellLine({
   row: "#3747 impl-3747 · tier=smol-high",
   issue: 3747,
   routed: [`impl-3747 ${routing({ cell: "smol-high", draw: { k: 2, K: 3 }, by: "burn-in", ...o })}`],
   members: members({ "impl-3747": rec("smol-high") }),
+  table,
 });
 
 test("cellLine: the spec's example reads Cell · why, then the group's rule path · model · level", () => {
@@ -103,6 +104,28 @@ test("cellLine: the policy row's Cell unrunnable reads the default Cell, naming 
   assert.equal(lines(drawn({ reason: "table-cell-unrunnable", unrunnable: ["task-xhigh"] }))[0],
     `smol-high<#cells/smol-high@claude-haiku-5-5> · drawn 2 of 3: burn-in · cost row's task-xhigh unrunnable here<#cells/row/cost/${RULE}>`,
     "drawn: the draw, then the reason, and no default Cell");
+});
+
+test("cellLine: the policy row's Cell unrunnable is named off the table whether or not the Routing lists it", () => {
+  const table = { rows: { cost: { "*": "task-minimal", [RULE]: "task-minimal" }, speed: { "*": "slow-high" } } };
+  const first = (o, t, draw = undrawn) => lines(draw({ reason: "table-cell-unrunnable", ...o }, t))[0];
+  const undefinedRow = first({ unrunnable: ["smol-max"] }, table);
+  assert.equal(undefinedRow,
+    `slow-high<#cells/slow-high@claude-haiku-5-5> · cost row's task-minimal unrunnable here: default Cell<#cells/row/cost/${RULE}>`,
+    "a one-entry list holding another Cell: the row's own Cell is named, never that entry");
+  assert.ok(!undefinedRow.includes("smol-max"));
+  assert.equal(first({ unrunnable: [] }, table),
+    `slow-high<#cells/slow-high@claude-haiku-5-5> · cost row's task-minimal unrunnable here: default Cell<#cells/row/cost/${RULE}>`,
+    "an empty list: the row's Cell is still named");
+  assert.equal(first({ unrunnable: ["smol-max", "task-xhigh"] }, table),
+    `slow-high<#cells/slow-high@claude-haiku-5-5> · cost row's task-minimal unrunnable here: default Cell<#cells/row/cost/${RULE}>`,
+    "a several-entry list holding none of it: the row's Cell is named");
+  assert.equal(first({ unrunnable: ["smol-max"], stratum: "*" }, table),
+    `slow-high<#cells/slow-high@claude-haiku-5-5> · cost row's task-minimal unrunnable here: default Cell<#cells/row/cost/*>`,
+    "the group has no row of its own: the * row's Cell");
+  assert.equal(first({ unrunnable: ["smol-max"] }, table, drawn),
+    `smol-high<#cells/smol-high@claude-haiku-5-5> · drawn 2 of 3: burn-in · cost row's task-minimal unrunnable here<#cells/row/cost/${RULE}>`,
+    "drawn: no default Cell suffix");
 });
 
 test("cellLine: no guard, and no Cell left to draw", () => {
