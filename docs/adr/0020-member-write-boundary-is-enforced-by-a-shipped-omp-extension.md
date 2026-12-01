@@ -8,6 +8,7 @@ never imports an extension module — which is why §7's silent-failure finding
 stands under the native route too.)
 Amended by #2305: the protected set includes the main checkout's HEAD — symbolic ref and commit
 Amended by #3853: the protected set is now the main checkout's non-ignored paths plus, for path writers (`write`, `edit`, `ast_edit`), the live Install root, resolved the way the Resolver resolves it on every guarded path-writer call, with no gitignore exemption; a package entry that exists but does not resolve refuses every guarded path-writer call (§5). A `bash` or `eval` write into the Install root is not covered, by design — the `bash`-cwd rule stays the main checkout's — and the instrument re-check detects such a write.
+Amended by #4535: the main-checkout root (§6) is the `core.worktree` of the common git dir when its own config declares one, resolved against that dir — a submodule's work tree, from the submodule and from a linked worktree of it — and the parent of `git rev-parse --git-common-dir` otherwise. The run's `.fleet/` stays the workspace's (#3091), also in a submodule: instruments.sh, `main-checkout.mjs` and phase 0's pin-version read all resolve that one directory, never the work tree's top level.
 
 ## Context
 

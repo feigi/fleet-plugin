@@ -90,10 +90,11 @@
 # so closing the gap later goes red there rather than leaving this
 # paragraph stale.
 #
-# COST: one `git rev-parse` to locate the state home, one `find` over the set
-# and one pass of `shasum` over those files; a pin or a changed check runs
-# `awk` once to read the package's version. No network, no `gh`, no
-# fetch, no subprocess per file. It is meant to be run
+# COST: one `git rev-parse` to refuse a git dir, one `node` to locate the state
+# home (its `git rev-parse` probe, and a second in the `.bare` layout),
+# one `find` over the set and one pass of `shasum` over those files; a pin or
+# a changed check runs `awk` once to read the package's version. No network,
+# no `gh`, no fetch, no subprocess per file. It is meant to be run
 # before every gate decision and it has to be cheap enough that nobody is
 # tempted to skip it.
 set -eu
@@ -106,8 +107,8 @@ set -eu
 #
 # GIT_WORK_TREE is the wrong-tree defect reached through the environment. The
 # contract here is that the state home is the WORKING DIRECTORY's checkout —
-# and `git rev-parse --show-toplevel` answers with the ambient work tree
-# instead the moment one is set, `--repo` or not. Measured:
+# and an ambient work tree outranks the working directory in `git rev-parse`
+# the moment one is set, `--repo` or not. Measured:
 # standing in a checkout whose baseline is honest, with
 # `GIT_WORK_TREE` naming a twin whose own pinned baseline matches the
 # tampered Install root, this script exits 0 and prints the tampered digest.
@@ -116,13 +117,15 @@ set -eu
 # door further out, and a gate that certifies a tree nobody looked at is
 # worse than no gate.
 #
-# GIT_DIR is unset alongside it and is measured INERT here: the only git call
-# is `rev-parse --show-toplevel`, and the digest is taken over the FILES ON
+# GIT_DIR is unset alongside it, and the digest is taken over the FILES ON
 # DISK under the Install root, so pointing the object database elsewhere
-# changes nothing. It stays on the line because the
-# pair is one hazard with one remedy, and because "inert today" is a
-# measurement of the current call set. The suite pins the line itself, which is
-# what keeps that half from being quietly dropped.
+# changes nothing there. The git calls are this script's own
+# `rev-parse --is-inside-git-dir`, which this line covers, and
+# fleet-dir-path.mjs's `rev-parse` probes, which scrub both themselves
+# (git-env.mjs's `gitEnv()`); the line covers those too because the pair is
+# one hazard with one remedy, and so that no future git call here can be
+# reached around it. The suite pins the line itself, which is what keeps that
+# half from being quietly dropped.
 unset GIT_DIR GIT_WORK_TREE
 
 NAME=instruments
@@ -156,31 +159,60 @@ done
 
 # Two trees, named apart:
 #
-# `root` — the STATE HOME — is the WORKING DIRECTORY's checkout, never the
-# checkout this script happens to ship from. Under the install-only dev loop
-# this file runs out of the Install root — on a real install, under
-# `~/.omp/plugins/...` — and the OLD own-location contract (`git -C
-# "$(dirname "$0")" …`) resolved it to whatever git checkout happens to
-# CONTAIN that path. Measured, pre-cutover: on a real box that
-# was the operator's unrelated personal dotfiles checkout, and `--pin` run
-# that way writes `.fleet/instruments.sha` into it. `--repo <path>` is the
+# `fleet` — the STATE HOME — is the run's `.fleet/` directory of the WORKING
+# DIRECTORY's repository, never the one of the checkout this script happens to
+# ship from. Under the install-only dev loop this file runs out of the Install
+# root — on a real install, under `~/.omp/plugins/...` — and the OLD
+# own-location contract (`git -C "$(dirname "$0")" …`) resolved it to whatever
+# git checkout happens to CONTAIN that path. Measured, pre-cutover: on a real
+# box that was the operator's unrelated personal dotfiles checkout, and `--pin`
+# run that way writes `.fleet/instruments.sha` into it. `--repo <path>` is the
 # explicit override for the one legitimate case that needs a home other than
 # cwd's: reading a named checkout's baseline from elsewhere. Resolution
 # happens before anything is read or written, so a cwd outside any checkout
-# refuses here, not partway through. The state home only locates `.fleet/`:
-# the baseline lives there, so every reader that knows only the run's
-# workspace finds it without configuration, and nothing in it is hashed.
+# refuses here, not partway through.
+#
+# The directory is the WORKSPACE's, fleet-dir.mjs's `fleetFile(null)` — asked
+# of fleet-dir-path.mjs, not of `git rev-parse --show-toplevel`: every other
+# reader and writer of the run's files (the ledger, the heartbeat, phase 0's
+# pin-version read, main-checkout.mjs's baseline) resolves that one, and the
+# two answers part wherever a repository's work tree is not where its stores
+# are — a submodule's `.fleet/` is in its git dir, not under its work tree.
+# In an ordinary checkout they are the same directory. From a linked worktree
+# it is the main checkout's, the one the controller pinned. It only locates
+# the baseline: nothing in it is hashed.
 #
 # `target` — the CERTIFIED TREE — is the live Install root, resolved below on
 # every pin and every check and never taken from anywhere else.
-if [ -n "$repo" ]; then
-  root=$(git -C "$repo" rev-parse --show-toplevel) \
-    || die "$repo is not inside a git checkout — cannot locate the baseline"
-else
-  root=$(git rev-parse --show-toplevel) \
-    || die "the working directory is not inside a git checkout — cannot locate the baseline (pass --repo <path> to name a checkout other than cwd's)"
+#
+# Every `cd` here clears CDPATH, as the Install-root lines below do: with it
+# set, `cd` prints the directory it lands in, and a captured path gains a line.
+self=$(dirname "$0") || die "cannot locate the directory this script runs from"
+here=$(CDPATH='' cd -P "$self" && pwd -P) || die "cannot locate the directory this script runs from"
+where=${repo:-.}
+# A git dir is not a checkout, and from inside one the workspace git answers is
+# the enclosing repository's: `<super>/.git/modules` resolves to the
+# superproject's `.fleet/`, so a misresolved submodule checkout would be judged
+# against the superproject's baseline and pass. Refuse it here, as
+# `--show-toplevel` did before the state home moved to the workspace. A `.bare`
+# project's top, whose `.git` is a gitfile naming `.bare`, is not inside its git
+# dir and resolves to its own workspace.
+if [ "$(git -C "$where" rev-parse --is-inside-git-dir 2>/dev/null)" = true ]; then
+  if [ -n "$repo" ]; then
+    die "$repo is inside a git directory, not a checkout — cannot locate the baseline"
+  fi
+  die "the working directory is inside a git directory, not a checkout — cannot locate the baseline"
 fi
-base="$root/.fleet/instruments.sha"
+command -v node >/dev/null 2>&1 || die "node is not on PATH — cannot locate the baseline"
+fleet=$(CDPATH='' cd "$where" 2>/dev/null && node "$here/fleet-dir-path.mjs" 2>/dev/null) || {
+  why=$(CDPATH='' cd "$where" 2>&1 && node "$here/fleet-dir-path.mjs" 2>&1 >/dev/null) || :
+  if [ -n "$repo" ]; then
+    die "$repo is not inside a git checkout — cannot locate the baseline (${why:-no reason given})"
+  fi
+  die "the working directory is not inside a git checkout — cannot locate the baseline (pass --repo <path> to name a checkout other than cwd's) (${why:-no reason given})"
+}
+[ -n "$fleet" ] || die "cannot locate the baseline: fleet-dir-path.mjs printed nothing"
+base="$fleet/instruments.sha"
 
 # The Install root, resolved inline on every pin and every check: the same
 # path fleet-run and fleet-provenance resolve, the same way — the package
@@ -360,7 +392,7 @@ digest=$(printf '%s\n' "$per_file" | shasum -a 256 | cut -d' ' -f1) \
 [ -n "$digest" ] || die "empty digest for $target"
 
 if [ "$pin" = true ]; then
-  mkdir -p "$root/.fleet" || die "cannot create $root/.fleet"
+  mkdir -p "$fleet" || die "cannot create $fleet"
   # Three lines at most, order fixed: the digest first, the certified tree
   # second, and third the package's version. A reader that only
   # knows the old one-line shape — merge-gate.mjs's `readInstruments`, which

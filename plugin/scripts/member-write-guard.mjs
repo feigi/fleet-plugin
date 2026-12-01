@@ -76,7 +76,7 @@
 // main checkout and, for a path writer, the Install root, then hands them and
 // a `check-ignore` probe in. The Install root is resolved on every such call,
 // so a relink or reinstall mid-run is followed. The main
-// checkout is the parent of `git rev-parse --git-common-dir` (git-env.mjs's
+// checkout is what `git rev-parse --git-common-dir` names (git-env.mjs's
 // `mainCheckoutDirFromGitCommonDir`) — the work tree, which a symlinked `.git`
 // does not move, never git-env.mjs's store rule — and never `--show-toplevel`,
 // which answers a WORKTREE's root from inside one. Every git child gets

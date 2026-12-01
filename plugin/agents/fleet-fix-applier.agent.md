@@ -13,8 +13,8 @@ Label names in this file are roles; the Label map gives the string to type; a me
 the controller's own main checkout — not against that worktree and not
 against your `bash` cwd, which they share no `cwd` parameter with. Give them
 the absolute worktree path on every call, mutation-probe copies included.**
-The main checkout is the parent of `git rev-parse --path-format=absolute
---git-common-dir`. A `member-write-guard` refusal means the path hit the
+The main checkout is what `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run main-checkout.mjs --root`
+prints from your worktree. A `member-write-guard` refusal means the path hit the
 main checkout or the Install root — for `bash`, a missing or main-checkout
 `cwd` — so re-issue it absolute, under your worktree.
 

@@ -22,9 +22,9 @@ call.** They take no `cwd` parameter, so shell discipline does not reach
 them: a member whose every command is correctly scoped with `cd` or `git -C`
 still leaks through `edit`/`read` alone, and the rev-parse check above
 settles only where your SHELL is. Your worktree is the `<abs-path>` you were
-handed; the main checkout is the parent of `git rev-parse
---path-format=absolute --git-common-dir`, which you derive yourself — nothing
-substitutes it for you.
+handed; the main checkout is what `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run main-checkout.mjs --root`
+prints from your worktree, which you run yourself — nothing substitutes it
+for you.
 
 So: prefix every `edit` and `read` path with an absolute path — the
 worktree `<abs-path>` for repo files, `<scratch>/impl-<N>/` for scratch —

@@ -81,7 +81,7 @@ export function gitEnv(overrides = {}, base = process.env) {
 // composes the rest around it.
 
 import { spawnSync } from "node:child_process";
-import { lstatSync, realpathSync } from "node:fs";
+import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
 // A `rev-parse` answers in milliseconds; this bound exists so a git that never
@@ -198,9 +198,104 @@ export function workspaceDirFromGitCommonDir(gitCommonDir, cwd = process.cwd(), 
 }
 
 /**
+ * The `core.worktree` the git dir at `gitDir` declares for its main work tree,
+ * or `null`: no config, an unreadable one, no such key, or an empty value.
+ * Read as files, never through git — this module's caller contract is no
+ * spawn, no throw. Only the git dir's OWN config answers, plus the
+ * `config.worktree` beside it once that config turns `extensions.worktreeConfig`
+ * on: git then reads `config.worktree` after `config`, so a value there wins,
+ * and `git sparse-checkout` turns the extension on by itself and moves
+ * `core.worktree` into that file. An `include`/`includeIf` does not answer, and
+ * neither does the user's or the system's config, which would move every
+ * repository's work tree at once.
+ */
+function coreWorktreeOf(gitDir) {
+  const shared = configValues(join(gitDir, "config"), [CORE_WORKTREE, WORKTREE_CONFIG]);
+  if (shared === null) return null;
+  let found = shared.get(CORE_WORKTREE);
+  if (configTrue(shared.get(WORKTREE_CONFIG))) {
+    const own = configValues(join(gitDir, "config.worktree"), [CORE_WORKTREE]);
+    if (own?.has(CORE_WORKTREE)) found = own.get(CORE_WORKTREE);
+  }
+  return typeof found === "string" && found !== "" ? found : null;
+}
+
+const CORE_WORKTREE = "core.worktree";
+const WORKTREE_CONFIG = "extensions.worktreeconfig";
+
+/**
+ * The last value each `wanted` key (`section.key`, lower case) takes in the
+ * git config file at `file`, as a Map, or `null` when the file cannot be read.
+ * A later line wins, as it does in git; a section name matches whatever its
+ * case, and a `[core "x"]` subsection is another section. A key written with
+ * no `=` is git's boolean true and comes back as `true`.
+ */
+function configValues(file, wanted) {
+  let text;
+  try { text = readFileSync(file, "utf8"); } catch { return null; }
+  const found = new Map();
+  let section = null;
+  for (const line of text.split(/\r?\n/)) {
+    // A `[section]` header, with a key allowed after it on the same line.
+    const header = /^\s*\[([^\]]*)\]\s*(.*)$/.exec(line);
+    if (header) section = header[1].trim().toLowerCase();
+    const entry = /^\s*([a-z][-a-z0-9]*)\s*(?:=\s*(.*))?$/i.exec(header ? header[2] : line);
+    if (!entry) continue;
+    const name = `${section}.${entry[1].toLowerCase()}`;
+    if (wanted.includes(name)) found.set(name, entry[2] === undefined ? true : unquoteConfigValue(entry[2]));
+  }
+  return found;
+}
+
+/** A config value as git reads a boolean: true, yes, on, or a non-zero integer. */
+function configTrue(value) {
+  if (value === true) return true;
+  if (typeof value !== "string") return false;
+  const v = value.trim();
+  return /^(?:true|yes|on)$/i.test(v) || (/^-?\d+$/.test(v) && Number(v) !== 0);
+}
+
+/** A git config value with its quotes, escapes and trailing `#`/`;` comment removed. */
+function unquoteConfigValue(raw) {
+  const ESCAPES = { n: "\n", t: "\t", b: "\b", "\\": "\\", '"': '"' };
+  let out = "";
+  let quoted = false;
+  let trailing = 0;
+  for (let i = 0; i < raw.length; i++) {
+    const c = raw[i];
+    if (c === "\\" && i + 1 < raw.length) {
+      out += ESCAPES[raw[++i]] ?? raw[i];
+      trailing = out.length;
+    } else if (c === '"') {
+      quoted = !quoted;
+      trailing = out.length;
+    } else if (!quoted && (c === "#" || c === ";")) {
+      break;
+    } else {
+      out += c;
+      if (quoted || !/\s/.test(c)) trailing = out.length;
+    }
+  }
+  return out.slice(0, trailing);
+}
+
+/**
  * The main checkout's WORK TREE a `git rev-parse --git-common-dir` answer
- * names: the answer's parent, resolved against `cwd`. `null` when the answer
- * is empty. No spawn, no throw.
+ * names, resolved against `cwd`. `null` when the answer is empty. No spawn,
+ * no throw.
+ *
+ * The rule, on the common dir `C`:
+ *   1. `C` declares `core.worktree` — in its own `config`, or in the
+ *      `config.worktree` that config turns on with `extensions.worktreeConfig`
+ *      (`git sparse-checkout` moves it there): that, resolved against `C` (it
+ *      may be relative or absolute). A submodule's git dir declares it
+ *      (`<super>/.git/modules/<name>`, `worktree = ../../../<name>`); git
+ *      answers the same `C` from the submodule and from a linked worktree of
+ *      it, so both name the submodule's work tree.
+ *   2. Otherwise `C`'s parent — every other layout: an ordinary clone, a
+ *      symlinked `.git`, the `.bare` layout. It is not a work tree in a bare
+ *      repository, nor in a `--separate-git-dir` clone, whose git dir declares
+ *      none; running a run from one of those is not supported.
  *
  * This is a different question from `resolveWorkspace()`'s, which asks where
  * a repository's stores live, and the two answers part for a `.git`
@@ -210,16 +305,26 @@ export function workspaceDirFromGitCommonDir(gitCommonDir, cwd = process.cwd(), 
  * checkout. A caller that runs `git status` in the main checkout, hashes its
  * files or guards writes into it asks this one. From a linked worktree of
  * such a checkout git answers with the link's target instead, so its parent
- * is not the checkout — a known limit of this formula. In a bare, submodule
- * or `--separate-git-dir` layout the parent is not a work tree at all;
- * running a run from one of those is not supported.
+ * is not the checkout — a known limit of this formula. A submodule's work
+ * tree and its stores part the same way: `.fleet/` is the workspace's, never
+ * this answer's, so a caller that keeps a file there asks `resolveWorkspace()`.
  *
- * `canonicalise: true` returns the realpath form, or the path as resolved
- * when it does not resolve.
+ * Not `--show-toplevel`: from a linked worktree git answers that worktree's
+ * root.
+ *
+ * A relative `core.worktree` is resolved against `C` as spelled, lexically,
+ * for the spelled answer, and against `C`'s realpath for `canonicalise: true`,
+ * which returns the realpath form, or the path as resolved when it does not
+ * resolve.
  */
 export function mainCheckoutDirFromGitCommonDir(gitCommonDir, cwd = process.cwd(), { canonicalise = false } = {}) {
   const common = String(gitCommonDir ?? "").trim();
   if (!common) return null;
-  const dir = dirname(resolve(cwd, common));
-  return canonicalise ? realpathOr(dir) : dir;
+  const spelled = resolve(cwd, common);
+  const declared = coreWorktreeOf(spelled);
+  if (declared === null) {
+    const dir = dirname(spelled);
+    return canonicalise ? realpathOr(dir) : dir;
+  }
+  return canonicalise ? realpathOr(resolve(realpathOr(spelled), declared)) : resolve(spelled, declared);
 }
