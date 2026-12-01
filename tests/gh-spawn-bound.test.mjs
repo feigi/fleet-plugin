@@ -337,7 +337,17 @@ function analyse(src, file) {
   }
   const dynamic = new Set();
   let dynamicAny = false;
-  for (const m of skel.matchAll(/(?<![\w$.])import\s*\(/g)) {
+  // The scan reads `import(` as a property call, not a dynamic import, when a
+  // `.` sits right before it, or a `.` then whitespace or line breaks. In that
+  // second form, a `.` after a digit or after another `.` is read as the end of
+  // a number literal or of a spread, so `1.` then a line break then
+  // `import(path)`, and `... import(path)`, stay detected. Each form has a
+  // known limit. The first misses an unspaced spread, `...import(path)`
+  // (#4547). The second refuses some property calls, in the safe direction: a
+  // `.` after an identifier ending in a digit (`a1. import(x)`), or after a
+  // number literal that already holds a `.` or an exponent (`1.5.`, `1..` or
+  // `1e5.`, then a line break, then `import(x)`).
+  for (const m of skel.matchAll(/(?<![\w$.])(?<!(?<![\d.])\.\s+)import\s*\(/g)) {
     const open = m.index + m[0].length - 1;
     const named = code.slice(open + 1, closing(skel, open)).trim().match(/^(["'])(\.\/[^"']+\.mjs)\1$/);
     if (named === null) dynamicAny = true;
@@ -2559,6 +2569,9 @@ test("the sweep refuses a gh timeout written in the module that declares an obje
     ["a destructuring target through a namespace import", importing(`[ns.CFG.ms] = [${ENV_MS}];`, ns), `ns.CFG.ms ${TARGET}`],
     ["a dynamic import of the declaring module", importing(`const { CFG } = await import("./common.mjs");`, ""), `import("./common.mjs")`],
     ["a dynamic import of a path it does not spell out", importing(`const m = await import(path);`, ""), "an import() of a path it does not spell out"],
+    ["a dynamic import after return", importing(`function load() { return import(path); }\nload();`, ""), "an import() of a path it does not spell out"],
+    ["a dynamic import after a number literal ending in a dot", importing(`const one = 1.\nimport(path);`, ""), "an import() of a path it does not spell out"],
+    ["a dynamic import after a spaced spread", importing(`const all = { ... import(path) };`, ""), "an import() of a path it does not spell out"],
     ["a named re-export", importing(`export { CFG } from "./common.mjs";`, ""), `an export … from "./common.mjs"`],
     ["a star re-export", importing(`export * from "./common.mjs";`, ""), `an export … from "./common.mjs"`],
     ["an export of the reading module's own object, written in another", {
@@ -2702,6 +2715,9 @@ test("the sweep accepts a gh timeout it can follow beside writes it need not", (
     "a dynamic import of a module that declares nothing it reads": importing(`const m = await import("./elsewhere.mjs");`, ""),
     "a call of a property named import, whose argument is not spelled out": importing(`o.import(name);`, ""),
     "a call of a property named import, spelling out the declaring module": importing(`o.import("./common.mjs");`, ""),
+    "a call of a property named import, with spaces around the dot": importing(`o . import(name);`, ""),
+    "a call of a property named import, spelling out the declaring module, with spaces around the dot": importing(`o . import("./common.mjs");`, ""),
+    "a call of a property named import, with the dot on its own line": importing(`o\n  .\n  import(name);`, ""),
     "a re-export of another module": importing(`export { Z } from "./elsewhere.mjs";`, ""),
     "an object that is not exported, in a module imported dynamically": {
       "y.mjs": `const m = await import("./x.mjs");\n`,
