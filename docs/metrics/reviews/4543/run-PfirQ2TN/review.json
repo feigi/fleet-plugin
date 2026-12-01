@@ -1,0 +1,70 @@
+{
+  "pr": 4543,
+  "head": "a5e47e70ac54186e4ecfe5571953e5a7004a31b0",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "tests",
+    "comments"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — `git status --porcelain -uall` printed 4 lines: ' M docs/metrics/tier-outcomes.tsv' and '?? docs/metrics/runs/2026-11-30T105625Z/{closeout.json,ledger.md,phase0.json,plugin-version}'. I only read from that directory and did not write there; the changes look like another agent's metrics output."
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv`, `?? docs/metrics/runs/2026-11-30T105625Z/closeout.json`, `?? docs/metrics/runs/2026-11-30T105625Z/ledger.md`, `?? docs/metrics/runs/2026-11-30T105625Z/phase0.json`, `?? docs/metrics/runs/2026-11-30T105625Z/plugin-version` (I did not write these: every command after the first `pwd` cd'd into scratch or the copy, so they come from the controller's metrics run)"
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv` and untracked docs/metrics/runs/2026-11-30T105625Z/{closeout.json,ledger.md,phase0.json,plugin-version}; I wrote nothing there (my commands ran in the snapshot and scratch copy; these look like controller metrics output)."
+    }
+  ],
+  "counts": {
+    "survived": 0,
+    "refuted": 0,
+    "unverified": 2,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4543/run-PfirQ2TN/snapshot-a5e47e70",
+  "survived": [],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "tests/workflow-action-pins.test.mjs",
+      "line": 147,
+      "claim": "No logic errors, missed cases or scope creep found: all five mutants listed in issue #4477 turn the suite red, each new case asserts the specific message the ticket requires, and the diff touches only the action-pin test file.",
+      "evidence": "In copy .../correctness/copy: baseline `node --test --test-reporter=tap tests/workflow-action-pins.test.mjs` → tests 13, fail 0. Mutants, one at a time and each restored: SHA=/^[0-9a-f]{7,40}$/ → `not ok 5 - a ref that is not exactly 40 lowercase hex characters reds as not pinned`, fail 1. SHA=/[0-9a-f]{40}/ → not ok 5, fail 1. SHA=/^[0-9a-fA-F]{40}$/ → not ok 5, fail 1. VERSION_COMMENT without ^ → `not ok 6 - a version comment that is not exactly vX.Y.Z reds...`, fail 1. VERSION_COMMENT without $ → not ok 6, fail 1. pr.diff contains only `diff --git a/tests/workflow-action-pins.test.mjs`.",
+      "suggested_fix": "None required. Optional: the comment-case RegExp puts JSON.stringify(bad) in unescaped, so the `.` in `v5.1.0` matches any character. That is harmless here (it only loosens the match on the expected message) but could be escaped for strictness.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/workflow-action-pins.test.mjs",
+      "line": 160,
+      "claim": "The new 'exactly vX.Y.Z' test does not kill a VERSION_COMMENT mutant that makes the leading `v` optional, so a comment like `# 5.1.0` is never shown to red.",
+      "evidence": "red: n/a (survivor). Mutant `const VERSION_COMMENT = /^v?\\d+\\.\\d+\\.\\d+$/;` in the copy → `node --test tests/workflow-action-pins.test.mjs` exit 0, tests 13 pass 13 fail 0 (survived); baseline unmutated → exit 0, tests 13 pass 13. The other 8 mutants were killed: the 5 SHA mutants (no ^, no $, {7,40}, [0-9a-fA-F], /i) each failed 'a ref that is not exactly 40 lowercase hex characters reds as not pinned, naming the ref' and the 3 VERSION mutants (no ^, no $, optional -suffix) each failed 'a version comment that is not exactly `vX.Y.Z` reds, with text after it or before it'; each was run narrowed, 1 fail of 13. Equivalent mutant `[0-9]` for `\\d` stayed green, as it should.",
+      "suggested_fix": "Add a bad comment without the leading v (e.g. `5.1.0`) to the `bad` list in the version-comment test.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

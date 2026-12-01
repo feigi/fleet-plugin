@@ -1,0 +1,28 @@
+{
+  "head": "8ada273b7c881e65c9a7d97a7a79e36c0942e97d",
+  "run": "run-Zgp14Rbh",
+  "entries": [
+    {
+      "bucket": "unverified",
+      "index": 0,
+      "scope": "in",
+      "claimKind": "shape",
+      "disposition": "defer",
+      "issue": 4540,
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4536/fix-4c0EeDcs/u0/verdict.json",
+      "remedyFiles": [],
+      "reason": "Below the claim bar (claimKind shape): the claim alleges no wrong behavior, only that the PR test is already correct, and its suggested fix is none, so nothing exists to apply. In-scope suggestion; one refuter dispatched, verdict refuted=false: the claim that the PR test kills every quote-handling USES mutant except the out-of-scope mismatched-quote one measured true. The claim asserts the PR is correct and its suggested fix is none, so nothing to apply; recorded on the suggestion-band record #4540."
+    },
+    {
+      "bucket": "unverified",
+      "index": 1,
+      "scope": "in",
+      "claimKind": "shape",
+      "disposition": "defer",
+      "issue": 4540,
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4536/fix-4c0EeDcs/u1/verdict.json",
+      "remedyFiles": [],
+      "reason": "Below the claim bar (claimKind shape): the claim alleges no wrong behavior, only that the PR test is already correct, and its suggested fix is none, so nothing exists to apply. In-scope suggestion; one refuter dispatched, verdict refuted=false: no-quote, double-only, single-only and no-backreference mutants red the new test and the backreference-loosening mutant stays green. The claim asserts the PR test is correct and carries no suggested fix, so nothing to apply; recorded on the suggestion-band record #4540."
+    }
+  ]
+}

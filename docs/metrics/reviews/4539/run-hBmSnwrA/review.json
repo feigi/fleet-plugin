@@ -1,0 +1,56 @@
+{
+  "pr": 4539,
+  "head": "206ecc35a75495b142fcb66f9d937362dcfb5352",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": false,
+    "reason": "`node --test tests/*.test.mjs` produced no counts — the shared test run crashed, hit its deadline, or printed no summary (The suite command was not run to completion, and I have no TEST_RUN_EXIT value. Every bash call failed before running anything, with 'Extension /Users/chris/.omp/plugins/node_modules/@xynogen/pix-optimizer/src/index.ts failed: undefined is not an object (evaluating ctx.ui.theme.fg)'. The first call was the single launch of the fleet-run block. The log at /Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4539/run-hBmSnwrA/test-run.log does not exist, which suggests the shell never reached the redirect, so no suite run started. I did not retry the command, because the assignment allows exactly one launch. No counts are reported. The bash tool needs its extension fixed before this step can run.) — a failed run, not a pass"
+  },
+  "dimensionsRun": [
+    "correctness",
+    "tests",
+    "comments"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "comments",
+      "state": "missing",
+      "line": null
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — untracked docs/metrics/runs/2026-11-30T105625Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I did not create these. I never wrote into that directory; bash was broken, so I worked through eval."
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ?? docs/metrics/runs/2026-11-30T105625Z/closeout.json, ?? docs/metrics/runs/2026-11-30T105625Z/ledger.md, ?? docs/metrics/runs/2026-11-30T105625Z/phase0.json, ?? docs/metrics/runs/2026-11-30T105625Z/plugin-version. I did not create these: my only commands in that directory were `pwd` and this status check, and every write went to .../correctness/."
+    }
+  ],
+  "counts": {
+    "survived": 0,
+    "refuted": 0,
+    "unverified": 1,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4539/run-hBmSnwrA/snapshot-206ecc35",
+  "survived": [],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "tests/gh-spawn-bound.test.mjs",
+      "line": 2364,
+      "claim": "Both new tests discriminate: removing the visited-set check, removing the parent walk, and weakening the check to a self-parent check each produce a valid red in the named test or tests. The unmutated tree is green.",
+      "evidence": "red (M1, drop `!seen.has(cls)`): node --test --test-name-pattern='ring|cyclic' tests/gh-spawn-bound.test.mjs → exit 1, fail 1 incl 'a cyclic or self `extends` is walked once…' (~10.2s vm timeout); baseline: same cmd → exit 0, tests 3, pass 3, fail 0, cancelled 0, that test pass. red (M2, `cls = undefined` in the loop step, so no parent walk): same cmd → exit 1, fail 1 incl 'a ring of `extends` is no reason to stop looking…'; baseline: same cmd → exit 0, that test pass. red (M3, check only `cls !== byName.get(cls.parent)`): same cmd → exit 1, fail 2 incl both new tests; baseline: same cmd → exit 0, both pass. No mutation hung the runner, because the vm timeout converts a hang into a failure.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

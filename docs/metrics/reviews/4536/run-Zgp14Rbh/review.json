@@ -1,0 +1,69 @@
+{
+  "pr": 4536,
+  "head": "8ada273b7c881e65c9a7d97a7a79e36c0942e97d",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": false,
+    "reason": "`node --test tests/*.test.mjs` produced no counts — the shared test run crashed, hit its deadline, or printed no summary (The suite command hit its 3600s command deadline (bg_101: '[Command timed out after 3600 seconds]') and was killed before it echoed TEST_RUN_EXIT, so no exit code was captured. The log did print the runner summary (tests 8584, pass 8581, fail 0, cancelled 3, skipped 0), but the command deadline was hit, so per the dispatch those counts are omitted. The log also shows three test files (tests/fleet-tick.test.mjs, tests/phase0.test.mjs, tests/pull.test.mjs) failing with 'Promise resolution is still pending but the event loop has already resolved' after roughly 2400-2750s each. The suite was not rerun, as instructed.) — a failed run, not a pass"
+  },
+  "dimensionsRun": [
+    "correctness",
+    "tests",
+    "comments"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ?? docs/metrics/runs/2026-11-30T105625Z/{closeout.json,ledger.md,phase0.json,plugin-version} (untracked, not mine)"
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ?? docs/metrics/runs/2026-11-30T105625Z/{closeout.json,ledger.md,phase0.json,plugin-version}. These untracked files come from the review controller's own metrics. I did not create them."
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — `?? docs/metrics/runs/2026-11-30T105625Z/closeout.json`, `?? docs/metrics/runs/2026-11-30T105625Z/ledger.md`, `?? docs/metrics/runs/2026-11-30T105625Z/phase0.json`, `?? docs/metrics/runs/2026-11-30T105625Z/plugin-version` (I did not write these; my only commands in that directory were `pwd` and this `git status`, so these look like the controller's own run-metrics output)."
+    }
+  ],
+  "counts": {
+    "survived": 0,
+    "refuted": 0,
+    "unverified": 2,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4536/run-Zgp14Rbh/snapshot-8ada273b",
+  "survived": [],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "tests/workflow-action-pins.test.mjs",
+      "line": 166,
+      "claim": "The new test kills every USES quote-handling mutant tried except one that reads mismatched quotes (`\"owner/x@v5'`), and that case is explicitly out of scope for #4475, so this PR has no defect and no scope creep.",
+      "evidence": "In my measure-copy: baseline `node --test --test-reporter=tap tests/workflow-action-pins.test.mjs` → tests 11 pass 11 fail 0. M1 `()([^\\s\"'#]+)` → fail 1 'not ok 8 - a quoted tag ref reds like an unquoted one…'. M2 `([\"]?)…\\1` → fail 1 (same test). M3 `([']?)…\\1` → fail 1. M4 `([\"']?)([^\\s\"'#]+)` (no \\1) → fail 1. M5 `()([^\\s#]+)\\1` → fail 2 (not ok 8 and not ok 11). M6 `[\"']?([^\\s\"'#]+)[\"']?` with the destructure adjusted → tests 11 pass 11 fail 0 (survives).",
+      "suggested_fix": "None needed for this ticket. If mismatched quotes are ever brought into scope, it belongs in a separate ticket, as #4475's Out-of-scope list says.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/workflow-action-pins.test.mjs",
+      "line": 166,
+      "claim": "The new test discriminates both quote styles: a regex without quote handling, or with only double or only single quotes, turns it red, and a backreference-loosening mutant leaves it green.",
+      "evidence": "red: node --test tests/workflow-action-pins.test.mjs --test-name-pattern=\"quoted tag ref\" → exit non-zero, fail 1 incl 'a quoted tag ref reds like an unquoted one, in double quotes and in single quotes' (no-quote mutant; the dq-only and sq-only mutants also showed ✖ for it); baseline: same cmd → pass 11 fail 0, test pass. Exit codes were not captured because the pipeline masked them; the pass/fail counts were.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

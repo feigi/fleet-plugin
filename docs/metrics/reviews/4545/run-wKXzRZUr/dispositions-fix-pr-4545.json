@@ -1,0 +1,57 @@
+{
+ "head": "73df54ea81aea18f93b37b82f2849ce67dd6cd78",
+ "run": "run-wKXzRZUr",
+ "entries": [
+  {
+   "bucket": "unverified",
+   "index": 0,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "issue": 4549,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4545/fix-soc0rrG1/u0/verdict.json",
+   "reason": "refuted: inner (?<![\\d.]) -> (?<![\\w.]) survives both named tests and the whole file; residual (no accepted case pins o. import(name)) filed open as #4548"
+  },
+  {
+   "bucket": "unverified",
+   "index": 1,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4545/fix-soc0rrG1/u1/verdict.json",
+   "reason": "refuter let it survive; comment above the regex now names both known limits"
+  },
+  {
+   "bucket": "unverified",
+   "index": 2,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "reason": "remedy-worse",
+   "issue": 4547,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4545/fix-soc0rrG1/u2/verdict.json",
+   "remedyFiles": [
+    "tests/gh-spawn-bound.test.mjs"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 3,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4545/fix-soc0rrG1/u3/verdict.json",
+   "reason": "refuter let it survive: all five mutants killed against a green baseline; the claim needs no change"
+  },
+  {
+   "bucket": "unverified",
+   "index": 4,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "issue": 4549,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4545/fix-soc0rrG1/u4/verdict.json",
+   "reason": "refuted: the PR body's per-file and mutation measurements reproduce in the refuter's copy"
+  }
+ ]
+}

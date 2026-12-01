@@ -1,0 +1,41 @@
+{
+ "head": "f7cfbe8d23021dd76ae77acdc5a9b1e4deafdeda",
+ "run": "run-BVjIsAIp",
+ "entries": [
+  {
+   "bucket": "unverified",
+   "index": 0,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "reason": "in-scope suggestion; its refuter was inconclusive (no valid green baseline), so refuted stayed true; recorded on the suggestion-band record",
+   "issue": 4552,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4546/fix-O9F6eCR4/u0/verdict.json",
+   "remedyFiles": [
+    "tests/phase0.test.mjs"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 1,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "reason": "in-scope suggestion; its refuter settled no kill through the Test entrypoint, so refuted stayed true; recorded on the suggestion-band record, residual filed open as #4551",
+   "issue": 4552,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4546/fix-O9F6eCR4/u1/verdict.json",
+   "remedyFiles": [
+    "tests/phase0.test.mjs"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 2,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "reason": "refuter let it survive; PR body corrected with gh pr edit",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4546/fix-O9F6eCR4/u2/verdict.json"
+  }
+ ]
+}

@@ -1,0 +1,26 @@
+{
+  "head": "a5e47e70ac54186e4ecfe5571953e5a7004a31b0",
+  "run": "run-PfirQ2TN",
+  "entries": [
+    {
+      "bucket": "unverified",
+      "index": 0,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "reason": "refuter inconclusive (both narrowed entrypoint runs hit the 900s deadline under host load), so refuted stays true; the claim asks for no change; filed on the suggestion-band record",
+      "issue": 4550,
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4543/fix-MRLF85HP/unverified-0/verdict.json",
+      "remedyFiles": ["tests/workflow-action-pins.test.mjs"]
+    },
+    {
+      "bucket": "unverified",
+      "index": 1,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4543/fix-MRLF85HP/unverified-1/verdict.json",
+      "remedyFiles": ["tests/workflow-action-pins.test.mjs"]
+    }
+  ]
+}
