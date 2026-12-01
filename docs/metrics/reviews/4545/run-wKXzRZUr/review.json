@@ -1,0 +1,103 @@
+{
+  "pr": 4545,
+  "head": "73df54ea81aea18f93b37b82f2849ce67dd6cd78",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": false,
+    "reason": "`node --test tests/*.test.mjs` produced no counts — the shared test run crashed, hit its deadline, or printed no summary (Suite ran once to completion (TEST_RUN_EXIT=1, wall 2597.53s, after SUITE_SLOT_WAIT_MS=644621). The log shows failing tests (e.g. tests/fleet-tick.test.mjs: 'CLI: --apply's reread after a tier verdict asks the same bounded count again' and '... keeps the mapped ready-to-merge string', both timed out after 60000ms; tests/recipe-check.test.mjs:521 'the safety net of the signal helper stops a command that names its group only after the marker deadline', AssertionError 'the helper left the sleep running'). The log contains no summary block with counts (no '# tests'/'# pass'/'# fail' lines), so no counts are reported. Log: /Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4545/run-wKXzRZUr/test-run.log) — a failed run, not a pass"
+  },
+  "dimensionsRun": [
+    "correctness",
+    "tests",
+    "comments"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/tier-outcomes.tsv; ?? docs/metrics/runs/2026-11-30T105625Z/{closeout.json,ledger.md,phase0.json,plugin-version} (more may be listed beyond the 5 lines I viewed). I did not create these: my only write was a throwaway /tmp/r.mjs, which I removed, and the files look like fleet metrics output from other agents."
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/tier-outcomes.tsv; ?? docs/metrics/runs/2026-11-30T105625Z/{closeout.json,ledger.md,phase0.json,plugin-version} (I did not write these; they match the controller's own metrics output)."
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv`, `?? docs/metrics/runs/2026-11-30T105625Z/closeout.json`, `?? docs/metrics/runs/2026-11-30T105625Z/ledger.md`, `?? docs/metrics/runs/2026-11-30T105625Z/phase0.json`, `?? docs/metrics/runs/2026-11-30T105625Z/plugin-version`. None of these were written by this review: its only commands that ran in that directory were `pwd` and a read-only `git remote get-url`/`git status`, and every write went to correctness/."
+    }
+  ],
+  "counts": {
+    "survived": 0,
+    "refuted": 0,
+    "unverified": 5,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4545/run-wKXzRZUr/snapshot-73df54ea",
+  "survived": [],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "tests/gh-spawn-bound.test.mjs",
+      "line": 340,
+      "claim": "The PR regex meets every acceptance criterion in #4532, and each part of the nested lookbehind is held by a test. Without the fix the new accepted cases fail. With the bare `(?<!\\.\\s*)` the number-literal refused case fails. Dropping `\\d` or `.` from the inner lookbehind, or widening to `(?<![\\w$.]\\s*)`, also turns the refused test red.",
+      "evidence": "Mutation runs in the copy with `node --test --test-name-pattern='the sweep (accepts a gh timeout it can follow beside writes|refuses a gh timeout written in the module that declares)' tests/gh-spawn-bound.test.mjs`. PR regex: pass 2 fail 0 EXIT=0. Pre-PR `(?<![\\w$.])import\\s*\\(`: the accepts test fails, EXIT=1. Bare `(?<!\\.\\s*)(?<![\\w$])`: the refuses test fails, EXIT=1. no-digit `(?<![.])`: the refuses test fails. no-dot `(?<![\\d])`: the refuses test fails. `(?<![\\w$.]\\s*)`: the refuses test fails. The only survivor is `\\.\\s*` in place of `\\.\\s+`, which matches exactly the same text because the first lookbehind already covers zero whitespace. Whole file in the copy: tests 28 pass 28 fail 0.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/gh-spawn-bound.test.mjs",
+      "line": 340,
+      "claim": "The digit-before-dot heuristic counts more property calls as dynamic imports than the one known limit the brief names (`a1. import(x)`). `1.5.\\nimport(x)`, `1..\\nimport(x)` and `1e5.\\nimport(x)` are all property calls in Node, yet the sweep refuses them as an import() of a path it does not spell out. The error is in the safe direction, and no plugin script uses these spellings today.",
+      "evidence": "probe.mjs on the PR regex over lex(src).skel: `a1. import(x);`, `x = 1.5.\\nimport(x);`, `x = 1..\\nimport(x);` and `x = 1e5.\\nimport(x);` all come out as dyn when prop is wanted. `x = 1n.\\nimport(x);` comes out as prop, which is correct. Node fixture with `Number.prototype.import` defined printed `prop:x prop:x prop:x prop:x` for `1.5.\\nimport(\"x\")`, `1..\\nimport(\"x\")`, `1e5.\\nimport(\"x\")` and `a1. import(\"x\")`, then `dyn after 1.` for `const one = 1.\\nimport(\"node:path\")`. The whole gh-spawn-bound file stays green (28/28), so no real script hits these spellings.",
+      "suggested_fix": "No code change needed. Note the limit in one comment beside the regex, naming a `.` right after a digit-ending identifier or after a numeric literal that already holds a `.`/exponent. The nested lookbehind is opaque without it.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/gh-spawn-bound.test.mjs",
+      "line": 340,
+      "claim": "`{ ...import(path) }` with no space after the spread is still missed as a dynamic import, because the first lookbehind rejects the `.` right before `import`. This gap existed before the PR, and #4532 puts it explicitly out of scope, so it is not scope creep or a regression. It is the only spelling in the probe set where the scan errs toward accepting something unsafe.",
+      "evidence": "probe.mjs: `const all = { ...import(path) };` comes out as prop under the PR regex, the pre-PR regex and the bare regex alike. `const all = { ... import(path) };` and `[ ...\\n import(path) ]` come out as dyn under the PR regex. The issue's Agent Brief, Out of scope: '`...import(x)` with no space after the spread, which today's regex already skips.'",
+      "suggested_fix": "Leave it out of this PR. If not already tracked, file a follow-up: `(?<![\\w$])(?<!(?<!\\.)\\.)` together with an explicit spread alternative would catch it.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/gh-spawn-bound.test.mjs",
+      "claim": "The new guard is discriminated by the added cases: each of 5 mutants of the lookbehind turns a named test red, and the unmutated tree is green.",
+      "evidence": "red: node --test --test-name-pattern='the sweep (refuses a gh timeout written|accepts a gh timeout it can follow)' tests/gh-spawn-bound.test.mjs → exit 1, fail 1 incl 'the sweep refuses a gh timeout written in the module that declares an object or in one that imports it' (mutants: no \\d, no .) and 'the sweep accepts a gh timeout it can follow beside writes it need not' (mutants: no \\s+, no guard, ` +` instead of \\s+); baseline: same cmd → exit 0, both tests pass, tests 2, cancelled 0",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "claim": "PR body: the '27 of 28 pass' mutation measurements, and the claim that ./agent-test through recipe-check.mjs is green, were not independently re-run here. I could only confirm that the file has 28 top-level tests and that the shipped regex behaves as described.",
+      "evidence": "grep -c '^test(' tests/gh-spawn-bound.test.mjs printed 28. A node probe of the shipped regex gave: 'o . import(n)' 0 matches, 'o\\n  .\\n  import(n)' 0, '1.\\nimport(p)' 1, '{ ... import(p) }' 1, 'a1. import(x)' 1 (the stated known limit), 'return import(p)' 1. The shared suite run is unusable: it exited 1 with no counts, after timeouts in fleet-tick and recipe-check tests that this diff does not touch.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

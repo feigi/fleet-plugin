@@ -1,0 +1,246 @@
+{
+  "head": "d5b6c1cbecec4b2c39359fc5796ab1fdc7c6c5cf",
+  "run": "run-z8SHgBA3",
+  "entries": [
+    {
+      "bucket": "survived",
+      "index": 0,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "remedyFiles": [
+        "plugin/scripts/git-env.mjs",
+        "tests/submodule-main-checkout.test.mjs",
+        "tests/support/git-layouts.mjs"
+      ],
+      "charge": "unmet"
+    },
+    {
+      "bucket": "survived",
+      "index": 1,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "remedyFiles": [
+        "plugin/scripts/instruments.sh"
+      ],
+      "charge": "none",
+      "chargeReason": "defect-outside-acceptance"
+    },
+    {
+      "bucket": "survived",
+      "index": 2,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "remedyFiles": [
+        "plugin/scripts/instruments.sh"
+      ],
+      "charge": "none",
+      "chargeReason": "defect-outside-acceptance"
+    },
+    {
+      "bucket": "survived",
+      "index": 3,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "remedyFiles": [
+        "plugin/scripts/instruments.sh"
+      ],
+      "charge": "none",
+      "chargeReason": "defect-outside-acceptance"
+    },
+    {
+      "bucket": "survived",
+      "index": 4,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "remedyFiles": [
+        "tests/submodule-main-checkout.test.mjs"
+      ],
+      "charge": "none",
+      "chargeReason": "defect-outside-acceptance"
+    },
+    {
+      "bucket": "survived",
+      "index": 5,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "remedyFiles": [
+        "tests/submodule-main-checkout.test.mjs"
+      ],
+      "charge": "none",
+      "chargeReason": "defect-outside-acceptance"
+    },
+    {
+      "bucket": "survived",
+      "index": 6,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "remedyFiles": [
+        "docs/research/external-assumptions/tracker-node.md",
+        "docs/research/external-assumptions.md"
+      ],
+      "charge": "none",
+      "chargeReason": "not-the-implementers-text"
+    },
+    {
+      "bucket": "unverified",
+      "index": 0,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4553/fix-MMgSeCX8/u0/verdict.json",
+      "remedyFiles": [
+        "plugin/scripts/instruments.sh"
+      ]
+    },
+    {
+      "bucket": "unverified",
+      "index": 1,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4553/fix-MMgSeCX8/u1/verdict.json",
+      "remedyFiles": [
+        "plugin/scripts/git-env.mjs"
+      ],
+      "issue": 4555,
+      "reason": "refuted: documented no-throw contract; every shipped caller's git rev-parse dies on the same unreadable config first"
+    },
+    {
+      "bucket": "unverified",
+      "index": 2,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4553/fix-MMgSeCX8/u2/verdict.json",
+      "remedyFiles": [
+        "tests/submodule-main-checkout.test.mjs"
+      ],
+      "issue": 4555,
+      "reason": "refuted: refuter undecided under the run rules (entrypoint run not narrowed, unmutated full suite not green), so its verdict stayed refuted=true; the claim reproduced on direct runs"
+    },
+    {
+      "bucket": "unverified",
+      "index": 3,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4553/fix-MMgSeCX8/u3/verdict.json",
+      "remedyFiles": [
+        "plugin/scripts/instruments.sh"
+      ]
+    },
+    {
+      "bucket": "unverified",
+      "index": 4,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4553/fix-MMgSeCX8/u4/verdict.json",
+      "remedyFiles": [
+        "tests/merge-gate.test.mjs"
+      ]
+    },
+    {
+      "bucket": "unverified",
+      "index": 5,
+      "scope": "in",
+      "claimKind": "shape",
+      "disposition": "defer",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4553/fix-MMgSeCX8/u5/verdict.json",
+      "remedyFiles": [
+        "plugin/scripts/main-checkout.mjs"
+      ],
+      "issue": 4555,
+      "reason": "refuted: the submodule and symlinked-.git tests go red when either call site passes the work tree"
+    },
+    {
+      "bucket": "unverified",
+      "index": 6,
+      "scope": "in",
+      "claimKind": "shape",
+      "disposition": "defer",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4553/fix-MMgSeCX8/u6/verdict.json",
+      "remedyFiles": [
+        "plugin/scripts/git-env.mjs"
+      ],
+      "issue": 4555,
+      "reason": "refuted: names no defect (its suggested fix is 'None required')"
+    },
+    {
+      "bucket": "unverified",
+      "index": 7,
+      "scope": "in",
+      "claimKind": "shape",
+      "disposition": "defer",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4553/fix-MMgSeCX8/u7/verdict.json",
+      "remedyFiles": [
+        "plugin/scripts/main-checkout.mjs"
+      ],
+      "issue": 4555,
+      "reason": "refuted: names no defect; every caller checks ok first"
+    },
+    {
+      "bucket": "unverified",
+      "index": 8,
+      "scope": "in",
+      "claimKind": "shape",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4553/fix-MMgSeCX8/u8/verdict.json",
+      "remedyFiles": [
+        "plugin/scripts/main-checkout.mjs"
+      ]
+    },
+    {
+      "bucket": "unverified",
+      "index": 9,
+      "scope": "in",
+      "claimKind": "shape",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4553/fix-MMgSeCX8/u9/verdict.json",
+      "remedyFiles": [
+        "tests/support/git-layouts.mjs"
+      ]
+    },
+    {
+      "bucket": "unverified",
+      "index": 10,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4553/fix-MMgSeCX8/u10/verdict.json",
+      "remedyFiles": [
+        "plugin/scripts/git-env.mjs",
+        "tests/submodule-main-checkout.test.mjs"
+      ]
+    },
+    {
+      "bucket": "unverified",
+      "index": 11,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4553/fix-MMgSeCX8/u11/verdict.json",
+      "remedyFiles": [
+        "tests/support/git-layouts.mjs"
+      ]
+    },
+    {
+      "bucket": "unverified",
+      "index": 12,
+      "scope": "in",
+      "claimKind": "shape",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4553/fix-MMgSeCX8/u12/verdict.json",
+      "remedyFiles": [
+        "plugin/scripts/main-checkout.mjs"
+      ]
+    }
+  ]
+}

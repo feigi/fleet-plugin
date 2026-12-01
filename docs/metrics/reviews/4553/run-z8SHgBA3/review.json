@@ -1,0 +1,386 @@
+{
+  "pr": 4553,
+  "head": "d5b6c1cbecec4b2c39359fc5796ab1fdc7c6c5cf",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "types",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv` and untracked docs/metrics/runs/2026-11-30T105625Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I wrote nothing there; these are the controller's own run-metrics files, not mine."
+    },
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/tier-outcomes.tsv' and '?? docs/metrics/runs/2026-11-30T105625Z/{closeout.json,ledger.md,phase0.json,plugin-version}'. I did not write these (my commands were reads only); they are another agent's run-metrics output."
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv` and untracked docs/metrics/runs/2026-11-30T105625Z/{closeout.json,ledger.md,phase0.json,plugin-version,...} (only the first 5 lines were read). None of these came from my commands: I only ran `cd` into scratch dirs, the diff read, and `git status`."
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv`, `?? docs/metrics/runs/2026-11-30T105625Z/{closeout.json,ledger.md,phase0.json,plugin-version}`. These look like the controller's own run files from its 2026-11-30T105625Z run. No command of mine wrote there: every command after the first `pwd` changed into the snapshot or into the scratch dir."
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv`, `?? docs/metrics/runs/2026-11-30T105625Z/{closeout.json,ledger.md,phase0.json,plugin-version}`; I did not write these (I never wrote in that checkout), they look like the fleet controller's run metrics."
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv`, `?? docs/metrics/runs/2026-11-30T105625Z/closeout.json`, `?? docs/metrics/runs/2026-11-30T105625Z/ledger.md`, `?? docs/metrics/runs/2026-11-30T105625Z/phase0.json`, `?? docs/metrics/runs/2026-11-30T105625Z/plugin-version`. This pass did not write them: its only writes were under …/run-z8SHgBA3/simplify/ (copy, copy2, probe, probe2, files.txt). They look like a run's closeout metrics output."
+    }
+  ],
+  "counts": {
+    "survived": 7,
+    "refuted": 0,
+    "unverified": 13,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4553/run-z8SHgBA3/snapshot-d5b6c1cb",
+  "survived": [
+    {
+      "severity": "important",
+      "file": "plugin/scripts/git-env.mjs",
+      "line": 210,
+      "claim": "`coreWorktreeOf` reads only `<common>/config`. When a submodule has `extensions.worktreeConfig` on, which `git sparse-checkout` turns on by itself, git moves `core.worktree` into `<common>/config.worktree`. For such a submodule `mainCheckoutDirFromGitCommonDir` falls back to `dirname()` and again returns `<super>/.git/modules`, the exact bug #4535 reports.",
+      "evidence": "Setup in correctness/probe1: `git submodule add <sub> s`, then in s `git sparse-checkout set d`. After that `.git/modules/s/config` has no `worktree =` line and gains `[extensions] worktreeConfig = true`; `.git/modules/s/config.worktree` holds `[core] worktree = ../../../s`. Running the copy's code from super/s: `mainCheckoutDirFromGitCommonDir(git rev-parse --git-common-dir)` -> `.../probe1/super/.git/modules`. `node main-checkout.mjs --root` -> `.../super/.git/modules`, exit 0. `git -C <that> status` -> `fatal: this operation must be run in a work tree`, the same failure the ticket quotes. merge-gate passes this root to instruments.sh --repo and main-gain, and member-write-guard protects it. The repo already tests this config.worktree pattern for #2040 (tests/no-undo-audit.test.mjs:2465, reap.test.mjs:1530, worktree-probe.test.mjs:406), but no #4535 fixture covers it: `rg -i 'worktreeConfig|config\\.worktree' tests plugin/scripts` finds nothing under the new tests or git-env.mjs.",
+      "suggested_fix": "When `<C>/config` has `extensions.worktreeConfig` true, read `core.worktree` from `<C>/config.worktree` first; it overrides `<C>/config`, as git does. Add a sparse-checkout or worktreeConfig submodule fixture to tests/submodule-main-checkout.test.mjs.",
+      "dimension": "correctness",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Reproduced on the snapshot. I added a submodule and ran `git sparse-checkout set d` in it. `.git/modules/s/config` then had `worktreeConfig = true` and no `worktree =` line, and `config.worktree` held `core.worktree = ../../../s`. `node snapshot/plugin/scripts/main-checkout.mjs --root`, run from super/s, printed `.../super/.git/modules` and exited 0, although the real toplevel is `.../super/s`. This was a direct run of the snapshot script, not the test suite, so there is no red/baseline evidence line. CWD-AUDIT: clean /Users/chris/dev/fleet-plugin"
+        },
+        {
+          "refuted": false,
+          "reason": "Reproduced with git 2.54.0 against the snapshot code. After `git sparse-checkout set d` in a submodule, <super>/.git/modules/s/config has no worktree line and gains extensions.worktreeConfig=true; config.worktree holds core.worktree=../../../s. Running mainCheckoutDirFromGitCommonDir on `git rev-parse --git-common-dir` from super/s returned <super>/.git/modules, the buggy result. coreWorktreeOf reads only `config`, so nothing else handles it. CWD-AUDIT: clean /Users/chris/dev/fleet-plugin"
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/instruments.sh",
+      "line": 584,
+      "claim": "Before this PR, a wrong `--repo` that is not a work tree failed loudly. instruments.sh now runs `cd \"$where\" && node fleet-dir-path.mjs`, and from inside a superproject's git dir (`<super>/.git/modules`) that resolves to the SUPERPROJECT's workspace. A submodule whose main checkout resolves wrong, as in the finding above, is then silently judged against the superproject's `.fleet/instruments.sha` and exits 0.",
+      "evidence": "In correctness/probe1 I ran `cd super && sh copy/plugin/scripts/instruments.sh --pin` (pinned 3911e9db…, exit 0). Then `sh instruments.sh --repo probe1/super/.git/modules` printed `3911e9db…` and exited 0. That is the superproject's baseline. `fleet-dir-path.mjs` run from `super/.git/modules` printed `.../super/.fleet`. With the same argument, the old code `git -C \"$repo\" rev-parse --show-toplevel` dies with \"not inside a git checkout\", the error the ticket quotes, so no wrong baseline was read.",
+      "suggested_fix": "Make sure `--repo` names a work tree before resolving the workspace. For example, run `git -C \"$repo\" rev-parse --is-inside-work-tree` and refuse on `false` or an error, so a misresolved main checkout still fails loudly instead of borrowing an enclosing repository's baseline.",
+      "dimension": "correctness",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Reproduced in my own copy: after `instruments.sh --pin` in a fresh super repo (pinned 3911e9db…, exit 0), `instruments.sh --repo <super>/.git/modules` (dir created with mkdir) printed 3911e9db… and exited 0. From that dir, `git rev-parse --show-toplevel` fails with 'must be run in a work tree', so the old code would die. The git-common-dir resolves to the superproject's .git, which confirms the wrong-baseline path. I did not run the pre-PR script; the old behavior is inferred from the show-toplevel failure. Not a test-based kill. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/tier-outcomes.tsv; ?? docs/metrics/runs/2026-11-30T105625Z/{closeout.json,ledger.md,phase0.json,plugin-version} (controller's own metrics, not written by me)"
+        },
+        {
+          "refuted": false,
+          "reason": "Reproduced in my own fixture. From `<super>/.git/modules`, fleet-dir-path.mjs prints `<super>/.fleet`, while `git rev-parse --show-toplevel` fails with 'must be run in a work tree'. `instruments.sh --repo .git/modules` then looks up the superproject's `.fleet/instruments.sha` instead of dying with 'not inside a git checkout'. My fixture had no pin, so it exited 2 with 'no baseline'. I did not rerun the pinned exit-0 case; the claim's evidence covers it, and with a pin the lookup would succeed. The new code does resolve a non-work-tree `--repo` to the superproject's baseline, and the old code would have rejected it. Nothing else in instruments.sh line 187 onward guards against this. The reported line 584 does not exist (the file has 416 lines); the code is at 187. CWD-AUDIT: not run, since bash tool was broken; I wrote only under the scratch dir and ran only read-only commands elsewhere."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/instruments.sh",
+      "line": 185,
+      "claim": "The new `here=$(cd \"$(dirname \"$0\")\" && pwd)` and `fleet=$(cd \"$where\" … && node …)` calls do not clear CDPATH, though this file guards against it at lines 210 and 218 (`CDPATH='' cd -P`). With CDPATH set, `cd` prints the directory to stdout and it ends up in the captured value. A relative script path then breaks instruments.sh completely, and a relative `--repo` yields a two-line baseline path.",
+      "evidence": "`cd copy && CDPATH=\".:$HOME\" sh plugin/scripts/instruments.sh --repo <abs copy>` fails with `instruments: … is not inside a git checkout — cannot locate the baseline (node:internal/modules/cjs/loader … throw err`. `here` held two lines, so node could not load fleet-dir-path.mjs, and the error names the wrong cause. A control run, `CDPATH=\".:$HOME\" sh -c 'x=$(cd plugin/scripts && pwd); printf \"[%s]\\n\" \"$x\"'`, prints two lines. Relative `--repo`: `cd probe1/elsewhere && CDPATH=probe1 sh instruments.sh --repo super` prints `no baseline at …/probe1/super<NEWLINE>…/super/.fleet/instruments.sha`. With --pin, the same input would run `mkdir -p` on that newline path. The old code (`git -C \"$repo\"`) had no `cd`. merge-gate and phase0 pass absolute paths, so the gate itself is not affected; manual or relative invocations are.",
+      "suggested_fix": "Use the file's own convention on both lines: `here=$(CDPATH='' cd -P \"$(dirname \"$0\")\" && pwd -P)` and `fleet=$(CDPATH='' cd \"$where\" 2>/dev/null && node …)`; the `why=` retry needs the same change.",
+      "dimension": "correctness",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Ran in the snapshot: `CDPATH=\".:$HOME\" sh plugin/scripts/instruments.sh --repo <abs>` fails with 'not inside a git checkout ... Cannot find module .../plugin/scripts\\n...' (here held two lines). Control `x=$(cd plugin/scripts && pwd)` under that CDPATH prints two lines. Code at line 185-187 lacks CDPATH='' while lines 210/218 have it. Did not run the relative --repo case separately. CWD-AUDIT: not run (no writes made in /Users/chris/dev/fleet-plugin; only read-only commands)."
+        },
+        {
+          "refuted": false,
+          "reason": "Reproduced on the snapshot. With CDPATH=\".:$HOME\", running `sh plugin/scripts/instruments.sh --repo <abs>` from the snapshot root failed with a misleading 'not inside a git checkout' error and node's 'Cannot find module …/plugin/scripts' followed by a newline. Without CDPATH, the same command gets past locating the script and reports 'no baseline at …/.fleet/instruments.sha', so the injection clearly changes the outcome. The control `cd scripts && pwd` printed the path twice under CDPATH. grep shows CDPATH is only cleared at lines 210 and 218, not at `here=$(cd …)` on line 185 or the `fleet=` `cd`. Not handled elsewhere. The gate impact is as the claim says: absolute paths from merge-gate/phase0 are unaffected, and manual or relative invocations are. I did not run the relative --repo or --pin variants. CWD-AUDIT: not run (no mutation or writes in the cwd /Users/chris/dev/fleet-plugin; I only ran read-only commands)."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/instruments.sh",
+      "line": 185,
+      "claim": "`here=$(cd \"$(dirname \"$0\")\" && pwd) || die ...` never fires when dirname fails, because the status of a command substitution used as an argument of `cd` is dropped and `cd \"\"` succeeds. `here` silently becomes the caller's cwd, and the failure surfaces later as a false 'is not inside a git checkout' message.",
+      "evidence": "Ran with PATH=<dir with only node and git>:/nonexistent /bin/bash copy/plugin/scripts/instruments.sh --repo <valid submodule superproject>. Output: `line 185: dirname: command not found`, then `instruments: <valid repo> is not inside a git checkout — cannot locate the baseline (… Cannot find module '<cwd>/fleet-dir-path.mjs' MODULE_NOT_FOUND …)`, rc=2. The die at line 185 did not run and `here` equals the cwd.",
+      "suggested_fix": "Compute the directory in two steps, e.g. `d=$(dirname \"$0\") || die ...; here=$(cd \"$d\" && pwd) || die ...`. Or use `${0%/*}`, which needs no external command.",
+      "dimension": "silent-failure",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Line 185 in the snapshot is `here=$(cd \"$(dirname \"$0\")\" && pwd) || die ...`. I did not build a measure-copy or run the full script. I ran a minimal bash reproduction in /tmp, with a function standing in for a failing dirname. `bash -c 'here=$(cd \"$(dirname /nonexist_cmd)\" && pwd); echo ok'` printed ok. `bash -c 'f(){ return 1; }; x=$(cd \"$(f)\" && pwd) || echo died; echo x=$x'` printed `x=/tmp` and never printed `died`. So a failing inner substitution is dropped, `cd \"\"` succeeds, `here` becomes the cwd, and the `|| die` does not fire. The claim's mechanism holds. I did not re-observe the downstream false 'not inside a git checkout' message. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv` and untracked docs/metrics/runs/2026-11-30T105625Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I did not write these; they are the controller's own run metrics."
+        },
+        {
+          "refuted": false,
+          "reason": "Mechanism reproduced: with dirname stubbed to fail, `here=$(cd \"$(dirname x)\" && pwd) || echo DIE` printed no DIE and gave here=/tmp (the cwd), so cd \"\" succeeds and the die at line 185 is dead for that failure. The script is not saved from this elsewhere: the later fleet= block only produces a misleading 'not inside a git checkout' message with rc=2. It still fails loudly, and the trigger (dirname missing) is contrived, so the impact is weaker than the claim suggests. I did not build the measure-copy or run the full script, so the PR's end-to-end output was not reproduced. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/tier-outcomes.tsv' and untracked docs/metrics/runs/2026-11-30T105625Z/{closeout.json,ledger.md,phase0.json,plugin-version} (pre-existing controller files; I wrote nothing there)."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/git-env.mjs",
+      "line": 240,
+      "claim": "The `canonicalise` branch of a relative core.worktree (resolved against the realpath of the common dir) is not discriminated by any test: swapping it to resolve against the spelled path leaves the suite green.",
+      "evidence": "mutant `resolve(realpathOr(spelled), declared)` -> `resolve(spelled, declared)`; `node --test tests/submodule-main-checkout.test.mjs` -> exit 0, tests 22, fail 0 (survived). Baseline: exit 0, tests 22, pass 22. The `core.worktree is read as git reads it` test only calls mainCheckoutDirFromGitCommonDir(dir) with canonicalise default false, with no symlinked git-dir spelling.",
+      "suggested_fix": "Add a case where the common dir is reached through a symlink and core.worktree is relative (`../..`): spelled answer resolves lexically against the spelling, canonicalised answer resolves against the realpath, and the two differ.",
+      "dimension": "tests",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Claim holds. The code is at git-env.mjs:296 (the claim's :240 is a different function). I applied the mutant `resolve(realpathOr(spelled), declared)` -> `resolve(spelled, declared)` in my own copy and confirmed it landed with sed -n. `env -u FORCE_COLOR node --test tests/submodule-main-checkout.test.mjs` -> exit 0, tests 22, pass 22, fail 0, cancelled 0. The full `node --test tests/*.test.mjs` with the mutant -> tests 9335, pass 9335, fail 0, cancelled 0. No test fails, so the mutant survives. No kill, no valid red. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — the status shows ` M docs/metrics/tier-outcomes.tsv` and untracked docs/metrics/runs/2026-11-30T105625Z/* files. I never wrote to that directory, so those changes come from other agents' metrics. I did not run a baseline with the mutant reverted, but the claim's baseline of 22/22 passing matches my narrowed run, which showed the same counts with the mutant applied.",
+          "inconclusive": false
+        },
+        {
+          "refuted": false,
+          "reason": "Mutant `resolve(realpathOr(spelled), declared)` -> `resolve(spelled, declared)` applied at git-env.mjs:296 (the claim's line 240 is wrong, but the code is the one described). I ran it in my own measure-copy of the reviewed tree. The full suite survived it: `env -u FORCE_COLOR node --test tests/*.test.mjs` -> tests 9335, pass 9334, fail 0, cancelled 0. That is stronger than the claim's single-file run. I did not run a clean-tree baseline of the full suite, and I did not write a test that would kill the mutant. Grep of submodule-main-checkout.test.mjs shows the canonicalise:true assertion only on layouts with no relative core.worktree behind a symlinked git-dir spelling. So the branch is not discriminated by any test. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv`, `?? docs/metrics/runs/2026-11-30T105625Z/closeout.json`, `?? docs/metrics/runs/2026-11-30T105625Z/ledger.md` (not made by this run; I only ran read-only commands there)."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/git-env.mjs",
+      "line": 240,
+      "claim": "The spelled (non-canonical) branch does not discriminate either: resolving the relative core.worktree against realpath(spelled) instead of the spelled path survives.",
+      "evidence": "mutant `: resolve(spelled, declared)` -> `: resolve(realpathOr(spelled), declared)`; same narrowed run -> exit 0, tests 22, fail 0 (survived); baseline exit 0, 22 pass.",
+      "suggested_fix": "Same symlinked-spelling fixture, asserting the spelled answer keeps the symlink's lexical location.",
+      "dimension": "tests",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "The mutant survives. In my own copy I changed line 296 of plugin/scripts/git-env.mjs (the line is not 240 in the snapshot) from `: resolve(spelled, declared)` to `: resolve(realpathOr(spelled), declared)`. I confirmed the edit by printing the line afterwards. The narrowed run `node --test tests/git-env.test.mjs tests/submodule-main-checkout.test.mjs` gave exit 0, tests 54, fail 0, with no failing test. The unmutated baseline run gave the same result: tests 54, pass 54, fail 0. The snapshot's tests do not distinguish the two spellings on the non-canonical branch. I did not craft a test that would kill the mutant. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/tier-outcomes.tsv' and untracked docs/metrics/runs/2026-11-30T105625Z/{closeout.json,ledger.md,phase0.json,plugin-version}. These are controller metrics files that I did not write."
+        },
+        {
+          "refuted": false,
+          "reason": "The mutant survives. I applied `: resolve(spelled, declared)` -> `: resolve(realpathOr(spelled), declared)` in my own copy, at plugin/scripts/git-env.mjs line 296 (the claim says 240, which is wrong). Run: `env -u FORCE_COLOR node --test tests/git-env.test.mjs tests/submodule-main-checkout.test.mjs` -> tests 54, pass 54, fail 0, exit 0. The file was then restored with `git checkout`. The doc comment says the spelled branch resolves lexically against the spelled path, so the mutant changes documented behaviour whenever the spelled path crosses a symlink. No test covers that case. I did not run the unmutated tree myself, so there is no kill/green pair. That does not matter for a survival verdict. The claim's own baseline run was 22 pass. My run covers 54 tests across two files. No evidence line applies, since nothing went red. CWD-AUDIT: not run (no files were written in /Users/chris/dev/fleet-plugin)."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "docs/research/external-assumptions/tracker-node.md",
+      "line": 95,
+      "claim": "Assumption row 62 is falsified by this diff: it says a worktree has no baseline and instruments.sh exits 2 there, and cites a merge-gate.mjs quote, 'from a worktree that has no baseline, and instruments.sh exits 2 on a missing baseline', that the PR deleted from merge-gate.mjs. instruments.sh now resolves the workspace through fleet-dir-path.mjs, so it reads the shared baseline from a linked worktree, which the PR body states in 'Behaviour to know'.",
+      "evidence": "grep -rn 'that has no baseline' plugin tests in the snapshot returns nothing. The merge-gate.mjs comment at 244-262 now says '--repo ... instruments.sh resolves to that repository's workspace ... whichever worktree the gate runs from'. Row 62 still reads 'a worktree has no baseline and `instruments.sh` exits 2 there' and cites 'merge-gate.mjs:111-117'.",
+      "suggested_fix": "Rewrite row 62 for the workspace-keyed baseline: instruments.sh reads <workspace>/.fleet/instruments.sha, shared by every worktree. Replace the quote and the line citation with the new merge-gate.mjs comment. Apply the same fix to the 'state lives in the main checkout, never a worktree' clause in external-assumptions.md:157.",
+      "dimension": "comments",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Confirmed by grep (static check, no test run). The snapshot's tracker-node.md row 62 still says 'a worktree has no baseline and instruments.sh exits 2 there' and cites merge-gate.mjs:111-117. The PR diff does not touch tracker-node.md. The diff deletes the quoted merge-gate.mjs comment at line 770 ('from a worktree that has no baseline'). The replacement comment in merge-gate.mjs now says the baseline is found 'whichever worktree the gate runs' from. Scope: plugin/ and tests/ in the snapshot, plus pr.diff. A grep for 'that has no baseline' returned only the removed diff line. I did not run instruments.sh from a worktree, so the 'now reads the shared baseline' half rests on the new comment and the PR body. CWD-AUDIT: not run (no files written; cwd /Users/chris/dev/fleet-plugin)."
+        },
+        {
+          "refuted": false,
+          "reason": "The claim holds up. Row 62 at tracker-node.md:95 still says 'a worktree has no baseline and `instruments.sh` exits 2 there'. It cites a merge-gate.mjs:111-117 quote ('from a worktree that has no baseline, and instruments.sh exits 2 on a missing baseline'). pr.diff lines 767-770 delete that quote from merge-gate.mjs. The snapshot's merge-gate.mjs comment at 244-262 now says instruments.sh resolves `--repo` to that repository's workspace 'whichever worktree the gate runs from'. pr-messages.md line 15 says that from a linked worktree, instruments.sh reads the main checkout's baseline because the workspace is shared. A snapshot grep over plugin and tests for 'no baseline' finds no worktree-exits-2 statement; the remaining hits are unrelated messages (main-checkout.mjs:85, instruments.sh:259). The pattern 'that has no baseline' would miss a reworded statement. The diff does not touch tracker-node.md, so the row is now stale. Only the second half of the row's claim is falsified; the first half, that the baseline lives in the main checkout, is unchanged. This check was read-only: I ran no test, mutation or measuring copy. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/tier-outcomes.tsv' and '?? docs/metrics/runs/2026-11-30T105625Z/{closeout.json,ledger.md,phase0.json,plugin-version}' (head cut at 5 lines). I did not write these; they are the controller's own run files."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/instruments.sh",
+      "line": 187,
+      "claim": "Any failure of `cd \"$where\" && node fleet-dir-path.mjs` is reported as 'is not inside a git checkout'. A missing `node`, or a crash of fleet-dir-path.mjs itself, is therefore mislabeled as a checkout problem. The real cause appears only in the parenthesis, and an intermittent first failure that the second probe does not repeat yields 'no reason given'.",
+      "evidence": "With node absent from PATH and a valid checkout as --repo: `instruments: <valid checkout> is not inside a git checkout — cannot locate the baseline (…instruments.sh: line 188: node: command not found)`, rc=2. A nonexistent --repo gives the same headline with the `cd: No such file or directory` text in the parenthesis.",
+      "suggested_fix": "Split the cases. Check `command -v node` with its own die. Or have fleet-dir-path.mjs use a distinct exit code for FleetDirUnresolvable, and use the 'not inside a git checkout' headline only for that code.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/git-env.mjs",
+      "line": 210,
+      "claim": "coreWorktreeOf's bare `catch { return null; }` turns every read failure, not only ENOENT, into 'no core.worktree'. For a submodule whose config cannot be read, mainCheckoutDirFromGitCommonDir then returns `<super>/.git/modules` as the main checkout, with no error. The shipped callers are protected only because their preceding `git rev-parse --git-common-dir` already dies on the same unreadable config. The exported function itself does not fail loudly.",
+      "evidence": "Fixture: submodule `s` of a superproject. With a readable config, mainCheckoutDirFromGitCommonDir(...) returned `<super>/s`. After `chmod 000 .git/modules/s/config`, `git rev-parse --git-common-dir` printed 'fatal: unable to access … Permission denied' (rc=128), while mainCheckoutDirFromGitCommonDir given the same answer returned `<super>/.git/modules` and exited silently.",
+      "suggested_fix": "Return null only for ENOENT. Otherwise either throw WorkspaceProbeFailed or return a tagged unreadable result that callers surface. If the 'no throw' contract must stay, document the wrong-root consequence and add a test that pins it.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/git-env.mjs",
+      "line": 205,
+      "claim": "unquoteConfigValue's quote and escape handling is untested despite the test title promising 'quoted': removing escape decoding, quote toggling (so `#`/`;` inside quotes still ends the value), and trailing-whitespace preservation inside quotes all survive.",
+      "evidence": "three mutants (`ESCAPES[raw[++i]] ?? raw[i]` -> `raw[++i]`; `quoted = !quoted;` -> `quoted = quoted;`; `if (quoted || !/\\s/.test(c)) trailing` -> `if (!/\\s/.test(c)) trailing`) each -> exit 0, tests 22, fail 0. The only quoted case is `\"../with space\"`, which needs none of them. Baseline: exit 0, 22 pass. A fourth mutant removing `.replace(/^\\s+/, \"\")` also survived, probably equivalent because the key regex already eats leading whitespace.",
+      "suggested_fix": "Add cases: `\"../a#b\"` and `\"../a;b\"` (quoted comment chars kept), `\"../a\\\\\\\"b\"` / `\\\\\\\\` escapes, `\"../wt \"` (trailing space inside quotes kept).",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/instruments.sh",
+      "line": 121,
+      "claim": "The comment 'The one git call is fleet-dir-path.mjs's `rev-parse --git-common-dir`' and the COST line 'it spawns one `git rev-parse`' (line 93) are inexact. fleet-dir.mjs documents that when the common dir is not named .git and its parent has a .git (for example the .bare layout), resolveWorkspace() runs a second rev-parse, so up to two git children can run.",
+      "evidence": "fleet-dir.mjs fleetFile() doc: 'runs a second probe after --git-common-dir, with its own full timeoutMs, so one call's worst case approaches twice timeoutMs'. instruments.sh lines 93 and 121 say 'one'.",
+      "suggested_fix": "Say 'one or, for a bare/.bare layout, two git probes', or 'git calls only inside fleet-dir-path.mjs'.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/merge-gate.test.mjs",
+      "line": 1071,
+      "claim": "The test comment 'a worktree does not carry [the baseline]: --show-toplevel there would exit 2 forever' describes the old instruments.sh derivation, which this PR removed. A future reader could take it for a current hazard, because instruments.sh no longer uses --show-toplevel for the baseline.",
+      "evidence": "instruments.sh now takes the state home from fleet-dir-path.mjs (fleetFile(null)); the snapshot's instruments.sh header says the state home is 'not git rev-parse --show-toplevel'.",
+      "suggested_fix": "Reword to say what the test pins: the gate passes --repo <main checkout> from a worktree, not the worktree's own top level.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/main-checkout.mjs",
+      "line": 206,
+      "claim": "The invariant that the baseline path is built from the workspace and not the work tree is carried only by a parameter name and a doc comment. `baselinePath(workspace)` still takes a bare string, so `baselinePath(where.root)` type-checks identically.",
+      "evidence": "Grep of the snapshot's non-test code shows both call sites pass the workspace (main-checkout.mjs:448 `baselinePath(workspace)`, :526 `baselinePath(where.workspace)`). tests/main-checkout.test.mjs also references these names; I did not read it. The code is untyped .mjs, so no compile-time guard exists. The two values are equal in an ordinary checkout, so a regression that passes `root` would only fail for submodules.",
+      "suggested_fix": "Optional: make baselinePath take the `resolveMainCheckout` result and read `.workspace` itself, which removes the root/workspace mix-up at the call site. Otherwise rely on the submodule test.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/git-env.mjs",
+      "line": 200,
+      "claim": "`coreWorktreeOf` returns `string|null`, where null covers four cases (no config, unreadable config, no key, empty value). Callers cannot tell absent from unreadable, but the 'no spawn, no throw' contract makes this deliberate. No cast and no type erasure is present.",
+      "evidence": "Read of the diff hunk: try/catch around readFileSync returns null, and `found === \"\" ? null : found`. The only consumer, `mainCheckoutDirFromGitCommonDir`, falls back to the parent on null.",
+      "suggested_fix": "None required. A comment noting that an unreadable config silently falls back to the parent-of-common-dir rule is already there in the doc comment.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/main-checkout.mjs",
+      "line": 190,
+      "claim": "`resolveMainCheckout` returns the ad-hoc union `{ok:true,root,workspace} | {ok:false,why}`, which is narrowed by checking `ok`. Every caller I read checks `ok` before touching `.workspace`. The `--root` branch (:561) dies when `!where.ok`, then reads only `where.root`.",
+      "evidence": "Read of the diff hunks at main-checkout.mjs:445-448, :524-526 and the main() `--root` branch. There are no casts and no unchecked accesses.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/main-checkout.mjs",
+      "line": 195,
+      "claim": "resolveMainCheckout keeps a `let found` binding only to dereference `.dir`. git-env.mjs already exports `workspaceDirFromGitCommonDir`, which is 'resolveWorkspace()'s directory, without its shape. Same rule, same throw.' and returns that directory directly. `found` can never be null here, because the `root === null` return just above already handles the empty answer.",
+      "evidence": "Snapshot git-env.mjs:194-197: `export function workspaceDirFromGitCommonDir(...) { return resolveWorkspace(gitCommonDir, cwd, options)?.dir ?? null; }`. Both resolveWorkspace (git-env.mjs:185) and mainCheckoutDirFromGitCommonDir return null only for an empty trimmed answer, so `root !== null` means resolveWorkspace returns non-null. I applied the replacement in simplify/copy: the import is switched to workspaceDirFromGitCommonDir and the body becomes `try { return { ok: true, root, workspace: workspaceDirFromGitCommonDir(r.stdout, cwd) }; } catch (e) { if (!(e instanceof WorkspaceProbeFailed)) throw e; return { ok: false, why: ... }; }`. Then `node --test --test-reporter=tap tests/main-checkout.test.mjs tests/submodule-main-checkout.test.mjs` printed `# tests 81 # pass 81 # fail 0`.",
+      "suggested_fix": "Import `workspaceDirFromGitCommonDir` in place of `resolveWorkspace` and write the tail of resolveMainCheckout as `try { return { ok: true, root, workspace: workspaceDirFromGitCommonDir(r.stdout, cwd) }; } catch (e) { if (!(e instanceof WorkspaceProbeFailed)) throw e; return { ok: false, why: `could not resolve the workspace: ${e.message}` }; }`.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/support/git-layouts.mjs",
+      "line": 126,
+      "claim": "`dotBare` rebuilds the `.bare` layout by hand: seed repo, `clone --bare` into `.bare`, write a `gitdir: ./.bare` gitfile, then `worktree add`. tests/support/bare-project.mjs already exports `bareProject(top, env, names)` for exactly this layout, and fleet-dir, git-env and derive-testcmd tests share it. The new copy is a second convention for the same fixture.",
+      "evidence": "Snapshot tests/support/bare-project.mjs:1-3 says 'The `.bare` project fixture … the workspace-rule suites share … so a new layout … is written once'. bareProject (lines 23-38) does the same clone --bare, gitfile and worktree add. The grep for `dotBare|bareProject(` under tests/ shows dotBare's only consumer is submodule-main-checkout.test.mjs:49, which reads only `main`, `cwd` and `gitDir`. In simplify/copy I replaced dotBare's body with `const root = tempRoot(t, \"layout-dotbare-\"); const { proj, worktrees: [cwd] } = bareProject(root, layoutEnv(), [\"wt\"]); return { root, main: proj, cwd, gitDir: join(proj, \".bare\") };` and added `import { bareProject } from \"./bare-project.mjs\"`. Running main-checkout.test.mjs and submodule-main-checkout.test.mjs with the tap reporter printed `# tests 81 # pass 81 # fail 0`; the 'the .bare layout' case passed.",
+      "suggested_fix": "export function dotBare(t) { const root = tempRoot(t, \"layout-dotbare-\"); const { proj, worktrees: [cwd] } = bareProject(root, layoutEnv(), [\"wt\"]); return { root, main: proj, cwd, gitDir: join(proj, \".bare\") }; }. With that, initRepo/`renameSync` stay in use by the other builders and nothing else changes.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/git-env.mjs",
+      "line": 248,
+      "claim": "The `.replace(/^\\s+/, \"\")` at the end of unquoteConfigValue does nothing for any unquoted value: the caller's key regex `/^\\s*worktree\\s*=\\s*(.*)$/i` has already consumed the whitespace after `=`, so `raw` never starts with whitespace. Its only reachable effect is on a QUOTED leading space, where it disagrees with git. So the line is dead weight where it is reachable as intended, and wrong where it does act; removing it is a simplification for unquoted values and a behaviour fix (toward git) for the quoted case. This belongs to the correctness dimension as much as this one.",
+      "evidence": "Probe on the snapshot code (simplify/copy, before mutation), writing `[core]\\n\\tworktree = <v>` and comparing `git config -f … core.worktree` with mainCheckoutDirFromGitCommonDir: v=`\"  wt\"` → git=`  wt`, js=`…/c/wt` (leading spaces stripped, which diverges from git); v=`  wt  ` → git=`wt`, js=`…/c/wt`; v=`wt` → identical. Then in simplify/copy2 with the `.replace` removed, the same probe gave: `\"  wt\"` → js `…/c/  wt` (now equal to git); `  wt  `, `wt`, `\"wt \" # c`, `../a b ;c`, `\"x\"y` unchanged from before. `node --test --test-reporter=tap tests/submodule-main-checkout.test.mjs tests/git-env.test.mjs` printed `# tests 54 # pass 54 # fail 0`.",
+      "suggested_fix": "`return out.slice(0, trailing);`. Add the `[core]\\n\\tworktree = \"  wt\"` case to the core.worktree table in tests/submodule-main-checkout.test.mjs:79-90 so the git-matching result is pinned.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/support/git-layouts.mjs",
+      "line": 140,
+      "claim": "The `separateGitDir` docstring says the git dir 'declares `core.worktree`, so the same rule that names a submodule's work tree names it'. That is false. git writes no core.worktree for a `--separate-git-dir` clone, and both the LAYOUTS entry ('its config declares no core.worktree', `parent: true`) and git-env.mjs's own docstring say so. This is a comment-accuracy item, outside this dimension, filed because it was measured.",
+      "evidence": "In simplify/probe/sep: `git init -q seed && git clone -q --separate-git-dir \"$P/store.git\" seed work && git config -f store.git/config core.worktree` exited non-zero and printed `core.worktree=[NONE]`; work/.git is `gitdir: …/store.git`. tests/submodule-main-checkout.test.mjs:50 expects `dirname(f.gitDir)` for this layout (parent: true), which only holds if no core.worktree is declared.",
+      "suggested_fix": "Reword to: 'A clone made with `--separate-git-dir`: its git dir lives elsewhere and declares no `core.worktree`, so the rule falls back to the git dir's parent, which is not the work tree (unsupported layout).'",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/main-checkout.mjs",
+      "line": 558,
+      "claim": "main() saves `has(\"record\")` in a local but calls `has(\"root\")` twice, once in the usage guard and once in the dispatch. Naming `root` the way `record` is named removes the repeated lookup and makes the three-way guard read uniformly.",
+      "evidence": "Snapshot main-checkout.mjs main(): `const record = has(\"record\"); if ([record, has(\"check\"), has(\"root\")].filter(Boolean).length !== 1) die(...); if (has(\"root\")) { … }`. has() is a pure flag lookup returned by defineFlags after sweep(), so binding it once is equivalent. I did not run this one; it is a by-construction equivalence.",
+      "suggested_fix": "const record = has(\"record\"); const root = has(\"root\"); if ([record, has(\"check\"), root].filter(Boolean).length !== 1) die(\"usage: main-checkout.mjs --record | --check | --root\"); if (root) { … }",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

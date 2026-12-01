@@ -1,0 +1,81 @@
+{
+  "pr": 4546,
+  "head": "f7cfbe8d23021dd76ae77acdc5a9b1e4deafdeda",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": false,
+    "reason": "`node --test tests/*.test.mjs` produced no counts — the shared test run crashed, hit its deadline, or printed no summary (The suite command was not run. The bash tool failed before executing the block, twice, with: \"Extension /Users/chris/.omp/plugins/node_modules/@xynogen/pix-optimizer/src/index.ts failed: undefined is not an object (evaluating 'ctx.ui.theme.fg')\". No TEST_RUN_EXIT line was printed, and the log file test-run.log does not exist at /Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4546/run-BVjIsAIp/, so no suite slot was taken and no test counts exist. Tried: the full command block (once), reading the log tail via bash (same extension error), reading the log via the file reader (not found), and one retry of the block (same extension error). Blocker: the shell tool is broken by a failing extension in the controller's environment. This needs the pix-optimizer extension fixed or disabled before the review's test step can run.) — a failed run, not a pass"
+  },
+  "dimensionsRun": [
+    "correctness",
+    "tests",
+    "comments"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "comments",
+      "state": "missing",
+      "line": null
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/tier-outcomes.tsv; ?? docs/metrics/runs/2026-11-30T105625Z/closeout.json; ?? docs/metrics/runs/2026-11-30T105625Z/ledger.md; ?? docs/metrics/runs/2026-11-30T105625Z/phase0.json; ?? docs/metrics/runs/2026-11-30T105625Z/plugin-version (not written by this reviewer: in that directory it ran only pwd, wc -l/cat of the diff file, and this git status; every probe ran with cwd set to the correctness/ copies)"
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv` and untracked docs/metrics/runs/2026-11-30T105625Z/{closeout.json,ledger.md,phase0.json,plugin-version}. These are not from me: I wrote nothing there, and I ran only git status in that checkout. Note: the bash tool failed with a pix-optimizer extension error, so all commands ran through eval sh."
+    }
+  ],
+  "counts": {
+    "survived": 0,
+    "refuted": 0,
+    "unverified": 3,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4546/run-BVjIsAIp/snapshot-f7cfbe8d",
+  "survived": [],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "tests/phase0.test.mjs",
+      "line": 253,
+      "claim": "In fixture.run the env spread order `...pin, ...env` means a caller that passes both `at` and its own `env.NODE_OPTIONS` silently loses the clock pin; no current caller does this (nextRun passes no env), so it is latent, not a live bug.",
+      "evidence": "Read snapshot tests/phase0.test.mjs:244-254 and every nextRun caller (1336-1452); grep for NODE_OPTIONS in the file shows only line 250 (the pin) and 1786 (the taken-stamp test, which uses env without `at`). Not executed as a mutant.",
+      "suggested_fix": "Optional: merge rather than overwrite, e.g. build NODE_OPTIONS from `env.NODE_OPTIONS ?? process.env.NODE_OPTIONS` before appending the --import, or assert the two are not combined.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/phase0.test.mjs",
+      "line": 1319,
+      "claim": "The new clock pin is only partly discriminating. A constant stamp is killed, but dropping the pin entirely (`at: null`) or dropping the `Date.now` override leaves the Baseline Cell tests green. The flake it targets is a wall-clock same-second collision, so no deterministic test can fail without the pin.",
+      "evidence": "Narrowed run `node --test --test-name-pattern='Baseline Cell' tests/phase0.test.mjs`. Mutation A (`{ at: ROTATION_EPOCH }`) → exit 1, fail 1 incl 'the Baseline Cell: with none saved and none named it is slow-high, and --baseline-cell slow-high goes back to the default'; baseline (reverted tree) → exit 0, tests 12, pass 12, that test pass. Mutation B (`{ at: null }`) → exit 0, 12/12 pass (survives). Mutation C (removed `static now() { return T; }`) → exit 0, 12/12 pass (survives). Mutations D and E (step ×5000, different epoch) → exit 0, 12/12 pass, as expected.",
+      "suggested_fix": "Optionally add one assertion that two consecutive nextRun calls file their receipts under distinct archive stamps, derived from the pinned epoch, so removing the pin fails deterministically. Otherwise accept that the fix is untestable beyond the constant-stamp case.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "claim": "PR body: 'Every Baseline Cell test goes through `nextRun`, so all of them are covered' is false as worded. Most Baseline Cell tests call `f.run(...)` directly and never use `nextRun`. The next sentence ('Runs that are not nextRun rotations ... are left unpinned') narrows it.",
+      "evidence": "`nextRun` is used in 7 Baseline Cell tests: lines 1336, 1350-1355, 1370, 1412-1418, 1437 and 1452. Direct `f.run(...)` calls remain in the others, e.g. 1331, 1345, 1362, 1369, 1380, 1392, 1404, 1425, 1435, 1463, 1480, 1508. As far as I read, those are first runs or resumes that do not rotate. I did not run them to confirm none rotate.",
+      "suggested_fix": "Reword to: 'every Baseline Cell test that rotates a previous receipt goes through nextRun'.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

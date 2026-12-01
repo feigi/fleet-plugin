@@ -1,0 +1,91 @@
+{
+  "head": "8753939995e7cd6957279abdc05f9d29b128ff8f",
+  "run": "run-blTgMmap",
+  "entries": [
+    {
+      "bucket": "survived",
+      "index": 0,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "charge": "unmet",
+      "reason": "Applied: the card names the row Cell off the table `route` routes by \u2014 compute-cell-evidence.mjs's routingTable over the board's Fit read and the installed table \u2014 passed to cellLine as `routedBy`; a computeBoard test pins Fit-read and no-Fit cases. Charged unmet: as submitted, the ticket's own reproduction (a Fit row naming task-minimal) still carded the starting table's slow-high, so the ticket's defect (a Cell the row never held) stood end to end; the 'installed table' premise came from the ticket, so no false claim is charged."
+    },
+    {
+      "bucket": "unverified",
+      "index": 0,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4538/fix-qfM84cWx/u0/verdict.json",
+      "reason": "Refuter did not refute; the comment now names the table `route` routes by and says a Fit refitted since the Routing names its own row's Cell."
+    },
+    {
+      "bucket": "unverified",
+      "index": 1,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "issue": 4542,
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4538/fix-qfM84cWx/u1/verdict.json",
+      "reason": "Refuted (default: no run decided against the claim); filed on the suggestion-band record."
+    },
+    {
+      "bucket": "unverified",
+      "index": 2,
+      "scope": "out",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "issue": 4542,
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4538/fix-qfM84cWx/u2/verdict.json",
+      "reason": "Out of scope (unchanged line 373, pre-existing read) and refuted: validateTable guarantees every Objective's row; filed on the suggestion-band record."
+    },
+    {
+      "bucket": "unverified",
+      "index": 3,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4538/fix-qfM84cWx/u3/verdict.json",
+      "reason": "Refuter did not refute (mutant survived); added a speed-objective case whose group has no row of its own, naming the * row's Cell."
+    },
+    {
+      "bucket": "unverified",
+      "index": 4,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "issue": 4542,
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4538/fix-qfM84cWx/u4/verdict.json",
+      "reason": "Refuted: informational, the older test pins that fallback; filed on the suggestion-band record."
+    },
+    {
+      "bucket": "unverified",
+      "index": 5,
+      "scope": "out",
+      "claimKind": "shape",
+      "disposition": "defer",
+      "issue": 4542,
+      "reason": "Out of scope (pre-existing assertion message, line untouched) and below the claim bar; recorded under Below the claim bar on the suggestion-band record."
+    },
+    {
+      "bucket": "unverified",
+      "index": 6,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "issue": 4542,
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4538/fix-qfM84cWx/u6/verdict.json",
+      "reason": "Refuted: the comment already states the table row is the authority; filed on the suggestion-band record."
+    },
+    {
+      "bucket": "unverified",
+      "index": 7,
+      "scope": "in",
+      "claimKind": "shape",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4538/fix-qfM84cWx/u7/verdict.json",
+      "reason": "Refuter did not refute; the row Cell pick now splits on whether a table was read, re-derived onto `routedBy`."
+    }
+  ]
+}

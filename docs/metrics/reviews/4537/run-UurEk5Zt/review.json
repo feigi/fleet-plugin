@@ -1,0 +1,79 @@
+{
+  "pr": 4537,
+  "head": "2af47083a5b4e16c48901263b503fc94cc930717",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": false,
+    "reason": "no suite slot within 1800 s — the host is at its suite bound; not a test failure"
+  },
+  "dimensionsRun": [
+    "correctness",
+    "tests",
+    "comments"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ?? docs/metrics/runs/2026-11-30T105625Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I wrote nothing there; these look like the controller's own run artifacts."
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ?? docs/metrics/runs/2026-11-30T105625Z/{closeout.json,ledger.md,phase0.json,plugin-version} (untracked; not created by me — I only ran read-only git status and wrote nothing there). Note: the bash tool failed with an extension error, so I ran everything through eval."
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ?? docs/metrics/runs/2026-11-30T105625Z/closeout.json, ?? docs/metrics/runs/2026-11-30T105625Z/ledger.md, ?? docs/metrics/runs/2026-11-30T105625Z/phase0.json, ?? docs/metrics/runs/2026-11-30T105625Z/plugin-version. My commands did not write to that directory: in it I ran only `pwd` and this git status, and every write went to the scratch copy. These are untracked metrics-run files that some other process left there."
+    }
+  ],
+  "counts": {
+    "survived": 0,
+    "refuted": 0,
+    "unverified": 3,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4537/run-UurEk5Zt/snapshot-2af47083",
+  "survived": [],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "tests/workflow-action-pins.test.mjs",
+      "line": 177,
+      "claim": "The new test's title says the no-`@` case reds 'version comment or not', but it only checks values that carry `# v1.2.3`. A checker that stops reporting a no-`@` `uses:` with no comment passes the whole file.",
+      "evidence": "In the measuring copy I applied mutant M6, which changes `if (!SHA.test(ref)) {` to `if (!SHA.test(ref) && !(ref === \"\" && comment === \"\")) {`, then ran `node --test --test-reporter=tap tests/workflow-action-pins.test.mjs`. Result: tests 11, pass 11, fail 0, EXIT=0, so the mutant survived. A no-`@` line with no comment gets no problem at all, because the version-comment check is an else-if under the SHA check. Every mutant the ticket asks about is killed: M1, the ticket's mutant `ref: at === -1 ? \"0\".repeat(40)`, M2 (no-@ ref set to \"latest\"), M3 (skip values with no `@`), M4 (exempt `docker://`) and M5 (exempt `*.yml` values). Each one failed only test 9 (tests 11, pass 10, fail 1, EXIT=1). The baseline had tests 11, pass 11, EXIT=0. The ticket's acceptance criteria require only the with-comment case, so this does not block them.",
+      "suggested_fix": "Either drop ', version comment or not' from the title, or add the value with no trailing comment (`- uses: docker://alpine:3.20`) to the loop and assert the same not-pinned `(ref ``)` message.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/workflow-action-pins.test.mjs",
+      "line": 174,
+      "claim": "The new no-@ test discriminates: it fails when no-@ ref handling or the not-pinned message is broken and stays green when only the version-comment message changes.",
+      "evidence": "red: node --test --test-name-pattern='with no .@.' tests/workflow-action-pins.test.mjs → exit 1, fail 1 incl 'a `uses:` with no `@` ... reds as not pinned, version comment or not' (mutant M1 ref=value; M2, M4 and M5 also red); baseline: same cmd → exit 0, test ✔ (M3 version-comment-message mutant also exit 0)",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "claim": "PR body: the checks listed as run at head ('11 pass, 0 fail', the mutation giving '10 pass, 1 fail', and './agent-test green') could not be reproduced here, because the suite slot was unavailable and I ran nothing. The 11-test count does match the snapshot.",
+      "evidence": "Counting the top-level test( lines in the snapshot's tests/workflow-action-pins.test.mjs (122,127,132,141,147,153,158,166,177,186,191) gives 11 tests, including the new one. Every other claim checked against the snapshot holds. The comment 'With no @ the ref is empty and the SHA check reds' matches usesOf (ref: at === -1 ? '' : ...) and pinProblems, whose SHA check fires before the version-comment check. The message pattern '`uses: V` is not pinned to a 40-hex commit SHA (ref ``)' matches pinProblems line 76. assertBroken, REAL, CI, RELEASE, usesOf and USES all exist, and USES is unchanged in the diff. The `@sha256` claim holds, since lastIndexOf('@') finds the '@'. The comment's claim that the version-comment check cannot red in its place is true, because the SHA branch is an if/else-if.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

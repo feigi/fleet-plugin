@@ -1,0 +1,36 @@
+{
+  "head": "2af47083a5b4e16c48901263b503fc94cc930717",
+  "run": "run-UurEk5Zt",
+  "entries": [
+    {
+      "bucket": "unverified",
+      "index": 0,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4537/fix-CfIUq75f/u0/verdict.json",
+      "remedyFiles": [
+        "tests/workflow-action-pins.test.mjs"
+      ]
+    },
+    {
+      "bucket": "unverified",
+      "index": 1,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4537/fix-CfIUq75f/u1/verdict.json",
+      "remedyFiles": []
+    },
+    {
+      "bucket": "unverified",
+      "index": 2,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "reason": "refuted: the PR body's 11-pass and mutation checks reproduced at head",
+      "issue": 4544,
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4537/fix-CfIUq75f/u2/verdict.json"
+    }
+  ]
+}

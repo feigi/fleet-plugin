@@ -1,0 +1,210 @@
+{
+  "pr": 4538,
+  "head": "8753939995e7cd6957279abdc05f9d29b128ff8f",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": false,
+    "reason": "`node --test tests/*.test.mjs` produced no counts — the shared test run crashed, hit its deadline, or printed no summary (The suite was never launched. Both attempts to run the block as one foreground bash command failed before the shell executed it, with: \"Extension /Users/chris/.omp/plugins/node_modules/@xynogen/pix-optimizer/src/index.ts failed: undefined is not an object (evaluating 'ctx.ui.theme.fg')\". The log file /Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4538/run-blTgMmap/test-run.log does not exist, which shows the redirect never ran. No TEST_RUN_EXIT line was printed and no SUITE_SLOT_WAIT_MS line exists, so no slot wait or test counts are available. I did not substitute another command. The failure is in the bash tool's pix-optimizer extension, not in the test command, and it needs fixing before the run can happen.) — a failed run, not a pass"
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "types",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — untracked docs/metrics/runs/2026-11-30T105625Z/{closeout.json,ledger.md,phase0.json,plugin-version}. These are controller run artifacts, not written by this review."
+    },
+    {
+      "dimension": "comments",
+      "state": "missing",
+      "line": null
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ?? docs/metrics/runs/2026-11-30T105625Z/closeout.json, ?? docs/metrics/runs/2026-11-30T105625Z/ledger.md, ?? docs/metrics/runs/2026-11-30T105625Z/phase0.json, ?? docs/metrics/runs/2026-11-30T105625Z/plugin-version (untracked run-metrics files; I never wrote to this directory, and its audit only reads git status)"
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — `?? docs/metrics/runs/2026-11-30T105625Z/{closeout.json,ledger.md,phase0.json,plugin-version}`. I did not write these: all my writes went to my scratch copy and I ran only read commands in that directory."
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — `?? docs/metrics/runs/2026-11-30T105625Z/closeout.json`, `?? docs/metrics/runs/2026-11-30T105625Z/ledger.md`, `?? docs/metrics/runs/2026-11-30T105625Z/phase0.json`, `?? docs/metrics/runs/2026-11-30T105625Z/plugin-version` (none written by this pass: my only command there was `pwd` and the final status, and all writes went to simplify/)."
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — `?? docs/metrics/runs/2026-11-30T105625Z/closeout.json`, `?? docs/metrics/runs/2026-11-30T105625Z/ledger.md`, `?? docs/metrics/runs/2026-11-30T105625Z/phase0.json`, `?? docs/metrics/runs/2026-11-30T105625Z/plugin-version`. These are a fleet run's metrics files. Nothing in this review wrote there: all my writes went under .../correctness/."
+    }
+  ],
+  "counts": {
+    "survived": 1,
+    "refuted": 1,
+    "unverified": 8,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4538/run-blTgMmap/snapshot-87539399",
+  "survived": [
+    {
+      "severity": "critical",
+      "file": "plugin/scripts/compute-board.mjs",
+      "line": 374,
+      "claim": "Every Routing that `route` marks `table-cell-unrunnable` off a Fit gets a board card that calls the Baseline Cell (slow-high) unrunnable. That is the same Cell the card shows as the default it routed to. It happens because `table` is the shipped starting router-table.json, not the Fit table `route` used. Dropping the old `r.unrunnable.includes(rowCell)` check turns a truthful line into a false one, including the case the old code handled correctly.",
+      "evidence": "In the copy I ran `node --test --test-name-pattern PROBE4538 tests/zz-probe4538.test.mjs`. The probe runs the real `route` CLI through the existing world/writeFit/routeOn helpers. It then passes the Routing line to `cellLine` with `table = readRouterTable(plugin/scripts, \"slow-high\")`, the same function board-gather.mjs:1344 uses. Output:\nBOARD_TABLE_ROWS {\"cost\":{\"*\":\"slow-high\"},\"speed\":{\"*\":\"slow-high\"}}\nFit row task-xhigh, task catalog without xhigh: ROUTING … CELL=slow-high … UNRUNNABLE=smol-max,task-xhigh REASON=table-cell-unrunnable. NEW_CARD `slow-high | cost row's slow-high unrunnable here: default Cell`. OLD_PICK null, so the old card said `cost row's Cell (one of smol-max, task-xhigh)`, which is true.\nFit row task-minimal, which has no definition (the ticket's own case): ROUTING … UNRUNNABLE=smol-max REASON=table-cell-unrunnable. NEW_CARD `slow-high | cost row's slow-high unrunnable here: default Cell`.\nThe ticket's bug is still there: the card names a Cell the row never held. It is now slow-high instead of smol-max, and the task-xhigh case is a new regression. Source: ticket-router.mjs:1266-1269 routes by `readFitBeside(guard)` whenever a Fit exists. board-gather.mjs:813-817 reads only `join(scriptDir, \"router-table.json\")` through startingTableOf, which fills every null row with the baseline.",
+      "suggested_fix": "Name the row Cell from the table the Pull was actually routed by. The board already reads the Fit (board-gather.mjs:1381, `readFitFile` → `inputs.fit.fit.table` when status is ok), so reasonWords could take that table and fall back to the starting table only when there is no Fit. A more robust option: have `route` record the row Cell in the Routing line, so a later refit cannot change what the card names. At minimum, keep the cross-check against `r.unrunnable` for a Cell that is defined, so a mismatched table cannot name a runnable Cell.",
+      "dimension": "correctness",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "I confirmed the mechanism by running code in the snapshot. I did not reproduce the full end-to-end `route` plus card probe, and I made no test red or mutant. `readRouterTable(plugin/scripts, 'slow-high')`, the same function board-gather uses, returns rows {cost:{'*':'slow-high'}, speed:{'*':'slow-high'}}, so every row is the baseline. Reading the new `table-cell-unrunnable` case in compute-board.mjs, it takes `rowCell` from that table and sets `cell = rowCell ?? …`. A Routing with unrunnable=[smol-max,task-xhigh] therefore gets the card `cost row's slow-high unrunnable here`, and the old `includes(rowCell)` guard is gone. Reading ticket-router.mjs (~1264-1269), `route` uses the Fit table (`fit?.table`) when a Fit exists beside the guard, and falls back to the starting table otherwise. So the board table can differ from the table `route` used, as the claim says. I found nothing that refutes it. Not run: this was not a red-versus-baseline test comparison, so there is no evidence line. CWD-AUDIT: not run; the bash tool failed on an extension error. I wrote only p.mjs in the scratch dir."
+        },
+        {
+          "refuted": false,
+          "reason": "Confirmed by running: readRouterTable(scriptDir,'slow-high') on the snapshot returns rows {cost:{*:slow-high},speed:{*:slow-high}}. The shipped router-table.json has null rows. compute-board.mjs:370-374 (new code) takes rowCell from that table, so rowCell is always slow-high and the card says 'cost row's slow-high unrunnable' for any Fit-routed table-cell-unrunnable Routing. The old includes() check would have fallen back to the listed Cell or to 'one of …'. Nothing else in the diff handles it; the PR's own tests only pass a hand-built table. I did not re-run the full route CLI probe. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — untracked docs/metrics/runs/2026-11-30T105625Z/{closeout.json,ledger.md,phase0.json,plugin-version}, not made by me (I only wrote to scratch)."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "refuted": [
+    {
+      "severity": "important",
+      "file": "tests/compute-board-cell-line.test.mjs",
+      "line": 44,
+      "claim": "The new test hands cellLine a table (`cost: { \"*\": \"task-minimal\", … }`) that the board's gather can never produce: inputs.routerTable is always the shipped starting table with null rows filled with the baseline. The test therefore passes on a made-up input and misses the regression above.",
+      "evidence": "`cat plugin/scripts/router-table.json` shows rows `{cost:{\"*\":null}, speed:{\"*\":null}}`. The probe's `readRouterTable(...,\"slow-high\")` printed `{\"cost\":{\"*\":\"slow-high\"},\"speed\":{\"*\":\"slow-high\"}}`. `grep -rn routerTable plugin/scripts/*.mjs` shows board-gather.mjs:1344 as the only producer. `node --test tests/compute-board-cell-line.test.mjs` passes 35/35 on the PR head, while the probe above shows the real end-to-end card is wrong.",
+      "suggested_fix": "Drive the test from a real `route` Routing produced off a Fit, plus the table the board actually passes (readRouterTable / readFitFile output), instead of a hand-built table whose row holds the unrunnable Cell.",
+      "dimension": "correctness",
+      "verdict": "refuted",
+      "votes": [
+        {
+          "refuted": true,
+          "reason": "Not shown. I only read the diff and the snapshot's code, and ran no test or mutant, so I have no red or green evidence. The claim that gather 'can never produce' this table is overstated. board-gather.mjs:813 `readRouterTable` reads the installed `router-table.json` through `startingTableOf` and `validateTable`. The shipped file has null rows, but the code does not require them. I did not read `startingTableOf`, so I did not check whether it passes non-null rows through unchanged. A table with non-baseline cells such as task-minimal is therefore a plausible input. The test's table has the same `{rows:{objective:{stratum:cell}}}` shape that compute-board.mjs:700 and 886 receive. The test's purpose is the row's own Cell being named whatever the Routing's unrunnable list holds, and the table-only fixture exercises that. The claimed missed 'regression above' was not demonstrated. CWD-AUDIT: not run; the bash tool was failing in this session, and I used the eval tool for read-only commands in /Users/chris/dev/fleet-plugin."
+        },
+        {
+          "refuted": true,
+          "reason": "The claim says the gather can never produce a table like `cost:{\"*\":\"task-minimal\"}`. The snapshot doesn't support that. `readRouterTable` (plugin/scripts/board-gather.mjs:813-825) reads router-table.json through `startingTableOf` and `validateTable`. The shipped file has null rows, but the reader accepts a table with named cells, for example an edited file. So the test's input is a table the reader can return. The evidence also proves something weaker than the claim. It shows that the shipped default table has the baseline in every row, and it says nothing about edited tables. The test deliberately uses a row Cell that differs from the headline Cell (slow-high), so it separates the row's Cell from the listed Cell. A baseline-filled table would make the row Cell and the headline Cell identical and would weaken that check. I did not run the suite or the mutation, so the claim that the test misses the regression is unchecked. CWD-AUDIT: not run. My bash calls failed with an extension error, so I read the snapshot through eval instead, and I did not run git status on /Users/chris/dev/fleet-plugin."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/compute-board.mjs",
+      "line": 370,
+      "claim": "The new comment says \"the installed table's row for the group says\" which Cell the row named. That holds only when no Fit routes, and in that case `route` gives a fit-* REASON rather than table-cell-unrunnable unless the baseline itself is unrunnable. The comment therefore describes a premise that rarely holds. Even with the right table, a table refitted after the Routing would be read as the one that routed it: cellLine's doc says \"the Routing is shown as recorded\", and the PR removed the `includes` guard that protected against that.",
+      "evidence": "Not run separately; this follows from reading ticket-router.mjs:713-716 (a non-null fallback plus a guard degrades to the fit-* REASON first) and :1266-1269, and from cellLine's doc comment at compute-board.mjs:419-420. The first finding's probe shows the premise fails on the Fit path.",
+      "suggested_fix": "Rewrite the comment once the source of the table is fixed, and state what happens when the table changed after the Routing.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/compute-board.mjs",
+      "line": 374,
+      "claim": "The new `rowCell ?? …` rule makes the installed table's row Cell win unconditionally. A Routing recorded under a different or older table, whose unrunnable list holds another Cell, is now shown as the table's Cell with no sign that the two disagree. The old code named the row Cell only when it appeared in `r.unrunnable`, which guarded against that.",
+      "evidence": "Probe in the copy: cellLine with table {cost:{'*':'task-minimal',RULE:'task-minimal'}} and a Routing REASON=table-cell-unrunnable UNRUNNABLE=smol-max printed \"cost row's task-minimal unrunnable here: default Cell\". The recorded Cell, smol-max, appears nowhere in the line. The PR's own test asserts this as intended for a row Cell with no definition, so the drift case cannot be told apart from it. I ran the synthetic input only. I did not build a real table-drift scenario.",
+      "suggested_fix": "Accept this as a design choice and document that the board words the installed table, not the table in force when the Routing was filed. Otherwise show the table Cell only when it is in `r.unrunnable` or `r.unrunnable` is empty, and say 'one of …' when they disagree.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/compute-board.mjs",
+      "line": 373,
+      "claim": "`table.rows[r.objective][r.stratum]` throws a TypeError when the installed table has no row for the Routing's objective. This line existed before the PR and the diff did not change it. The `rowHref` and `ok` cases (lines 349 and 362) dereference `table.rows[r.objective]` the same way. So the failure is not new, but the new code leans on the same unguarded read for every unrunnable Routing.",
+      "evidence": "Probe: table rows {cost:…}, Routing OBJECTIVE=speed REASON=table-cell-unrunnable gave \"THROW Cannot read properties of undefined (reading 'brief_chars>4047')\".",
+      "suggested_fix": "Guard with `table.rows[r.objective]?.[…]` and treat a missing objective row as 'no row Cell', or make `validateTable` guarantee every objective's row exists.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/compute-board-cell-line.test.mjs",
+      "line": 109,
+      "claim": "The new test never reaches the `table.rows[r.objective][\"*\"]` fallback inside `rowCell`. Deleting it leaves the test, and every other test in the cell-line file, green.",
+      "evidence": "Table in the test is `cost:{\"*\":..., [RULE]:...}, speed:{\"*\":...}`. The `speed` row is never queried, and the `stratum:\"*\"` case hits `rows.cost[\"*\"]` directly. Mutant: `(table.rows[r.objective][r.stratum] ?? table.rows[r.objective][\"*\"])` → `(table.rows[r.objective][r.stratum])`. Narrowed run `node --test --test-reporter=spec --test-name-pattern=\"named off the table\" tests/compute-board-cell-line.test.mjs` → exit 0, fail 0 (survived). The whole file also gave 35 pass, 0 fail. There is no valid red, so this is a surviving mutant. Baseline: same command → exit 0, test passes.",
+      "suggested_fix": "Add a case with a stratum absent from the objective's row (for example `stratum: \"other\"` against `{ cost: { \"*\": \"task-minimal\" } }`) and assert that the `*` row's Cell is named.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/compute-board-cell-line.test.mjs",
+      "line": 109,
+      "claim": "The new test does not pin the table===null (or no row Cell) fallback to the single listed Cell. The older test \"naming the Cell its row held when the table says\" catches that, and only that test.",
+      "evidence": "Mutant `rowCell ?? null` and mutant `length >= 1`: narrowed run on the new test → exit 0, pass 1, fail 0 (stays green). Whole file with each mutant → exit 1, fail 1, named failing test is the older \"naming the Cell its row held when the table says\". Baseline whole file → exit 0, 35 pass. No valid red for the new test; the older test covers it, so this is informational only.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/compute-board-cell-line.test.mjs",
+      "line": 94,
+      "claim": "The retained assertion message 'the installed table's row is one of the Cells the Routing lists' describes a precondition the new code no longer depends on, so the assertion no longer exercises a listed-vs-unlisted distinction. The message is still literally true.",
+      "evidence": "Read lines 90-107 and the compute-board.mjs:373-374 change. A table read now uses `rowCell ?? ...` whether or not the list holds the Cell. The new test at line 109 covers the not-listed case.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/compute-board.mjs",
+      "line": 374,
+      "claim": "The new `rowCell ?? (...)` replaces an `r.unrunnable.includes(rowCell)` membership check, so a table-named Cell is now trusted without being checked against the Routing's unrunnable list. Nothing in the code or its types states that the table's row Cell is a Cell the install does not run.",
+      "evidence": "Read the diff and the snapshot source. The file is plain JS with no type annotations or casts, so there is no conformance erasure. The PR's tests assert the new behaviour: a table row Cell is named even when the Routing lists a different Cell, or an empty list.",
+      "suggested_fix": "None required. If a shared Row/Routing type is ever added, make a table Cell with no Routing entry unrepresentable, or keep a one-line comment saying the table row is the authority.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/compute-board.mjs",
+      "line": 373,
+      "claim": "Once a table is read, the `?? (r.unrunnable.length === 1 ? r.unrunnable[0] : null)` fallback on line 374 can't be reached, so the `undefined` sentinel plus the `??` chain can become one ternary on whether a table was read, which is exactly what the new comment says.",
+      "evidence": "In the measure copy (fleet-run measure-copy.mjs exit 0), a node probe ran readRouterTable('./plugin/scripts') and printed `read: { cost: 'slow-high', speed: 'slow-high' }`, so every objective's `*` row is a string. Deleting rows.cost['*'] and calling validateTable printed ``router table: `rows.cost` has no `*` row``. So any table that reaches cellLine through readRouterTable (the only production source: compute-board.mjs:700/886 ← board-gather.mjs:1344) gives a defined rowCell, and the right side of the `??` runs only when table === null. I applied the suggested form in the copy and ran `node --test tests/compute-board-cell-line.test.mjs tests/cockpit-tabs.test.mjs tests/board-cell-evidence-gather.test.mjs`: 154 tests, 154 pass, 0 fail. On the unmodified copy, compute-board-cell-line alone gave 35/35 pass. Afterwards I reverted the copy (`git checkout --`, status clean). [INFERENCE] There is one difference: a hand-built table that skips validation and lacks both the stratum row and the `*` row would show `undefined` instead of falling back. No caller passes such a table.",
+      "suggested_fix": "Replace lines 373-374 with:\n  const rows = table?.rows[r.objective];\n  const cell = rows !== undefined ? (rows[r.stratum] ?? rows[\"*\"]) : r.unrunnable.length === 1 ? r.unrunnable[0] : null;\nThe line after it (`named`) stays as it is. With this form, the code splits on 'was a table read' just as the comment does, instead of carrying an `undefined` sentinel through `??`.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

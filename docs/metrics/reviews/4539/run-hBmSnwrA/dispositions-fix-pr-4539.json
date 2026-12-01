@@ -1,0 +1,16 @@
+{
+  "head": "206ecc35a75495b142fcb66f9d937362dcfb5352",
+  "run": "run-hBmSnwrA",
+  "entries": [
+    {
+      "bucket": "unverified",
+      "index": 0,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "reason": "In-scope suggestion; its refuter (no abstain) could not decide it — no kill, no valid red: the appended --test-name-pattern did not narrow the suite-slot entrypoint and the run hit the refuter's 900s deadline, and two rounds of full-suite runs exited 75 (no suite slot after 1800s) — so it stands refuted and is recorded on the closed suggestion-band record. The claim alleges no defect and names no change.",
+      "issue": 4541,
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4539/fix-Gc2ZE0C2/unverified-0/verdict.json"
+    }
+  ]
+}
