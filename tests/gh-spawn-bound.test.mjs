@@ -2575,6 +2575,7 @@ test("the sweep refuses a gh timeout written in the module that declares an obje
     ["a dynamic import after a number literal ending in a dot", importing(`const one = 1.\nimport(path);`, ""), "an import() of a path it does not spell out"],
     ["a dynamic import after a spaced spread", importing(`const all = { ... import(path) };`, ""), "an import() of a path it does not spell out"],
     ["a dynamic import after an unspaced spread", importing(`const all = { ...import(path) };`, ""), "an import() of a path it does not spell out"],
+    ["a property call on a number literal with a doubled dot", importing(`const v = 1..import(path);`, ""), "an import() of a path it does not spell out"],
     ["a named re-export", importing(`export { CFG } from "./common.mjs";`, ""), `an export … from "./common.mjs"`],
     ["a star re-export", importing(`export * from "./common.mjs";`, ""), `an export … from "./common.mjs"`],
     ["an export of the reading module's own object, written in another", {
@@ -2723,6 +2724,7 @@ test("the sweep accepts a gh timeout it can follow beside writes it need not", (
     "a call of a property named import, with the dot on its own line": importing(`o\n  .\n  import(name);`, ""),
     "a call of a property named import, with a space after the dot": importing(`o. import(name);`, ""),
     "a call of a property named import, with a line break after the dot": importing(`o.\n  import(name);`, ""),
+    "a call of a function whose name ends in import": importing(`const x = reimport(path);`, ""),
     "a re-export of another module": importing(`export { Z } from "./elsewhere.mjs";`, ""),
     "an object that is not exported, in a module imported dynamically": {
       "y.mjs": `const m = await import("./x.mjs");\n`,
