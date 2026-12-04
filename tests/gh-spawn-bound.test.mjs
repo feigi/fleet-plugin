@@ -338,16 +338,18 @@ function analyse(src, file) {
   const dynamic = new Set();
   let dynamicAny = false;
   // The scan reads `import(` as a property call, not a dynamic import, when a
-  // `.` sits right before it, or a `.` then whitespace or line breaks. In that
-  // second form, a `.` after a digit or after another `.` is read as the end of
-  // a number literal or of a spread, so `1.` then a line break then
-  // `import(path)`, and `... import(path)`, stay detected. Each form has a
-  // known limit. The first misses an unspaced spread, `...import(path)`
-  // (#4547). The second refuses some property calls, in the safe direction: a
-  // `.` after an identifier ending in a digit (`a1. import(x)`), or after a
-  // number literal that already holds a `.` or an exponent (`1.5.`, `1..` or
-  // `1e5.`, then a line break, then `import(x)`).
-  for (const m of skel.matchAll(/(?<![\w$.])(?<!(?<![\d.])\.\s+)import\s*\(/g)) {
+  // single `.` sits right before it, or a `.` then whitespace or line breaks.
+  // A `.` that ends a run of dots is not a property access, so `...import(path)`
+  // stays detected. In the second form, a `.` after a digit or after another
+  // `.` is read as the end of a number literal or of a spread, so `1.` then a
+  // line break then `import(path)`, and `... import(path)`, stay detected. The
+  // second form has known limits, all refusing some property calls, in the
+  // safe direction: a `.` after an identifier ending in a digit
+  // (`a1. import(x)`), or after a number literal that already holds a `.` or an
+  // exponent (`1.5.`, `1..` or `1e5.`, then a line break, then `import(x)`).
+  // `1..import(x)`, a property call on a number literal, is refused too, in the
+  // safe direction.
+  for (const m of skel.matchAll(/(?<![\w$])(?<!(?<!\.)\.)(?<!(?<![\d.])\.\s+)import\s*\(/g)) {
     const open = m.index + m[0].length - 1;
     const named = code.slice(open + 1, closing(skel, open)).trim().match(/^(["'])(\.\/[^"']+\.mjs)\1$/);
     if (named === null) dynamicAny = true;
@@ -2572,6 +2574,7 @@ test("the sweep refuses a gh timeout written in the module that declares an obje
     ["a dynamic import after return", importing(`function load() { return import(path); }\nload();`, ""), "an import() of a path it does not spell out"],
     ["a dynamic import after a number literal ending in a dot", importing(`const one = 1.\nimport(path);`, ""), "an import() of a path it does not spell out"],
     ["a dynamic import after a spaced spread", importing(`const all = { ... import(path) };`, ""), "an import() of a path it does not spell out"],
+    ["a dynamic import after an unspaced spread", importing(`const all = { ...import(path) };`, ""), "an import() of a path it does not spell out"],
     ["a named re-export", importing(`export { CFG } from "./common.mjs";`, ""), `an export … from "./common.mjs"`],
     ["a star re-export", importing(`export * from "./common.mjs";`, ""), `an export … from "./common.mjs"`],
     ["an export of the reading module's own object, written in another", {
