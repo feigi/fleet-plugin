@@ -770,15 +770,16 @@ test("check: an earlier run's lost joins do not fail a later run that was checke
   assert.match(r.stdout, /1 checked, 0 failed.*1 with no member row/);
 });
 
-test("check: a missing tier-outcomes.tsv file fails loudly instead of passing 0 checked", (t) => {
-  const f = fixture(t, {
-    members: [{ member: "impl-10", ticket: 10, type: "fleet-implementer" }],
-    tierRows: [tierRow({ pr: 20, ticket: 10, tier: "default" })],
-  });
+test("check: a missing tier-outcomes.tsv answers as a header-only file does, 0 rows and exit 0", (t) => {
+  const f = fixture(t, { members: [{ member: "impl-10", ticket: 10, type: "fleet-implementer" }] });
+  const headerOnly = f.run("check");
+  assert.equal(headerOnly.code, 0, headerOnly.stdout + headerOnly.stderr);
   rmSync(f.tier);
   const r = f.run("check");
-  assert.equal(r.code, 2);
-  assert.match(r.stderr, /no .*tier-outcomes\.tsv — no rows to check/);
+  assert.equal(r.code, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /0 rows; 0 checked, 0 failed/);
+  assert.equal(r.stdout, headerOnly.stdout);
+  assert.equal(existsSync(f.tier), false, "check writes no file");
 });
 
 test("append: a fresh consumer with no docs/metrics/ gets the directory, the header and the row", (t) => {

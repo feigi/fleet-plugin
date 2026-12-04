@@ -912,8 +912,9 @@ function check(paths) {
   for (const flag of Object.keys(APPEND_FLAGS)) {
     if (arg(flag) !== null) die(`--${flag} is an append flag`);
   }
-  const { text, rows } = readRows(paths.file);
-  if (text === null) die(`no ${paths.file} — no rows to check`);
+  // An absent file is a run with no rows, which `append` leaves absent until
+  // its first row: the same answer as a header-only file.
+  const { rows } = readRows(paths.file);
   const memberRows = readMemberRows(paths.members);
   const { failures, skipped, checked } = checkRows(rows, memberRows);
 
