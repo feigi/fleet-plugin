@@ -779,7 +779,39 @@ test("check: a missing tier-outcomes.tsv answers as a header-only file does, 0 r
   assert.equal(r.code, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /0 rows; 0 checked, 0 failed/);
   assert.equal(r.stdout, headerOnly.stdout);
+  assert.match(r.stderr, /no .*tier-outcomes\.tsv — read as no rows/);
   assert.equal(existsSync(f.tier), false, "check writes no file");
+});
+
+test("check: a tier-outcomes.tsv git tracks but the work tree lost fails loudly instead of passing 0 rows", (t) => {
+  const f = fixture(t, { members: [{ member: "impl-10", ticket: 10, type: "fleet-implementer" }] });
+  const dir = dirname(f.tier);
+  for (const args of [["init", "-q"], ["add", "--", f.tier]]) {
+    const g = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+    assert.equal(g.status, 0, g.stderr);
+  }
+  rmSync(f.tier);
+  const r = f.run("check");
+  assert.equal(r.code, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /no .*tier-outcomes\.tsv, which git tracks/);
+  assert.doesNotMatch(r.stdout, /0 rows/);
+});
+
+test("check: an ambient GIT_DIR naming another repository does not change whether the absent tier-outcomes.tsv is tracked", (t) => {
+  const other = mkdtempSync(join(tmpdir(), "tier-outcomes-other-"));
+  t.after(() => rmSync(other, { recursive: true, force: true }));
+  const init = spawnSync("git", ["init", "-q"], { cwd: other, encoding: "utf8" });
+  assert.equal(init.status, 0, init.stderr);
+  const f = fixture(t, { members: [{ member: "impl-10", ticket: 10, type: "fleet-implementer" }], env: { GIT_DIR: join(other, ".git") } });
+  const dir = dirname(f.tier);
+  for (const args of [["init", "-q"], ["add", "--", f.tier]]) {
+    const g = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+    assert.equal(g.status, 0, g.stderr);
+  }
+  rmSync(f.tier);
+  const r = f.run("check");
+  assert.equal(r.code, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /no .*tier-outcomes\.tsv, which git tracks/);
 });
 
 test("append: a fresh consumer with no docs/metrics/ gets the directory, the header and the row", (t) => {
