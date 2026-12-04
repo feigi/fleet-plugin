@@ -390,6 +390,14 @@ const COVERED_MJS = {
   // recipe-check.test.mjs, "an ambient GIT_DIR naming another repository does
   // not change the tree the record names".
   "recipe-check.mjs": 1,
+  // ONE git-invoking primitive, `tracked()`'s `ls-files --error-unmatch`,
+  // which tells `check` whether an absent tier-outcomes.tsv is a deletion git
+  // tracks or a first run's file never written. An ambient GIT_DIR would ask
+  // another repository's index, find nothing, and pass the deletion as 0 rows
+  // at exit 0. Measured in tier-outcomes.test.mjs, "check: an ambient GIT_DIR
+  // naming another repository does not change whether the absent
+  // tier-outcomes.tsv is tracked".
+  "tier-outcomes.mjs": 1,
 };
 
 // The exemption list #1599's second design question answers with — two names
