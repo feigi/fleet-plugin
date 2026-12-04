@@ -1354,6 +1354,7 @@ test("the Baseline Cell: with none saved and none named it is slow-high, and --b
   assert.equal(savedCell(f), "slow-high", "the saved value is the default again");
   assert.equal(nextRun(f).status, 0);
   assert.equal(f.receipt().baselineCell, "slow-high", "and a later run reads it");
+  assert.deepEqual(f.asides().sort(), ["phase0.2026-03-04T050608Z.json", "phase0.2026-03-04T050609Z.json", "phase0.2026-03-04T050610Z.json"]);
 });
 
 test("the Baseline Cell: an invalid argument is a notice, is not saved, and the run goes on to the saved value, else the default", () => {
