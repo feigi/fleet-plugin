@@ -1,0 +1,416 @@
+[
+ {
+  "pr": 3115,
+  "signal": "a1",
+  "verdict": "no",
+  "why": "#3126 names it because its author wrote their own ledger row on that PR's branch; the bug is in fleet-tick's exclusion handling"
+ },
+ {
+  "pr": 3147,
+  "signal": "a1",
+  "verdict": "no",
+  "why": "#4038 cites #3150, the wontfix record of this PR's suggestion, as a precedent for a test flake"
+ },
+ {
+  "pr": 3304,
+  "signal": "a1",
+  "verdict": "no",
+  "why": "#3431 uses it as one of two colliding PRs the collision scan failed to flag; the defect is the scan"
+ },
+ {
+  "pr": 3307,
+  "signal": "a1",
+  "verdict": "no",
+  "why": "same #3431: the other colliding PR"
+ },
+ {
+  "pr": 3331,
+  "signal": "a1",
+  "verdict": "no",
+  "why": "#4167 lists it among 8 PRs that close more than one issue"
+ },
+ {
+  "pr": 3340,
+  "signal": "a1",
+  "verdict": "no",
+  "why": "#4101 lists it among nine PRs and finds no instance of the defect"
+ },
+ {
+  "pr": 3352,
+  "signal": "a1",
+  "verdict": "no",
+  "why": "#4101, same list"
+ },
+ {
+  "pr": 3398,
+  "signal": "a1",
+  "verdict": "no",
+  "why": "#3704 names it in a table of Pull rows missing a session"
+ },
+ {
+  "pr": 3393,
+  "signal": "a1",
+  "verdict": "no",
+  "why": "#3704, same table"
+ },
+ {
+  "pr": 3399,
+  "signal": "a1",
+  "verdict": "no",
+  "why": "#3704, same table"
+ },
+ {
+  "pr": 3394,
+  "signal": "a1",
+  "verdict": "no",
+  "why": "#3704, same table"
+ },
+ {
+  "pr": 3396,
+  "signal": "a1",
+  "verdict": "no",
+  "why": "#3704, same table"
+ },
+ {
+  "pr": 3409,
+  "signal": "a1",
+  "verdict": "no",
+  "why": "#3435 asks whether it stays in scope of a different CI-wait bug"
+ },
+ {
+  "pr": 3414,
+  "signal": "a1",
+  "verdict": "no",
+  "why": "#3435, same question"
+ },
+ {
+  "pr": 3415,
+  "signal": "a1",
+  "verdict": "real",
+  "why": "#4112 and #4110: the sibling-key reclaim this PR wired into phase 0 deletes whole keys holding OPEN PRs; #4112 calls it 'the age-only shortcut #3415 shipped'"
+ },
+ {
+  "pr": 3429,
+  "signal": "a1",
+  "verdict": "no",
+  "why": "#3435 asks when a tick ran between this PR's merge and a later conflict; the bug is a CI-wait loop"
+ },
+ {
+  "pr": 3444,
+  "signal": "a1",
+  "verdict": "no",
+  "why": "#4167 lists it among 8 PRs that close more than one issue"
+ },
+ {
+  "pr": 3551,
+  "signal": "a1",
+  "verdict": "no",
+  "why": "#4400 uses ticket row 3551 as a reproduction fixture for a pull.mjs naming bug"
+ },
+ {
+  "pr": 3553,
+  "signal": "a1",
+  "verdict": "real",
+  "why": "#3559: 'the PR that added the `unset CI` at line 1024', a no-op in the omp bash tool"
+ },
+ {
+  "pr": 3586,
+  "signal": "a1",
+  "verdict": "no",
+  "why": "#3608 names it as the PR the merge bot was merging when it refused another"
+ },
+ {
+  "pr": 3585,
+  "signal": "a1",
+  "verdict": "no",
+  "why": "#3609 cites a line it added as the example the main-gain gate misreads; the defect is the gate"
+ },
+ {
+  "pr": 3597,
+  "signal": "a1",
+  "verdict": "no",
+  "why": "#4101 list, no instance"
+ },
+ {
+  "pr": 3633,
+  "signal": "a1",
+  "verdict": "partial",
+  "why": "#3664: closeout deadlocks because this PR closes two issues and a tier-outcomes row keys on one ticket; the defect is in closeout, the PR triggered it"
+ },
+ {
+  "pr": 3644,
+  "signal": "a1",
+  "verdict": "no",
+  "why": "#4101 list, no instance"
+ },
+ {
+  "pr": 3654,
+  "signal": "a1",
+  "verdict": "no",
+  "why": "#4101 list, no instance"
+ },
+ {
+  "pr": 3686,
+  "signal": "a1",
+  "verdict": "no",
+  "why": "#4360 uses its ledger row as the lookup that a `row` call wiped"
+ },
+ {
+  "pr": 3713,
+  "signal": "a1",
+  "verdict": "no",
+  "why": "#4229 counts it among five PRs that did close their tickets"
+ },
+ {
+  "pr": 3724,
+  "signal": "a1",
+  "verdict": "no",
+  "why": "#4211 and #4359 reproduce on a copy of its ledger row; the defect is in ledger token and review verbs"
+ },
+ {
+  "pr": 3739,
+  "signal": "a1",
+  "verdict": "no",
+  "why": "#4229, same count"
+ },
+ {
+  "pr": 3756,
+  "signal": "a1",
+  "verdict": "no",
+  "why": "#4229, same count"
+ },
+ {
+  "pr": 3769,
+  "signal": "a1",
+  "verdict": "partial",
+  "why": "#3795 (deferred finding): glossary and ADR 0016 still said the floor waited on #3753 after this PR landed it; stale docs"
+ },
+ {
+  "pr": 3801,
+  "signal": "a1",
+  "verdict": "no",
+  "why": "#4229, same count"
+ },
+ {
+  "pr": 3834,
+  "signal": "a1",
+  "verdict": "partial",
+  "why": "#4229 table: its ticket stayed open about 7 h and was closed by hand"
+ },
+ {
+  "pr": 3852,
+  "signal": "a1",
+  "verdict": "partial",
+  "why": "#4229 table: its ticket stayed open about 2 days and was closed by hand"
+ },
+ {
+  "pr": 3903,
+  "signal": "a1",
+  "verdict": "no",
+  "why": "#3912 compares CI runs; the run for this PR passed"
+ },
+ {
+  "pr": 3901,
+  "signal": "a1",
+  "verdict": "no",
+  "why": "#4147, #4114, #4113, #4027 use it as the case of finisher and merge-bot defects; none concerns its label-map code"
+ },
+ {
+  "pr": 3987,
+  "signal": "a1",
+  "verdict": "no",
+  "why": "#4229, same count of PRs that closed their tickets"
+ },
+ {
+  "pr": 3995,
+  "signal": "a1",
+  "verdict": "partial",
+  "why": "#4229 table: its ticket stayed open about 2 days and was closed by hand"
+ },
+ {
+  "pr": 3972,
+  "signal": "a1",
+  "verdict": "no",
+  "why": "#4117, #4114, #4113: a finisher labelled this docs PR without a kill; the defect is the finisher"
+ },
+ {
+  "pr": 3904,
+  "signal": "a1",
+  "verdict": "no",
+  "why": "#4249 quotes its fix-pr member name; the defect is settle"
+ },
+ {
+  "pr": 3902,
+  "signal": "a1",
+  "verdict": "no",
+  "why": "#4249: 'root cause ... not this PR's'"
+ },
+ {
+  "pr": 3915,
+  "signal": "a1",
+  "verdict": "no",
+  "why": "#4113 mentions a merge-bot refusal on it, 'not analysed'"
+ },
+ {
+  "pr": 3975,
+  "signal": "a1",
+  "verdict": "no",
+  "why": "#4101 list, no instance"
+ },
+ {
+  "pr": 4022,
+  "signal": "a1",
+  "verdict": "no",
+  "why": "#4114: '#4022 got its label-off='; named as the correct case"
+ },
+ {
+  "pr": 4072,
+  "signal": "a1",
+  "verdict": "partial",
+  "why": "#4229: merged with body `Refs #4037`, so its ticket stayed open; review fixes landed on main after the merge"
+ },
+ {
+  "pr": 4092,
+  "signal": "a1",
+  "verdict": "partial",
+  "why": "#4362 and #4229: body said `Refs #3994` while a commit carried `Closes #3994`; the ticket closed only by that commit"
+ },
+ {
+  "pr": 4104,
+  "signal": "a1",
+  "verdict": "no",
+  "why": "#4179 (deferred finding) cites a comment of #4085 on this PR about a test-load flake"
+ },
+ {
+  "pr": 4144,
+  "signal": "a1",
+  "verdict": "real",
+  "why": "#4147 (deferred from this PR's review): finisher-audit reads a commit past the pin clean when the pin carries the same patch at a different position, the PR's own verdict"
+ },
+ {
+  "pr": 3849,
+  "signal": "a2",
+  "verdict": "partial",
+  "why": "#4117: a finisher labelled a ticketed PR with no kill although the Inert diff verdict (#3747) is meant to prevent a false label; the verdict runs only for Ticketless PRs"
+ },
+ {
+  "pr": 3526,
+  "signal": "a2",
+  "verdict": "no",
+  "why": "#4272 cites #3438 as background that a replay merge proof is poor; its defect is inherited from git cherry"
+ },
+ {
+  "pr": 3147,
+  "signal": "a2",
+  "verdict": "no",
+  "why": "#3571 lists #3143 as 'related, closed, opposite direction'"
+ },
+ {
+  "pr": 3335,
+  "signal": "a2",
+  "verdict": "real",
+  "why": "#3431: the collision scan that pull.mjs took over in #3207 misses a brief path written below the repo root"
+ },
+ {
+  "pr": 3381,
+  "signal": "b3",
+  "verdict": "real",
+  "why": "#3396 and #3394, titled 'PR #3381 review:', fix a pin that accepts a noun and self-referential pointers in files this PR added"
+ },
+ {
+  "pr": 3769,
+  "signal": "b3",
+  "verdict": "partial",
+  "why": "#3807 states the floor 'as shipped' after this PR; docs were stale (see a1)"
+ },
+ {
+  "pr": 3336,
+  "signal": "b3",
+  "verdict": "no",
+  "why": "#3340's main-gain-removal line names it as the PR that last touched an import"
+ },
+ {
+  "pr": 4072,
+  "signal": "b3",
+  "verdict": "partial",
+  "why": "#4367 requires a PR to close its own ticket, after this PR merged with `Refs #4037`"
+ },
+ {
+  "pr": 3801,
+  "signal": "b3",
+  "verdict": "no",
+  "why": "#3807 notes this PR's merge reworded a clause it quoted; no defect stated"
+ },
+ {
+  "pr": 3641,
+  "signal": "b3",
+  "verdict": "no",
+  "why": "#3644 names it as the PR whose in-place edit the main-gain gate misread; the defect is the gate"
+ },
+ {
+  "pr": 4015,
+  "signal": "c30f",
+  "verdict": "partial",
+  "why": "#4022 narrows what counts as a stamp in the code this PR added; a rule tightened under a new ticket, not shown to be a bug of the PR"
+ },
+ {
+  "pr": 3915,
+  "signal": "c30f",
+  "verdict": "no",
+  "why": "#4040, #4052 change adjacent lines for other tickets"
+ },
+ {
+  "pr": 3824,
+  "signal": "c30f",
+  "verdict": "no",
+  "why": "#4366 and #4421 rewrite it as part of unrelated work"
+ },
+ {
+  "pr": 3734,
+  "signal": "c30f",
+  "verdict": "no",
+  "why": "one prose line reworded by #4395's ledger change"
+ },
+ {
+  "pr": 3287,
+  "signal": "c30f",
+  "verdict": "no",
+  "why": "#3629 and #3826 extend the same code for other tickets"
+ },
+ {
+  "pr": 3478,
+  "signal": "c30f",
+  "verdict": "partial",
+  "why": "#3509 fixes duplicates in the listing the PR's derive script reads, 0.3 d later, in the same lines"
+ },
+ {
+  "pr": 3321,
+  "signal": "c30f",
+  "verdict": "real",
+  "why": "#3732 and #4197 fix settle --from-report, the verb this PR added (closing references counted across repositories; head branch unchecked)"
+ },
+ {
+  "pr": 3766,
+  "signal": "c30f",
+  "verdict": "no",
+  "why": "#3775 mirrors the `blocked` rule for `bailed`: a pre-existing hole outside this PR's ticket (#3768)"
+ },
+ {
+  "pr": 3304,
+  "signal": "g",
+  "verdict": "no",
+  "why": "the commit is a docs record naming the ticket"
+ },
+ {
+  "pr": 3449,
+  "signal": "g",
+  "verdict": "no",
+  "why": "the commits are a docs banner and another PR's merge, both naming the ticket"
+ },
+ {
+  "pr": 3591,
+  "signal": "g",
+  "verdict": "no",
+  "why": "the commits are a research note's review fixes naming the ticket"
+ }
+]
