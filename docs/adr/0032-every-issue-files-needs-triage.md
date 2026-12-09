@@ -4,7 +4,11 @@
 grilling session on #2878. Supersedes ADR 0001. Amended by #4583: an open
 `ready-for-human` issue answers a filing row as `ready-for-agent` does — triage
 already assessed it and attached a brief, so a later duplicate finding adds
-evidence to it rather than re-entering the queue.
+evidence to it rather than re-entering the queue. The Satisfaction bullet's
+`TRIAGE_ROLES` ordering is now `TRIAGE_TIERS` in `dispositions-check.mjs`:
+`needs-triage` in the lower tier, `ready-for-agent` and `ready-for-human`
+sharing the tier above it, and an open home carries a label of its row's tier
+or a stronger one.
 
 ## Context
 

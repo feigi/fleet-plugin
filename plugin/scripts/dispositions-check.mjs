@@ -275,7 +275,9 @@ const TRIAGE_TIERS = [["needs-triage"], ["ready-for-agent", "ready-for-human"]];
 const tierOf = (role) => TRIAGE_TIERS.findIndex((tier) => tier.includes(role));
 // The roles an open home of `row` may carry, weakest tier first.
 const acceptedRoles = (row) => TRIAGE_TIERS.flat().filter((role) => tierOf(role) >= tierOf(row.open));
-const listOf = (words) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`);
+// Every row accepts the whole strongest tier, which holds more than one role,
+// so the list always has an "or".
+const listOf = (words) => `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`;
 // Row 1's reasons, which a row-5 deferral is held to.
 const ROW_1_DEFER = ALLOWED_DEFER.filter((r) => r !== "false-rationale");
 export const recordTitle = (pr) => `PR #${pr} review: the suggestion band, checked`;
