@@ -2725,6 +2725,7 @@ test("the sweep accepts a gh timeout it can follow beside writes it need not", (
     "a call of a property named import, with a space after the dot": importing(`o. import(name);`, ""),
     "a call of a property named import, with a line break after the dot": importing(`o.\n  import(name);`, ""),
     "a call of a property named import, after a dollar name": importing(`o$. import(name);`, ""),
+    "a call of a property named import, after an underscore name": importing(`o_. import(name);`, ""),
     "a call of a function whose name ends in import": importing(`const x = reimport(path);`, ""),
     "a call of a function whose name ends in import, after a dollar": importing(`const x = $import(path);`, ""),
     "a re-export of another module": importing(`export { Z } from "./elsewhere.mjs";`, ""),
