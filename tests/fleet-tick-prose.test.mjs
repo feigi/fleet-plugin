@@ -451,3 +451,38 @@ test("nothing under run-team/ says never to end the turn", () => {
   const hits = files.filter((f) => flat(f).includes("never end your turn"));
   assert.deepEqual(hits, [], "a run-team file still says never to end the turn");
 });
+
+// The recursion-depth gate is stated in four places that must agree: the run-team
+// SKILL.md step paragraph, phase-0.md's step list and its own heading in step
+// order, and the two docs that count the Install-time preconditions.
+test("phase 0 prose names the recursion-depth step, its refusal, its NEED and that the fleet never writes the setting", () => {
+  const skill = RUN_TEAM.paragraph("The `tier-roles` step runs", "run-team phase 0 tier-roles step", "- `NEED derive-recipe`").text;
+  assert.match(skill, Pin.phrase("The `recursion-depth` step fails on `task.maxRecursionDepth` below 2: report its `NEED raise-recursion-depth` and dispatch nothing."));
+  const ref = PHASE0.section("## Check omp's recursion depth", "phase-0.md recursion-depth section").text;
+  assert.match(ref, Pin.phrase("2 or more, or a negative value (omp's unlimited), is `ok`"));
+  assert.match(ref, Pin.phrase("**0 or 1 fails the step**"));
+  assert.match(ref, Pin.phrase("a gate that cannot read the setting cannot certify it"));
+  assert.match(ref, Pin.phrase("On `NEED raise-recursion-depth` the setting is the maintainer's, never yours."));
+  assert.match(ref, Pin.phrase("dispatch nothing, and run phase 0 again"));
+  assert.match(ref, Pin.phrase("`PHASE0-INCOMPLETE recursion-depth`"));
+});
+
+test("phase-0.md lists the recursion-depth step in the intro after tier-roles and gives it a heading in step order", () => {
+  const text = readFileSync(join(REPO, "skills", "run-team", "references", "phase-0.md"), "utf8");
+  assert.match(text.replace(/\s+/g, " "), /ruleset, tier-roles, recursion-depth, metrics, cockpit/);
+  const at = (h) => text.indexOf(h);
+  assert.ok(at("## Check the merge gate against its spec") < at("## Check omp's recursion depth"));
+  assert.ok(at("## Check omp's recursion depth") < at("## Drain the pending ticket-features rows"));
+});
+
+test("CONTEXT.md and the README name two install-time preconditions, task.maxRecursionDepth the second", () => {
+  const root = join(REPO, "..");
+  const context = readFileSync(join(root, "CONTEXT.md"), "utf8").replace(/\s+/g, " ");
+  const readme = readFileSync(join(root, "README.md"), "utf8").replace(/\s+/g, " ");
+  assert.match(context, /Two exist, both session-wide: `modelRoles\.slow\|task\|smol`.*`task\.maxRecursionDepth` of at least 2/);
+  assert.doesNotMatch(context, /One exists/);
+  assert.match(readme, /Two install-time preconditions, operator-set\./);
+  assert.match(readme, /The second: `task\.maxRecursionDepth` of at least 2\./);
+  assert.match(readme, /omp config set task\.maxRecursionDepth 2/);
+  assert.doesNotMatch(readme, /One install-time precondition/);
+});

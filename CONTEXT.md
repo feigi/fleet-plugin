@@ -396,12 +396,15 @@ _Avoid_: dev catalog, local marketplace, dev source
 **Install-time precondition**:
 An omp setting the fleet depends on, set once by the operator at install and never
 written by a run — a run that wrote one would be changing every other session on the
-machine to dispatch its own members. One exists, session-wide:
+machine to dispatch its own members. Two exist, both session-wide:
 `modelRoles.slow|task|smol` pointing at models this install has, the fleet's tier
-routes (ADR 0011, ADR 0014, ADR 0021). The former `enabledProviders` gate retired
-with the marketplace install route: omp exempts its own installs from it since
-18.2.1, and the native package route never used it. `tier-roles.mjs --check` is
-the read that verifies the one that remains.
+routes (ADR 0011, ADR 0014, ADR 0021); and `task.maxRecursionDepth` of at least 2,
+which `fleet-review-runner` and `fleet-fix-applier` need to spawn their specialists
+and refuters (ADR 0040). The former
+`enabledProviders` gate retired with the marketplace install route: omp exempts its
+own installs from it since 18.2.1, and the native package route never used it.
+`tier-roles.mjs --check` is the read that verifies the first; phase 0's
+`recursion-depth` step verifies the second and holds the run while it is below 2.
 _Avoid_: requirement, dependency, flag
 
 ### Shipped surface

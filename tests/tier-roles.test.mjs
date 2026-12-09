@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   parseModelRoute, parseFrontmatter, stripLevel, resolveRole, expectedOmpModel,
-  modelsEqual, checkRoutes, catalogEntry, semaphoreNotice, implementerCell,
+  modelsEqual, checkRoutes, catalogEntry, semaphoreNotice, implementerCell, recursionDepthVerdict,
 } from "../plugin/scripts/tier-roles.mjs";
 
 const SCRIPT = fileURLToPath(new URL("../plugin/scripts/tier-roles.mjs", import.meta.url));
@@ -853,3 +853,56 @@ for (const raw of ["abc", "1e1", "0x5", " 5", "5.0", "+5"]) {
     assert.match(r.stderr, /--in-flight needs a number, got /);
   });
 }
+
+// ---------------------------------------------------------------------------
+// recursionDepthVerdict — the phase-0 `task.maxRecursionDepth` gate
+// ---------------------------------------------------------------------------
+
+const NEED_RAISE = "NEED raise-recursion-depth — set task.maxRecursionDepth to 2 or more once in omp config (`omp config set task.maxRecursionDepth 2`; the fleet never writes it), then run phase 0 again";
+const CANNOT_SPAWN = "fleet-review-runner cannot spawn its specialists, refuters, snapshot or test-run agents, and fleet-fix-applier cannot spawn its refuters";
+
+test("recursionDepthVerdict: 1, the observed omp default, refuses naming the setting, the required 2, the consequence and a NEED line", () => {
+  assert.deepEqual(recursionDepthVerdict({ read: { ok: true, value: 1 } }), {
+    ok: false,
+    lines: [`task.maxRecursionDepth is 1, below the required 2 — ${CANNOT_SPAWN}`, NEED_RAISE],
+  });
+});
+
+test("recursionDepthVerdict: 0 refuses the same way", () => {
+  const v = recursionDepthVerdict({ read: { ok: true, value: 0 } });
+  assert.equal(v.ok, false);
+  assert.equal(v.lines[0], `task.maxRecursionDepth is 0, below the required 2 — ${CANNOT_SPAWN}`);
+  assert.equal(v.lines[1], NEED_RAISE);
+});
+
+test("recursionDepthVerdict: 2 and more pass with one line and no NEED", () => {
+  for (const value of [2, 3, 10]) {
+    const v = recursionDepthVerdict({ read: { ok: true, value } });
+    assert.deepEqual(v, { ok: true, line: `task.maxRecursionDepth is ${value} (at least 2 needed)` }, String(value));
+    assert.equal(JSON.stringify(v).includes("NEED"), false, String(value));
+  }
+});
+
+test("recursionDepthVerdict: a negative value is omp's unlimited and passes with no NEED", () => {
+  for (const value of [-1, -5]) {
+    const v = recursionDepthVerdict({ read: { ok: true, value } });
+    assert.deepEqual(v, { ok: true, line: `task.maxRecursionDepth is ${value} (unlimited)` }, String(value));
+  }
+});
+
+test("recursionDepthVerdict: a read that failed refuses naming the cause on one line, with the consequence and the NEED", () => {
+  const v = recursionDepthVerdict({ read: { ok: false, why: "omp config get task.maxRecursionDepth --json failed: boom\nsecond line\n" } });
+  assert.equal(v.ok, false);
+  assert.equal(v.lines.length, 2);
+  assert.match(v.lines[0], /^task\.maxRecursionDepth unreadable \(omp config get task\.maxRecursionDepth --json failed: boom second line\), so it cannot be certified at least 2 — fleet-review-runner cannot spawn its specialists/);
+  assert.equal(v.lines[1], NEED_RAISE);
+});
+
+test("recursionDepthVerdict: a value that is no integer refuses naming what it got, a missing one included", () => {
+  for (const [value, got] of [["2", '"2"'], [1.5, "1.5"], [null, "null"], [true, "true"], [undefined, "no value"], [Number.NaN, "null"]]) {
+    const v = recursionDepthVerdict({ read: { ok: true, value } });
+    assert.equal(v.ok, false, String(value));
+    assert.ok(v.lines[0].startsWith(`task.maxRecursionDepth is not an integer (got ${got})`), v.lines[0]);
+    assert.equal(v.lines[1], NEED_RAISE);
+  }
+});

@@ -8,7 +8,7 @@ import { MERGE_DEFAULT, OBJECTIVE_DEFAULT, mergingOf, objectiveFromReceipt, read
 import { OBJECTIVES } from "../plugin/scripts/ledger-grammar.mjs";
 import { gitEnv } from "../plugin/scripts/git-env.mjs";
 
-const STEPS = ["alarm", "branch", "fast-forward", "pin", "baseline", "labels", "preflight", "ruleset", "tier-roles", "metrics",
+const STEPS = ["alarm", "branch", "fast-forward", "pin", "baseline", "labels", "preflight", "ruleset", "tier-roles", "recursion-depth", "metrics",
   "cockpit", "rotate", "catch-up", "reclaim", "evict", "recipe", "fold-in", "stranded", "shortlist"];
 const receipt = ({ run = 5, session = "/s/run", steps = {}, ...rest } = {}) => ({
   run, session, scratch: "/scratch", ...rest,
@@ -166,4 +166,16 @@ test("mergingOf: the receipt's merge, merging when there is no receipt or it rec
   assert.equal(mergingOf({ state: "missing" }), true);
   assert.equal(mergingOf({ state: "unreadable", why: "not JSON" }), true);
   for (const merge of ["true", "no-merge", 1, 0, null]) assert.equal(mergingOf(ok(receipt({ merge }))), false, JSON.stringify(merge));
+});
+
+test("phase0Gate: a failed, pending or missing recursion-depth step holds, named, and the step sits straight after tier-roles", () => {
+  const at = { path: PATH, controllerAt: 5 };
+  for (const status of ["failed", "pending"]) {
+    const g = phase0Gate(ok(receipt({ steps: { "recursion-depth": { status } } })), at);
+    assert.equal(g.held, true, status);
+    assert.match(g.line, /^PHASE0-INCOMPLETE recursion-depth — dispatch held: /, status);
+  }
+  const { "recursion-depth": _depth, ...old } = receipt().steps;
+  assert.match(phase0Gate(ok({ ...receipt(), steps: old }), at).line, /^PHASE0-INCOMPLETE recursion-depth — dispatch held: /, "a receipt written before the step existed is incomplete");
+  assert.equal(STEP_NAMES.indexOf("recursion-depth"), STEP_NAMES.indexOf("tier-roles") + 1);
 });

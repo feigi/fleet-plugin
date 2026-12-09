@@ -2393,7 +2393,7 @@ printf '{"issue":%s,"taken":false,"hits":[],"unknown":[]}\\n' "$1"
 `;
 
 // phase0.mjs's steps, every one present as its receipt always carries them.
-const PHASE0_STEPS = ["alarm", "branch", "fast-forward", "pin", "baseline", "labels", "preflight", "ruleset", "tier-roles", "metrics",
+const PHASE0_STEPS = ["alarm", "branch", "fast-forward", "pin", "baseline", "labels", "preflight", "ruleset", "tier-roles", "recursion-depth", "metrics",
   "cockpit", "rotate", "catch-up", "reclaim", "evict", "recipe", "fold-in", "stranded", "shortlist"];
 // A receipt in phase0.mjs's shape with every step `ok`; `steps` overrides
 // individual steps.
@@ -3950,6 +3950,9 @@ for (const [what, fixture, named] of [
   ["a failed step", { phase0: withStep("recipe", { status: "failed", output: "derive-testcmd.sh exited 3" }) }, /^PHASE0-INCOMPLETE recipe — dispatch held: run ~\/\.omp\/plugins\/node_modules\/@feigi\/fleet-ctl\/scripts\/fleet-run phase0\.mjs --session \S+\/session and act on what it prints$/],
   ["a pending step", { phase0: withStep("stranded", { status: "pending", output: "NEED resume #5 /w b" }) }, /^PHASE0-INCOMPLETE stranded — dispatch held: /],
   ["a step the receipt lacks", { phase0: (r) => { const { recipe: _recipe, ...steps } = r.steps; return { ...r, steps }; } }, /^PHASE0-INCOMPLETE recipe — dispatch held: /],
+  ["a failed recursion-depth step", { phase0: withStep("recursion-depth", { status: "failed", output: "task.maxRecursionDepth is 1, below the required 2" }) }, /^PHASE0-INCOMPLETE recursion-depth — dispatch held: /],
+  ["a pending recursion-depth step", { phase0: withStep("recursion-depth", { status: "pending", output: "not run" }) }, /^PHASE0-INCOMPLETE recursion-depth — dispatch held: /],
+  ["a receipt from before recursion-depth existed", { phase0: (r) => { const { "recursion-depth": _depth, ...steps } = r.steps; return { ...r, steps }; } }, /^PHASE0-INCOMPLETE recursion-depth — dispatch held: /],
 ]) {
   test(`CLI: ${what} prints PHASE0-INCOMPLETE first, naming it, and holds every dispatching row`, () => {
     const r = runCli([], { ...PHASE0_LIVE, ...fixture });
