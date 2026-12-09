@@ -653,6 +653,96 @@ test("a derive-testcmd.sh that does not answer is a refusal the member cannot cl
   assert.equal(f.record("impl-5").status, 0, "the same call with a usable node on PATH is no refusal");
 });
 
+// -- the Recipe read's own bound -----------------------------------------------
+//
+// The git probes are bounded at 30 s and the derive-testcmd.sh read at 120 s.
+// A suite cannot wait 30 s out, so spawn-bound-preload.mjs records the timeout
+// each spawnSync asks for and can divide the real ones, which keeps the ratio
+// between the two bounds and shrinks both.
+
+const PRELOAD = fileURLToPath(new URL("./support/spawn-bound-preload.mjs", import.meta.url));
+const GIT_BOUND_MS = 30_000;
+const DERIVE_BOUND_MS = 120_000;
+
+function recordBounded(f, extraEnv = {}) {
+  const log = join(f.root, "spawn-bound.log");
+  writeFileSync(log, "");
+  const started = Date.now();
+  const r = spawnSync(
+    process.execPath,
+    ["--import", PRELOAD, RECIPE_CHECK, "--member", "impl-5", "--testCmd", TEST_CMD, "--reports", f.reports],
+    { cwd: f.work, env: { ...f.env, SPAWN_BOUND_LOG: log, ...extraEnv }, encoding: "utf8" },
+  );
+  const calls = readFileSync(log, "utf8").split("\n").filter((l) => l !== "").map((l) => JSON.parse(l));
+  return {
+    r,
+    elapsed: Date.now() - started,
+    derive: calls.filter((c) => c.kind === "derive").map((c) => c.timeout),
+    git: calls.filter((c) => c.kind === "git").map((c) => c.timeout),
+  };
+}
+
+// A derive-testcmd.sh stand-in: one that answers after four seconds, or one that
+// never does.
+function slowDerive(f) {
+  const path = join(f.root, "slow-derive.sh");
+  writeExecStub(path, `#!/bin/sh\n[ -n "$FAKE_HANG" ] && exec sleep 30\nsleep 4\nexec sh '${DERIVE}' "$@"\n`);
+  return path;
+}
+
+test("a Recipe read that outlasts the git-probe bound but not its own is read, and the run goes on", () => {
+  const f = fixture();
+  f.stage();
+  // Scaled by 10: the git probes get 3 s, the Recipe read 12 s, the stand-in takes 4 s.
+  const b = recordBounded(f, { SPAWN_BOUND_SCALE: "10", SPAWN_BOUND_DERIVE: slowDerive(f) });
+  assert.equal(b.r.status, 0, b.r.stderr);
+  assert.ok(b.elapsed >= 4000, `the stand-in was not what answered: ${b.elapsed} ms`);
+  assert.deepEqual(f.ran(), ["check", "test"]);
+  assert.equal(f.readRecord("impl-5").test.exitCode, 0);
+});
+
+test("a Recipe read that outlasts its own bound is a refusal the member cannot clear, naming derive-testcmd.sh and ETIMEDOUT", () => {
+  const f = fixture();
+  f.stage();
+  const b = recordBounded(f, { RECIPE_CHECK_DERIVE_TIMEOUT: "1", SPAWN_BOUND_DERIVE: slowDerive(f), FAKE_HANG: "1" });
+  assert.equal(b.r.status, 4, b.r.stderr);
+  assert.match(b.r.stderr, /recipe-check: derive-testcmd\.sh check did not answer: .*ETIMEDOUT.*; nothing run, nothing written/);
+  assert.equal(existsSync(f.recordFile("impl-5")), false);
+  assert.deepEqual(f.ran(), []);
+});
+
+test("the git probes keep their 30 s bound and the Recipe read has its own, each independent of the other", () => {
+  const f = fixture();
+  f.stage();
+  const dflt = recordBounded(f);
+  assert.equal(dflt.r.status, 0, dflt.r.stderr);
+  assert.ok(dflt.git.length > 0);
+  assert.deepEqual([...new Set(dflt.git)], [GIT_BOUND_MS]);
+  assert.deepEqual(dflt.derive, [DERIVE_BOUND_MS, DERIVE_BOUND_MS], "the Check step and the Test entrypoint are each read");
+  assert.ok(DERIVE_BOUND_MS >= 90_000 && DERIVE_BOUND_MS > GIT_BOUND_MS);
+  // Shortening the Recipe read's bound leaves the git probes where they were.
+  const short = recordBounded(f, { RECIPE_CHECK_DERIVE_TIMEOUT: "10" });
+  assert.equal(short.r.status, 0, short.r.stderr);
+  assert.deepEqual([...new Set(short.git)], [GIT_BOUND_MS]);
+  assert.deepEqual(short.derive, [10_000, 10_000]);
+});
+
+test("RECIPE_CHECK_DERIVE_TIMEOUT shortens the Recipe read's bound; zero, non-numeric, empty, fractional, negative, equal and larger values leave it, and none of them refuses", () => {
+  const f = fixture();
+  f.stage();
+  const bound = (value) => {
+    const b = recordBounded(f, { RECIPE_CHECK_DERIVE_TIMEOUT: value });
+    assert.equal(b.r.status, 0, `'${value}': ${b.r.stderr}`);
+    assert.equal(new Set(b.derive).size, 1);
+    return b.derive[0];
+  };
+  assert.equal(bound("10"), 10_000);
+  assert.equal(bound("119"), 119_000);
+  for (const value of ["0", "abc", "", "3.5", "-5", "1e1", " 10", "120", "121", "99999"]) {
+    assert.equal(bound(value), DERIVE_BOUND_MS, `'${value}'`);
+  }
+});
+
 test("a run from a directory that is no repository is a refusal the member can clear", () => {
   const f = fixture();
   f.stage();

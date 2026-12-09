@@ -84,8 +84,10 @@
 // including no `--reports` with a scratch root that cannot be resolved; git
 // could not be read; a working tree that is not the staged tree); 4 a refusal
 // the member cannot clear: no usable Recipe, derive-testcmd.sh did not
-// answer, or a reports directory that could not be created, each before
-// anything ran, so nothing was run or written — or a record that could not be
+// answer (it ran past its own bound of 120 s, longer than the 30 s the git
+// probes get, or failed), or a reports directory that could not be created,
+// each before anything ran, so nothing was run or written — or a record
+// that could not be
 // written once the commands had run, so the run recorded nothing; 75
 // the Test entrypoint printed exit
 // 75 — the suite wrapper found no slot and launched nothing, which is no test
@@ -104,7 +106,7 @@ import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { constants as osConstants } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { makeDie, defineFlags, writeAll } from "./arg.mjs";
+import { makeDie, defineFlags, writeAll, ghBudget } from "./arg.mjs";
 import { FleetDirUnresolvable } from "./fleet-dir.mjs";
 import { gitEnv } from "./git-env.mjs";
 import { isCLI } from "./is-cli.mjs";
@@ -114,7 +116,15 @@ import { checkRecordPathIn, defaultScratch, reportsDir } from "./report-files.mj
 const NAME = "recipe-check";
 const USAGE = "usage: recipe-check.mjs --member <name> --testCmd <command> [--reports <dir>]";
 const DERIVE = join(dirname(fileURLToPath(import.meta.url)), "derive-testcmd.sh");
+// The bound on each of the quick git probes — rev-parse, write-tree, diff,
+// ls-files.
 const GIT_TIMEOUT_MS = 30_000;
+// The bound on each derive-testcmd.sh read of the Recipe, separate from the git
+// probes' and well above it: the reader runs git and node itself, so under
+// host load a healthy read can outlast 30 s. RECIPE_CHECK_DERIVE_TIMEOUT
+// can only shorten it (arg.mjs's ghBudget()); it is for a test that has to see
+// the bound fire without waiting the default out.
+const DERIVE_TIMEOUT_MS = ghBudget(120, process.env.RECIPE_CHECK_DERIVE_TIMEOUT);
 // The exit of a refusal the member cannot clear.
 const UNCLEARABLE = 4;
 // What the suite wrapper exits with when it found no slot and launched nothing.
@@ -197,7 +207,7 @@ async function cli() {
   // 1: the Recipe. Exit 1 is derive-testcmd.sh's refusal about the cache; any
   // other failure is a reader that could not run.
   const field = (name) => {
-    const r = spawnSync("sh", [DERIVE, top, name], { encoding: "utf8", env, timeout: GIT_TIMEOUT_MS });
+    const r = spawnSync("sh", [DERIVE, top, name], { encoding: "utf8", env, timeout: DERIVE_TIMEOUT_MS });
     if (r.status === 0) return r.stdout.replace(/\n$/, "");
     if (r.status === 1) {
       cannotClear(`this worktree has no usable Recipe, so there is no Check step to run; settle reads the Recipe from the ledger's repository and gates the report wherever that read finds one; nothing run, nothing written — ${(r.stderr ?? "").trim()}`);
