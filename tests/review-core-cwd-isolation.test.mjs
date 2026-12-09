@@ -60,24 +60,24 @@ const SNAP = { path: "/scr/run-1/snapshot-abc1234", head: "abc1234", runRoot: "/
 // One specialist's, one refuter's and the snapshot agent's prompt. Every
 // argument is fixed: these pins are about what the prompts SAY, not about how
 // they vary, so nothing here needs to. `sharedRunNote`/`readRules`/
-// `usableDiff`/`environmentNote`/`copyRule` are stubs for the sibling pins' reason —
+// `usable`/`environmentNote`/`copyRule` are stubs for the sibling pins' reason —
 // binding them keeps a render that stops passing one throwing a
 // ReferenceError instead of dropping a paragraph silently.
 const specialist = promptRenderer({
   file: FILE,
   start: "`Review PR #${pr} (branch ${branch}) for: ",
   end: "label: `review:",
-  scope: ["pr", "branch", "d", "snap", "worktree", "scratch", "stats", "sharedRunNote", "sharedRun", "failureOwner", "readRules", "usableDiff", "environmentNote", "copyRule", "PATTERN_KILL_RULE"],
+  scope: ["pr", "branch", "d", "snap", "worktree", "scratch", "stats", "sharedRunNote", "sharedRun", "failureOwner", "readRules", "usable", "environmentNote", "copyRule", "PATTERN_KILL_RULE"],
   what: "review-core.mjs's specialist prompt (opening `Review PR #${pr} (branch ${branch}) for: `, labelled `review:`)",
-})(7, "feature/x", { key: "correctness", prompt: "does it do what it says" }, SNAP, "/repo/.worktrees/7-x", "/scr", null, () => "SHARED RUN NOTE", {}, "correctness", () => "READ RULES", () => null, () => "TEST ENVIRONMENT", () => "COPY RULE", "PATTERN KILL RULE");
+})(7, "feature/x", { key: "correctness", prompt: "does it do what it says" }, SNAP, "/repo/.worktrees/7-x", "/scr", null, () => "SHARED RUN NOTE", {}, "correctness", () => "READ RULES", null, () => "TEST ENVIRONMENT", () => "COPY RULE", "PATTERN KILL RULE");
 
 const refuter = promptRenderer({
   file: FILE,
   start: "`Try to REFUTE this finding from PR #",
   end: "{ label: `verify:",
-  scope: ["pr", "f", "snap", "worktree", "scratch", "stats", "d", "i", "fi", "readRules", "usableDiff", "environmentNote", "testCmd", "KILL_RULES", "copyRule", "PATTERN_KILL_RULE"],
+  scope: ["pr", "f", "snap", "worktree", "scratch", "stats", "d", "i", "fi", "readRules", "usable", "environmentNote", "testCmd", "KILL_RULES", "copyRule", "PATTERN_KILL_RULE"],
   what: "review-core.mjs's refuter prompt (opening `Try to REFUTE this finding from PR #`, labelled `verify:`)",
-})(7, { claim: "the guard fails open", file: "a.js", line: 12, evidence: "line 12 has no else" }, SNAP, "/repo/.worktrees/7-x", "/scr", null, { key: "correctness" }, 0, 0, () => "READ RULES", () => null, () => "TEST ENVIRONMENT", "node --test", "KILL RULES", () => "COPY RULE", "PATTERN KILL RULE");
+})(7, { claim: "the guard fails open", file: "a.js", line: 12, evidence: "line 12 has no else" }, SNAP, "/repo/.worktrees/7-x", "/scr", null, { key: "correctness" }, 0, 0, () => "READ RULES", null, () => "TEST ENVIRONMENT", "node --test", "KILL RULES", () => "COPY RULE", "PATTERN KILL RULE");
 
 const snapshot = promptRenderer({
   file: FILE,

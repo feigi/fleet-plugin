@@ -427,7 +427,7 @@ test("the snapshot agent asks for the diff facts AND declares them in its schema
 // COPY: it stays green while the feature disconnects. Pin the CALL SITES.
 test("the specialist prompt interpolates the read rules", () => {
   const prompt = slice("READ ONLY FROM THE SNAPSHOT", "Scratch files go in");
-  assert.match(prompt, /\$\{readRules\(usableDiff\(snap\), stats, snap\)\}/);
+  assert.match(prompt, /\$\{readRules\(usable, stats, snap\)\}/);
   // `pr.diff` is a SIBLING of the snapshot tree, not a child of it — reading it
   // under an unqualified "READ ONLY FROM THE SNAPSHOT" is the exact
   // contradiction this branch's headline fix removes. Bound to the clause
@@ -446,7 +446,7 @@ test("the specialist prompt interpolates the read rules", () => {
 
 test("the refuter prompt interpolates the same read rules", () => {
   const prompt = slice("Try to REFUTE this finding", "Scratch: ");
-  assert.match(prompt, /\$\{readRules\(usableDiff\(snap\), stats, snap\)\}/);
+  assert.match(prompt, /\$\{readRules\(usable, stats, snap\)\}/);
 });
 
 // Nothing pinned this line, and its own comment says the feature is unobservable

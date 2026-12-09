@@ -63,11 +63,11 @@ const TEMPLATE_START = "`Review PR #${pr} (branch ${branch}) for: ";
 const TEMPLATE_END = "label: `review:";
 
 // The template's free names, in the order `render` binds them. `sharedRunNote`,
-// `readRules`, `usableDiff`, `environmentNote` and `copyRule` are stubs: what
+// `readRules`, `usable`, `environmentNote` and `copyRule` are stubs: what
 // they return is not under test here, and binding them keeps a render that
 // stops passing one from dropping a paragraph silently — it throws a
 // ReferenceError instead.
-const SCOPE = ["pr", "branch", "d", "snap", "worktree", "scratch", "stats", "sharedRunNote", "sharedRun", "failureOwner", "readRules", "usableDiff", "environmentNote", "copyRule", "PATTERN_KILL_RULE"];
+const SCOPE = ["pr", "branch", "d", "snap", "worktree", "scratch", "stats", "sharedRunNote", "sharedRun", "failureOwner", "readRules", "usable", "environmentNote", "copyRule", "PATTERN_KILL_RULE"];
 
 // `between` owns the bounded-slice extraction (and both failure messages);
 // only the backtick trim below is specific to a template literal and stays
@@ -95,7 +95,7 @@ const render = () =>
     {},
     "correctness",
     () => "READ RULES",
-    () => null,
+    null,
     () => "TEST ENVIRONMENT",
     () => "COPY RULE",
     "PATTERN KILL RULE",

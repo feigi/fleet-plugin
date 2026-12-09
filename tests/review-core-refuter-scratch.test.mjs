@@ -66,11 +66,11 @@ const TEMPLATE_START = "`Try to REFUTE this finding from PR #";
 const TEMPLATE_END = "{ label: `verify:";
 
 // The template's free names, in the order `render` binds them. `readRules`,
-// `usableDiff` and `copyRule` are stubs: what they return is not under test
+// `usable` and `copyRule` are stubs: what they return is not under test
 // here. `environmentNote` is bound for the same reason as the workflow's copy:
 // a render that stops binding it throws a ReferenceError rather than dropping
 // a paragraph silently.
-const SCOPE = ["pr", "f", "snap", "worktree", "scratch", "stats", "d", "i", "fi", "readRules", "usableDiff", "environmentNote", "testCmd", "KILL_RULES", "copyRule", "PATTERN_KILL_RULE"];
+const SCOPE = ["pr", "f", "snap", "worktree", "scratch", "stats", "d", "i", "fi", "readRules", "usable", "environmentNote", "testCmd", "KILL_RULES", "copyRule", "PATTERN_KILL_RULE"];
 
 function refuterTemplate() {
   const start = CODE.indexOf(TEMPLATE_START);
@@ -102,7 +102,7 @@ const render = () =>
     0,
     0,
     () => "READ RULES",
-    () => null,
+    null,
     () => "TEST ENVIRONMENT",
     "node --test",
     "KILL RULES",

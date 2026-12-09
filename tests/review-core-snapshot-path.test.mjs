@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { stripComments } from "./support/strip-comments.mjs";
 import { Pin } from "./support/prose-pin.mjs";
-import { snapshotMissing as snapshotMissingRaw, runReview } from "../plugin/scripts/review-core.mjs";
+import { snapshotMissing as snapshotMissingRaw, admitForgeDiff, runReview } from "../plugin/scripts/review-core.mjs";
 import { scriptedHost, SNAP as HOST_SNAP, ARGS, pipeline, parallel, review } from "./support/review-host-fixture.mjs";
 
 // `snap.path` used to reach every specialist prompt and every verifier prompt
@@ -367,7 +367,7 @@ test("the snapshot log line says when the head check was skipped", () => {
   assert.ok(line, "the snapshot run-log line is gone — the whole diff decision below it is unobservable without it");
   const say = (snap) => {
     let out;
-    new Function("snap", "log", line)(snap, (m) => (out = m));
+    new Function("snap", "log", "admitted", line)(snap, (m) => (out = m), admitForgeDiff(snap));
     return out;
   };
   const skipped = say({ path: SNAP, head: "deadbee" });
