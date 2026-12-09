@@ -133,15 +133,7 @@ test("usableDiff stays free of any head check", () => {
 const ALL = DEFAULT_DIMENSIONS.map((d) => d.key);
 
 async function drive(snapFields, { dimensions, findings = [], statsProfile } = {}) {
-  const snap = {
-    ...HOST_SNAP,
-    path: `${ROOT}/snapshot-tree`,
-    head: HEAD,
-    diffPath: DIFF,
-    diffLines: 40,
-    diffStats: JSON.stringify({ ...PATHS, ...(statsProfile ? { profile: statsProfile } : {}) }),
-    ...snapFields,
-  };
+  const snap = snapOf({ diffStats: JSON.stringify({ ...PATHS, ...(statsProfile ? { profile: statsProfile } : {}) }), ...snapFields });
   const script = { snapshot: [snap], "verify:correctness": [vote(false)] };
   for (const key of ALL) script[`review:${key}`] = [review(key === "correctness" ? findings : [])];
   const { host, prompts, calls } = scriptedHost(script);
@@ -209,4 +201,16 @@ test("control: the same single-file stats on a matching prHead do pick the size 
   assert.match(dimensionsLine(logs), /profile=single-file/);
   assert.match(dimensionsLine(logs), /size tier/);
   assert.ok(selectDimensions(DEFAULT_DIMENSIONS, PATHS).length < ALL.length, "the fixture's stats no longer narrow the set — the control above proves nothing");
+});
+
+// An admitted row whose file list does not parse keeps its diff and runs as
+// one that captured no file list — it neither throws nor drops the diff.
+test("an unparseable file list on an admitted row is no file list: the diff is kept and the review runs", async () => {
+  const admitted = admitForgeDiff(snapOf({ refHead: HEAD, diffStats: "{not json" }));
+  assert.equal(admitted.headCheck, "ref");
+  assert.equal(admitted.diffPath, DIFF, "an unparseable file list dropped the diff with it");
+  assert.equal(admitted.stats, null, "an unparseable file list was handed on as one");
+  const { logs, calls } = await drive({ diffStats: "{not json" }, { dimensions: undefined });
+  assert.match(dimensionsLine(logs), /profile unknown, full set/);
+  for (const key of ALL) assert.equal(calls[`review:${key}`], 1, `${key} was not dispatched`);
 });

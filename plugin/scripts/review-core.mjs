@@ -560,14 +560,17 @@ function headsAgree(a, b) {
 // An empty head counts as absent, as it does in `snapshotMissing`. The result
 // carries the `diffPath` and `stats` that `runReview` hands to every consumer.
 export function admitForgeDiff(snap) {
-  const headCheck = snap.refHead ? "ref" : !snap.prHead ? "skipped" : headsAgree(snap.prHead, snap.head) ? "pr" : "withheld";
-  if (headCheck === "withheld") return { headCheck, diffPath: null, stats: null };
+  let headCheck;
+  if (snap.refHead) headCheck = "ref";
+  else if (!snap.prHead) headCheck = "skipped";
+  else if (headsAgree(snap.prHead, snap.head)) headCheck = "pr";
+  else return { headCheck: "withheld", diffPath: null, stats: null };
   let stats = null;
   if (snap.diffStats) {
     try {
       stats = JSON.parse(snap.diffStats);
     } catch {
-      stats = null;
+      // unparseable: no file list, same as none captured
     }
   }
   return { headCheck, diffPath: usableDiff(snap), stats };
