@@ -78,6 +78,11 @@ test("the filing-time gloss files every plugin-created issue needs-triage, a con
     Pin.phrase("comments there and changes no label, so an issue triage already promoted stays `ready-for-agent`."),
     "the filing-time gloss no longer says a duplicate finding changes no label",
   );
+  assert.match(
+    g,
+    Pin.phrase("An open `ready-for-human` issue holds the deferral the same way: triage already assessed it and attached a brief, so the comment adds evidence to it and it stays `ready-for-human`."),
+    "the filing-time gloss no longer says an open `ready-for-human` issue holds a deferral and stays as it is",
+  );
 });
 
 test("the ready-for-human row does not narrow the role to implementation", () => {

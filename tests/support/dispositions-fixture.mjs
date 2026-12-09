@@ -74,8 +74,8 @@ process.stdout.write(JSON.stringify({ labels: issue.labels.map((name) => ({ name
 export const openIssue = (label) => ({ state: "OPEN", title: "a deferred finding", labels: [label] });
 // The identity Label map as the pure core takes it: every role its own name.
 export const IDENTITY = Object.fromEntries(LABEL_ROLES.map((role) => [role, role]));
-// The three roles this check reads, remapped: no mapped string is a role name.
-export const REMAP = { "needs-triage": "triage", "ready-for-agent": "agent-ready", wontfix: "wont-fix" };
+// The four roles this check reads, remapped: no mapped string is a role name.
+export const REMAP = { "needs-triage": "triage", "ready-for-agent": "agent-ready", "ready-for-human": "needs-human", wontfix: "wont-fix" };
 
 export const cleanEnv = (extra = {}) => {
   const env = { ...process.env, ...extra };

@@ -14,7 +14,9 @@ The skills speak in terms of five canonical triage roles. This file maps those r
 confirmed defect included, because confirming a defect does not settle its
 remedy. Only triage sets `ready-for-agent`. A later review landing the same
 finding on an open issue comments there and changes no label, so an issue triage
-already promoted stays `ready-for-agent`. An incident ticket without a
+already promoted stays `ready-for-agent`. An open `ready-for-human` issue holds
+the deferral the same way: triage already assessed it and attached a brief, so
+the comment adds evidence to it and it stays `ready-for-human`. An incident ticket without a
 `Mechanism:` line is `needs-triage`; see `docs/agents/incident-policy.md`.
 See ADR 0032.
 

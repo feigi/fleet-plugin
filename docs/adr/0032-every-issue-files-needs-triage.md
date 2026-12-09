@@ -1,7 +1,10 @@
 # 0032 — Every issue the plugin creates is filed `needs-triage`
 
 **Status:** Accepted. Ruled 2026-10-13 on #3171 by the maintainer, from a
-grilling session on #2878. Supersedes ADR 0001.
+grilling session on #2878. Supersedes ADR 0001. Amended by #4583: an open
+`ready-for-human` issue answers a filing row as `ready-for-agent` does — triage
+already assessed it and attached a brief, so a later duplicate finding adds
+evidence to it rather than re-entering the queue.
 
 ## Context
 
