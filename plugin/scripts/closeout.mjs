@@ -437,7 +437,11 @@ function rebaseOntoMain(git) {
 
 // Everything the commit flow does while the checkout is on its branch; the
 // caller switches back to main whatever this returns or throws. `tsvs` are
-// the metrics files the commit carries beside the record files; `rebase`
+// the metrics files the commit carries beside the record files: those on
+// disk or in git's index are staged with them (a scrape's file is untracked,
+// and a pathspec never matches an untracked path; a tracked one deleted from
+// disk is staged as its deletion), and one absent from both is left out, as a
+// repository's first run has no corpus until a row is written; `rebase`
 // false skips the fetch and the replay, for a caller whose branch was cut from
 // an `origin/main` it has just fetched and whose work tree may hold changes
 // the commit leaves out.
@@ -446,12 +450,13 @@ function onBranch({ git, cwd, title, tsvs, rebase, state, save }) {
   if (records.error) return failed(records.error);
   const refusedLines = records.refused.map(refusedLine);
   const fail = (line) => failed([...refusedLines, line].join("\n"));
-  if (records.allowed.length > 0) {
-    const add = git(["add", "--", ...records.allowed]);
-    if (add.status !== 0) return fail(`git add failed: ${detail(add)}`);
-  }
-  const paths = [...tsvs, ...records.allowed];
+  const indexed = tsvs.length > 0 ? git(["ls-files", "--", ...tsvs]) : { status: 0, stdout: "" };
+  if (indexed.status !== 0) return fail(`git ls-files failed: ${detail(indexed)}`);
+  const tracked = new Set(indexed.stdout.split("\n"));
+  const paths = [...tsvs.filter((file) => tracked.has(file) || existsSync(join(cwd, file))), ...records.allowed];
   if (paths.length > 0) {
+    const add = git(["add", "--", ...paths]);
+    if (add.status !== 0) return fail(`git add failed: ${detail(add)}`);
     const dirty = git(["status", "--porcelain", "--", ...paths]);
     if (dirty.status !== 0) return fail(`git status failed: ${detail(dirty)}`);
     if (dirty.stdout !== "") {

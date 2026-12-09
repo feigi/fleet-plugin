@@ -609,6 +609,41 @@ test("finish: the metrics branch carries one commit of exactly the three metrics
   assert.equal(f.receipt().branch, BRANCH);
 });
 
+test("finish: a first-ever close-out with no docs/metrics/ corpus stages the one file the scrape wrote, and the check and the commit pass on the two that never existed", () => {
+  const f = fixture();
+  git(f.repo, "rm", "-q", "--", ...METRICS);
+  git(f.repo, "commit", "-q", "-m", "no corpus yet");
+  git(f.repo, "push", "-q", "origin", "main");
+  mkdirSync(join(f.repo, "docs", "metrics"), { recursive: true });
+  assert.equal(existsSync(join(f.repo, METRICS[2])), false);
+  f.control("metrics-refresh", { write: [{ file: METRICS[0], text: "# member facts\n" }] });
+  const r = f.run("finish", ["--reason", "stalled in phase 0"]);
+  assert.equal(r.status, 0, r.err + r.stdout);
+  assert.match(r.stdout, /closeout: tier-outcomes: ok/);
+  assert.deepEqual(git(f.repo, "show", "--name-only", "--format=", BRANCH).split("\n"), [METRICS[0]]);
+  assert.equal(git(f.repo, "rev-list", "--count", `main..${BRANCH}`), "1");
+  assert.equal(f.receipt().pr, "https://example.test/o/r/pull/7");
+});
+
+test("finish: a tracked metrics file deleted from disk is committed as its deletion, not left unstaged on main", () => {
+  const f = fixture();
+  f.control("metrics-refresh", { write: [{ file: METRICS[0], text: "a\tb\n" }] });
+  rmSync(join(f.repo, METRICS[1]));
+  const r = f.run("finish", ["--reason", "budget exhausted"]);
+  assert.equal(r.status, 0, r.err + r.stdout);
+  assert.deepEqual(git(f.repo, "show", "--name-status", "--format=", BRANCH).split("\n").sort(), [`D\t${METRICS[1]}`, `M\t${METRICS[0]}`]);
+  assert.equal(git(f.repo, "status", "--porcelain", "--", METRICS[1]), "");
+});
+
+test("finish: a tracked tier-outcomes.tsv deleted from disk fails the tier-outcomes step instead of passing 0 rows", () => {
+  const f = fixture();
+  rmSync(join(f.repo, METRICS[2]));
+  const r = f.run("finish", ["--reason", "budget exhausted"]);
+  assert.equal(r.status, 3, r.err + r.stdout);
+  assert.match(r.stdout, /closeout: tier-outcomes: failed/);
+  assert.match(r.stdout, /tier-outcomes\.tsv, which git tracks/);
+});
+
 // The archives `ledger.mjs rotate` leaves in `.fleet/` for one earlier run,
 // and one review's evidence in the case's scratch root, beside what neither
 // gathers: the run's recipe cache, its briefs, an archive of another name,

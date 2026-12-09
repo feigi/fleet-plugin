@@ -22,7 +22,9 @@
 //     ticket's single implementer row in member-outcomes.tsv, and that row
 //     must be a `fleet-implementer*` definition — exit 1 otherwise, and exit 1
 //     when none of the latest run_date's filled rows could be compared and some
-//     lack a member row (nothing from that run was checked). `--live`
+//     lack a member row (nothing from that run was checked). A tier-outcomes.tsv
+//     that does not exist reads as no rows, named on stderr, unless git tracks
+//     it: a tracked file absent from disk exits 2. `--live`
 //     (a run in progress; CI never passes it) adds a WARNING, never a
 //     failure, per PR whose run-ledger row carries `reviewed=` but which has
 //     no row here. A PR whose closing references are not exactly one, and that
@@ -115,7 +117,7 @@
 
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { dirname, join } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isCLI } from "./is-cli.mjs";
 import { makeDie, defineFlags, isDigits } from "./arg.mjs";
@@ -126,6 +128,7 @@ import { rowText } from "./tier-check.mjs";
 import { latestImplReport, readReport, reportsDir, defaultScratch } from "./report-files.mjs";
 import { FleetDirUnresolvable } from "./fleet-dir.mjs";
 import { ownClosingIssues } from "./closing-refs.mjs";
+import { gitEnv } from "./git-env.mjs";
 
 const NAME = "tier-outcomes";
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
@@ -468,6 +471,23 @@ function readRows(path) {
     return { text, rows: parseTierOutcomes(text) };
   } catch (e) {
     die(`${path}: ${e.message}`);
+  }
+}
+
+// Whether git's index holds `path`, asked from its nearest directory on disk
+// so a file whose directory went with it is still found, with GIT_DIR and
+// GIT_WORK_TREE scrubbed so an ambient one cannot answer for another
+// repository. False where no work tree holds that directory, or git cannot be
+// run.
+function tracked(path) {
+  const file = resolve(path);
+  let dir = dirname(file);
+  while (!existsSync(dir)) dir = dirname(dir);
+  try {
+    execFileSync("git", ["ls-files", "--error-unmatch", "--", relative(dir, file)], { cwd: dir, stdio: "ignore", env: gitEnv() });
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -912,8 +932,14 @@ function check(paths) {
   for (const flag of Object.keys(APPEND_FLAGS)) {
     if (arg(flag) !== null) die(`--${flag} is an append flag`);
   }
+  // An absent file is a run with no rows, which `append` leaves absent until
+  // its first row: the same answer as a header-only file, named on stderr so a
+  // wrong `--file` or cwd shows. One git tracks was deleted, not never written.
   const { text, rows } = readRows(paths.file);
-  if (text === null) die(`no ${paths.file} — no rows to check`);
+  if (text === null) {
+    if (tracked(paths.file)) die(`no ${paths.file}, which git tracks — restore it or commit its deletion`);
+    console.error(`${NAME}: no ${paths.file} — read as no rows`);
+  }
   const memberRows = readMemberRows(paths.members);
   const { failures, skipped, checked } = checkRows(rows, memberRows);
 
