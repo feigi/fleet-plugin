@@ -664,13 +664,13 @@ const PRELOAD = fileURLToPath(new URL("./support/spawn-bound-preload.mjs", impor
 const GIT_BOUND_MS = 30_000;
 const DERIVE_BOUND_MS = 120_000;
 
-function recordBounded(f, extraEnv = {}) {
+function recordBounded(f, extraEnv = {}, testCmd = TEST_CMD) {
   const log = join(f.root, "spawn-bound.log");
   writeFileSync(log, "");
   const started = Date.now();
   const r = spawnSync(
     process.execPath,
-    ["--import", PRELOAD, RECIPE_CHECK, "--member", "impl-5", "--testCmd", TEST_CMD, "--reports", f.reports],
+    ["--import", PRELOAD, RECIPE_CHECK, "--member", "impl-5", "--testCmd", testCmd, "--reports", f.reports],
     { cwd: f.work, env: { ...f.env, SPAWN_BOUND_LOG: log, ...extraEnv }, encoding: "utf8" },
   );
   const calls = readFileSync(log, "utf8").split("\n").filter((l) => l !== "").map((l) => JSON.parse(l));
@@ -739,16 +739,19 @@ test("RECIPE_CHECK_DERIVE_TIMEOUT shortens the Recipe read's bound and never the
 
 // The bound belongs to the Recipe read alone. A Check step or Test entrypoint
 // that runs longer than a shortened RECIPE_CHECK_DERIVE_TIMEOUT is no reason to
-// kill it: the spawn is async (the preload only logs spawnSync), so these run
-// the real script and let the command outlast the bound.
+// kill it. These runs go through the preload at SPAWN_BOUND_SCALE 0.05, so the
+// real Recipe read, a spawnSync, gets 20 s and a loaded host cannot make it the
+// thing that fails; the command spawn is async, which the preload never
+// touches, so a bound leaked onto it would still be the 1 s one.
 
 test("a Test entrypoint that runs past a shortened RECIPE_CHECK_DERIVE_TIMEOUT is not bounded by it, and records green", () => {
   const f = fixture();
   const testCmd = "sh ./slow-t.sh";
   f.writeRecipe({ test: testCmd });
   f.stage("sleep 3\necho test >> ran.log\nprintf '# tests 3\\n# pass 3\\n# fail 0\\n'\n", "slow-t.sh");
-  const r = f.record("impl-5", { testCmd, extraEnv: { RECIPE_CHECK_DERIVE_TIMEOUT: "1" } });
-  assert.equal(r.status, 0, r.stderr);
+  const b = recordBounded(f, { RECIPE_CHECK_DERIVE_TIMEOUT: "1", SPAWN_BOUND_SCALE: "0.05" }, testCmd);
+  assert.equal(b.r.status, 0, b.r.stderr);
+  assert.deepEqual(b.derive, [1000, 1000], "the Recipe read asked for the shortened bound");
   assert.deepEqual(f.ran(), ["check", "test"]);
   assert.deepEqual(f.readRecord("impl-5").test, { command: testCmd, ran: true, exitCode: 0, pass: 3, fail: 0 });
 });
@@ -756,8 +759,9 @@ test("a Test entrypoint that runs past a shortened RECIPE_CHECK_DERIVE_TIMEOUT i
 test("a Check step that runs past a shortened RECIPE_CHECK_DERIVE_TIMEOUT is not bounded by it, and records green", () => {
   const f = fixture({ check: "sleep 3; echo check >> ran.log" });
   f.stage();
-  const r = f.record("impl-5", { extraEnv: { RECIPE_CHECK_DERIVE_TIMEOUT: "1" } });
-  assert.equal(r.status, 0, r.stderr);
+  const b = recordBounded(f, { RECIPE_CHECK_DERIVE_TIMEOUT: "1", SPAWN_BOUND_SCALE: "0.05" });
+  assert.equal(b.r.status, 0, b.r.stderr);
+  assert.deepEqual(b.derive, [1000, 1000], "the Recipe read asked for the shortened bound");
   assert.deepEqual(f.ran(), ["check", "test"]);
   assert.equal(f.readRecord("impl-5").check.exitCode, 0);
   assert.equal(f.readRecord("impl-5").test.exitCode, 0);
