@@ -139,8 +139,8 @@
 //
 //     The labels in the table and below are Label roles (label-map.mjs): the
 //     script reads a home's labels, and words the home, as the strings the
-//     Label map maps those roles to — `needs-triage`, `ready-for-agent` and
-//     `wontfix` are the identity map's spellings.
+//     Label map maps those roles to — `needs-triage`, `ready-for-agent`,
+//     `ready-for-human` and `wontfix` are the identity map's spellings.
 //
 //     Row 4 outranks row 7, and row 7 every other row. A row-5 deferral is
 //     held to row 1's reasons: one of ALLOWED_DEFER other than
@@ -148,7 +148,8 @@
 //     or row-8 deferral is held to no reason and escalates nothing, whatever
 //     its severity. An open home carries exactly one triage label, its row's or
 //     a stronger one: every open row is filed `needs-triage`, and
-//     `ready-for-agent`, which only triage sets, answers one too. The
+//     `ready-for-agent` and `ready-for-human`, which only triage sets, answer
+//     one too — a duplicate finding is a comment there, never a relabel. The
 //     suggestion-band record is the issue titled `PR #<pr> review: the
 //     suggestion band, checked`, already closed and labelled `wontfix`.
 //     `claimKind` is trusted: the script never judges whether a claim is
@@ -265,9 +266,18 @@ export const FILING_ROWS = Object.freeze({
   7: { finding: "a finding whose claim is about shape, below the claim bar", record: true },
   8: { finding: "an out-of-scope survived finding, whatever its reason", open: "needs-triage" },
 });
-// The triage roles, strongest first: an open home may carry a label above its
-// row's, never below.
-const TRIAGE_ROLES = ["ready-for-agent", "needs-triage"];
+// The triage roles by rank, weakest first: an open home may carry a label in
+// its row's tier or a later one, never an earlier. `ready-for-agent` and
+// `ready-for-human` share the upper tier: triage sets either one only after it
+// assessed the issue and attached a brief, so a later duplicate finding adds
+// evidence to it rather than re-entering the queue.
+const TRIAGE_TIERS = [["needs-triage"], ["ready-for-agent", "ready-for-human"]];
+const tierOf = (role) => TRIAGE_TIERS.findIndex((tier) => tier.includes(role));
+// The roles an open home of `row` may carry, weakest tier first.
+const acceptedRoles = (row) => TRIAGE_TIERS.flat().filter((role) => tierOf(role) >= tierOf(row.open));
+// Every row accepts the whole strongest tier, which holds more than one role,
+// so the list always has an "or".
+const listOf = (words) => `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`;
 // Row 1's reasons, which a row-5 deferral is held to.
 const ROW_1_DEFER = ALLOWED_DEFER.filter((r) => r !== "false-rationale");
 export const recordTitle = (pr) => `PR #${pr} review: the suggestion band, checked`;
@@ -276,7 +286,7 @@ export const recordTitle = (pr) => `PR #${pr} review: the suggestion band, check
 // its own way, and the home is read and worded in that spelling.
 function homeText(row, pr, roles) {
   if (row.record) return `the closed "${recordTitle(pr)}" issue, labelled ${roles.wontfix}`;
-  return `an open issue labelled ${TRIAGE_ROLES.slice(0, TRIAGE_ROLES.indexOf(row.open) + 1).reverse().map((r) => roles[r]).join(" or ")}`;
+  return `an open issue labelled ${listOf(acceptedRoles(row).map((r) => roles[r]))}`;
 }
 
 // Whether an issue `{state, title, labels}` is `row`'s home on PR `pr`. The
@@ -284,9 +294,9 @@ function homeText(row, pr, roles) {
 // the tracker's own spelling.
 function homeHolds(row, { state, title, labels }, pr, roles) {
   if (row.record) return state === "CLOSED" && title.trim() === recordTitle(pr) && labels.includes(roles.wontfix);
-  const triage = TRIAGE_ROLES.map((role) => roles[role]);
+  const triage = TRIAGE_TIERS.flat().map((role) => roles[role]);
   const carried = labels.filter((l) => triage.includes(l));
-  return state === "OPEN" && carried.length === 1 && triage.indexOf(carried[0]) <= TRIAGE_ROLES.indexOf(row.open);
+  return state === "OPEN" && carried.length === 1 && acceptedRoles(row).some((role) => roles[role] === carried[0]);
 }
 
 // The row a deferral's finding state puts it on, by precedence, or null when

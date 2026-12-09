@@ -271,6 +271,7 @@ test("step 5 lands a duplicate as a comment citing the refuters and changing no 
   const s = duplicateStep();
   assert.match(s, Pin.phrase("cite the refuters' verdict — or the review's votes — in the comment you leave there, and change no label."));
   assert.match(s, Pin.phrase("Never relabel `ready-for-agent` down to `needs-triage`"));
+  assert.match(s, Pin.phrase("a `ready-for-agent` or `ready-for-human` issue already holds a `needs-triage` finding, because triage assessed and briefed it"));
   assert.match(s, Pin.phrase("A closed one cannot hold it: file a new open issue citing it"));
   // The relabel-up rule this duty replaced: no filing path sets ready-for-agent.
   assert.doesNotMatch(s, /--add-label ready-for-agent/, "step 5's duplicate duty relabels up to `ready-for-agent` again — only triage sets that label");

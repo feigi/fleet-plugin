@@ -956,7 +956,7 @@ test("run as a CLI with a remapped Label map, a home labelled with the mapped st
   f.setIssues({ 77: openIssue("agent-ready") });
   okVerdict(check());
   f.setIssues({ 77: openIssue("needs-triage") });
-  mismatch(check(), /unverified\[0\]: filing row 6b \(.*\): it belongs in an open issue labelled triage or agent-ready, and #77 is open, titled "a deferred finding", labelled needs-triage/);
+  mismatch(check(), /unverified\[0\]: filing row 6b \(.*\): it belongs in an open issue labelled triage, agent-ready or needs-human, and #77 is open, titled "a deferred finding", labelled needs-triage/);
   // The tracker is asked for the issue, never for a label by name: the mapped
   // strings reach the comparison and the wording, not gh's argv.
   const calls = readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l).argv);
@@ -984,7 +984,7 @@ test("a confirmed defect deferred for an allowed reason is ok filed needs-triage
   entries[0] = f.entry("survived", 0, { disposition: "defer", reason: "mutual-exclusion", issue: 81 });
   f.writeRecord(entries);
   const r = f.check();
-  mismatch(r, /^fix-pr-40: survived\[0\]: filing row 1 \(an in-scope survived finding deferred for an allowed reason other than false-rationale\): it belongs in an open issue labelled needs-triage or ready-for-agent, and #81 is open, titled "a deferred finding", labelled nothing$/m);
+  mismatch(r, /^fix-pr-40: survived\[0\]: filing row 1 \(an in-scope survived finding deferred for an allowed reason other than false-rationale\): it belongs in an open issue labelled needs-triage, ready-for-agent or ready-for-human, and #81 is open, titled "a deferred finding", labelled nothing$/m);
   assert.equal(r.json.violations.length, 1);
   assert.match(f.ledgerCli("dispatch", "40", "finisher-pr-40").stderr, /dispositions mismatch/);
   f.setIssues({ 81: openIssue("needs-triage") });
@@ -1009,7 +1009,7 @@ test("a critical out-of-scope survivor filed open needs-triage is ok, never esca
     for (const reason of ["remedy-outside-diff", "false-rationale"]) {
       entries[1] = f.entry("survived", 1, { scope: "out", disposition: "defer", reason, issue });
       f.writeRecord(entries);
-      mismatch(f.check(), new RegExp(`^fix-pr-40: survived\\[1\\]: filing row 8 \\(an out-of-scope survived finding, whatever its reason\\): it belongs in an open issue labelled needs-triage or ready-for-agent, and #${issue} is ${is.replace(/[()]/g, "\\$&")}$`, "m"));
+      mismatch(f.check(), new RegExp(`^fix-pr-40: survived\\[1\\]: filing row 8 \\(an out-of-scope survived finding, whatever its reason\\): it belongs in an open issue labelled needs-triage, ready-for-agent or ready-for-human, and #${issue} is ${is.replace(/[()]/g, "\\$&")}$`, "m"));
     }
   }
 });
@@ -1255,7 +1255,7 @@ test("an out-of-scope suggestion above the claim bar with no verdictPath, or one
     f.writeVerdict({ refuted: true, reason: "r", inconclusive: true }, "5"),
   ]) {
     okVerdict(deferWith(path));
-    mismatch(deferWith(path, 78), /^fix-pr-40: unverified\[0\]: filing row 6b \(an out-of-scope suggestion alleging wrong behavior, its refuter let it survive, crashed or abstained\): it belongs in an open issue labelled needs-triage or ready-for-agent, and #78 is closed/m);
+    mismatch(deferWith(path, 78), /^fix-pr-40: unverified\[0\]: filing row 6b \(an out-of-scope suggestion alleging wrong behavior, its refuter let it survive, crashed or abstained\): it belongs in an open issue labelled needs-triage, ready-for-agent or ready-for-human, and #78 is closed/m);
   }
 });
 

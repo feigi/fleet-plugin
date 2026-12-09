@@ -97,5 +97,10 @@ test("duty 2 keeps the hand test for what the script does not read, and the open
       Pin.phrase("an open `ready-for-agent` issue triage already promoted holds the deferral as it stands"),
       `${where}: duty 2 no longer accepts an already-promoted \`ready-for-agent\` home`,
     );
+    assert.match(
+      d,
+      Pin.phrase("An open `ready-for-human` issue holds it too: triage assessed it and attached a brief."),
+      `${where}: duty 2 no longer accepts an open \`ready-for-human\` home`,
+    );
   }
 });

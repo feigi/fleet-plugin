@@ -97,7 +97,8 @@ as every issue the plugin creates is, its body carrying the refuter's
 verdict or the review's votes and the candidate remedy. A duplicate is a
 comment citing that verdict on the existing issue, never a relabel: an open
 `ready-for-agent` issue triage already promoted holds the deferral as it
-stands. Only triage sets `ready-for-agent`, and step 5's guard on this rule —
+stands. An open `ready-for-human` issue holds it too: triage assessed it and
+attached a brief. Only triage sets `ready-for-agent`, and step 5's guard on this rule —
 open `needs-triage` issues citing `Deferred from PR` above 40 on 3
 consecutive run dates send it back to the maintainer — counts these
 filings too. The finisher files last,

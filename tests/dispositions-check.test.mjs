@@ -583,6 +583,7 @@ const TABLE_VERDICTS = {
 };
 const OPEN_RFA = { state: "OPEN", title: "a deferred finding", labels: ["ready-for-agent"] };
 const OPEN_NT = { state: "OPEN", title: "a deferred finding", labels: ["needs-triage"] };
+const OPEN_RFH = { state: "OPEN", title: "a deferred finding", labels: ["ready-for-human"] };
 const RECORD = { state: "CLOSED", title: "PR #40 review: the suggestion band, checked", labels: ["wontfix"] };
 const closed = (issue) => ({ ...issue, state: "CLOSED" });
 // Every finding of the table's review answered without a deferral, `entry`
@@ -637,8 +638,8 @@ test("an out-of-scope survivor is filed open needs-triage whatever its reason, a
   assert.match(tableCore(deferred("survived", 0, { scope: "out", reason: "false-rationale" }), { 9: OPEN_NT })[0], /^survived\[0\]: filing row 2 \(/);
 });
 
-test("every open filing row is a needs-triage row: needs-triage or a triage-promoted ready-for-agent answers it, no triage label never does", () => {
-  // No open row requires ready-for-agent: only triage sets it.
+test("every open filing row is a needs-triage row: needs-triage, or a triage-promoted ready-for-agent or ready-for-human, answers it; no triage label never does", () => {
+  // No open row requires a promoted label: only triage sets one.
   assert.deepEqual(Object.keys(FILING_ROWS).filter((n) => FILING_ROWS[n].open && FILING_ROWS[n].open !== "needs-triage"), []);
   for (const entry of [deferred("survived", 0, { reason: "mutual-exclusion" }), deferred("unverified", 0),
     deferred("unverified", 1, { verdictPath: STOOD_V, reason: "remedy-worse" }),
@@ -646,9 +647,29 @@ test("every open filing row is a needs-triage row: needs-triage or a triage-prom
     deferred("unverified", 2, { scope: "out", verdictPath: OUT_UNDECIDED_V }), deferred("survived", 1, { scope: "out" })]) {
     assert.deepEqual(tableCore(entry, { 9: OPEN_NT }), [], JSON.stringify(entry));
     assert.deepEqual(tableCore(entry, { 9: OPEN_RFA }), [], JSON.stringify(entry));
+    assert.deepEqual(tableCore(entry, { 9: OPEN_RFH }), [], JSON.stringify(entry));
     assert.match(tableCore(entry, { 9: { ...OPEN_NT, labels: [] } })[0] ?? "",
-      /: filing row (?:[1358]|6b) \(.*\): it belongs in an open issue labelled needs-triage or ready-for-agent, and #9 is open, titled "a deferred finding", labelled nothing$/, JSON.stringify(entry));
+      /: filing row (?:[1358]|6b) \(.*\): it belongs in an open issue labelled needs-triage, ready-for-agent or ready-for-human, and #9 is open, titled "a deferred finding", labelled nothing$/, JSON.stringify(entry));
   }
+});
+
+test("a ready-for-human home is a home only while open and the only triage label it carries", () => {
+  const entry = deferred("survived", 0, { reason: "mutual-exclusion" });
+  const wording = /: it belongs in an open issue labelled needs-triage, ready-for-agent or ready-for-human, and #9 is /;
+  // Closed: never an open home, whatever its label.
+  assert.match(tableCore(entry, { 9: closed(OPEN_RFH) })[0], new RegExp(`${wording.source}closed, titled .*, labelled ready-for-human$`));
+  // Two triage labels, in either pairing: no single state, so no home.
+  for (const labels of [["ready-for-human", "needs-triage"], ["ready-for-human", "ready-for-agent"], ["ready-for-agent", "needs-triage"]]) {
+    assert.match(tableCore(entry, { 9: { ...OPEN_NT, labels } })[0], wording, labels.join("+"));
+  }
+  // A label no triage role names is no triage label; one beside the state label changes nothing.
+  assert.match(tableCore(entry, { 9: { ...OPEN_NT, labels: ["bug"] } })[0], wording);
+  assert.deepEqual(tableCore(entry, { 9: { ...OPEN_RFH, labels: ["ready-for-human", "bug"] } }), []);
+  // The suggestion-band record row is untouched: only the closed, exactly-titled wontfix record holds it.
+  const band = deferred("survived", 0, { reason: "false-rationale" });
+  assert.match(tableCore(band, { 9: OPEN_RFH })[0], /^survived\[0\]: filing row 2 \(.*\): it belongs in the closed "PR #40 review: the suggestion band, checked" issue, labelled wontfix, and #9 is open/);
+  assert.deepEqual(tableCore(band, { 9: RECORD }), []);
+  assert.match(tableCore(band, { 9: { ...RECORD, labels: ["ready-for-human"] } })[0], /^survived\[0\]: filing row 2 /);
 });
 
 test("a deferral no filing-table row holds is a mismatch naming no filing-table row, never a pass", () => {
@@ -664,7 +685,7 @@ test("a deferral no filing-table row holds is a mismatch naming no filing-table 
 test("a deferral that names no issue is a mismatch naming its row and home", () => {
   const { issue: _, ...entry } = deferred("unverified", 2, { scope: "out", verdictPath: OUT_STOOD_V });
   assert.deepEqual(tableCore(entry), [
-    `unverified[2]: filing row 6b (${FILING_ROWS["6b"].finding}): a deferral names the issue it was filed to, and this entry names none — it belongs in an open issue labelled needs-triage or ready-for-agent`,
+    `unverified[2]: filing row 6b (${FILING_ROWS["6b"].finding}): a deferral names the issue it was filed to, and this entry names none — it belongs in an open issue labelled needs-triage, ready-for-agent or ready-for-human`,
   ]);
 });
 
@@ -714,7 +735,7 @@ test("an out-of-scope suggestion above the claim bar needs refuter evidence whet
     `unverified[2]: filing row 6a (${FILING_ROWS["6a"].finding}): applied, though its verdict is refuted: true — it belongs in the closed "PR #40 review: the suggestion band, checked" issue, labelled wontfix`,
   ]);
   assert.deepEqual(tableCore(deferred("unverified", 2, { scope: "out", disposition: "apply", verdictPath: OUT_UNDECIDED_V })), [
-    `unverified[2]: filing row 6b (${FILING_ROWS["6b"].finding}): applied, though its refuter decided nothing — verdictPath "${OUT_UNDECIDED_V}" names no file that exists; it belongs in an open issue labelled needs-triage or ready-for-agent`,
+    `unverified[2]: filing row 6b (${FILING_ROWS["6b"].finding}): applied, though its refuter decided nothing — verdictPath "${OUT_UNDECIDED_V}" names no file that exists; it belongs in an open issue labelled needs-triage, ready-for-agent or ready-for-human`,
   ]);
   assert.deepEqual(tableCore(deferred("unverified", 2, { scope: "out", disposition: "apply", verdictPath: OUT_STOOD_V })), [], "applied, its refuter let it survive");
   // Out of scope it defers for any reason: row 1's reasons hold an in-scope suggestion only.
@@ -752,10 +773,12 @@ test("remapped, a home labelled triage is accepted for a needs-triage row, and t
   assert.deepEqual(tableCore(open, { 9: home("triage") }, REMAP), []);
   // A stronger label answers the row too, in its mapped spelling.
   assert.deepEqual(tableCore(open, { 9: home("agent-ready") }, REMAP), []);
+  assert.deepEqual(tableCore(open, { 9: home("needs-human") }, REMAP), []);
   // What the map does not name is not a triage label, whatever the role is called.
   assert.match(tableCore(open, { 9: home("needs-triage") }, REMAP)[0],
-    /: it belongs in an open issue labelled triage or agent-ready, and #9 is open, titled "a deferred finding", labelled needs-triage$/);
+    /: it belongs in an open issue labelled triage, agent-ready or needs-human, and #9 is open, titled "a deferred finding", labelled needs-triage$/);
   assert.match(tableCore(open, { 9: home("ready-for-agent") }, REMAP)[0], /labelled ready-for-agent$/);
+  assert.match(tableCore(open, { 9: home("ready-for-human") }, REMAP)[0], /labelled ready-for-human$/);
   assert.deepEqual(tableCore(band, { 9: { ...RECORD, labels: ["wont-fix"] } }, REMAP), []);
   assert.match(tableCore(band, { 9: RECORD }, REMAP)[0],
     /: it belongs in the closed "PR #40 review: the suggestion band, checked" issue, labelled wont-fix, and #9 is closed, titled .*, labelled wontfix$/);
@@ -766,7 +789,7 @@ test("remapped, an applied suggestion its refuter refuted, or decided nothing ab
     `unverified[1]: filing row 4 (${FILING_ROWS[4].finding}): applied, though its verdict is refuted: true — it belongs in the closed "PR #40 review: the suggestion band, checked" issue, labelled wont-fix`,
   ]);
   assert.deepEqual(tableCore(deferred("unverified", 2, { scope: "out", disposition: "apply", verdictPath: OUT_UNDECIDED_V }), {}, REMAP), [
-    `unverified[2]: filing row 6b (${FILING_ROWS["6b"].finding}): applied, though its refuter decided nothing — verdictPath "${OUT_UNDECIDED_V}" names no file that exists; it belongs in an open issue labelled triage or agent-ready`,
+    `unverified[2]: filing row 6b (${FILING_ROWS["6b"].finding}): applied, though its refuter decided nothing — verdictPath "${OUT_UNDECIDED_V}" names no file that exists; it belongs in an open issue labelled triage, agent-ready or needs-human`,
   ]);
   // Applied, a suggestion its refuter let survive is no violation under the map either.
   assert.deepEqual(tableCore(deferred("unverified", 1, { disposition: "apply", verdictPath: STOOD_V }), {}, REMAP), []);
@@ -775,7 +798,7 @@ test("remapped, an applied suggestion its refuter refuted, or decided nothing ab
 test("remapped, a deferral that names no issue names its home in the mapped strings", () => {
   const { issue: _open, ...open } = deferred("unverified", 2, { scope: "out", verdictPath: OUT_STOOD_V });
   assert.deepEqual(tableCore(open, {}, REMAP), [
-    `unverified[2]: filing row 6b (${FILING_ROWS["6b"].finding}): a deferral names the issue it was filed to, and this entry names none — it belongs in an open issue labelled triage or agent-ready`,
+    `unverified[2]: filing row 6b (${FILING_ROWS["6b"].finding}): a deferral names the issue it was filed to, and this entry names none — it belongs in an open issue labelled triage, agent-ready or needs-human`,
   ]);
   const { issue: _record, ...record } = deferred("survived", 0, { reason: "false-rationale" });
   assert.deepEqual(tableCore(record, {}, REMAP), [
