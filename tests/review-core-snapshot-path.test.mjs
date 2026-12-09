@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { stripComments } from "./support/strip-comments.mjs";
 import { Pin } from "./support/prose-pin.mjs";
-import { snapshotMissing as snapshotMissingRaw, runReview } from "../plugin/scripts/review-core.mjs";
+import { snapshotMissing as snapshotMissingRaw, admitForgeDiff, runReview } from "../plugin/scripts/review-core.mjs";
 import { scriptedHost, SNAP as HOST_SNAP, ARGS, pipeline, parallel, review } from "./support/review-host-fixture.mjs";
 
 // `snap.path` used to reach every specialist prompt and every verifier prompt
@@ -338,11 +338,15 @@ test("a relayed head is normalized before the refusal ever sees it", () => {
   const absent = { path: SNAP, pathVerified: true, head: "deadbee" };
   normalize(absent);
   assert.equal(snapshotMissing(absent), null, "normalizing must not invent a refHead the snapshot agent never sent");
-  // `prHead` stopped being an operand in #1513, so no refusal can observe its
-  // normalization any more — and the run log below is the only remaining reader
-  // of the field, where a relayed newline splits one record into two. Asserting
-  // the block's own output is the only place that pass is observable at all; a
-  // `prHead` dropped from it leaves this green only by being deleted here too.
+  // `prHead` stopped being an operand of the refusal in #1513: `snapshotMissing`
+  // never compares it, so no refusal can observe its normalization. Its readers
+  // are the snapshot run-log line, where a relayed newline splits one record
+  // into two, and `admitForgeDiff`, which compares it against `head` when
+  // `refHead` is absent and withholds the forge diff and file list on a
+  // mismatch — so a relay's whitespace or case left on it withholds a diff that
+  // describes the snapshot. Asserting the normalized field itself is what
+  // observes that pass for both; a `prHead` dropped from the normalization
+  // leaves this green only by being deleted here too.
   const relayed = { path: SNAP, pathVerified: true, head: "deadbee", prHead: " CAFE123\n" };
   normalize(relayed);
   assert.equal(
@@ -367,7 +371,7 @@ test("the snapshot log line says when the head check was skipped", () => {
   assert.ok(line, "the snapshot run-log line is gone — the whole diff decision below it is unobservable without it");
   const say = (snap) => {
     let out;
-    new Function("snap", "log", line)(snap, (m) => (out = m));
+    new Function("snap", "log", "admitted", line)(snap, (m) => (out = m), admitForgeDiff(snap));
     return out;
   };
   const skipped = say({ path: SNAP, head: "deadbee" });
@@ -385,12 +389,14 @@ test("the snapshot log line says when the head check was skipped", () => {
     /SKIPPED/,
     "an empty ref read prints as a blank rather than naming the skip — the compare skipped and the log says it ran",
   );
-  // #1513 left `prHead` reported but no longer compared. This line records it
-  // first; the no-diff diagnostic below repeats it when the diff is rejected,
-  // but nothing downstream compares it against the ref to detect the desync
-  // itself — the PR-object desync `run-merge-bot.md`'s step 1 hands to a
-  // controller. Dropping it from this line loses the fact silently, with the
-  // refusal and the skip both still behaving exactly as they do here.
+  // #1513 left `prHead` reported but no longer compared against the ref. This
+  // line records it first; the no-diff diagnostic repeats it when the diff is
+  // rejected. `admitForgeDiff` compares it only against the snapshot's `head`,
+  // and only when `refHead` is absent, so with the ref present nothing
+  // downstream compares it against the ref to detect the desync itself — the
+  // PR-object desync `run-merge-bot.md`'s step 1 hands to a controller.
+  // Dropping it from this line loses the fact silently, with the refusal and
+  // the skip both still behaving exactly as they do here.
   const desynced = say({
     path: SNAP,
     head: "deadbee",

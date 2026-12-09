@@ -530,9 +530,50 @@ export function snapshotMissing(snap, runRootPrefix) {
     return `the snapshot at ${snap.path} climbs out of ${snap.runRoot} with a \`..\` segment — the prefix says nothing about where it resolves`;
   if (snap.pathVerified !== true)
     return `the snapshot at ${snap.path} was not verified to exist — refusing to hand a possibly-missing tree to every specialist`;
-  if (snap.refHead && !snap.refHead.startsWith(snap.head) && !snap.head.startsWith(snap.refHead))
+  if (snap.refHead && !headsAgree(snap.refHead, snap.head))
     return `the tree at ${snap.path} is at ${snap.head}, and the PR's head is at ${snap.refHead} — refusing to review a commit that is not the PR`;
   return null;
+}
+
+// Two shas name one commit when either is a prefix of the other: the reported
+// heads may be abbreviated, and a different sha of any length is not a prefix.
+function headsAgree(a, b) {
+  return a.startsWith(b) || b.startsWith(a);
+}
+
+// Whether the forge-sourced diff (`gh pr diff`) and file list (`diff-stats.mjs
+// --pr`) describe the snapshot, decided once on the normalized snapshot that
+// `snapshotMissing` has already admitted. Both are read from the forge, so they
+// describe the forge's current PR head, while the snapshot is cut from the
+// local tree. `refHead` (read over git transport) is the only head compare
+// `snapshotMissing` owns; when it is absent that compare is skipped, and the PR
+// object's head (`prHead`, read over the forge API) is the only evidence left:
+//
+//   refHead present        — "ref": `snapshotMissing` already refused a mismatch;
+//                            `prHead` is ignored, it can lag the branch ref.
+//   absent, prHead absent  — "skipped": nothing to compare, diff accepted.
+//   absent, prHead agrees  — "pr": diff accepted on the PR object's head.
+//   absent, prHead differs — "withheld": diff AND file list dropped, so no
+//                            specialist or refuter is told the forge's change is
+//                            the snapshot's. The review itself still runs.
+//
+// An empty head counts as absent, as it does in `snapshotMissing`. The result
+// carries the `diffPath` and `stats` that `runReview` hands to every consumer.
+export function admitForgeDiff(snap) {
+  let headCheck;
+  if (snap.refHead) headCheck = "ref";
+  else if (!snap.prHead) headCheck = "skipped";
+  else if (headsAgree(snap.prHead, snap.head)) headCheck = "pr";
+  else return { headCheck: "withheld", diffPath: null, stats: null };
+  let stats = null;
+  if (snap.diffStats) {
+    try {
+      stats = JSON.parse(snap.diffStats);
+    } catch {
+      // unparseable: no file list, same as none captured
+    }
+  }
+  return { headCheck, diffPath: usableDiff(snap), stats };
 }
 
 // What a suite run inside the snapshot is evidence ABOUT, in one
@@ -1389,7 +1430,8 @@ replaces uncovered.`,
   const missingReason = snapshotMissing(snap, runRootPrefix);
   if (missingReason) throw new Error(`review-pr: ${missingReason}`);
 
-  log(`snapshot ${snap.head} at ${snap.path} — head ref ${snap.refHead || "(absent): head check SKIPPED"} — PR head ${snap.prHead ?? "(absent)"}`);
+  const admitted = admitForgeDiff(snap);
+  log(`snapshot ${snap.head} at ${snap.path} — head ref ${snap.refHead || (admitted.headCheck === "skipped" ? "(absent): head check SKIPPED" : admitted.headCheck === "pr" ? "(absent): head checked against the PR head instead" : `(absent): head ${snap.head} differs from prHead ${snap.prHead}, forge diff and file list WITHHELD`)} — PR head ${snap.prHead || "(absent)"}`);
   log(environmentNote(snap));
 
   log(`testCmd ${testCmd}`);
@@ -1399,21 +1441,14 @@ replaces uncovered.`,
   const notInstalled = installReason(snap);
   log(notInstalled ? `install: ${notInstalled}` : `install: ${snap.installCmd ?? "the Install step"} exited 0 in the snapshot`);
 
-  const usable = usableDiff(snap);
+  const usable = admitted.diffPath;
   log(
     usable
       ? `diff ${usable} (${snap.diffLines} lines)`
-      : `no diff — diffPath=${snap.diffPath ?? "(absent)"} diffLines=${snap.diffLines ?? "(absent)"} refHead=${snap.refHead ?? "(absent)"} prHead=${snap.prHead ?? "(absent)"} head=${snap.head}${typeof snap.repoUnresolved === "string" ? ` — repository unresolved: ${oneLine(snap.repoUnresolved) || "(no reason given)"}` : ""} — specialists get the fallback read rules`,
+      : `no diff — diffPath=${snap.diffPath ?? "(absent)"} diffLines=${snap.diffLines ?? "(absent)"} refHead=${snap.refHead ?? "(absent)"} prHead=${snap.prHead ?? "(absent)"} head=${snap.head}${typeof snap.repoUnresolved === "string" ? ` — repository unresolved: ${oneLine(snap.repoUnresolved) || "(no reason given)"}` : ""}${admitted.headCheck === "withheld" ? " — forge diff and file list withheld: the PR head is not the snapshot's" : ""} — specialists get the fallback read rules`,
   );
 
-  let stats = null;
-  if (snap.diffStats) {
-    try {
-      stats = JSON.parse(snap.diffStats);
-    } catch {
-      stats = null;
-    }
-  }
+  const stats = admitted.stats;
   const dimensions = explicitDimensions || selectDimensions(DEFAULT_DIMENSIONS, stats);
   log(
     `dimensions ${dimensions.length}/${DEFAULT_DIMENSIONS.length} [${dimensions.map((d) => d.key).join(", ")}]` +
@@ -1542,7 +1577,7 @@ prints; that directory is a no-run zone from then on, and every command after it
 chains its own \`cd\` into the snapshot or into your scratch dir, both named
 in this prompt as absolute paths.
 
-${readRules(usableDiff(snap), stats, snap)}
+${readRules(usable, stats, snap)}
 ${d.key === "comments" ? `\n${messagesNote(usableMessages(snap))}\n` : ""}
 ${sharedRunNote(sharedRun, failureOwner, d.key)}
 
@@ -1665,7 +1700,7 @@ word-splits it into \`SETB=1\` and \`BADJ=1[@]\`, so the injection variable
 is set to a corrupted value, while zsh behaves exactly as with the bare
 \`$cfg\` — \`BADJ\` never set, exit 0.
 
-${readRules(usableDiff(snap), stats, snap)}
+${readRules(usable, stats, snap)}
 ${d.key === "comments" ? `\n${refuterMessagesNote(usableMessages(snap))}\n` : ""}
 ${environmentNote(snap)}
 

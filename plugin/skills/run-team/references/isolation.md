@@ -103,7 +103,11 @@ because a fork's branch NAME can collide with an unrelated branch the base
 repo already carries under that name — so a fork PR now gets this
 operand populated in the ordinary case, and the skip is rare rather than the
 norm for forks. Its run log names the skip: `head ref (absent): head check
-SKIPPED`. A worktree you hand to an agent directly is not backstopped at all.
+SKIPPED`. When the PR object's head is present instead, it stands in for the
+ref: a PR head that differs from the snapshot's withholds the forge's diff and
+file list from every specialist and refuter (the log says `WITHHELD`) rather
+than refusing the review. A worktree you hand to an agent directly is not
+backstopped at all.
 Verify here anyway. **That backstop now compares against the same ref this
 bullet does** — it moved its operand off `headRefOid` for the reason
 above — so it is a second
