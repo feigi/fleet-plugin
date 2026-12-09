@@ -859,7 +859,7 @@ for (const raw of ["abc", "1e1", "0x5", " 5", "5.0", "+5"]) {
 // ---------------------------------------------------------------------------
 
 const NEED_RAISE = "NEED raise-recursion-depth — set task.maxRecursionDepth to 2 or more once in omp config (`omp config set task.maxRecursionDepth 2`; the fleet never writes it), then run phase 0 again";
-const CANNOT_SPAWN = "fleet-review-runner cannot spawn its specialists, refuters, snapshot or test-run agents";
+const CANNOT_SPAWN = "fleet-review-runner cannot spawn its specialists, refuters, snapshot or test-run agents, and fleet-fix-applier cannot spawn its refuters";
 
 test("recursionDepthVerdict: 1, the observed omp default, refuses naming the setting, the required 2, the consequence and a NEED line", () => {
   assert.deepEqual(recursionDepthVerdict({ read: { ok: true, value: 1 } }), {

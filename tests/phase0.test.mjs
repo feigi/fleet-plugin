@@ -565,6 +565,33 @@ test("recursion-depth: a re-run after the setting is raised passes the step, pri
   assert.equal(after.steps["recursion-depth"].output, "task.maxRecursionDepth is 2 (at least 2 needed)");
 });
 
+test("recursion-depth: a resumed run reads the setting again, an ok one included, and fails the step when it has dropped below 2", () => {
+  const f = fixture();
+  f.control("derive-testcmd", { by: { ". install --at origin/main": { exit: 1, err: "no Recipe cache" }, ". test --at origin/main": {} } });
+  assert.equal(f.run().status, 4);
+  assert.equal(f.receipt().steps["recursion-depth"].status, "ok");
+  f.recursionDepth(1);
+  f.control("derive-testcmd", { by: { ". install --at origin/main": { out: "npm ci" }, ". test --at origin/main": { out: "./agent-test" } } });
+  const again = f.run();
+  assert.equal(again.status, 3, again.stdout + again.err);
+  assert.match(again.stdout, /^phase0: recursion-depth: failed — task\.maxRecursionDepth is 1, below the required 2/m);
+  assert.match(again.out.at(-1), RAISE, "the NEED line comes last");
+  assert.equal(f.receipt().steps["recursion-depth"].status, "failed");
+  assert.equal(f.calls("rotate").length, 1, "the run resumed rather than rotating again");
+});
+
+test("recursion-depth: an omp that does not answer fails the step worded unreadable instead of hanging phase 0", () => {
+  const f = fixture();
+  // Longer than phase 0's 10 s bound on the read, short enough that a bound that never fires still ends the case.
+  writeExecStub(join(f.dir, "bin", "omp"), `#!/bin/sh\nif [ "$*" = "config get task.maxRecursionDepth --json" ]; then exec sleep 15; fi\n${OMP_STUB.split("\n").slice(1).join("\n")}`);
+  const r = f.run();
+  assert.equal(r.status, 3, `${r.stdout}${r.err}`);
+  const step = f.receipt().steps["recursion-depth"];
+  assert.equal(step.status, "failed");
+  assert.match(step.output, /^task\.maxRecursionDepth unreadable \(omp config get task\.maxRecursionDepth --json did not answer in 10000 ms\)/);
+  assert.match(r.out.at(-1), RAISE, "the NEED line comes last");
+});
+
 test("recursion-depth: phase 0 only reads the setting, never writes it", () => {
   const f = fixture();
   const log = join(f.stubs, "omp.argv");

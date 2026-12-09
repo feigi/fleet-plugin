@@ -28,10 +28,11 @@ modelRoles:
   smol: <provider>/<model>
 ```
 
-The second: `task.maxRecursionDepth` of at least 2. `fleet-review-runner` runs one
-generation below the controller and spawns its specialists, refuters, snapshot and
-test-run agents one more below that, which omp refuses at a depth of 1 — and omp
-reads 1 on a machine that never set it (measured on omp 19.4.9). Phase 0 reads the
+The second: `task.maxRecursionDepth` of at least 2. `fleet-review-runner` and
+`fleet-fix-applier` run one generation below the controller and spawn their
+specialists, refuters, snapshot and test-run agents one more below that, which omp
+refuses at a depth of 1 — and omp reads 1 on a machine that never set it (measured
+on omp 19.4.9). Phase 0 reads the
 value live, fails its `recursion-depth` step below 2 and prints a `NEED` line, and
 never writes it; set it once in the same `config.yml`
 (`omp config get task.maxRecursionDepth` shows the value in force):

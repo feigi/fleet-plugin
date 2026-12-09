@@ -66,12 +66,13 @@
 //   recursion-depth  omp's `task.maxRecursionDepth`, read live with `omp config get
 //                 task.maxRecursionDepth --json`, straight after tier-roles. A
 //                 value of 2 or more, or a negative one (omp's unlimited), is ok.
-//                 0 or 1 fails: a `fleet-review-runner` dispatched at depth 1
-//                 cannot spawn its specialists at depth 2. So does a value that
-//                 cannot be read or is no integer, since a gate that cannot read
-//                 the setting cannot certify it. The failure prints a `NEED`
-//                 line for the maintainer to set it once in omp config; the
-//                 run never writes it.
+//                 0 or 1 fails: a `fleet-review-runner` or `fleet-fix-applier`
+//                 dispatched at depth 1 cannot spawn its specialists or
+//                 refuters at depth 2. So does a value that cannot be read or
+//                 is no integer, since a gate that cannot read the setting
+//                 cannot certify it. The failure prints a `NEED` line for the
+//                 maintainer to set it once in omp config; the run never
+//                 writes it. Like `alarm`, it is re-run on resume.
 //   metrics       `metrics-refresh.mjs`. A non-zero exit fails the step.
 //   cockpit       `board.mjs serve --open` launched detached, `--spend-dir`
 //                 passed through. Recorded; never fails the run.
@@ -187,16 +188,18 @@
 // none; a resumed receipt keeps it.
 //
 // RESUMABLE. A re-run reads the receipt. It continues it — skipping every `ok`
-// step but `alarm` and re-running the rest — only when its `run` equals the
-// `at` the controller record holds now AND its `session` equals this run's
-// session. That comparison alone does not separate two runs before the new
-// run's rotation: the record still carries the previous run's `at` until
-// `ledger.mjs rotate` writes the next, so the previous run's receipt still
-// matches it, and a re-run that trusted `run` alone would skip `rotate`. The
-// session rule closes a new session. `alarm` is re-run on every invocation,
+// step but `alarm` and `recursion-depth` and re-running the rest — only when
+// its `run` equals the `at` the controller record holds now AND its `session`
+// equals this run's session. That comparison alone does not separate two runs
+// before the new run's rotation: the record still carries the previous run's
+// `at` until `ledger.mjs rotate` writes the next, so the previous run's receipt
+// still matches it, and a re-run that trusted `run` alone would skip `rotate`.
+// The session rule closes a new session. `alarm` is re-run on every invocation,
 // `ok` or not: it proves something about the omp running this invocation, and
-// a resumed receipt may have been written under another. A receipt of any
-// other run (a `run` that is set and does not match, or a different session)
+// a resumed receipt may have been written under another. So is
+// `recursion-depth`: the setting can be lowered, or an omp upgrade can change
+// its default, after the pass was recorded, and the read is cheap. A receipt of
+// any other run (a `run` that is set and does not match, or a different session)
 // is held as `phase0.previous.json`, where `closeout.mjs finish` also leaves a
 // finished run's receipt, and the script starts at `alarm`; this run's own
 // receipt is written at `phase0.json` after every step. A receipt whose
@@ -252,7 +255,7 @@ import { IN_FLIGHT_DEFAULT, MERGE_DEFAULT, OBJECTIVE_DEFAULT } from "./phase0-re
 import { definedCells, isBaselineCell, readSavedBaseline, resolveBaselineCell, saveBaseline } from "./baseline-cell.mjs";
 import { defaultCellOf, readInstall } from "./ticket-router.mjs";
 import { readRecipe } from "./recipe-read.mjs";
-import { RECURSION_DEPTH_KEY, readOmpConfigValue, recursionDepthVerdict } from "./tier-roles.mjs";
+import { RECURSION_DEPTH_KEY, readOmpConfigValue, readSetting, recursionDepthVerdict } from "./tier-roles.mjs";
 import { gather, recordChanges, refusedLine, unclosedRecords } from "./run-records.mjs";
 
 const NAME = "phase0";
@@ -260,6 +263,9 @@ const SCRIPTS = dirname(fileURLToPath(import.meta.url));
 const MAX_BUFFER = 64 * 1024 * 1024;
 const isRecord = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
 const NETWORK_TIMEOUT_MS = 120_000;
+// How long the recursion-depth step waits on `omp config get` before it words
+// the read unreadable, the bound ticket-router.mjs gives the same read.
+const OMP_READ_TIMEOUT_MS = 10_000;
 const PR_LIMIT = 1000;
 // The tail of a child's output is the part that says why it stopped.
 const OUTPUT_MAX = 16_000;
@@ -395,17 +401,12 @@ function tierRoles({ cwd, receipt }) {
 
 // omp's `task.maxRecursionDepth`, read live through the merged `omp config get`
 // the tier-roles step reads through. Below 2 the step fails and holds the run:
-// a review runner dispatched at depth 1 cannot spawn its specialists. The
-// verdict is `recursionDepthVerdict`'s; a read that throws is a result it
-// words, not a crash.
+// a review runner or fix-applier dispatched at depth 1 cannot spawn its
+// specialists or refuters. The verdict is `recursionDepthVerdict`'s; a read
+// that throws, or that omp does not answer in OMP_READ_TIMEOUT_MS, is a
+// `readSetting` result the verdict words, not a crash and not a hang.
 function recursionDepth() {
-  let read;
-  try {
-    read = { ok: true, value: readOmpConfigValue(RECURSION_DEPTH_KEY) };
-  } catch (e) {
-    read = { ok: false, why: e.message };
-  }
-  const v = recursionDepthVerdict({ read });
+  const v = recursionDepthVerdict({ read: readSetting(() => readOmpConfigValue(RECURSION_DEPTH_KEY, { timeout: OMP_READ_TIMEOUT_MS })) });
   return v.ok ? ok(v.line) : failed(v.lines.join("\n"));
 }
 
@@ -975,8 +976,9 @@ function main() {
   const pluginVersion = resumed && typeof previous.pluginVersion === "string" ? previous.pluginVersion : null;
   const receipt = { run: resumed ? previous.run : null, session, scratch, inFlight, objective, baselineCell: baseline.cell, merge, pluginVersion, steps: {} };
   for (const name of STEP_NAMES) {
-    // `alarm` checks the omp running this invocation, so its `ok` is never carried.
-    const was = resumed && name !== "alarm" ? previous.steps[name] : undefined;
+    // `alarm` checks the omp running this invocation and `recursion-depth` a
+    // setting that can change mid-run, so neither's `ok` is ever carried.
+    const was = resumed && name !== "alarm" && name !== "recursion-depth" ? previous.steps[name] : undefined;
     receipt.steps[name] = was?.status === "ok" ? was : { status: "pending", at: now, output: "not run" };
   }
 

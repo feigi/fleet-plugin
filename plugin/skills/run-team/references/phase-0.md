@@ -261,12 +261,13 @@ person choosing to.
 
 **Check omp's `task.maxRecursionDepth`, straight after the `tier-roles` step and
 before anything is dispatched.** The fleet nests the controller, then
-`fleet-review-runner` (dispatched at depth 1), then the runner's specialists,
-refuters, snapshot and test-run agents (depth 2). With the setting below 2 a runner
-fails at its first fan-out — omp refuses it with "Cannot spawn another agent at task
-depth 1; maximum depth is 1." A stock install can read 1 (measured on omp 19.4.9),
-so a fresh machine would fail every review with nothing pointing at the cause; this
-step is that pointer.
+`fleet-review-runner` and `fleet-fix-applier` (dispatched at depth 1), then the
+runner's specialists, refuters, snapshot and test-run agents and the fix-applier's
+refuters (depth 2). With the setting below 2 a runner fails at its first fan-out,
+and a fix-applier at its first refuter — omp refuses it with "Cannot spawn another
+agent at task depth 1; maximum depth is 1." A stock install can read 1 (measured
+on omp 19.4.9), so a fresh machine would fail every review with nothing pointing
+at the cause; this step is that pointer.
 
 The `recursion-depth` step reads the setting live, with `omp config get
 task.maxRecursionDepth --json` — the merged value, the read the `tier-roles`
@@ -274,21 +275,25 @@ step makes of `task.maxConcurrency`. **2 or more, or a negative value (omp's
 unlimited), is `ok`** and prints nothing beyond its one line: no `NEED`.
 **0 or 1 fails the step**, so the script exits 3 and nothing after it runs. Its
 output names the setting, the required 2 and the consequence (`fleet-review-runner`
-cannot spawn its specialists), and carries `NEED raise-recursion-depth`. A value
-that cannot be read, or that is no integer, fails it the same way and names the
-cause: a gate that cannot read the setting cannot certify it. Unlike the
-`task.maxConcurrency` line, which is a notice and never holds, this one holds: the
-tick also holds every dispatching row (`PHASE0-INCOMPLETE recursion-depth`) while
-the step is `failed` or `pending`, or absent from a receipt an older phase 0 wrote.
+cannot spawn its specialists, and `fleet-fix-applier` its refuters), and carries
+`NEED raise-recursion-depth`. A value that cannot be read — omp failing, or not
+answering within 10 seconds — or that is no integer, fails it the same way and
+names the cause: a gate that cannot read the setting cannot certify it. Unlike
+the `task.maxConcurrency` line, which is a notice and never holds, this one
+holds: the tick also holds every dispatching row
+(`PHASE0-INCOMPLETE recursion-depth`) while the step is `failed` or `pending`, or
+absent from a receipt an older phase 0 wrote.
 
 **On `NEED raise-recursion-depth` the setting is the maintainer's, never yours.**
 Report the `NEED` line to the maintainer as it printed, dispatch nothing, and run
 phase 0 again once they have set it, once, in omp config (`omp config set
 task.maxRecursionDepth 2`). The fleet never writes it: it is session-wide, so a
 run that wrote it would change every other session on the machine. The re-run
-turns the step `ok` with no new `NEED`. This is a step of its own, not a pre-flight
-check (its pass is cached and would go stale when the setting changes) and not a
-`tier-roles` notice (a notice never holds).
+turns the step `ok` with no new `NEED`. A resumed phase 0 never carries this step's
+`ok` the way it carries other passed steps: like `alarm`, it reads again, so a
+setting lowered or an omp upgrade mid-run is seen. This is a step of its own, not
+a pre-flight check (its pass is cached and would go stale when the setting
+changes) and not a `tier-roles` notice (a notice never holds).
 
 ## Drain the pending ticket-features rows and refresh the cost guard
 
@@ -659,7 +664,9 @@ scan excludes `in-progress`, and the in-flight check reads the worktree as
 taken — so a
 claim the previous run left without a PR is held by nobody until this step
 names it. `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run stranded.mjs` lists and classifies; you
-dispatch. It reads the `prior` rotate just recorded, never the record
+dispatch. A `report #<n> — <why>` line is the maintainer's and nothing
+else, and a `carried` line is a live token to reconcile first. It reads
+the `prior` rotate just recorded, never the record
 itself, which names this run's own live controller, and prints
 `{prior, claims: [{n, t, action, worktree, branch, why}], carried: [{name,
 token, row}]}`:
@@ -672,9 +679,6 @@ token, row}]}`:
   `report` with `why` `PR #<M> closed unmerged`, and so does a list that
   does not answer, or a detached worktree whose branch cannot be asked
   about, never `resume`.
-  A `report #<n> — <why>` line is the
-  maintainer's and nothing else, and a `carried` line is a live token to
-  reconcile first.
 - `prior: ancestor` — this session's own earlier run: no `in-progress` claim is listed.
   `carried` lists every live token rotate carried — its member or runner
   `name` (a `review=wf:` launch's runId), the `token` as the ledger holds

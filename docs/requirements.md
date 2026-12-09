@@ -39,10 +39,11 @@ those reasons, the package is not installed or its entry is a dangling link:
 the Resolver lives inside the package, so without one there is nothing to run.
 Run the Install line above.
 
-Settings ([ADR 0011](adr/0011-omp-tier-routes-through-roles.md), [ADR 0014](adr/0014-omp-is-the-only-harness.md), [ADR 0021](adr/0021-omp-native-install-route-replaces-the-marketplace.md)):
-- `modelRoles.slow`, `.task`, `.smol`: set to real models — the only install-time setting the fleet needs
+Settings ([ADR 0011](adr/0011-omp-tier-routes-through-roles.md), [ADR 0014](adr/0014-omp-is-the-only-harness.md), [ADR 0021](adr/0021-omp-native-install-route-replaces-the-marketplace.md), [ADR 0040](adr/0040-task-max-recursion-depth-at-least-2-is-a-phase-0-gate.md)) — the install-time settings the fleet needs, each set once by the operator and never written by a run:
+- `modelRoles.slow`, `.task`, `.smol`: set to real models
+- `task.maxRecursionDepth`: 2 or more, or a negative value (omp's unlimited)
 
-Check: the tier check in README's Installation section
+Check: the tier check in README's Installation section covers `modelRoles`; phase 0's `recursion-depth` step reads `task.maxRecursionDepth` live and holds the run below 2
 
 ### 1.4 Disk layout — SOFT
 - `<repo>/.worktrees/<issue>-<slug>/` — one worktree per claimed ticket

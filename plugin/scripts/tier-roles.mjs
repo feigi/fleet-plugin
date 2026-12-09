@@ -338,6 +338,22 @@ export function checkRoutes({ agentsDir, agentsSource = `--agents ${agentsDir}`,
   return { violations, notices };
 }
 
+// A setting read as the gates below take it: `{ ok: true, value }` with what
+// `readValue()` returned, or `{ ok: false, why }` with the message it threw.
+export function readSetting(readValue) {
+  try {
+    return { ok: true, value: readValue() };
+  } catch (e) {
+    return { ok: false, why: e.message };
+  }
+}
+
+// A read failure's `why` on one line: it can be omp's raw stderr, which ends
+// in a newline and may span lines.
+const oneLine = (s) => s.replace(/\s+/g, " ").trim();
+// A read value as a gate quotes it back.
+const shown = (v) => (v === undefined ? "no value" : JSON.stringify(v));
+
 // The phase-0 semaphore notice: omp's `task.maxConcurrency` against the
 // In-flight bound. `read` is `{ ok: true, value }` or `{ ok: false, why }`.
 // Returns the notice line, or null for `0` (unbounded) and `>= 2·B+2`. A
@@ -345,21 +361,21 @@ export function checkRoutes({ agentsDir, agentsSource = `--agents ${agentsDir}`,
 // line too, not a refusal.
 export function semaphoreNotice({ inFlight, read }) {
   const unreadable = (why) => `task.maxConcurrency unreadable — ${why}; In-flight bound ${inFlight} is unchecked against it`;
-  // `why` can be omp's raw stderr, which ends in a newline and may span
-  // lines; a notice is one line.
-  if (!read.ok) return unreadable(read.why.replace(/\s+/g, " ").trim());
+  // A notice is one line.
+  if (!read.ok) return unreadable(oneLine(read.why));
   const c = read.value;
-  if (!Number.isInteger(c) || c < 0) return unreadable(`not a non-negative integer (got ${c === undefined ? "no value" : JSON.stringify(c)})`);
+  if (!Number.isInteger(c) || c < 0) return unreadable(`not a non-negative integer (got ${shown(c)})`);
   const threshold = 2 * inFlight + 2;
   if (c === 0 || c >= threshold) return null;
   return `task.maxConcurrency is ${c}, below 2·${inFlight}+2 = ${threshold} for In-flight bound ${inFlight} — omp queues members past it, so a Pulled implementer may sit unstarted; raise it in omp config (the fleet never writes it)`;
 }
 
 // The depth the fleet nests agents to: the controller dispatches
-// `fleet-review-runner` (depth 1), which dispatches its specialists,
-// refuters, snapshot and test-run agents (depth 2). omp's
+// `fleet-review-runner` and `fleet-fix-applier` (depth 1); the runner
+// dispatches its specialists, refuters, snapshot and test-run agents, and
+// the fix-applier its refuters (depth 2). omp's
 // `task.maxRecursionDepth` counts the generations a session may spawn.
-export const MIN_RECURSION_DEPTH = 2;
+const MIN_RECURSION_DEPTH = 2;
 export const RECURSION_DEPTH_KEY = "task.maxRecursionDepth";
 
 // The phase-0 recursion-depth gate: omp's `task.maxRecursionDepth` against
@@ -370,15 +386,15 @@ export const RECURSION_DEPTH_KEY = "task.maxRecursionDepth";
 // A value that cannot be read, or is no integer, refuses the same way: a gate
 // that cannot read the setting cannot certify it. Unlike `semaphoreNotice`
 // this one holds the run, because below 2 every review runner dies at its
-// first fan-out and leaves nothing the tick can tell from a failed review.
+// first fan-out, and every fix-applier at its first refuter, leaving nothing
+// the tick can tell from a failed review.
 export function recursionDepthVerdict({ read }) {
-  const consequence = "fleet-review-runner cannot spawn its specialists, refuters, snapshot or test-run agents";
+  const consequence = "fleet-review-runner cannot spawn its specialists, refuters, snapshot or test-run agents, and fleet-fix-applier cannot spawn its refuters";
   const need = `NEED raise-recursion-depth — set ${RECURSION_DEPTH_KEY} to ${MIN_RECURSION_DEPTH} or more once in omp config (\`omp config set ${RECURSION_DEPTH_KEY} ${MIN_RECURSION_DEPTH}\`; the fleet never writes it), then run phase 0 again`;
   const refuse = (head) => ({ ok: false, lines: [`${head} — ${consequence}`, need] });
-  // `why` can be omp's raw stderr, which ends in a newline and may span lines.
-  if (!read.ok) return refuse(`${RECURSION_DEPTH_KEY} unreadable (${read.why.replace(/\s+/g, " ").trim()}), so it cannot be certified at least ${MIN_RECURSION_DEPTH}`);
+  if (!read.ok) return refuse(`${RECURSION_DEPTH_KEY} unreadable (${oneLine(read.why)}), so it cannot be certified at least ${MIN_RECURSION_DEPTH}`);
   const c = read.value;
-  if (!Number.isInteger(c)) return refuse(`${RECURSION_DEPTH_KEY} is not an integer (got ${c === undefined ? "no value" : JSON.stringify(c)}), so it cannot be certified at least ${MIN_RECURSION_DEPTH}`);
+  if (!Number.isInteger(c)) return refuse(`${RECURSION_DEPTH_KEY} is not an integer (got ${shown(c)}), so it cannot be certified at least ${MIN_RECURSION_DEPTH}`);
   if (c < 0) return { ok: true, line: `${RECURSION_DEPTH_KEY} is ${c} (unlimited)` };
   if (c < MIN_RECURSION_DEPTH) return refuse(`${RECURSION_DEPTH_KEY} is ${c}, below the required ${MIN_RECURSION_DEPTH}`);
   return { ok: true, line: `${RECURSION_DEPTH_KEY} is ${c} (at least ${MIN_RECURSION_DEPTH} needed)` };
@@ -407,11 +423,7 @@ const { arg, numArg, has, sweep, stray } = defineFlags(die, {
 // result, not a refusal — the notice says it was unreadable and the exit
 // code is the role check's either way.
 function readMaxConcurrency(path) {
-  try {
-    return { ok: true, value: path === null ? readOmpConfigValue("task.maxConcurrency") : JSON.parse(readFileSync(path, "utf8")) };
-  } catch (e) {
-    return { ok: false, why: e.message };
-  }
+  return readSetting(() => (path === null ? readOmpConfigValue("task.maxConcurrency") : JSON.parse(readFileSync(path, "utf8"))));
 }
 
 // `--<flagName> <path>` when given, else the live install read `readLive()`
