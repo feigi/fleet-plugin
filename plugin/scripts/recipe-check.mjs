@@ -86,20 +86,18 @@
 // the member cannot clear: no usable Recipe, derive-testcmd.sh did not
 // answer (it ran past its own bound of 120 s, longer than the 30 s the git
 // probes get, or failed), or a reports directory that could not be created,
-// each before anything ran, so nothing was run or written — or a record
-// that could not be
-// written once the commands had run, so the run recorded nothing; 75
-// the Test entrypoint printed exit
-// 75 — the suite wrapper found no slot and launched nothing, which is no test
-// result — so no record is written, and the same command is to be run again;
-// 143, 130 or 129 the script itself received a SIGTERM, a SIGINT or a
-// SIGHUP during step 3 or 4, 128 plus the signal's number, set as the exit
-// status and never re-raised, so the queued output and the last stderr line
-// — which names the signal, the step and the seconds it ran — still arrive.
-// That is no test result either: nothing is written, and the same command is
-// to be run again with `timeout: 0` on the call. Once the record is decided a
-// signal takes its default action again, so a second one while that output
-// drains stops the script there, the rest of it unwritten.
+// each before anything ran, so nothing was run or written — or a record that
+// could not be written once the commands had run, so the run recorded nothing;
+// 75 the Test entrypoint printed exit 75 — the suite wrapper found no slot and
+// launched nothing, which is no test result — so no record is written, and the
+// same command is to be run again; 143, 130 or 129 the script itself received
+// a SIGTERM, a SIGINT or a SIGHUP during step 3 or 4, 128 plus the signal's
+// number, set as the exit status and never re-raised, so the queued output and
+// the last stderr line — which names the signal, the step and the seconds it
+// ran — still arrive. That is no test result either: nothing is written, and
+// the same command is to be run again with `timeout: 0` on the call. Once the
+// record is decided a signal takes its default action again, so a second one
+// while that output drains stops the script there, the rest of it unwritten.
 
 import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";

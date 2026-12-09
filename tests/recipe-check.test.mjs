@@ -711,29 +711,23 @@ test("a Recipe read that outlasts its own bound is a refusal the member cannot c
   assert.deepEqual(f.ran(), []);
 });
 
-test("the git probes keep their 30 s bound and the Recipe read has its own, each independent of the other", () => {
+test("the git probes keep their 30 s bound and the Recipe read has its own 120 s one", () => {
   const f = fixture();
   f.stage();
   const dflt = recordBounded(f);
   assert.equal(dflt.r.status, 0, dflt.r.stderr);
-  assert.ok(dflt.git.length > 0);
   assert.deepEqual([...new Set(dflt.git)], [GIT_BOUND_MS]);
   assert.deepEqual(dflt.derive, [DERIVE_BOUND_MS, DERIVE_BOUND_MS], "the Check step and the Test entrypoint are each read");
-  assert.ok(DERIVE_BOUND_MS >= 90_000 && DERIVE_BOUND_MS > GIT_BOUND_MS);
-  // Shortening the Recipe read's bound leaves the git probes where they were.
-  const short = recordBounded(f, { RECIPE_CHECK_DERIVE_TIMEOUT: "10" });
-  assert.equal(short.r.status, 0, short.r.stderr);
-  assert.deepEqual([...new Set(short.git)], [GIT_BOUND_MS]);
-  assert.deepEqual(short.derive, [10_000, 10_000]);
 });
 
-test("RECIPE_CHECK_DERIVE_TIMEOUT shortens the Recipe read's bound; zero, non-numeric, empty, fractional, negative, equal and larger values leave it, and none of them refuses", () => {
+test("RECIPE_CHECK_DERIVE_TIMEOUT shortens the Recipe read's bound and never the git probes'; zero, non-numeric, empty, fractional, negative, equal and larger values leave it, and none of them refuses", () => {
   const f = fixture();
   f.stage();
   const bound = (value) => {
     const b = recordBounded(f, { RECIPE_CHECK_DERIVE_TIMEOUT: value });
     assert.equal(b.r.status, 0, `'${value}': ${b.r.stderr}`);
     assert.equal(new Set(b.derive).size, 1);
+    assert.deepEqual([...new Set(b.git)], [GIT_BOUND_MS], `'${value}'`);
     return b.derive[0];
   };
   assert.equal(bound("10"), 10_000);
