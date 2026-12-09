@@ -737,6 +737,32 @@ test("RECIPE_CHECK_DERIVE_TIMEOUT shortens the Recipe read's bound and never the
   }
 });
 
+// The bound belongs to the Recipe read alone. A Check step or Test entrypoint
+// that runs longer than a shortened RECIPE_CHECK_DERIVE_TIMEOUT is no reason to
+// kill it: the spawn is async (the preload only logs spawnSync), so these run
+// the real script and let the command outlast the bound.
+
+test("a Test entrypoint that runs past a shortened RECIPE_CHECK_DERIVE_TIMEOUT is not bounded by it, and records green", () => {
+  const f = fixture();
+  const testCmd = "sh ./slow-t.sh";
+  f.writeRecipe({ test: testCmd });
+  f.stage("sleep 3\necho test >> ran.log\nprintf '# tests 3\\n# pass 3\\n# fail 0\\n'\n", "slow-t.sh");
+  const r = f.record("impl-5", { testCmd, extraEnv: { RECIPE_CHECK_DERIVE_TIMEOUT: "1" } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(f.ran(), ["check", "test"]);
+  assert.deepEqual(f.readRecord("impl-5").test, { command: testCmd, ran: true, exitCode: 0, pass: 3, fail: 0 });
+});
+
+test("a Check step that runs past a shortened RECIPE_CHECK_DERIVE_TIMEOUT is not bounded by it, and records green", () => {
+  const f = fixture({ check: "sleep 3; echo check >> ran.log" });
+  f.stage();
+  const r = f.record("impl-5", { extraEnv: { RECIPE_CHECK_DERIVE_TIMEOUT: "1" } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(f.ran(), ["check", "test"]);
+  assert.equal(f.readRecord("impl-5").check.exitCode, 0);
+  assert.equal(f.readRecord("impl-5").test.exitCode, 0);
+});
+
 test("a run from a directory that is no repository is a refusal the member can clear", () => {
   const f = fixture();
   f.stage();
