@@ -679,6 +679,8 @@ function recordBounded(f, extraEnv = {}, testCmd = TEST_CMD) {
     elapsed: Date.now() - started,
     derive: calls.filter((c) => c.kind === "derive").map((c) => c.timeout),
     git: calls.filter((c) => c.kind === "git").map((c) => c.timeout),
+    deriveApplied: calls.filter((c) => c.kind === "derive").map((c) => c.applied),
+    gitApplied: calls.filter((c) => c.kind === "git").map((c) => c.applied),
   };
 }
 
@@ -695,6 +697,9 @@ test("a Recipe read that outlasts the git-probe bound but not its own is read, a
   f.stage();
   // Scaled by 10: the git probes get 3 s, the Recipe read 12 s, the stand-in takes 4 s.
   const b = recordBounded(f, { SPAWN_BOUND_SCALE: "10", SPAWN_BOUND_DERIVE: slowDerive(f) });
+  // The scale reached the real spawns: without it the 4 s stand-in would sit under every bound.
+  assert.deepEqual([...new Set(b.gitApplied)], [GIT_BOUND_MS / 10]);
+  assert.deepEqual([...new Set(b.deriveApplied)], [DERIVE_BOUND_MS / 10]);
   assert.equal(b.r.status, 0, b.r.stderr);
   assert.ok(b.elapsed >= 4000, `the stand-in was not what answered: ${b.elapsed} ms`);
   assert.deepEqual(f.ran(), ["check", "test"]);
