@@ -64,7 +64,7 @@ into one free implementer slot, the moment it frees (phase 1).
 
 `phase0.mjs` runs the start sequence in
 its fixed order — alarm, branch, fast-forward, pin, baseline, labels, preflight, ruleset,
-tier-roles, metrics, cockpit, rotate, catch-up, reclaim, evict, recipe, fold-in, stranded,
+tier-roles, recursion-depth, metrics, cockpit, rotate, catch-up, reclaim, evict, recipe, fold-in, stranded,
 shortlist — prints one `phase0: <step>: <status>` line per step with the
 `NEED` lines last, and records each step in `.fleet/phase0.json`, which the
 tick reads: it prints `PHASE0-INCOMPLETE` and holds every dispatching row
@@ -256,6 +256,39 @@ either way. Measured 2026-09-23: four contexts the spec required were
 enforced by nothing live, and the gap sat
 there unnoticed because the only thing that ever read the live gate was a
 person choosing to.
+
+## Check omp's recursion depth
+
+**Check omp's `task.maxRecursionDepth`, straight after the `tier-roles` step and
+before anything is dispatched.** The fleet nests the controller, then
+`fleet-review-runner` (dispatched at depth 1), then the runner's specialists,
+refuters, snapshot and test-run agents (depth 2). With the setting below 2 a runner
+fails at its first fan-out — omp refuses it with "Cannot spawn another agent at task
+depth 1; maximum depth is 1." A stock install can read 1 (measured on omp 19.4.9),
+so a fresh machine would fail every review with nothing pointing at the cause; this
+step is that pointer.
+
+The `recursion-depth` step reads the setting live, with `omp config get
+task.maxRecursionDepth --json` — the merged value, the read the `tier-roles`
+step makes of `task.maxConcurrency`. **2 or more, or a negative value (omp's
+unlimited), is `ok`** and prints nothing beyond its one line: no `NEED`.
+**0 or 1 fails the step**, so the script exits 3 and nothing after it runs. Its
+output names the setting, the required 2 and the consequence (`fleet-review-runner`
+cannot spawn its specialists), and carries `NEED raise-recursion-depth`. A value
+that cannot be read, or that is no integer, fails it the same way and names the
+cause: a gate that cannot read the setting cannot certify it. Unlike the
+`task.maxConcurrency` line, which is a notice and never holds, this one holds: the
+tick also holds every dispatching row (`PHASE0-INCOMPLETE recursion-depth`) while
+the step is `failed` or `pending`, or absent from a receipt an older phase 0 wrote.
+
+**On `NEED raise-recursion-depth` the setting is the maintainer's, never yours.**
+Report the `NEED` line to the maintainer as it printed, dispatch nothing, and run
+phase 0 again once they have set it, once, in omp config (`omp config set
+task.maxRecursionDepth 2`). The fleet never writes it: it is session-wide, so a
+run that wrote it would change every other session on the machine. The re-run
+turns the step `ok` with no new `NEED`. This is a step of its own, not a pre-flight
+check (its pass is cached and would go stale when the setting changes) and not a
+`tier-roles` notice (a notice never holds).
 
 ## Drain the pending ticket-features rows and refresh the cost guard
 
@@ -639,6 +672,9 @@ token, row}]}`:
   `report` with `why` `PR #<M> closed unmerged`, and so does a list that
   does not answer, or a detached worktree whose branch cannot be asked
   about, never `resume`.
+  A `report #<n> — <why>` line is the
+  maintainer's and nothing else, and a `carried` line is a live token to
+  reconcile first.
 - `prior: ancestor` — this session's own earlier run: no `in-progress` claim is listed.
   `carried` lists every live token rotate carried — its member or runner
   `name` (a `review=wf:` launch's runId), the `token` as the ledger holds

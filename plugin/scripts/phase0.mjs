@@ -63,6 +63,15 @@
 //                 (IN_FLIGHT_DEFAULT in phase0-receipt.mjs). A notice
 //                 tier-roles prints on a pass is part of
 //                 the step's output.
+//   recursion-depth  omp's `task.maxRecursionDepth`, read live with `omp config get
+//                 task.maxRecursionDepth --json`, straight after tier-roles. A
+//                 value of 2 or more, or a negative one (omp's unlimited), is ok.
+//                 0 or 1 fails: a `fleet-review-runner` dispatched at depth 1
+//                 cannot spawn its specialists at depth 2. So does a value that
+//                 cannot be read or is no integer, since a gate that cannot read
+//                 the setting cannot certify it. The failure prints a `NEED`
+//                 line for the maintainer to set it once in omp config; the
+//                 run never writes it.
 //   metrics       `metrics-refresh.mjs`. A non-zero exit fails the step.
 //   cockpit       `board.mjs serve --open` launched detached, `--spend-dir`
 //                 passed through. Recorded; never fails the run.
@@ -243,6 +252,7 @@ import { IN_FLIGHT_DEFAULT, MERGE_DEFAULT, OBJECTIVE_DEFAULT } from "./phase0-re
 import { definedCells, isBaselineCell, readSavedBaseline, resolveBaselineCell, saveBaseline } from "./baseline-cell.mjs";
 import { defaultCellOf, readInstall } from "./ticket-router.mjs";
 import { readRecipe } from "./recipe-read.mjs";
+import { RECURSION_DEPTH_KEY, readOmpConfigValue, recursionDepthVerdict } from "./tier-roles.mjs";
 import { gather, recordChanges, refusedLine, unclosedRecords } from "./run-records.mjs";
 
 const NAME = "phase0";
@@ -381,6 +391,22 @@ function tierRoles({ cwd, receipt }) {
   const r = node("tier-roles.mjs", ["--check", "--in-flight", String(receipt.inFlight)], { cwd });
   if (r.status !== 0) return refusal("tier-roles.mjs --check failed:", r);
   return ok(withText(`every tier route resolves (in-flight bound ${receipt.inFlight})`, r));
+}
+
+// omp's `task.maxRecursionDepth`, read live through the merged `omp config get`
+// the tier-roles step reads through. Below 2 the step fails and holds the run:
+// a review runner dispatched at depth 1 cannot spawn its specialists. The
+// verdict is `recursionDepthVerdict`'s; a read that throws is a result it
+// words, not a crash.
+function recursionDepth() {
+  let read;
+  try {
+    read = { ok: true, value: readOmpConfigValue(RECURSION_DEPTH_KEY) };
+  } catch (e) {
+    read = { ok: false, why: e.message };
+  }
+  const v = recursionDepthVerdict({ read });
+  return v.ok ? ok(v.line) : failed(v.lines.join("\n"));
 }
 
 function metrics({ cwd }) {
@@ -698,7 +724,7 @@ function alarm({ fleetDir }) {
 
 const STEPS = {
   "alarm": alarm, "branch": branch, "fast-forward": fastForward, "pin": pin, "baseline": baseline, "labels": labels,
-  "preflight": preflight, "ruleset": ruleset, "tier-roles": tierRoles, "metrics": metrics, "cockpit": cockpit, "rotate": rotate,
+  "preflight": preflight, "ruleset": ruleset, "tier-roles": tierRoles, "recursion-depth": recursionDepth, "metrics": metrics, "cockpit": cockpit, "rotate": rotate,
   "catch-up": catchUp, "reclaim": reclaim, "evict": evict, "recipe": recipe, "fold-in": foldIn, "stranded": stranded, "shortlist": shortlist,
 };
 

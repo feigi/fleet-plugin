@@ -355,6 +355,35 @@ export function semaphoreNotice({ inFlight, read }) {
   return `task.maxConcurrency is ${c}, below 2·${inFlight}+2 = ${threshold} for In-flight bound ${inFlight} — omp queues members past it, so a Pulled implementer may sit unstarted; raise it in omp config (the fleet never writes it)`;
 }
 
+// The depth the fleet nests agents to: the controller dispatches
+// `fleet-review-runner` (depth 1), which dispatches its specialists,
+// refuters, snapshot and test-run agents (depth 2). omp's
+// `task.maxRecursionDepth` counts the generations a session may spawn.
+export const MIN_RECURSION_DEPTH = 2;
+export const RECURSION_DEPTH_KEY = "task.maxRecursionDepth";
+
+// The phase-0 recursion-depth gate: omp's `task.maxRecursionDepth` against
+// `MIN_RECURSION_DEPTH`. `read` is `{ ok: true, value }` or `{ ok: false, why }`.
+// Returns `{ ok: true, line }` for 2 or more and for a negative value (omp's
+// "unlimited"), else `{ ok: false, lines }`: the refusal naming the setting,
+// the required value and what breaks, then the `NEED` line for the maintainer.
+// A value that cannot be read, or is no integer, refuses the same way: a gate
+// that cannot read the setting cannot certify it. Unlike `semaphoreNotice`
+// this one holds the run, because below 2 every review runner dies at its
+// first fan-out and leaves nothing the tick can tell from a failed review.
+export function recursionDepthVerdict({ read }) {
+  const consequence = "fleet-review-runner cannot spawn its specialists, refuters, snapshot or test-run agents";
+  const need = `NEED raise-recursion-depth — set ${RECURSION_DEPTH_KEY} to ${MIN_RECURSION_DEPTH} or more once in omp config (\`omp config set ${RECURSION_DEPTH_KEY} ${MIN_RECURSION_DEPTH}\`; the fleet never writes it), then run phase 0 again`;
+  const refuse = (head) => ({ ok: false, lines: [`${head} — ${consequence}`, need] });
+  // `why` can be omp's raw stderr, which ends in a newline and may span lines.
+  if (!read.ok) return refuse(`${RECURSION_DEPTH_KEY} unreadable (${read.why.replace(/\s+/g, " ").trim()}), so it cannot be certified at least ${MIN_RECURSION_DEPTH}`);
+  const c = read.value;
+  if (!Number.isInteger(c)) return refuse(`${RECURSION_DEPTH_KEY} is not an integer (got ${c === undefined ? "no value" : JSON.stringify(c)}), so it cannot be certified at least ${MIN_RECURSION_DEPTH}`);
+  if (c < 0) return { ok: true, line: `${RECURSION_DEPTH_KEY} is ${c} (unlimited)` };
+  if (c < MIN_RECURSION_DEPTH) return refuse(`${RECURSION_DEPTH_KEY} is ${c}, below the required ${MIN_RECURSION_DEPTH}`);
+  return { ok: true, line: `${RECURSION_DEPTH_KEY} is ${c} (at least ${MIN_RECURSION_DEPTH} needed)` };
+}
+
 // ---------------------------------------------------------------------------
 // CLI
 // ---------------------------------------------------------------------------

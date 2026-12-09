@@ -16,7 +16,7 @@ higher pin, not the floor
 Supported platforms: macOS, Linux, and Windows via WSL. Native Windows is not
 supported ([ADR 0009](docs/adr/0009-supported-platforms-are-macos-linux-wsl.md)).
 
-One install-time precondition, operator-set: `modelRoles.slow|task|smol`
+Two install-time preconditions, operator-set. The first: `modelRoles.slow|task|smol`
 pointing at models this install has — the fleet's tier routes (ADR 0011,
 ADR 0014, ADR 0021). Set them in `config.yml`, in the directory
 `omp config path` prints; `omp models` lists the models this install has:
@@ -27,6 +27,21 @@ modelRoles:
   task: <provider>/<model>
   smol: <provider>/<model>
 ```
+
+The second: `task.maxRecursionDepth` of at least 2. `fleet-review-runner` runs one
+generation below the controller and spawns its specialists, refuters, snapshot and
+test-run agents one more below that, which omp refuses at a depth of 1 — and omp
+reads 1 on a machine that never set it (measured on omp 19.4.9). Phase 0 reads the
+value live, fails its `recursion-depth` step below 2 and prints a `NEED` line, and
+never writes it; set it once in the same `config.yml`
+(`omp config get task.maxRecursionDepth` shows the value in force):
+
+```yaml
+task:
+  maxRecursionDepth: 2
+```
+
+or with `omp config set task.maxRecursionDepth 2`.
 
 ```
 omp plugin install @feigi/fleet-ctl

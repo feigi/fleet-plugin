@@ -54,6 +54,8 @@ Nothing in this phase, or in any later one, asks the maintainer which tickets to
    A line it prints on a pass about omp's `task.maxConcurrency`
    is a notice in the step's output and never holds: read it, report it, and
    go on — the fleet never writes that setting.
+   The `recursion-depth` step fails on `task.maxRecursionDepth` below 2: report
+   its `NEED raise-recursion-depth` and dispatch nothing.
 
    - `NEED derive-recipe` — the Recipe cache holds nothing valid. Dispatch a
      `task` member named `derive-recipe`, agent `fleet-recipe-deriver`, its
@@ -73,9 +75,7 @@ Nothing in this phase, or in any later one, asks the maintainer which tickets to
      Dispatch a stranded `impl-<n>-b` the ordinary way (record it with
      `ledger.mjs row`, render its brief, `ledger.mjs dispatch`, the `task`
      call, the tier check), in that worktree and branch, and never with
-     `claim-ticket.sh`: the claim stands. A `report #<n> — <why>` line is the
-     maintainer's and nothing else, and a `carried` line is a live token to
-     reconcile first.
+     `claim-ticket.sh`: the claim stands.
 
    See references/phase-0.md.
 

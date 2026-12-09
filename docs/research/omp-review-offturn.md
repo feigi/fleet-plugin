@@ -217,6 +217,18 @@ depth)."; `omp://tools/task.md` item 13: "strip `task` at
 `task.maxRecursionDepth`" — the *child's own* further fan-out is what gets
 capped, not the spawn arriving at that depth).
 
+> **Correction (omp 19.4.9, measured 2026-12-09).** The "default `2`" quoted
+> above is what omp's `eval.md` states, and it still states it, but it is not the
+> value in force on a machine that never set the key: `omp config get
+> task.maxRecursionDepth --json` answers `value: 1` with no `task.maxRecursionDepth`
+> in that machine's `config.yml`. The setting's own `description` there reads
+> "Subagent generations allowed, counting from this session: 0 disables subagents
+> entirely, 1 lets this session spawn but not its subagents", so at 1 a member
+> dispatched by the controller cannot spawn its specialists and refuters, and
+> "recursion depth is not a concern" is wrong for such a machine. Phase 0 therefore
+> gates the value at 2 or more (ADR 0040). What omp's built-in default is, as against
+> the doc's `2`, is not settled here and is not a fleet-ctl change.
+
 ## (c) Delivery path per "React to artifacts, not agents"
 
 (The ticket cites this at SKILL.md L1469. In this branch it is L1492–1495,
@@ -303,7 +315,8 @@ ceiling.
 ## Sources
 
 Numeric defaults quoted below and above (`task.maxConcurrency` 32,
-`task.maxRecursionDepth` 2, eval cell `timeout` 30s,
+`task.maxRecursionDepth` 2 — contradicted by the live read, see the correction
+under (b) — eval cell `timeout` 30s,
 `eval.autoBackground.thresholdMs` 60000ms) come from omp's own docs, which
 ship with omp outside this repo and carry no version pin here. They were read
 on omp 18.3.0 during PR #1785's review.

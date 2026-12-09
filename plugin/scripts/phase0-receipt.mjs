@@ -22,7 +22,7 @@ const isRecord = (x) => x !== null && typeof x === "object" && !Array.isArray(x)
 // a step not yet run being `pending`. A receipt missing one was not written
 // by a finished phase 0.
 export const STEP_NAMES = Object.freeze([
-  "alarm", "branch", "fast-forward", "pin", "baseline", "labels", "preflight", "ruleset", "tier-roles", "metrics",
+  "alarm", "branch", "fast-forward", "pin", "baseline", "labels", "preflight", "ruleset", "tier-roles", "recursion-depth", "metrics",
   "cockpit", "rotate", "catch-up", "reclaim", "evict", "recipe", "fold-in", "stranded", "shortlist",
 ]);
 

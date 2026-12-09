@@ -289,6 +289,7 @@ test("phase-0.md has one heading per moved step, in the order phase0.mjs runs th
     "## Derive the Label map",
     "## Run the pre-flight",
     "## Check the merge gate against its spec",
+    "## Check omp's recursion depth",
     "## Drain the pending ticket-features rows and refresh the cost guard",
     "## Launch the cockpit",
     "## Rotate the ledger",

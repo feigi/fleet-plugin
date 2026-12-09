@@ -150,6 +150,7 @@ cat "$PH0_STUBS/gh.json"
 const OMP_STUB = `#!/bin/sh
 case "$*" in
   "config get modelRoles --json") f="$PH0_STUBS/omp.modelRoles.json" ;;
+  "config get task.maxRecursionDepth --json") f="$PH0_STUBS/omp.maxRecursionDepth.json" ;;
   "models --json") f="$PH0_STUBS/omp.models.json" ;;
   *) echo "omp stub: unexpected: $*" >&2; exit 9 ;;
 esac
@@ -167,7 +168,7 @@ const REAL_TABLE = { [process.pid]: { ppid: OMP, argv: [process.execPath, "--tes
 const STEPS = [
   ["alarm", []],
   ["branch", []], ["fast-forward", []], ["pin", ["instruments"]], ["baseline", ["main-checkout"]], ["labels", ["label-map"]],
-  ["preflight", ["preflight"]], ["ruleset", ["ruleset"]], ["tier-roles", ["tier-roles"]],
+  ["preflight", ["preflight"]], ["ruleset", ["ruleset"]], ["tier-roles", ["tier-roles"]], ["recursion-depth", []],
   ["metrics", ["metrics-refresh"]], ["cockpit", ["board"]], ["rotate", ["rotate"]], ["catch-up", []],
   ["reclaim", ["reclaim-scratch"]], ["evict", ["evict"]], ["recipe", ["derive-testcmd"]], ["fold-in", ["gh"]],
   ["stranded", ["stranded"]], ["shortlist", ["shortlist"]],
@@ -196,6 +197,8 @@ function fixture({ spec = false } = {}) {
   git(repo, "push", "-q", "-u", "origin", "main");
   writeExecStub(join(bin, "gh"), GH_STUB);
   writeExecStub(join(bin, "omp"), OMP_STUB);
+  // What `omp config get task.maxRecursionDepth --json` answers: 2, the least the fleet runs at.
+  writeFileSync(join(stubs, "omp.maxRecursionDepth.json"), JSON.stringify({ key: "task.maxRecursionDepth", value: 2 }));
   writeFileSync(join(stubs, "gh.json"), "[]");
   writeFileSync(join(stubs, "gh.login"), `${RUN_LOGIN}\n`);
   writeFileSync(join(stubs, "stranded.json"), JSON.stringify({ out: JSON.stringify({ prior: "dead", claims: [], carried: [] }) }));
@@ -213,6 +216,12 @@ function fixture({ spec = false } = {}) {
   const f = {
     dir, repo, home, stubs, session, origin, procTable,
     control: (name, value) => writeFileSync(join(stubs, `${name}.json`), JSON.stringify(value)),
+    // The value the omp stub answers for `task.maxRecursionDepth`; `null` writes no answer, so the read fails.
+    recursionDepth: (value) => {
+      const p = join(stubs, "omp.maxRecursionDepth.json");
+      if (value === null) rmSync(p);
+      else writeFileSync(p, JSON.stringify({ key: "task.maxRecursionDepth", value }));
+    },
     calls: (name) => (existsSync(join(stubs, `${name}.calls`)) ? readFileSync(join(stubs, `${name}.calls`), "utf8").trim().split("\n").map((l) => JSON.parse(l)) : []),
     order: () => (existsSync(join(stubs, "order.log")) ? readFileSync(join(stubs, "order.log"), "utf8").trim().split("\n") : []),
     receiptPath,
@@ -499,6 +508,74 @@ test("tier-roles: a notice printed on a pass reaches the step's output and stdou
   assert.ok(r.out.includes(`    ${notice}`), r.stdout);
 });
 
+// The recursion-depth step reads `omp config get task.maxRecursionDepth --json` live (the suite's omp stub
+// answers it from a file), so each case supplies the value without a live omp.
+const RAISE = /^NEED raise-recursion-depth — set task\.maxRecursionDepth to 2 or more once in omp config /m;
+for (const [value, head] of [
+  [1, /task\.maxRecursionDepth is 1, below the required 2 — fleet-review-runner cannot spawn its specialists/],
+  [0, /task\.maxRecursionDepth is 0, below the required 2 — fleet-review-runner cannot spawn its specialists/],
+  [null, /task\.maxRecursionDepth unreadable \(omp config get task\.maxRecursionDepth --json failed: omp stub: no .*omp\.maxRecursionDepth\.json\)/],
+  ["many", /task\.maxRecursionDepth is not an integer \(got "many"\)/],
+]) {
+  test(`recursion-depth: ${value === null ? "an unreadable value" : `the value ${JSON.stringify(value)}`} fails the step straight after tier-roles, exits 3 and prints the NEED`, () => {
+    const f = fixture();
+    f.recursionDepth(value);
+    const r = f.run();
+    assert.equal(r.status, 3, `${r.stdout}${r.err}`);
+    const receipt = f.receipt();
+    const at = NAMES.indexOf("recursion-depth");
+    assert.equal(NAMES[at - 1], "tier-roles");
+    assert.deepEqual(statuses(receipt), Object.fromEntries(NAMES.map((n, i) => [n, i < at ? "ok" : i === at ? "failed" : "pending"])));
+    assert.match(receipt.steps["recursion-depth"].output, head);
+    assert.match(receipt.steps["recursion-depth"].output, RAISE);
+    assert.match(r.stdout, new RegExp(`^phase0: recursion-depth: failed — ${head.source}`, "m"));
+    assert.match(r.out.at(-1), RAISE, "the NEED line comes last");
+    assert.deepEqual(f.order(), ["instruments", "main-checkout", "label-map", "preflight", "tier-roles"], "nothing after the step ran, the metrics refresh included");
+  });
+}
+
+test("recursion-depth: 2, a larger value and a negative one pass the step with no NEED line", () => {
+  for (const value of [2, 3, -1]) {
+    const f = fixture();
+    f.recursionDepth(value);
+    const r = f.run();
+    assert.equal(r.status, 0, `${value}: ${r.stdout}${r.err}`);
+    const step = f.receipt().steps["recursion-depth"];
+    assert.equal(step.status, "ok", String(value));
+    assert.match(step.output, new RegExp(`^task\\.maxRecursionDepth is ${value} \\(`), String(value));
+    assert.equal(r.stdout.includes("NEED"), false, `${value}: ${r.stdout}`);
+  }
+});
+
+test("recursion-depth: a re-run after the setting is raised passes the step, prints no NEED, and leaves the other steps' receipt entries as they were", () => {
+  const f = fixture();
+  f.recursionDepth(1);
+  const first = f.run();
+  assert.equal(first.status, 3, `${first.stdout}${first.err}`);
+  const before = f.receipt();
+  f.recursionDepth(2);
+  const again = f.run();
+  assert.equal(again.status, 0, `${again.stdout}${again.err}`);
+  assert.equal(again.stdout.includes("NEED"), false, again.stdout);
+  const after = f.receipt();
+  assert.deepEqual(statuses(after), allOk);
+  // Before the rotation a re-run runs every step again, so `at` moves; what each step said does not.
+  const said = (r, n) => ({ status: r.steps[n].status, output: r.steps[n].output });
+  for (const n of NAMES.slice(0, NAMES.indexOf("recursion-depth"))) assert.deepEqual(said(after, n), said(before, n), `${n} said the same`);
+  assert.equal(after.steps["recursion-depth"].output, "task.maxRecursionDepth is 2 (at least 2 needed)");
+});
+
+test("recursion-depth: phase 0 only reads the setting, never writes it", () => {
+  const f = fixture();
+  const log = join(f.stubs, "omp.argv");
+  writeExecStub(join(f.dir, "bin", "omp"), `#!/bin/sh\nprintf '%s\\n' "$*" >> "${log}"\n${OMP_STUB.split("\n").slice(1).join("\n")}`);
+  f.recursionDepth(1);
+  f.run();
+  const argvs = readFileSync(log, "utf8").trim().split("\n");
+  assert.ok(argvs.includes("config get task.maxRecursionDepth --json"), argvs.join("|"));
+  assert.equal(argvs.some((a) => /^config (set|reset)\b/.test(a)), false, argvs.join("|"));
+});
+
 // One case per step: its refusal exits 3, the receipt names it `failed` with the
 // step's own output, every step before it is ok and every step after it is
 // pending and was never run.
@@ -531,6 +608,7 @@ const REFUSALS = [
   ["preflight", (f) => f.control("preflight", { exit: 1, out: "ok gh-auth\nFAIL allow-merge-commit: false\nFAIL ruleset: none\nPREFLIGHT FAILED: allow-merge-commit, ruleset" }), /FAIL allow-merge-commit: false\nFAIL ruleset: none/],
   ["preflight", (f) => f.control("preflight", { exit: 2, err: "preflight: cannot write the marker" }), /preflight: cannot write the marker/],
   ["tier-roles", (f) => f.control("tier-roles", { exit: 1, err: "tier-roles: no modelRoles.slow" }), /tier-roles: no modelRoles\.slow/],
+  ["recursion-depth", (f) => f.recursionDepth(1), /task\.maxRecursionDepth is 1, below the required 2/],
   ["metrics", (f) => f.control("metrics-refresh", { exit: 1, err: "metrics-refresh: drain failed" }), /metrics-refresh: drain failed/],
   ["metrics", (f) => f.control("metrics-refresh", { exit: 2, err: "metrics-refresh: usage" }), /metrics-refresh: usage/],
   ["rotate", (f) => f.control("rotate", { exit: 2, err: "refusing to rotate: the controller that owns it is alive" }), /the controller that owns it is alive/],
