@@ -697,7 +697,8 @@ test("a Recipe read that outlasts the git-probe bound but not its own is read, a
   f.stage();
   // Scaled by 10: the git probes get 3 s, the Recipe read 12 s, the stand-in takes 4 s.
   const b = recordBounded(f, { SPAWN_BOUND_SCALE: "10", SPAWN_BOUND_DERIVE: slowDerive(f) });
-  // The scale reached the real spawns: without it the 4 s stand-in would sit under every bound.
+  // The preload divided the timeouts it hands the real spawns: without that the 4 s stand-in would sit under every bound.
+  // That a real spawn honoured the divided bound is the "scale reaches the real spawn" test's to prove.
   assert.deepEqual([...new Set(b.gitApplied)], [GIT_BOUND_MS / 10]);
   assert.deepEqual([...new Set(b.deriveApplied)], [DERIVE_BOUND_MS / 10]);
   assert.equal(b.r.status, 0, b.r.stderr);
@@ -713,6 +714,16 @@ test("a Recipe read that outlasts its own bound is a refusal the member cannot c
   assert.equal(b.r.status, 4, b.r.stderr);
   assert.match(b.r.stderr, /recipe-check: derive-testcmd\.sh check did not answer: .*ETIMEDOUT.*; nothing run, nothing written/);
   assert.equal(existsSync(f.recordFile("impl-5")), false);
+  assert.deepEqual(f.ran(), []);
+});
+
+test("the scale reaches the real spawn: a Recipe read that outlasts the scaled bound but not the unscaled one times out", () => {
+  const f = fixture();
+  f.stage();
+  // A 10 s Recipe-read bound scaled by 10 is 1 s, which the 4 s stand-in outlasts; unscaled, the 10 s bound would hold it.
+  const b = recordBounded(f, { RECIPE_CHECK_DERIVE_TIMEOUT: "10", SPAWN_BOUND_SCALE: "10", SPAWN_BOUND_DERIVE: slowDerive(f) });
+  assert.equal(b.r.status, 4, b.r.stderr);
+  assert.match(b.r.stderr, /recipe-check: derive-testcmd\.sh check did not answer: .*ETIMEDOUT.*; nothing run, nothing written/);
   assert.deepEqual(f.ran(), []);
 });
 
