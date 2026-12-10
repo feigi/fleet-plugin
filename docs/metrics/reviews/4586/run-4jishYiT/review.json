@@ -1,0 +1,81 @@
+{
+  "pr": 4586,
+  "head": "41999e5023fdbe3145fdc22a7aebe4fe37d5ac66",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "tests",
+    "comments"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/tier-outcomes.tsv; ?? docs/metrics/runs/2026-12-04T123540Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I ran no writes there; these are the controller's own metrics files."
+    },
+    {
+      "dimension": "tests",
+      "state": "clean",
+      "line": "CWD-AUDIT: clean /Users/chris/dev/fleet-plugin (printed nothing). The copy's own status, from my `git status` there, showed docs/metrics changes that came from the run, not from my edits; I restored every mutation."
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv`, `?? docs/metrics/runs/2026-12-04T123540Z/closeout.json`, `?? docs/metrics/runs/2026-12-04T123540Z/ledger.md`, `?? docs/metrics/runs/2026-12-04T123540Z/phase0.json`, `?? docs/metrics/runs/2026-12-04T123540Z/plugin-version` (dated 2026-12-04, before this review; every command I ran used an absolute cd into the snapshot or my scratch copy, so these files are not from this review)"
+    }
+  ],
+  "counts": {
+    "survived": 0,
+    "refuted": 0,
+    "unverified": 3,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4586/run-4jishYiT/snapshot-41999e50",
+  "survived": [],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "tests/gh-spawn-bound.test.mjs",
+      "line": 2727,
+      "claim": "The PR does what #4564 asks, with no scope creep: the new accepted case `o$. import(name);` kills the inner-lookbehind mutant (?<![\\d$.]), which survives without it.",
+      "evidence": "In copy .../correctness/copy, line 352 sed-mutated to `(?<!(?<![\\d$.])\\.\\s+)import`. `node --test tests/gh-spawn-bound.test.mjs`: 'ℹ tests 28 ℹ pass 27 ℹ fail 1', '✖ the sweep accepts a gh timeout it can follow beside writes it need not', AssertionError 'a call of a property named import, after a dollar name: {... \"reaches\":[\"... reached through an import() of a path it does not spell out in y.mjs ...\"]}'. Same mutant with the PR line deleted (`sed '/after a dollar name/d'`, 2793 lines): 'ℹ tests 28 ℹ pass 28 ℹ fail 0'. Unmutated baseline: 28/28 pass. The diff is one test line and touches no production code.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts (dynamic-import lookbehind, mirrored at tests/gh-spawn-bound.test.mjs:352)",
+      "line": 352,
+      "claim": "A sibling mutant of the same class still survives after this PR: adding `_` to the inner lookbehind, (?<![\\d_.]), passes every test, because no accepted case has `_` right before the dot (e.g. `o_. import(name);`).",
+      "evidence": "In copy, line 352 sed-mutated to `(?<!(?<![\\d_.])\\.\\s+)import`. `node --test tests/gh-spawn-bound.test.mjs` printed 'ℹ tests 28 ℹ pass 28 ℹ fail 0'. I restored the file afterwards, and git status --porcelain -uall in the copy was empty.",
+      "suggested_fix": "Outside #4564's `$`-only scope, so a follow-up rather than this PR: add `\"a call of a property named import, after an underscore name\": importing(`o_. import(name);`, \"\")` next to the new case, which would pin both non-alphanumeric identifier characters.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/gh-spawn-bound.test.mjs",
+      "line": 2727,
+      "claim": "The new `o$. import(name)` case kills the mutant that adds `$` to the inner `(?<![\\d.])` of the dynamic-import lookbehind at line 352. The case does not cover the outer `(?<![\\w$])`: dropping `$` there survives, because `$.` before whitespace is not reached by that class.",
+      "evidence": "red: ./agent-test --test-name-pattern='accepts a gh timeout it can follow' tests/gh-spawn-bound.test.mjs → exit 1, fail 1 incl the sweep accepts a gh timeout it can follow beside writes it need not; baseline: same cmd → exit 0, tests 1 pass 1 fail 0 cancelled 0, that test pass. Same mutant with the new case line deleted → exit 0 (survives). Outer-class mutant `(?<![\\w])` → test passes (survives; not covered by this case).",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

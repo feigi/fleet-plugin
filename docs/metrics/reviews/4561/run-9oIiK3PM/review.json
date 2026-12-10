@@ -1,0 +1,81 @@
+{
+  "pr": 4561,
+  "head": "ee9bc71f83ca0c04aa72d23f69a6050add03cda7",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "tests",
+    "comments"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — untracked docs/metrics/runs/2026-12-04T123540Z/{closeout.json,ledger.md,phase0.json,plugin-version}; I did not create them (run metrics, presumably the controller's)."
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ?? docs/metrics/runs/2026-12-04T123540Z/closeout.json, ?? docs/metrics/runs/2026-12-04T123540Z/ledger.md, ?? docs/metrics/runs/2026-12-04T123540Z/phase0.json, ?? docs/metrics/runs/2026-12-04T123540Z/plugin-version (I did not create these. I ran only pwd and wc there, and every later command used cd into the snapshot or my scratch copy.)"
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — only untracked docs/metrics/runs/2026-12-04T123540Z/{closeout.json,ledger.md,phase0.json,plugin-version}, run-metrics output that my commands did not write. Harmless edge: bash tool was broken by an extension error, so I ran everything through eval sh()."
+    }
+  ],
+  "counts": {
+    "survived": 0,
+    "refuted": 0,
+    "unverified": 3,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4561/run-9oIiK3PM/snapshot-ee9bc71f",
+  "survived": [],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "tests/gh-spawn-bound.test.mjs",
+      "line": 2721,
+      "claim": "The PR does what ticket #4548 asks and nothing more: each of the two added accepted cases kills the inner-lookbehind mutant (?<![\\d.]) -> (?<![\\w.]) by itself, that mutant survives once both cases are removed, and the unmutated regex stays green with them.",
+      "evidence": "In copy: baseline -> exit=0. Mutant \\w with both PR lines -> exit=1, '✖ the sweep accepts a gh timeout it can follow beside writes it need not', AssertionError 'a call of a property named import, with a space after the dot: ... reached through an import() of a path it does not spell out in y.mjs'. Mutant with both PR lines deleted (diff stat 1 insertion, 3 deletions) -> exit=0 (survives). Mutant with only the space-after-dot case -> exit=1. Mutant with only the line-break case -> exit=1 ('... with a line break after the dot: ...'). grep -c for each new key = 1, so no duplicate object key silently overwrites an existing case. The diff touches only these 2 lines in one test file: no scope creep.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/gh-spawn-bound.test.mjs",
+      "line": 350,
+      "claim": "An adjacent mutant of the same lookbehind still survives after this PR: adding $ to the inner class, (?<![\\d$.]), passes both named tests, because no accepted case has a $ right before the dot (for example `o$. import(name);`). The #4545 refuter listed this as a separate pre-existing survivor, and it is outside #4548's \\d-vs-\\w scope.",
+      "evidence": "In copy: sed changed line 350 to /(?<![\\w$.])(?<!(?<![\\d$.])\\.\\s+)import\\s*\\(/g -> 'ℹ tests 2 ℹ pass 2 ℹ fail 0', exit=0 (survives). Control: inner (?<![.]) (dropping \\d) -> exit=1, '✖ the sweep refuses a gh timeout written in the module that declares an object or in one that imports it'.",
+      "suggested_fix": "If wanted, in a follow-up rather than this PR: add importing(`o$. import(name);`, \"\") to the accepted cases.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/gh-spawn-bound.test.mjs",
+      "line": 2721,
+      "claim": "Both new cases discriminate: each is killed by a mutation of the property-import lookbehind that no existing case kills, and a mutation they should not catch leaves the test green.",
+      "evidence": "red: ./agent-test tests/gh-spawn-bound.test.mjs → exit 1, fail 1 incl 'the sweep accepts a gh timeout it can follow beside writes it need not' (assertion names 'a call of a property named import, with a space after the dot') under mutant M2; red: same command → exit 1, fail 1 (assertion names 'with a line break after the dot') under M5; baseline: same command → exit 0, 'the sweep accepts a gh timeout it can follow beside writes it need not' pass (tests 28, pass 28, cancelled 0). N1 mutant → exit 0, 28 pass.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

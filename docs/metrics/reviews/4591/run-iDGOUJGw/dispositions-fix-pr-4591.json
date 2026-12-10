@@ -1,0 +1,134 @@
+{
+ "head": "83e5071d250956913675208f41a0cbbd303c6fee",
+ "run": "run-iDGOUJGw",
+ "entries": [
+  {
+   "bucket": "unverified",
+   "index": 0,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "reason": "refuted: no spawnSync in recipe-check.mjs is untimed, and an untimed one under the preload fails at once and loudly; the suggested guard, run, made that failure a hang. Filed on the suggestion-band record.",
+   "issue": 4597,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4591/fix-8euTcS2t/u0/verdict.json"
+  },
+  {
+   "bucket": "unverified",
+   "index": 1,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "apply",
+   "reason": "In-scope suggestion; its refuter let it survive (lines 89-92 wrapped raggedly after the PR's added 120 s clause). Applied: the exit-status paragraph's tail reflowed from 'each before anything ran' to its end, words unchanged (whitespace-normalized cmp against HEAD: same).",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4591/fix-8euTcS2t/u1/verdict.json",
+   "remedyFiles": [
+    "plugin/scripts/recipe-check.mjs"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 2,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "reason": "refuted: the production change holds, but the 'no logic error' does not extend to the test support (a lost SPAWN_BOUND_SCALE leaves the new tests green). Filed on the suggestion-band record; the residual is open as #4595.",
+   "issue": 4597,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4591/fix-8euTcS2t/u2/verdict.json"
+  },
+  {
+   "bucket": "unverified",
+   "index": 3,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "reason": "refuted: the silent ignore is ghBudget's documented contract and the ticket's requirement; a bad value cannot cause a false refusal. Filed on the suggestion-band record.",
+   "issue": 4597,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4591/fix-8euTcS2t/u3/verdict.json"
+  },
+  {
+   "bucket": "unverified",
+   "index": 4,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "reason": "refuted: both misuse paths throw (ERR_OUT_OF_RANGE, ERR_INVALID_ARG_TYPE), so the preload fails loudly; the suggested guard, run, made the failure silent. Filed on the suggestion-band record.",
+   "issue": 4597,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4591/fix-8euTcS2t/u4/verdict.json"
+  },
+  {
+   "bucket": "unverified",
+   "index": 5,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "reason": "Clean bill: the claim says the derive timeout path is neither swallowed nor mislabeled. Its refuter confirmed it (refuted: false; recipe-check.test.mjs 63/63 green at the pin, the overrun test naming derive-testcmd.sh and ETIMEDOUT). Applied with no change to make.",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4591/fix-8euTcS2t/u5/verdict.json"
+  },
+  {
+   "bucket": "unverified",
+   "index": 6,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "reason": "refuted: the listed mutants reproduce as killed, but a mutant giving the command spawn the Recipe-read bound survives every recipe-check test. Filed on the suggestion-band record; the residual is open as #4596.",
+   "issue": 4597,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4591/fix-8euTcS2t/u6/verdict.json"
+  },
+  {
+   "bucket": "unverified",
+   "index": 7,
+   "scope": "out",
+   "claimKind": "shape",
+   "disposition": "defer",
+   "reason": "Out of scope (arg.mjs is outside the PR's diff and the ticket) and about the wording of a helper's doc comment, below the claim bar; no refuter. Recorded under 'Below the claim bar' on the suggestion-band record.",
+   "issue": 4597,
+   "remedyFiles": [
+    "plugin/scripts/arg.mjs"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 8,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "reason": "Clean bill: the claim says the added comments, PR body and commit message hold no false assertion. Its refuter confirmed it (refuted: false; each checked claim held at the pin). Applied with no change to make.",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4591/fix-8euTcS2t/u8/verdict.json"
+  },
+  {
+   "bucket": "unverified",
+   "index": 9,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "apply",
+   "reason": "In-scope suggestion; its refuter let it survive (line 722 asserts only on the test file's own literals; the one edit it catches is caught by the override test's bound('119')). Applied: line 722 deleted.",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4591/fix-8euTcS2t/u9/verdict.json",
+   "remedyFiles": [
+    "tests/recipe-check.test.mjs"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 10,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "apply",
+   "reason": "In-scope suggestion; its refuter let it survive (an empty git list reddens the Set deepEqual with line 719 gone). Applied: line 719 deleted.",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4591/fix-8euTcS2t/u10/verdict.json",
+   "remedyFiles": [
+    "tests/recipe-check.test.mjs"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 11,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "apply",
+   "reason": "In-scope suggestion; its refuter let it survive (the 'short' run duplicates bound('10'); a git-bound-follows-override mutant is still killed with the git assertion moved into bound()). Applied: the git-bound assertion moved into bound(), the 'short' run cut, and both tests renamed to what they now assert.",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4591/fix-8euTcS2t/u11/verdict.json",
+   "remedyFiles": [
+    "tests/recipe-check.test.mjs"
+   ]
+  }
+ ]
+}

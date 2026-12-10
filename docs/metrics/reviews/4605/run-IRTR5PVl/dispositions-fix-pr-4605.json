@@ -1,0 +1,48 @@
+{
+  "head": "f3e4ec7ed86367531a16096070b4380b4adf7c35",
+  "run": "run-IRTR5PVl",
+  "entries": [
+    {
+      "bucket": "survived",
+      "index": 0,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "charge": "false-claim"
+    },
+    {
+      "bucket": "unverified",
+      "index": 0,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4605/fix-l1bD6bGY/u0/verdict.json"
+    },
+    {
+      "bucket": "unverified",
+      "index": 1,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4605/fix-l1bD6bGY/u1/verdict.json"
+    },
+    {
+      "bucket": "unverified",
+      "index": 2,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4605/fix-l1bD6bGY/u2/verdict.json"
+    },
+    {
+      "bucket": "unverified",
+      "index": 3,
+      "scope": "in",
+      "claimKind": "shape",
+      "disposition": "defer",
+      "reason": "refuted: the section header stays true and the finding calls it not false; the applied field is documented in the preload's header",
+      "issue": 4607,
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4605/fix-l1bD6bGY/u3/verdict.json"
+    }
+  ]
+}

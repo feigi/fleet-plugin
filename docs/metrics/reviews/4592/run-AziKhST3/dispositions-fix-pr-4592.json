@@ -1,0 +1,209 @@
+{
+ "head": "87426af66618a256a1036c3a8d651dc651615482",
+ "run": "run-AziKhST3",
+ "entries": [
+  {
+   "bucket": "survived",
+   "index": 0,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "remedyFiles": [
+    "tests/review-core-snapshot-path.test.mjs"
+   ],
+   "charge": "none",
+   "chargeReason": "not-the-implementers-text"
+  },
+  {
+   "bucket": "survived",
+   "index": 1,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "remedyFiles": [
+    ".out-of-scope/usable-diff-head-guard.md"
+   ],
+   "charge": "none",
+   "chargeReason": "not-the-implementers-text"
+  },
+  {
+   "bucket": "unverified",
+   "index": 0,
+   "scope": "in",
+   "claimKind": "behavior",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4592/fix-rORBX4uP/u0/verdict.json",
+   "remedyFiles": [
+    "plugin/scripts/review-core.mjs"
+   ],
+   "disposition": "defer",
+   "issue": 4600,
+   "reason": "refuted by its refuter: the wording is reproduced, but the same sentence is the pre-existing fallback text the PR did not write, and the ticket fixed this row's read rules as the snapshot-search ones; the fix would widen `readRules`' contract the ticket pinned."
+  },
+  {
+   "bucket": "unverified",
+   "index": 1,
+   "scope": "out",
+   "claimKind": "behavior",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4592/fix-rORBX4uP/u1/verdict.json",
+   "remedyFiles": [
+    "plugin/scripts/review-core.mjs"
+   ],
+   "disposition": "defer",
+   "issue": 4598,
+   "reason": "out of scope of #4582; refuter upheld the claim, filed open needs-triage"
+  },
+  {
+   "bucket": "unverified",
+   "index": 2,
+   "scope": "in",
+   "claimKind": "behavior",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4592/fix-rORBX4uP/u2/verdict.json",
+   "remedyFiles": [
+    "plugin/scripts/review-core.mjs",
+    "tests/review-core-forge-diff-admission.test.mjs"
+   ],
+   "disposition": "defer",
+   "issue": 4600,
+   "reason": "refuted by its refuter: the silent drop is real, but the block moved verbatim from `runReview` and fails safe: `runReview` already logs \"profile unknown, full set\". The fix needs a new return field and log plumbing for no measured gain."
+  },
+  {
+   "bucket": "unverified",
+   "index": 3,
+   "scope": "in",
+   "claimKind": "behavior",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4592/fix-rORBX4uP/u3/verdict.json",
+   "remedyFiles": [
+    "plugin/scripts/review-core.mjs"
+   ],
+   "disposition": "defer",
+   "issue": 4600,
+   "reason": "refuted by its refuter: probed: non-object stats (`42`, `\"str\"`, `[]`, `true`, `\"\"`) degrade exactly like null in every consumer in `review-core.mjs` \u2014 `readRules` falls back to the snapshot-search text and `selectDimensions` returns the full set. A type guard would only relabel a safe fallback."
+  },
+  {
+   "bucket": "unverified",
+   "index": 4,
+   "scope": "in",
+   "claimKind": "behavior",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4592/fix-rORBX4uP/u4/verdict.json",
+   "disposition": "defer",
+   "issue": 4600,
+   "reason": "refuted by its refuter: a no-defect report with no fix; nothing to land."
+  },
+  {
+   "bucket": "unverified",
+   "index": 5,
+   "scope": "in",
+   "claimKind": "behavior",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4592/fix-rORBX4uP/u5/verdict.json",
+   "remedyFiles": [
+    "tests/review-core-forge-diff-admission.test.mjs"
+   ],
+   "disposition": "apply"
+  },
+  {
+   "bucket": "unverified",
+   "index": 6,
+   "scope": "in",
+   "claimKind": "behavior",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4592/fix-rORBX4uP/u6/verdict.json",
+   "remedyFiles": [
+    "plugin/scripts/review-core.mjs"
+   ],
+   "disposition": "defer",
+   "issue": 4600,
+   "reason": "refuted by its refuter: the header was not touched by the PR and was already an incomplete list before it (it omits several pre-existing exports); `headsAgree` is not exported at all."
+  },
+  {
+   "bucket": "unverified",
+   "index": 7,
+   "scope": "in",
+   "claimKind": "behavior",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4592/fix-rORBX4uP/u7/verdict.json",
+   "disposition": "apply",
+   "reason": "its suggested_fix is None: the refuter verified the PR-body claim holds, so applying it changes nothing"
+  },
+  {
+   "bucket": "unverified",
+   "index": 8,
+   "scope": "in",
+   "claimKind": "shape",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4592/fix-rORBX4uP/u8/verdict.json",
+   "remedyFiles": [
+    "plugin/scripts/review-core.mjs"
+   ],
+   "disposition": "defer",
+   "issue": 4600,
+   "reason": "refuted by its refuter: not a defect: the withheld result is built at one site and the admission tests assert the invariant at runtime; a freeze or typedef changes no behaviour."
+  },
+  {
+   "bucket": "unverified",
+   "index": 9,
+   "scope": "in",
+   "claimKind": "behavior",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4592/fix-rORBX4uP/u9/verdict.json",
+   "remedyFiles": [
+    "plugin/scripts/review-core.mjs",
+    "tests/review-core-forge-diff-admission.test.mjs"
+   ],
+   "disposition": "defer",
+   "issue": 4600,
+   "reason": "refuted by its refuter: the standalone 'ref' return for a disagreeing refHead is unreachable in the repo \u2014 `snapshotMissing` owns that compare and runs first \u2014 and the fix duplicates the compare #1132 removed, against the ticket's row 2 ('refused by snapshotMissing (unchanged)'). A mutant making 'ref' depend on `headsAgree` left the narrowed run 41/41 green, so no test measures it."
+  },
+  {
+   "bucket": "unverified",
+   "index": 10,
+   "scope": "in",
+   "claimKind": "behavior",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4592/fix-rORBX4uP/u10/verdict.json",
+   "disposition": "defer",
+   "issue": 4600,
+   "reason": "refuted by its refuter: true of the helper in isolation, but unreachable: both callers guard on truthiness and both heads are trimmed and lower-cased first, so an empty or whitespace head never reaches `headsAgree`."
+  },
+  {
+   "bucket": "unverified",
+   "index": 11,
+   "scope": "in",
+   "claimKind": "shape",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4592/fix-rORBX4uP/u11/verdict.json",
+   "remedyFiles": [
+    "plugin/scripts/review-core.mjs"
+   ],
+   "disposition": "defer",
+   "issue": 4600,
+   "reason": "refuted by its refuter: a style preference with no defect behind it: each binding sits next to its first consumer, as the pre-PR code had them; the mutant was green but the change buys one line."
+  },
+  {
+   "bucket": "unverified",
+   "index": 12,
+   "scope": "in",
+   "claimKind": "shape",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4592/fix-rORBX4uP/u12/verdict.json",
+   "remedyFiles": [
+    "plugin/scripts/review-core.mjs"
+   ],
+   "disposition": "apply"
+  },
+  {
+   "bucket": "unverified",
+   "index": 13,
+   "scope": "in",
+   "claimKind": "shape",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4592/fix-rORBX4uP/u13/verdict.json",
+   "remedyFiles": [
+    "plugin/scripts/review-core.mjs"
+   ],
+   "disposition": "apply"
+  },
+  {
+   "bucket": "unverified",
+   "index": 14,
+   "scope": "in",
+   "claimKind": "shape",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4592/fix-rORBX4uP/u14/verdict.json",
+   "remedyFiles": [
+    "tests/review-core-forge-diff-admission.test.mjs"
+   ],
+   "disposition": "apply"
+  }
+ ]
+}

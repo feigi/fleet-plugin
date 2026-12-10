@@ -1,0 +1,15 @@
+{
+  "head": "3c13383404dbdc217d4a1c8947505196dfe264a8",
+  "run": "run-wMASDMMt",
+  "entries": [
+    {
+      "bucket": "unverified",
+      "index": 0,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "reason": "In-scope suggestion on the PR's own added line (tests/phase0.test.mjs:1357); its one refuter let it survive (every stamp, count and clock-step mutant killed, an assertion-message edit stayed green). The claim describes what the PR's head already does, so applying it needs no change to the tree: nothing committed.",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4562/fix-DNmo6ehR/u0/verdict.json"
+    }
+  ]
+}

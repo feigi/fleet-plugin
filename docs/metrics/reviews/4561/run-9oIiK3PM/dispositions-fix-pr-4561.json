@@ -1,0 +1,34 @@
+{
+  "head": "ee9bc71f83ca0c04aa72d23f69a6050add03cda7",
+  "run": "run-9oIiK3PM",
+  "entries": [
+    {
+      "bucket": "unverified",
+      "index": 0,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4561/fix-rT2YYrtt/u0/verdict.json",
+      "reason": "Clean bill: the claim says the PR does what #4548 asks and nothing more. The refuter confirmed it (refuted: false), so it is applied with no change to make."
+    },
+    {
+      "bucket": "unverified",
+      "index": 1,
+      "scope": "out",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "issue": 4564,
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4561/fix-rT2YYrtt/u1/verdict.json",
+      "reason": "Out of #4548's scope: line 350 (the regex) is not in the PR's diff, and #4548 covers only the \\d→\\w mutant. The refuter let it survive (refuted: false), so it is filed open, needs-triage."
+    },
+    {
+      "bucket": "unverified",
+      "index": 2,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4561/fix-rT2YYrtt/u2/verdict.json",
+      "reason": "Clean bill: the claim says both new cases discriminate. The refuter confirmed it (refuted: false): each case alone kills the \\w mutant, and a control mutant is killed by a different test. Applied with no change to make."
+    }
+  ]
+}

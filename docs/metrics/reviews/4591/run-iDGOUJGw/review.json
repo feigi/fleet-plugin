@@ -1,0 +1,213 @@
+{
+  "pr": 4591,
+  "head": "83e5071d250956913675208f41a0cbbd303c6fee",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "types",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv` and untracked docs/metrics/runs/2026-12-04T123540Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I only ran git status and did not touch these paths; they appear to be from another agent or the controller."
+    },
+    {
+      "dimension": "comments",
+      "state": "missing",
+      "line": null
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv`, `?? docs/metrics/runs/2026-12-04T123540Z/closeout.json`, `?? .../ledger.md`, `?? .../phase0.json`, `?? .../plugin-version`. I did not write these: my only command there was `git status`, and my one scratch write (probe.mjs) went under silent-failure/. They are metrics-run artifacts from other agents or the controller."
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv`, `?? docs/metrics/runs/2026-12-04T123540Z/closeout.json`, `?? docs/metrics/runs/2026-12-04T123540Z/ledger.md`, `?? docs/metrics/runs/2026-12-04T123540Z/phase0.json`, `?? docs/metrics/runs/2026-12-04T123540Z/plugin-version`. This pass did not write them: its only command there was `pwd`, and every later command cd'd into the snapshot or the scratch dir. They look like a prior run's metrics (2026-12-04)."
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv`, `?? docs/metrics/runs/2026-12-04T123540Z/closeout.json`, `?? docs/metrics/runs/2026-12-04T123540Z/ledger.md`, `?? docs/metrics/runs/2026-12-04T123540Z/phase0.json`, `?? docs/metrics/runs/2026-12-04T123540Z/plugin-version`. These are not from this agent: the only command I ran there was `pwd` together with `wc -l` on an absolute path, and every later command chained a cd into the snapshot or simplify/ [INFERENCE: the files are left over from an earlier metrics run dated 2026-12-04]."
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/tier-outcomes.tsv' and untracked docs/metrics/runs/2026-12-04T123540Z/{closeout.json,ledger.md,phase0.json,plugin-version}; I ran nothing that writes there (all my work was in the scratch copy), so these predate me or belong to other agents."
+    }
+  ],
+  "counts": {
+    "survived": 0,
+    "refuted": 0,
+    "unverified": 12,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4591/run-iDGOUJGw/snapshot-83e5071d",
+  "survived": [],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "tests/support/spawn-bound-preload.mjs",
+      "line": 26,
+      "claim": "The preload computes `options?.timeout / scale` for every spawnSync, so any recipe-check spawnSync without a `timeout` option would get NaN and throw ERR_OUT_OF_RANGE under the preload. This also happens when SPAWN_BOUND_LOG is unset, because appendFileSync(undefined) throws. A future untimed spawn would crash the new tests rather than test anything.",
+      "evidence": "node -e 'spawnSync(\"true\",[],{timeout:undefined/1})' → `NaN throws ERR_OUT_OF_RANGE`. No current failure: every spawnSync recipe-check reaches with --reports sets a timeout (recipe-check.mjs:201,210; git-env.mjs:134; fleet-dir.mjs:82,204), and the 4 new tests pass in test-run.log.",
+      "suggested_fix": "Scale only when `typeof options?.timeout === 'number'`, otherwise pass options through unchanged; optionally skip logging when SPAWN_BOUND_LOG is unset.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/recipe-check.mjs",
+      "line": 87,
+      "claim": "The rewrapped exit-status comment leaves a ragged break (`// each before anything ran, ... — or a record` / `// that could not be` / `// written once the commands had run`). It is accurate, but it reads as a mid-sentence fragment.",
+      "evidence": "sed -n 70,105p plugin/scripts/recipe-check.mjs in the snapshot shows lines 89-91 wrapped as `// that could not be` followed by `// written once the commands had run, so the run recorded nothing; 75`.",
+      "suggested_fix": "Reflow lines 89-92 into full-width comment lines.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/recipe-check.mjs",
+      "line": 127,
+      "claim": "No logic error or scope creep found. The derive spawn gets its own 120 s bound and the git probes keep 30 s. The override can only shorten the bound, through the existing ghBudget convention. The status 0, status 1 and other-failure branches of field() are unchanged. The diff touches only recipe-check.mjs, its test file and one new test-support preload, all within the ticket.",
+      "evidence": "Mutation run in the measuring copy (derive timeout reverted to GIT_TIMEOUT_MS): 3 of the 4 new tests fail, the first with `derive-testcmd.sh check did not answer: spawnSync sh ETIMEDOUT`. With the PR as written, all 4 pass (test-run.log lines 7485-7488). The 'outlasts the git-probe bound' test also passes at loadavg ~56 (10.7 s). A spawnSync timeout probe returned at 1004 ms even with a grandchild holding the pipe, so the 120 s bound really bounds a hung reader.",
+      "suggested_fix": "None required.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/recipe-check.mjs",
+      "line": 39,
+      "claim": "RECIPE_CHECK_DERIVE_TIMEOUT is silently ignored when it is invalid or not a shortening (non-digits, empty, 0, negative, fractional, ≥120); no warning is printed, so a typo in the variable leaves the 120 s bound with no signal.",
+      "evidence": "Probed ghBudget(120, v) from the snapshot's arg.mjs: 'abc', '', '0', '-5', '3.5' and '200' all returned 120000; only '10' returned 10000 and undefined returned 120000. The new test at tests/recipe-check.test.mjs:134 asserts this on purpose, and it matches the other ghBudget callers (board-gather, ci-state, etc.). The effect is limited to the test-only knob staying at the default: a bad value never produces a false refusal, and a real timeout still refuses loudly, as the ETIMEDOUT test asserts.",
+      "suggested_fix": "None required, since the silent-ignore is the established convention. Optionally, ghBudget's use for a non-gh bound (derive-testcmd.sh) reads misleadingly; docs/metrics/reviews/4442 already suggested a neutral name.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/support/spawn-bound-preload.mjs",
+      "line": 185,
+      "claim": "The preload does not fail loudly on misuse. `options?.timeout / scale` becomes NaN when a patched spawnSync call carries no timeout, and appendFileSync throws if SPAWN_BOUND_LOG is unset. Both are test-support-only and do not trigger today.",
+      "evidence": "Static reading only. The patched spawnSync calls reached in the suite (recipe-check.mjs:201 and 210, git-env.mjs, fleet-dir.mjs via timeoutMs ?? default) all carry a timeout, and the default-bound test asserts the git set is exactly [30000]. I did not run a NaN-timeout probe, so this is not confirmed.",
+      "suggested_fix": "None required. Optionally guard on `options?.timeout` being numeric so a future timeout-less spawn does not pass NaN to the real spawnSync.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/recipe-check.mjs",
+      "line": 210,
+      "claim": "The error path for the widened bound is not swallowed or mislabeled: a derive-testcmd.sh that times out goes through noAnswer(`derive-testcmd.sh ${name}`, r, cannotClear), exits 4, and names ETIMEDOUT. The diff moves no new dereference into an existing try, and adds no catch or fallback.",
+      "evidence": "The diff changes only the timeout constant on the spawnSync at line 210. The new test 'a Recipe read that outlasts its own bound is a refusal the member cannot clear…' passed in the controller's suite run (9355 pass, 0 fail). It asserts status 4, stderr matching /derive-testcmd\\.sh check did not answer: .*ETIMEDOUT.*; nothing run, nothing written/, no record file, and no commands run.",
+      "suggested_fix": "No change needed.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/recipe-check.test.mjs",
+      "claim": "All nine mutations to the new Recipe-read bound (swapped to the git bound, default 20/25/90/121 s, env override ignored, git bound 29 s/120 s, timeout dropped) are killed by the four new tests; no surviving mutant found. Two mutants, (g) and (h), were each killed by only one of them.",
+      "evidence": "red (field→GIT bound): ./agent-test --test-name-pattern='Recipe read|RECIPE_CHECK_DERIVE|git probes' tests/recipe-check.test.mjs → fail 3 incl 'a Recipe read that outlasts the git-probe bound but not its own is read, and the run goes on'; baseline: same cmd → exit 0, tests 4 pass 4 (same test passes). Other reds from the same cmd: default 20 → fail 3 incl 'a Recipe read that outlasts…'; default 25 → fail 3; ignore env → fail 3 incl 'RECIPE_CHECK_DERIVE_TIMEOUT shortens…'; git bound 120 s → fail 1 incl 'the git probes keep their 30 s bound…'; git bound 29 s → fail 1 incl the same test; default 121 → fail 2 incl 'the git probes keep…'; default 90 → fail 2; timeout dropped → fail 4. (Exit codes were not captured; fail counts come from the node test reporter output.)",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/arg.mjs",
+      "line": 322,
+      "claim": "The ghBudget() doc comment says it bounds 'each of its `gh` spawns', but this diff adds a non-gh caller: recipe-check.mjs uses it for the derive-testcmd.sh spawn.",
+      "evidence": "arg.mjs:322 reads 'The bound, in ms, a script kills each of its `gh` spawns at'. recipe-check.mjs:127 has `ghBudget(120, process.env.RECIPE_CHECK_DERIVE_TIMEOUT)` and line 210 passes it as the timeout of `spawnSync(\"sh\", [DERIVE, ...])`. The diff does not touch arg.mjs, so the comment is untouched and now slightly narrow. The commit message and the new comment both say 'arg.mjs's ghBudget()', which is accurate.",
+      "suggested_fix": "Optionally widen the arg.mjs comment to 'each of its spawns'. This is minor and was already inexact for ledger.mjs's LEDGER_GIT_TIMEOUT.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "claim": "I found no false factual assertion in the added comments, the PR body or the commit message.",
+      "evidence": "Checked and true: the 30 s and 120 s constants (recipe-check.mjs:121, 127); override semantics (zero, non-numeric, empty, equal and larger values leave the default); a timeout going through noAnswer to exit 4 (UNCLEARABLE); the stand-in scale arithmetic (3 s git, 12 s derive at scale 10); the preload header's description of its env vars matches the code; derive-testcmd.sh does run git and node; the PR body's 9355 pass / 0 fail matches the test-run counts given in the dispatch. No stale '30 s' or test-name reference exists elsewhere in plugin, tests or docs. The body's 'one script plus its suite' omits the new support file tests/support/spawn-bound-preload.mjs, but the body does name it, so this is not a falsehood.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/recipe-check.test.mjs",
+      "line": 722,
+      "claim": "`assert.ok(DERIVE_BOUND_MS >= 90_000 && DERIVE_BOUND_MS > GIT_BOUND_MS)` asserts only on two `const` literals that the test file itself declares (120_000 and 30_000 at lines 664-665), so it can never fail and checks nothing about recipe-check.mjs.",
+      "evidence": "`grep -n GIT_BOUND_MS\\|DERIVE_BOUND_MS tests/recipe-check.test.mjs` in the copy: lines 664-665 are the only assignments (`const`); every other hit only reads them. I deleted the line in my copy and ran `node --test --test-name-pattern=\"Recipe read|git probes keep|RECIPE_CHECK_DERIVE_TIMEOUT\" tests/recipe-check.test.mjs` → tests 4, pass 4, fail 0, exit 0. The real bounds are already pinned by the preceding `assert.deepEqual([...new Set(dflt.git)], [GIT_BOUND_MS])` and `assert.deepEqual(dflt.derive, [DERIVE_BOUND_MS, DERIVE_BOUND_MS])`.",
+      "suggested_fix": "Delete line 722. If the 'derive bound above git bound' intent should be visible, put it in the comment above the constants rather than in a runtime assertion on literals.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/recipe-check.test.mjs",
+      "line": 719,
+      "claim": "`assert.ok(dflt.git.length > 0)` is redundant: the next line, `assert.deepEqual([...new Set(dflt.git)], [GIT_BOUND_MS])`, already fails whenever `dflt.git` is empty.",
+      "evidence": "node truth table: `[]` → length check false and the Set deepEqual FAILS; `[30000]` and `[30000,30000]` → both pass; `[30000,5]` → the Set deepEqual fails. The length check never rejects an input that the deepEqual accepts. With lines 719 and 722 both removed in my copy, the 4 targeted tests passed (4/4, exit 0).",
+      "suggested_fix": "Delete line 719 and keep `assert.deepEqual([...new Set(dflt.git)], [GIT_BOUND_MS]);` as the only git-bound assertion.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/recipe-check.test.mjs",
+      "line": 724,
+      "claim": "The `short` part of the 'git probes keep their 30 s bound' test runs the same thing as `bound(\"10\")` in the next test (RECIPE_CHECK_DERIVE_TIMEOUT=10, derive == [10_000, 10_000]). The only check it adds is that git stays at 30 s, and that check could live in the `bound()` helper, which would cover all 12 override values with one fewer recipe-check run.",
+      "evidence": "Read lines 724-727 (`recordBounded(f, { RECIPE_CHECK_DERIVE_TIMEOUT: \"10\" })`, asserting status 0, git Set == [GIT_BOUND_MS], derive == [10_000, 10_000]) beside lines 731-740 (`bound(value)` asserting status 0, a single derive value, and `bound(\"10\") === 10_000`). This one was not mutation-tested. It changes only how tests are grouped, not what recipe-check.mjs does.",
+      "suggested_fix": "In the RECIPE_CHECK_DERIVE_TIMEOUT test's `bound()` helper, add `assert.deepEqual([...new Set(b.git)], [GIT_BOUND_MS], `'${value}'`);`. Then cut lines 723-727 (the `short` run) from the 'git probes keep…' test, so that test checks only the default bounds.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

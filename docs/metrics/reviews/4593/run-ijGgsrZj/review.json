@@ -1,0 +1,200 @@
+{
+  "pr": 4593,
+  "head": "07629bd992507220ff3bf61b12737340e7fec5ab",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "types",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv`, `?? docs/metrics/runs/2026-12-04T123540Z/{closeout.json,ledger.md,phase0.json,plugin-version}`. I did not create these (I wrote nothing there); they are metrics output from the controller's own cell."
+    },
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/tier-outcomes.tsv' and untracked docs/metrics/runs/2026-12-04T123540Z/{closeout.json,ledger.md,phase0.json,plugin-version}; I did not create these (my commands only read)."
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/tier-outcomes.tsv; ?? docs/metrics/runs/2026-12-04T123540Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I wrote nothing there; those files predate or sit outside this review, and the first two bash calls failed on an extension error before running, so I used eval instead."
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv`, `?? docs/metrics/runs/2026-12-04T123540Z/closeout.json`, `?? docs/metrics/runs/2026-12-04T123540Z/ledger.md`, `?? docs/metrics/runs/2026-12-04T123540Z/phase0.json`, `?? docs/metrics/runs/2026-12-04T123540Z/plugin-version`. None of these came from this review: every command I ran there was a read (`pwd`, `git status`), and all probe/scratch writes went to …/pr4593/run-ijGgsrZj/correctness/."
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv`, `?? docs/metrics/runs/2026-12-04T123540Z/closeout.json`, `?? docs/metrics/runs/2026-12-04T123540Z/ledger.md`, `?? docs/metrics/runs/2026-12-04T123540Z/phase0.json`, `?? docs/metrics/runs/2026-12-04T123540Z/plugin-version`. These paths are dated 2026-12-04. No command I ran wrote there: every command after `pwd` either cd'd into the snapshot or my scratch copy, or only read that path."
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/tier-outcomes.tsv' and untracked docs/metrics/runs/2026-12-04T123540Z/{closeout.json,ledger.md,phase0.json,plugin-version}; none written by me (I ran no writes there)."
+    }
+  ],
+  "counts": {
+    "survived": 1,
+    "refuted": 0,
+    "unverified": 9,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4593/run-ijGgsrZj/snapshot-07629bd9",
+  "survived": [
+    {
+      "severity": "important",
+      "file": "docs/adr/0032-every-issue-files-needs-triage.md",
+      "line": 35,
+      "claim": "ADR 0032's Satisfaction bullet (untouched body) says `TRIAGE_ROLES` ordering stays, but this diff deletes TRIAGE_ROLES and replaces it with TRIAGE_TIERS, so the reference now names a symbol that no longer exists (and 'ordering' is now tiers).",
+      "evidence": "grep -rn TRIAGE_ROLES . --include=*.mjs --include=*.md (excl. docs/metrics) -> only docs/adr/0032-every-issue-files-needs-triage.md:35; plugin/scripts/dispositions-check.mjs:274 defines `const TRIAGE_TIERS = [[\"needs-triage\"], [\"ready-for-agent\",\"ready-for-human\"]]`.",
+      "suggested_fix": "Update the Satisfaction bullet (also only mentions ready-for-agent) to say TRIAGE_TIERS / ready-for-human, or reword it so it does not name the symbol.",
+      "dimension": "comments",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Snapshot docs/adr/0032-every-issue-files-needs-triage.md:35 still says `TRIAGE_ROLES` ordering stays. The only remaining TRIAGE_ROLES hits are that line (grep over *.mjs and *.md in the snapshot, excluding docs/metrics) and the removed lines in pr.diff (90, 108, 117, 120). The claim holds as stated. A pattern for the literal token would miss other file types and docs/metrics. Ran grep and sed only, no tests. Bash tool was broken, so I used python subprocess; its cwd was /Users/chris/dev/fleet-plugin. CWD-AUDIT: not run (bash tool unavailable; I wrote nothing there)."
+        },
+        {
+          "refuted": false,
+          "reason": "Snapshot grep for TRIAGE_ROLES in *.mjs and *.md, excluding docs/metrics, finds only docs/adr/0032-...md:35, still reading 'TRIAGE_ROLES ordering stays'. The diff (pr.diff lines 90-120) deletes TRIAGE_ROLES from dispositions-check.mjs. The diff amends only the ADR's Status paragraph (lines 1-16 of the diff), so the Satisfaction bullet was left stale. Nothing else handles the reference. I read files and ran grep only; no test or mutant run was needed. The search pattern would not catch a different spelling of the symbol. CWD-AUDIT: not run, since no commands touched /Users/chris/dev/fleet-plugin."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/dispositions-check.mjs",
+      "line": 270,
+      "claim": "The new rationale says triage sets `ready-for-human` only after it assessed the issue and attached a brief. In fact the fleet sets that label itself on implementer bails (pull.mjs fork/hands causes, fleet-event.mjs `covered`), and a `covered` issue is closed when PR M merges. So the check now accepts as a home an issue that the merge will close, which is the failure mode the ticket rules out for a PR's `Closes #N` source issue.",
+      "evidence": "grep -n 'ready-for-human' plugin/scripts/pull.mjs plugin/scripts/fleet-event.mjs → pull.mjs:197 `const { \"ready-for-agent\": ready, \"ready-for-human\": human } = labels;`, fleet-event.mjs:274-276 `fork|hands|covered: { role: \"ready-for-human\" … }`; plugin/skills/run-team/SKILL.md:722 `covered by an open PR M … relabel ready-for-human … close N when M merges`; pull.md:72-74 `swaps ready-for-agent for ready-for-human and leaves with LEFT #N`. Probe in measure copy: core([row-1 deferral → #9], {issues:{9:{state:'OPEN',labels:['ready-for-human','in-progress']}}}) → [] (accepted). Severity is suggestion: the ticket explicitly asked for this behaviour, and the same risk already existed for an in-progress ready-for-agent issue; I did not run an end-to-end merge-closes-home scenario.",
+      "suggested_fix": "Make the comment (and the matching ADR amendment / finisher prose) accurate: say `ready-for-human` was triage-briefed, either directly or as a former `ready-for-agent`, and stop saying only triage sets it. Optionally raise the covered-then-closed case with the maintainer as a follow-up, without widening this PR.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/dispositions-check.mjs",
+      "line": 277,
+      "claim": "The `tierOf(role) >= tierOf(row.open)` comparison is not discriminated by any test, since every open filing row is `needs-triage` (tier 0); the ordering logic is dead weight until a stronger-tier row exists.",
+      "evidence": "Mutation `acceptedRoles = ... .filter(() => true)` in copy: `./agent-test tests/dispositions-check.test.mjs` -> exit 0, tests 60, pass 60, fail 0 (survives); baseline same command -> exit 0, 60 pass. Inconclusive as a defect (equivalent mutant on current rows).",
+      "suggested_fix": "Optional: add a test with a synthetic row whose open is 'ready-for-agent' to pin that needs-triage is refused, or simplify tiers to a flat accepted set.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "claim": "commit 07629bd992507220ff3bf61b12737340e7fec5ab: says the label answers every open row 'as strong as needs-triage', while the PR body says it is 'ranked above needs-triage' and the code puts it in a strictly higher tier; the commit wording understates the rank and contradicts the body.",
+      "evidence": "pr-messages.md commit text 'as strong as needs-triage'; PR body 'ranked above `needs-triage`'; dispositions-check.mjs:274 TRIAGE_TIERS puts needs-triage in tier 0 and ready-for-agent/ready-for-human in tier 1, with acceptedRoles filtering tierOf(role) >= tierOf(row.open).",
+      "suggested_fix": "Say 'stronger than needs-triage' / 'in the tier above needs-triage'.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "docs/adr/0022-fix-applier-dispositions-get-a-code-carrier.md",
+      "line": 14,
+      "claim": "ADR 0022 (untouched) lines 14 and 64 state only a ready-for-agent label answers a needs-triage row; now ready-for-human does too. Not falsified outright since the ADR is a historical record, but it will mislead without an Amended pointer.",
+      "evidence": "sed -n 12,16p and 62,67p of docs/adr/0022*.md show 'An open issue labelled `ready-for-agent` also answers a `needs-triage` row' with no mention of ready-for-human; the diff only amends ADR 0032.",
+      "suggested_fix": "Optional: add an 'Amended by #4583' pointer or leave as history.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/dispositions-check.mjs",
+      "line": 274,
+      "claim": "TRIAGE_TIERS is a mutable nested array, while the sibling FILING_ROWS table it is read alongside is Object.freeze'd, so the tier ordering the comment calls an invariant can be altered at runtime.",
+      "evidence": "Read of snapshot line 274: `const TRIAGE_TIERS = [[\"needs-triage\"], [\"ready-for-agent\", \"ready-for-human\"]];`, with no freeze. FILING_ROWS is declared with `Object.freeze` just above it. Not executed.",
+      "suggested_fix": "Freeze it: `Object.freeze([Object.freeze([...]), Object.freeze([...])])`.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/dispositions-check.mjs",
+      "line": 275,
+      "claim": "tierOf returns -1 for a role in no tier, and acceptedRoles compares against it, so a row whose `open` is missing or misspelled would accept every triage role. The old code, with indexOf -1, accepted none. A bad row therefore fails open instead of failing closed.",
+      "evidence": "Read of lines 275-277: `tierOf = findIndex(...)` and `acceptedRoles = flat().filter(role => tierOf(role) >= tierOf(row.open))`. With tierOf(row.open) = -1 every role passes. The only guard is a test asserting every open row's `open` equals \"needs-triage\" (diff line 159), which covers the current table but does not stop a future typo. Not executed.",
+      "suggested_fix": "Throw in tierOf when findIndex returns -1, or assert at module load that every FILING_ROWS[n].open is a known tier role.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/dispositions-check.mjs",
+      "line": 295,
+      "claim": "The set of accepted roles is derived from a hand-written role-name list that is not checked against LABEL_ROLES, so renaming a role in label-map.mjs would drop it from the triage tiers silently. `roles[role]` would then be undefined and never match a label.",
+      "evidence": "label-map.mjs line 111-115 defines LABEL_ROLES including \"ready-for-human\". TRIAGE_TIERS repeats the role names as string literals, and homeHolds does `roles[role] === carried[0]`. No cross-check was found in the files I grepped. Not executed.",
+      "suggested_fix": "Assert at load that TRIAGE_TIERS.flat() is a subset of LABEL_ROLES.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/dispositions-check.mjs",
+      "line": 274,
+      "claim": "The tier-rank machinery (TRIAGE_TIERS, tierOf, acceptedRoles) and the `.some` rank check in homeHolds can collapse to one flat TRIAGE_ROLES list. Every open row in the frozen FILING_ROWS is `needs-triage`, so acceptedRoles(row) is always all three triage roles. That makes homeHolds' `acceptedRoles(row).some(...)` always true once `carried` has been filtered to triage strings and has length 1.",
+      "evidence": "In copy …/simplify/copy I ran `node --input-type=module -e` importing FILING_ROWS and evaluating the PR's TRIAGE_TIERS/tierOf/acceptedRoles. It printed rows 1, 3, 5, 8 and 6b as all `needs-triage` → ['needs-triage','ready-for-agent','ready-for-human']. The grep for FILING_ROWS in plugin/, scripts/ and tests/ found no consumer outside dispositions-check.mjs, and the object is Object.freeze'd. tests/dispositions-check.test.mjs:643 also pins that no open row is anything other than needs-triage. I then applied the mutant below in my copy only, replacing lines 274-278 with the TRIAGE_ROLES const, the homeText return with the destructured form and the homeHolds body with the length check. `node --test` over the 12 test files that reference dispositions-check or dispositions-fixture (dispositions-check, ledger-dispositions, dispositions-gate-prose, finisher-duty2-verdict-prose and 8 others) gave tests 445, pass 445, fail 0. That covers the exact message strings 'needs-triage, ready-for-agent or ready-for-human' and the REMAP spellings.",
+      "suggested_fix": "`const TRIAGE_ROLES = [\"needs-triage\", \"ready-for-agent\", \"ready-for-human\"];`\nhomeText: `const [first, ...promoted] = TRIAGE_ROLES.map((r) => roles[r]); return \\`an open issue labelled ${first}, ${promoted.join(\" or \")}\\`;`\nhomeHolds: `const triage = TRIAGE_ROLES.map((role) => roles[role]); return state === \"OPEN\" && labels.filter((l) => triage.includes(l)).length === 1;`\nAlso reword the FILING_ROWS `open` doc comment (lines 255-257) so `open` marks an open-issue row rather than a rank floor. Trade-off: this gives up the ability to add an open row that requires a promoted label. The test at :643 already forbids such a row, and the PR's own comment says only triage sets one.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/dispositions-check.mjs",
+      "line": 278,
+      "claim": "If the tier design is kept, listOf's `words.length < 2 ? words.join(\"\")` branch can never run. acceptedRoles returns at least 2 roles for every possible `row.open`: 3 for needs-triage or for any value not in a tier (tierOf is -1), and 2 for either upper-tier role. So listOf can lose that branch, or be inlined into homeText, its only caller.",
+      "evidence": "In the copy, the same node probe printed acceptedRoles({open}).length for open = needs-triage → 3, ready-for-agent → 2, ready-for-human → 2, 'bogus' → 3, undefined → 3. `grep -n listOf` in the snapshot shows the definition at line 278 and one use at line 287, in homeText.",
+      "suggested_fix": "`const listOf = (words) => \\`${words.slice(0, -1).join(\", \")} or ${words.at(-1)}\\`;` or inline it in homeText. This is moot if you take the first finding.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}
