@@ -1,0 +1,36 @@
+{
+  "head": "0edc404e865455061029b6b18bd73b43a23304a5",
+  "run": "run-OYiMNAHo",
+  "entries": [
+    {
+      "bucket": "unverified",
+      "index": 0,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "reason": "In-scope suggestion; its refuter let it survive (mutant accepting 1..import(p) passed the whole file). Applied: refused row 'a property call on a number literal with a doubled dot'. red: fleet-run suite-slot.mjs './agent-test' tests/gh-spawn-bound.test.mjs (copy mutate-1, lookbehind (?<!(?<!\\.)\\.) -> (?<!(?<!\\.\\.)\\.)) -> exit 1, fail 1 incl 'the sweep refuses a gh timeout written in the module that declares an object or in one that imports it' (AssertionError names the new row); baseline: same cmd, unmutated copy -> exit 0, that test pass (tests 28, cancelled 0).",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4563/fix-19M1NTEO/f1/verdict.json",
+      "remedyFiles": ["tests/gh-spawn-bound.test.mjs"]
+    },
+    {
+      "bucket": "unverified",
+      "index": 1,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "reason": "In-scope suggestion; its refuter let it survive (removing (?<![\\w$]) passed the whole file). Applied: accepted case 'a call of a function whose name ends in import'; its 1..import half is the row index 0 added. red: fleet-run suite-slot.mjs './agent-test' tests/gh-spawn-bound.test.mjs (copy mutate-2, (?<![\\w$]) removed) -> exit 1, fail 1 incl 'the sweep accepts a gh timeout it can follow beside writes it need not' (AssertionError names the new case); baseline: same cmd, unmutated copy -> exit 0, that test pass (tests 28, cancelled 0).",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4563/fix-19M1NTEO/f2/verdict.json",
+      "remedyFiles": ["tests/gh-spawn-bound.test.mjs"]
+    },
+    {
+      "bucket": "unverified",
+      "index": 2,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "reason": "In-scope suggestion whose claim is that the tree already holds the property (the unspaced-spread row is killed by reverting the regex); its refuter reproduced that kill, so it survives and applies with no change to the tree.",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4563/fix-19M1NTEO/f3/verdict.json",
+      "remedyFiles": ["tests/gh-spawn-bound.test.mjs"]
+    }
+  ]
+}

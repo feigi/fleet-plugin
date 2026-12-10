@@ -1,0 +1,212 @@
+{
+ "head": "b45c36c0b9251a5c3ac6bc67c10672d322ae5535",
+ "run": "run-LatVAAqq",
+ "entries": [
+  {
+   "bucket": "survived",
+   "index": 0,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "remedyFiles": [
+    "docs/research/external-assumptions/prose.md"
+   ],
+   "charge": "none",
+   "chargeReason": "not-the-implementers-text"
+  },
+  {
+   "bucket": "survived",
+   "index": 1,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "remedyFiles": [
+    "docs/requirements.md"
+   ],
+   "charge": "none",
+   "chargeReason": "not-the-implementers-text"
+  },
+  {
+   "bucket": "unverified",
+   "index": 0,
+   "scope": "in",
+   "claimKind": "behavior",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4594/fix-568zo8l9/U0/verdict.json",
+   "disposition": "apply",
+   "remedyFiles": [
+    "plugin/scripts/tier-roles.mjs",
+    "tests/tier-roles.test.mjs",
+    "docs/adr/0040-task-max-recursion-depth-at-least-2-is-a-phase-0-gate.md",
+    "plugin/skills/run-team/references/phase-0.md",
+    "README.md",
+    "CONTEXT.md",
+    "plugin/scripts/phase0.mjs"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 1,
+   "scope": "in",
+   "claimKind": "behavior",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4594/fix-568zo8l9/U1/verdict.json",
+   "disposition": "apply",
+   "remedyFiles": [
+    "plugin/skills/run-team/references/phase-0.md"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 2,
+   "scope": "in",
+   "claimKind": "behavior",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4594/fix-568zo8l9/U2/verdict.json",
+   "disposition": "apply",
+   "remedyFiles": [
+    "plugin/scripts/phase0.mjs",
+    "tests/phase0.test.mjs",
+    "plugin/skills/run-team/references/phase-0.md",
+    "docs/adr/0040-task-max-recursion-depth-at-least-2-is-a-phase-0-gate.md"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 3,
+   "scope": "in",
+   "claimKind": "behavior",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4594/fix-568zo8l9/U3/verdict.json",
+   "disposition": "defer",
+   "issue": 4602,
+   "reason": "refuted: the claim is self-labelled [INFERENCE] and no run showed a session enforcing a depth other than the configured one; filed on the suggestion-band record"
+  },
+  {
+   "bucket": "unverified",
+   "index": 4,
+   "scope": "in",
+   "claimKind": "behavior",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4594/fix-568zo8l9/U4/verdict.json",
+   "disposition": "defer",
+   "issue": 4601,
+   "reason": "remedy-worse"
+  },
+  {
+   "bucket": "unverified",
+   "index": 5,
+   "scope": "in",
+   "claimKind": "behavior",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4594/fix-568zo8l9/U5/verdict.json",
+   "disposition": "apply",
+   "remedyFiles": [
+    "plugin/scripts/phase0.mjs",
+    "tests/phase0.test.mjs",
+    "plugin/skills/run-team/references/phase-0.md",
+    "docs/adr/0040-task-max-recursion-depth-at-least-2-is-a-phase-0-gate.md"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 6,
+   "scope": "in",
+   "claimKind": "behavior",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4594/fix-568zo8l9/U6/verdict.json",
+   "disposition": "defer",
+   "issue": 4601,
+   "reason": "remedy-worse"
+  },
+  {
+   "bucket": "unverified",
+   "index": 7,
+   "scope": "in",
+   "claimKind": "shape",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4594/fix-568zo8l9/U7/verdict.json",
+   "disposition": "defer",
+   "issue": 4602,
+   "reason": "survived with no change asked (suggested_fix: None); its claim alleges no wrong behavior, so it sits below the claim bar on the suggestion-band record, with its refuter's Infinity-echo residual"
+  },
+  {
+   "bucket": "unverified",
+   "index": 8,
+   "scope": "in",
+   "claimKind": "behavior",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4594/fix-568zo8l9/U8/verdict.json",
+   "disposition": "defer",
+   "issue": 4602,
+   "reason": "refuted: a whitespace-run mutant in recursionDepthVerdict's unreadable branch survives, so 'no surviving mutants' is false; residual recorded below the claim bar"
+  },
+  {
+   "bucket": "unverified",
+   "index": 9,
+   "scope": "in",
+   "claimKind": "shape",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4594/fix-568zo8l9/U9/verdict.json",
+   "disposition": "apply",
+   "remedyFiles": [
+    "plugin/scripts/tier-roles.mjs",
+    "plugin/scripts/phase0.mjs"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 10,
+   "scope": "in",
+   "claimKind": "behavior",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4594/fix-568zo8l9/U10/verdict.json",
+   "disposition": "defer",
+   "issue": 4602,
+   "reason": "refuted: why is always a string message from an Error thrown by the readers, so the guard covers an unreachable input"
+  },
+  {
+   "bucket": "unverified",
+   "index": 11,
+   "scope": "in",
+   "claimKind": "shape",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4594/fix-568zo8l9/U11/verdict.json",
+   "disposition": "defer",
+   "issue": 4602,
+   "reason": "refuted: changing MIN_RECURSION_DEPTH reddened the pinning tests at once, and the import remedy excludes the applied unverified[15]"
+  },
+  {
+   "bucket": "unverified",
+   "index": 12,
+   "scope": "in",
+   "claimKind": "shape",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4594/fix-568zo8l9/U12/verdict.json",
+   "disposition": "defer",
+   "issue": 4602,
+   "reason": "refuted: the finding names no defect and the step-order tests caught a STEP_NAMES drift mutant"
+  },
+  {
+   "bucket": "unverified",
+   "index": 13,
+   "scope": "in",
+   "claimKind": "shape",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4594/fix-568zo8l9/U13/verdict.json",
+   "disposition": "apply",
+   "remedyFiles": [
+    "plugin/scripts/tier-roles.mjs",
+    "plugin/scripts/phase0.mjs"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 14,
+   "scope": "in",
+   "claimKind": "shape",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4594/fix-568zo8l9/U14/verdict.json",
+   "disposition": "apply",
+   "remedyFiles": [
+    "plugin/scripts/tier-roles.mjs"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 15,
+   "scope": "in",
+   "claimKind": "shape",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4594/fix-568zo8l9/U15/verdict.json",
+   "disposition": "apply",
+   "remedyFiles": [
+    "plugin/scripts/tier-roles.mjs"
+   ]
+  }
+ ]
+}

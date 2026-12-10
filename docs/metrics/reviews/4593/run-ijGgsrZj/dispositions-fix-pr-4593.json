@@ -1,0 +1,109 @@
+{
+  "head": "07629bd992507220ff3bf61b12737340e7fec5ab",
+  "run": "run-ijGgsrZj",
+  "entries": [
+    {
+      "bucket": "survived",
+      "index": 0,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "remedyFiles": [
+        "docs/adr/0032-every-issue-files-needs-triage.md"
+      ],
+      "charge": "none",
+      "chargeReason": "not-the-implementers-text"
+    },
+    {
+      "bucket": "unverified",
+      "index": 0,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4593/fix-oM3v8QEu/u0/verdict.json",
+      "issue": 4599,
+      "reason": "refuted: the ticket's own Agent Brief mandates the \"triage already assessed it and attached a brief\" wording, and a bailed `ready-for-human` issue was a briefed `ready-for-agent` issue first, so the premise holds. The covered-then-closed risk already existed for an in-progress `ready-for-agent` home."
+    },
+    {
+      "bucket": "unverified",
+      "index": 1,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4593/fix-oM3v8QEu/u1/verdict.json",
+      "issue": 4599,
+      "reason": "refuted: an equivalent mutant, not a test gap: every open filing row is `needs-triage`, so the tier filter keeps every role for every reachable row. A positive control (`>=` changed to `>`) turned 21 tests red, so the suite does discriminate the comparison where it changes behaviour. The ranking is mandated by the ticket."
+    },
+    {
+      "bucket": "unverified",
+      "index": 2,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4593/fix-oM3v8QEu/u2/verdict.json",
+      "issue": 4599,
+      "reason": "refuted: \"as strong as needs-triage\" is literally true under the code's `>=` rule and mirrors the ticket's \"at least as strong as\"; no tracked file carries the wording, and the PR body already says \"ranked above\"."
+    },
+    {
+      "bucket": "unverified",
+      "index": 3,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4593/fix-oM3v8QEu/u3/verdict.json",
+      "issue": 4599,
+      "reason": "refuted: ADR 0022's statement that an open `ready-for-agent` issue answers a `needs-triage` row is still true after the PR \u2014 `ready-for-human` is additive \u2014 so nothing it states is falsified and AGENTS.md's amendment rule does not fire."
+    },
+    {
+      "bucket": "unverified",
+      "index": 4,
+      "scope": "in",
+      "claimKind": "shape",
+      "disposition": "defer",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4593/fix-oM3v8QEu/u4/verdict.json",
+      "issue": 4599,
+      "reason": "refuted: `TRIAGE_TIERS` is module-private and only read; the file's other unexported tables follow the same unfrozen convention, and `FILING_ROWS` is frozen because it is exported."
+    },
+    {
+      "bucket": "unverified",
+      "index": 5,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4593/fix-oM3v8QEu/u5/verdict.json",
+      "issue": 4599,
+      "reason": "refuted: a misspelled `open` is caught: the mutant turned the every-open-row test red. A missing `open` makes the row accept the whole triage set, which is exactly what every current row accepts, so no label outside the ticket's ranking is admitted."
+    },
+    {
+      "bucket": "unverified",
+      "index": 6,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4593/fix-oM3v8QEu/u6/verdict.json",
+      "issue": 4599,
+      "reason": "refuted: renaming `ready-for-human` in `LABEL_ROLES` turned 4 `dispositions-check` tests red, so the rename is not silent."
+    },
+    {
+      "bucket": "unverified",
+      "index": 7,
+      "scope": "in",
+      "claimKind": "shape",
+      "disposition": "defer",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4593/fix-oM3v8QEu/u7/verdict.json",
+      "issue": 4599,
+      "reason": "refuted: the flat list deletes the \"row's label or stronger\" ranking the ticket says stays; the base already carried that floor and the PR generalised it."
+    },
+    {
+      "bucket": "unverified",
+      "index": 8,
+      "scope": "in",
+      "claimKind": "shape",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4593/fix-oM3v8QEu/u8/verdict.json",
+      "remedyFiles": [
+        "plugin/scripts/dispositions-check.mjs"
+      ]
+    }
+  ]
+}

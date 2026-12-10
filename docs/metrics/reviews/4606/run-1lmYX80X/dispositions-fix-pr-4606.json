@@ -1,0 +1,15 @@
+{
+  "head": "ec6cca3f552d71e73bf9d486f7a74131b9ba10bb",
+  "run": "run-1lmYX80X",
+  "entries": [
+    {
+      "bucket": "unverified",
+      "index": 0,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "reason": "In scope (tests/gh-spawn-bound.test.mjs:2728 is the line the PR adds). One refuter dispatched; it let the claim survive (refuted=false). The claim is that the PR's own new test row discriminates, so applying it needs no tree change: the reviewed head already holds the change the claim confirms.",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4606/fix-JaN3J0LP/1/verdict.json"
+    }
+  ]
+}

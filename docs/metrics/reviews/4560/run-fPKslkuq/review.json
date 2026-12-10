@@ -1,0 +1,221 @@
+{
+  "pr": 4560,
+  "head": "2a570ab20e57af5fd13f7767024380c4be930b41",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "types",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv` and untracked docs/metrics/runs/2026-12-04T123540Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I only ran read-only commands there, so these come from the controller or other agents."
+    },
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/tier-outcomes.tsv; ?? docs/metrics/runs/2026-12-04T123540Z/{closeout.json,ledger.md,phase0.json,plugin-version}. These are the controller's own run artifacts and metrics edit, not mine: I made no writes there, and my bash tool failed on an extension error, so I only ran git status via eval."
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv`, `?? docs/metrics/runs/2026-12-04T123540Z/closeout.json`, `?? docs/metrics/runs/2026-12-04T123540Z/ledger.md`, `?? docs/metrics/runs/2026-12-04T123540Z/phase0.json`, `?? docs/metrics/runs/2026-12-04T123540Z/plugin-version` (I did not cause these: the only commands I ran in that directory were `pwd` and this `git status`)."
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv`, `?? docs/metrics/runs/2026-12-04T123540Z/{closeout.json,ledger.md,phase0.json,plugin-version}`. I wrote nothing there and ran no command in that directory except the read-only `git status`. These paths look like the controller's own run artifacts, but I did not verify that."
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/tier-outcomes.tsv; ?? docs/metrics/runs/2026-12-04T123540Z/closeout.json; ?? docs/metrics/runs/2026-12-04T123540Z/ledger.md; ?? docs/metrics/runs/2026-12-04T123540Z/phase0.json; ?? docs/metrics/runs/2026-12-04T123540Z/plugin-version (this review only ran `pwd` there; every later command cd'd into the snapshot, the copy or the scratch dir, so these come from the controller's own close-out run)"
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv`, `?? docs/metrics/runs/2026-12-04T123540Z/{closeout.json,ledger.md,phase0.json,plugin-version}`. I ran no commands that write there, so these come from the controller's own run state, not from me."
+    }
+  ],
+  "counts": {
+    "survived": 1,
+    "refuted": 1,
+    "unverified": 9,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4560/run-fPKslkuq/snapshot-2a570ab2",
+  "survived": [
+    {
+      "severity": "important",
+      "file": "plugin/scripts/tier-outcomes.mjs",
+      "line": 917,
+      "claim": "`check` no longer fails when docs/metrics/tier-outcomes.tsv is absent, so a tracked corpus file deleted from the work tree now passes the close-out `tier-outcomes` step with `0 rows; 0 checked, 0 failed`. The same happens when `check` runs from the wrong cwd or with a mistyped `--file`. The PR removed the only guard that told these cases apart from a repository's first run.",
+      "evidence": "Probe `finish` with the tracked docs/metrics/tier-outcomes.tsv deleted from the work tree. On PR head: `closeout: tier-outcomes: ok` / `tier-outcomes: 0 rows; 0 checked, 0 failed`, and `finish` exits 0. With the two source hunks reverted: `closeout: tier-outcomes: failed` / `tier-outcomes: no docs/metrics/tier-outcomes.tsv — no rows to check`, and `finish` exits 3. Separately, `node tier-outcomes.mjs check` from an empty scratch dir and from /tmp exits 0 with the same `0 rows` line (stderr only warns that member-outcomes.tsv is missing). The `--live` branch warns about unrecorded reviewed PRs, but only if the ledger has any; with none, nothing is reported.",
+      "suggested_fix": "Keep the loud failure for a file that is absent but tracked or expected. Tolerate absence only for a genuine first run, for example when the file is not tracked at HEAD or origin/main, or when the caller passes an explicit allow-absent flag that closeout sets only on that path. Failing that, have `check` print an unmistakable `no <file> — treated as 0 rows` line to stderr, as readMemberRows already does for the member file.",
+      "dimension": "silent-failure",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Ran snapshot's tier-outcomes.mjs check from an empty dir: exit 0, '0 rows; 0 checked, 0 failed'. The diff shows the `text === null` die was removed deliberately, so absent file now passes. Claim holds as described (by-design tradeoff, but accurate). CWD-AUDIT: unrepo /Users/chris/dev/fleet-plugin — git could not be executed (bash: /usr/bin/git: cannot execute), so the audit was not completed; I wrote nothing there.",
+          "inconclusive": false
+        },
+        {
+          "refuted": false,
+          "reason": "I did not run the check; the claim rests on the diff and the PR's own test. The diff removes the `text === null` die in check(), so a missing file reads as 0 rows and exits 0. The PR's rewritten test asserts that a deleted tier-outcomes.tsv gives exit 0 and `0 rows; 0 checked, 0 failed`, so the behavior is intentional and matches the claim. I found no other guard in the diff: onBranch now skips absent tsvs rather than failing. The claim that a tracked-file deletion or wrong cwd now passes is therefore consistent with the code. Nothing I looked at handles it elsewhere. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv` and untracked docs/metrics/runs/2026-12-04T123540Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I only ran read-only commands (the git status and a head of the diff), so these changes were already there and are not mine.",
+          "inconclusive": false
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "refuted": [
+    {
+      "severity": "important",
+      "file": "plugin/scripts/closeout.mjs",
+      "line": 452,
+      "claim": "`onBranch` now drops any metrics file absent from disk via `existsSync`, so a tracked metrics file deleted from the work tree is silently left out of the commit. The deletion is neither committed nor reported, and the `tier-outcomes` check no longer stops the run, so `finish` reports success.",
+      "evidence": "Same probe on PR head: `finish` exit 0, the branch commit holds only `M docs/metrics/member-outcomes.tsv`, and `git status --porcelain` on main afterwards still shows ` D docs/metrics/tier-outcomes.tsv`. The only signal is a side effect: `rebase refused: error: cannot rebase: You have unstaged changes.` and `merge: left open`. The commit step itself says `ok`. With the hunks reverted, the run failed earlier at the tier-outcomes step.",
+      "suggested_fix": "Filter on `existsSync` only when the path is also absent from HEAD or origin/main (`git cat-file -e`). Otherwise keep it in the pathspec so the deletion is staged and shown, or fail with a message naming the missing tracked file.",
+      "dimension": "silent-failure",
+      "verdict": "refuted",
+      "votes": [
+        {
+          "refuted": true,
+          "reason": "I did not run the PR's `finish` flow or the test suite, so there is no red or green run. I only read pr.diff and closeout.mjs. Line 26 of the diff does add `tsvs.filter(existsSync)`, so a tracked metrics file deleted from the work tree is left out of `git add` and the commit, as the claim says. I still refute it as 'silent' because the claim's own evidence shows the run surfaces the problem: `rebase refused: cannot rebase: You have unstaged changes` and `merge: left open`. The missing-file behaviour is deliberate: the PR adds tests that a first-ever close-out and an absent tier-outcomes.tsv are not errors. I did not check whether `finish` exiting 0 in that state is a defect. CWD-AUDIT: not run; the cwd printed by `pwd` was /Users/chris/dev/fleet-plugin, and I wrote nothing there."
+        },
+        {
+          "refuted": false,
+          "inconclusive": true,
+          "reason": "I did not run the probe, so I could not confirm or refute the claim by execution. I did read the diff and the snapshot. `plugin/scripts/closeout.mjs:452` filters `tsvs` through `existsSync(join(cwd, file))`, and the PR's new comment documents this as intended for a first run with no corpus. The filter cannot tell that case from a tracked file deleted from the work tree. A tracked deletion would then be left out of `paths`, and the `check()` change in `tier-outcomes.mjs` no longer dies on an absent file. The claim therefore looks plausible. Its wording that nothing is reported is overstated. The finder's own evidence shows `rebase refused` and `merge: left open`, so there is a side-effect signal, but the commit step still says `ok` and `finish` still exits 0. No valid red or green was produced, so there is no evidence line. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv`, `?? docs/metrics/runs/2026-12-04T123540Z/closeout.json`, `?? docs/metrics/runs/2026-12-04T123540Z/ledger.md`, `?? docs/metrics/runs/2026-12-04T123540Z/phase0.json`, `?? docs/metrics/runs/2026-12-04T123540Z/plugin-version`. I made no writes there, so those changes were already present or came from another agent."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 1
+    }
+  ],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/closeout.mjs",
+      "line": 452,
+      "claim": "The existsSync filter treats a tracked METRICS file that was deleted from disk the same way as one that never existed: the Close-out commit no longer records the deletion, and the deletion stays behind as an unstaged change on main. At base, the `git commit -- <path>` pathspec did commit the deletion.",
+      "evidence": "node probe.mjs (in correctness/) calls commitAndPr({tsvs: METRICS, rebase:false, state.pr set}) on a fresh clone where ticket-features.tsv is tracked then removed and member-outcomes.tsv is modified. HEAD: result ok, `git show --name-status b1` = 'M docs/metrics/member-outcomes.tsv' only, and `git status --porcelain -uall` on main = 'D docs/metrics/ticket-features.tsv'. Base-reverted closeout-base.mjs: branch = 'M member-outcomes.tsv / D ticket-features.tsv', main status clean. A grep over plugin/scripts found no script that deletes a METRICS file, so no current flow does this. With rebase:true, the leftover unstaged deletion would probably make `git rebase` refuse and leave the PR open [INFERENCE, not run].",
+      "suggested_fix": "Only drop a tsv that is absent from both disk and the index. For example, keep a file when `existsSync(...)` is true or `git ls-files --error-unmatch -- <file>` succeeds, then `git add -A -- <paths>` so a tracked deletion is staged too. Or say in the onBranch comment that a deleted tracked metrics file is deliberately left out.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/tier-outcomes.mjs",
+      "line": 917,
+      "claim": "`check` now reads any absent `--file` path as 0 rows and exits 0, so a mistyped `--file` path passes silently where it used to exit 2. Issue #4559 asks for this outcome, and readText still dies on read errors other than absence (existsSync check then readFileSync inside a try that calls die).",
+      "evidence": "sed -n 456,472p tier-outcomes.mjs: readText returns null only when !existsSync(path). The PR's new test 'check: a missing tier-outcomes.tsv answers as a header-only file does' passes (log line 10031) and asserts '0 rows; 0 checked, 0 failed', exit 0. With the old die restored, that test fails (mutation probe 3). With --live and an absent file, rows=[], so every reviewed= PR on the ledger still gets a WARNING, which closeout turns into a NEED. That is the same as a header-only file [INFERENCE: equivalence follows from rows=[] in both paths; not run separately].",
+      "suggested_fix": "None needed for the ticket. Optionally, check could name the path it read as absent on stderr, the way readMemberRows does ('no <path> — no member rows to read'), so a wrong --file is visible.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/closeout.mjs",
+      "line": 452,
+      "claim": "`existsSync(join(cwd, file))` decides the pathspec but `git` runs in its own cwd. The two agree only while the `cwd` passed to `onBranch` is the same directory `git` runs in. A non-existent or wrong `cwd` would drop every tsv silently and surface only as a generic 'nothing to commit' failure.",
+      "evidence": "Read the diff and closeout.mjs 447-467 only. Not triggered or executed.",
+      "suggested_fix": "Test existence with git (`git ls-files --error-unmatch` or `git cat-file`) or with the same cwd the `git` helper uses.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/tier-outcomes.test.mjs",
+      "claim": "The new tier-outcomes check test discriminates: restoring the missing-file die fails it, and the unmutated tree passes it.",
+      "evidence": "red: ./agent-test tests/tier-outcomes.test.mjs → exit 1, fail 1 incl 'check: a missing tier-outcomes.tsv answers as a header-only file does, 0 rows and exit 0'; baseline: ./agent-test tests/tier-outcomes.test.mjs → exit 0, same test pass (156 pass, 0 fail, 0 cancelled)",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/closeout.test.mjs",
+      "claim": "The new first-ever close-out test kills all three mutants of the changed onBranch staging: no existsSync filter, staging only records.allowed, and dropping the tsvs.",
+      "evidence": "red: node --test --test-name-pattern=first-ever tests/closeout.test.mjs → exit 1, fail 1 incl 'finish: a first-ever close-out with no docs/metrics/ corpus stages the one file the scrape wrote…' (same result under each of the three mutants); baseline: same command → exit 0, tests 1, pass 1, cancelled 0",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/skills/run-team/references/close-out.md",
+      "line": 27,
+      "claim": "Step 3 of the run flow says finish 'commits them with the three metrics files', but after this diff only the metrics files that exist on disk are staged and committed, so the doc's unconditional 'three' is now inexact on a first-ever run.",
+      "evidence": "Read close-out.md lines 22-30 ('commits them with the three metrics files and opens their PR'). The diff's closeout.mjs `paths = [...tsvs.filter((file) => existsSync(join(cwd, file))), ...records.allowed]` leaves absent files out of the add and commit pathspec. The new closeout test asserts the first-ever commit holds exactly one file, METRICS[0].",
+      "suggested_fix": "Reword to 'commits them with the metrics files that exist (up to three)', or leave as is, since the steady state is still three.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/tier-outcomes.mjs",
+      "line": 20,
+      "claim": "The `check` header comment (lines 20-30) and the exit-code line (76-77) do not mention that a missing tier-outcomes.tsv is now a clean 0-row pass, so a reader of the header would not learn of the change from the file's own contract.",
+      "evidence": "Read lines 20-30 and 76-77 of tier-outcomes.mjs: they cover mismatch, nothing-compared and `--live` cases only. The new inline comment at line 915 states the behaviour, and the test pins it.",
+      "suggested_fix": "Optionally add one sentence to the `check` header: 'A tier-outcomes.tsv that does not exist reads as no rows (exit 0).'",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "claim": "PR body: the claim that the PR 'took the add-vs-pathspec' layer of 'the ticket's two layers' is not checkable from the tree, because the ticket is not in the snapshot. Every checkable claim matched.",
+      "evidence": "Checked against the diff and snapshot: (a) the tier-outcomes change and its test do what the body says ('0 rows; 0 checked, 0 failed', exit 0, writes no file, output byte-equal to a header-only file); (b) the closeout test uses METRICS[0], which is member-outcomes.tsv, untracked, with the other two absent, and asserts one commit containing only that file; (c) 'two script files' matches the diff (closeout.mjs and tier-outcomes.mjs). The commit message headline and body match the code.",
+      "suggested_fix": "None required.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/tier-outcomes.mjs",
+      "line": 915,
+      "claim": "The new `check` behaviour relies on `readRows` returning `{text:null, rows:[]}` for an absent file. That is a runtime convention, not a type-enforced one. The destructure `{ rows }` is safe, and `text` is now unused by `check`.",
+      "evidence": "sed of readRows in the snapshot shows `if (text === null) return { text: null, rows: [] };`. The diff drops the `text === null` guard and keeps only `rows`.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

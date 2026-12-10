@@ -1,0 +1,91 @@
+{
+  "pr": 4604,
+  "head": "312d44ab84f077c2209e707758876935d4dfed33",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "tests",
+    "comments"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/tier-outcomes.tsv' and untracked docs/metrics/runs/2026-12-04T123540Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I only ran pwd, cat, grep, sed and git status in that checkout, so I did not create these. They are probably other agents' or the controller's run metrics."
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv` and `?? docs/metrics/runs/2026-12-04T123540Z/{closeout.json,ledger.md,phase0.json,plugin-version}`. I did not write any of these; I only wrote under the scratch dir. The `head` cut the status list at ten lines, so it may have printed more than these five."
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv`, `?? docs/metrics/runs/2026-12-04T123540Z/{closeout.json,ledger.md,phase0.json,plugin-version}`. None of these came from this review: every write here went to the copy or to the correctness/ scratch dir, and the run dir is dated 2026-12-04."
+    }
+  ],
+  "counts": {
+    "survived": 1,
+    "refuted": 0,
+    "unverified": 2,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4604/run-ebPZ1UK1/snapshot-312d44ab",
+  "survived": [
+    {
+      "severity": "important",
+      "file": "tests/recipe-check.test.mjs",
+      "line": 745,
+      "claim": "Both new tests set RECIPE_CHECK_DERIVE_TIMEOUT=1, which also bounds the real derive-testcmd.sh Recipe read (it runs twice) to 1 s; under host load that read takes longer, so recipe-check exits 4 with ETIMEDOUT and the tests fail even though the code is correct.",
+      "evidence": "Timing probe in the copy wrapped the real DERIVE via SPAWN_BOUND_DERIVE with perl Time::HiRes stamps. Alone, at load ~50 on 14 cores: 294-386 ms per read. With 14 runs at once (`for i in 1..14: node --test --test-name-pattern='ZZPROBE' tests/recipe-check.test.mjs &`): n=140, min 436, median 941, p90 1134, max 1431 ms. Then the PR's two tests unchanged, 14 at once (`--test-name-pattern='shortened RECIPE_CHECK_DERIVE_TIMEOUT'`): 12 passed and 16 failed, and every failure printed 'recipe-check: derive-testcmd.sh check did not answer: spawnSync sh ETIMEDOUT; nothing run, nothing written' (13 times) or the 'test' variant (3 times). Every earlier test that expects the read to succeed uses a value of 10 or more (bound(\"10\"), bound(\"119\")). The only existing use of \"1\" expects a hang. The source comment at recipe-check.mjs:120-123 itself says a healthy read can outlast 30 s under host load. The single full-suite run passed, so this is flakiness under contention, not a steady failure.",
+      "suggested_fix": "Keep DERIVE_TIMEOUT_MS at 1 s so the leaked-bound mutant still fires. Run recipe-check through the existing preload (`node --import tests/support/spawn-bound-preload.mjs`, SPAWN_BOUND_LOG set) with SPAWN_BOUND_SCALE=0.05, so the real spawnSync Recipe read gets 20 s while the async command spawn the preload never touches still sees DERIVE_TIMEOUT_MS = 1000. Measured in the copy: 14 runs at once → 28/28 pass, and with x8 applied → both tests fail with exit 143.",
+      "dimension": "correctness",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Reproduced in a fresh copy at the reviewed head. 14 concurrent runs of the two new tests (--test-name-pattern='shortened RECIPE_CHECK_DERIVE_TIMEOUT', host load ~77) gave 14 of 14 runs with pass 0 and fail 2, and 28 'did not answer' (ETIMEDOUT) messages. That matches the claim that a 1 s bound on the real derive read fails under contention. I did not run a quiet-host baseline, and the sole-run pass was not rechecked. Its absence doesn't change the verdict, since the claim is about flakiness under load. red: env -u FORCE_COLOR node --test --test-name-pattern='shortened RECIPE_CHECK_DERIVE_TIMEOUT' tests/recipe-check.test.mjs x14 concurrent → fail 2 each. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/tier-outcomes.tsv; ?? docs/metrics/runs/2026-12-04T123540Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I did not write to the CWD; these look like other agents' files."
+        },
+        {
+          "refuted": false,
+          "reason": "Reproduced in my own copy at head 312d44ab, with host load average about 72 on 14 cores. I ran the two PR tests 10 at once with `env -u FORCE_COLOR node --test --test-name-pattern='shortened RECIPE_CHECK_DERIVE_TIMEOUT' tests/recipe-check.test.mjs`. 7 of the 10 runs exited 1 and 3 exited 0. Of the 7 failing runs, 6 failed one test and 1 failed both. Tallies across all 10 runs: 6 fail=1, 1 fail=2, 3 fail=0, with tests=2 in each. The failing output was 'recipe-check: derive-testcmd.sh check did not answer: spawnSync sh ETIMEDOUT; nothing run, nothing written' (7 times) or the 'test' variant (1 time). The same tests pass in the 3 runs that got enough CPU, so the code is correct and the failures come from the 1 s bound hitting the real Recipe read. Pattern coverage: the test name pattern matches only these two PR tests; I did not run the earlier tests that use 10 s or more. The recorded evidence line is `red: node --test --test-name-pattern='shortened RECIPE_CHECK_DERIVE_TIMEOUT' tests/recipe-check.test.mjs (10 concurrent) → exit 1 in 7 runs, fail 1-2 incl both tests; baseline: same command, 3 of the 10 concurrent runs → exit 0, pass 2`. This is flakiness under host contention, not a steady failure, and I did not use the fleet-run suite-slot wrapper for the narrowed runs. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv`, `?? docs/metrics/runs/2026-12-04T123540Z/closeout.json`, `?? docs/metrics/runs/2026-12-04T123540Z/ledger.md` (pre-existing, not written by me; I wrote only under the scratch dir)."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "tests/recipe-check.test.mjs",
+      "line": 745,
+      "claim": "The new tests meet the ticket's mutation criterion: mutant x8 turns both red, and each test on its own covers one call site (Test entrypoint or Check step). No scope creep: the diff touches only this test file.",
+      "evidence": "Mutant x8 in the copy → exit 1. 'a Test entrypoint …' failed with 'the Test entrypoint exited 143; red record written'; 'a Check step …' failed with 'the Check step exited 143'. Reverted → exit 0, pass 2. The diff header lists only tests/recipe-check.test.mjs. This is recorded as a positive result, not a defect.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/recipe-check.test.mjs",
+      "line": 740,
+      "claim": "Both new tests discriminate: they go red when the shortened RECIPE_CHECK_DERIVE_TIMEOUT bound is also applied to the Check/Test command spawn, and stay green when it is removed from the Recipe read. No weakness found; the second part of that is expected, since the Recipe-read bound is covered by the neighbouring test (not run here).",
+      "evidence": "red: ./agent-test --test-name-pattern=past.a.shortened tests/recipe-check.test.mjs (mutant: timeout: DERIVE_TIMEOUT_MS on spawn at recipe-check.mjs:339) → exit 1, fail 2 incl 'a Test entrypoint that runs past a shortened RECIPE_CHECK_DERIVE_TIMEOUT is not bounded by it, and records green' and 'a Check step that runs past a shortened…'; baseline: same command → exit 0, tests 2, pass 2, cancelled 0, both pass. Second mutant (setTimeout kill) also gave exit 1, fail 2. Negative mutant (line 208 timeout removed) → exit 0, pass 2.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

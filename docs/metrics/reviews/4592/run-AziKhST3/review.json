@@ -1,0 +1,298 @@
+{
+  "pr": 4592,
+  "head": "87426af66618a256a1036c3a8d651dc651615482",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "types",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/tier-outcomes.tsv; ?? docs/metrics/runs/2026-12-04T123540Z/{closeout.json,ledger.md,phase0.json,plugin-version} (I wrote nothing there; the bash tool failed on an extension error, so I only ran read-only git status via eval)"
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/tier-outcomes.tsv; ?? docs/metrics/runs/2026-12-04T123540Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I wrote nothing there (my only writes went to the silent-failure scratch dir), so these belong to another agent or the controller."
+    },
+    {
+      "dimension": "tests",
+      "state": "missing",
+      "line": null
+    },
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/tier-outcomes.tsv' and untracked docs/metrics/runs/2026-12-04T123540Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I did not create these; I wrote nothing there, and they are most likely other agents' or the controller's metrics output."
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv`, `?? docs/metrics/runs/2026-12-04T123540Z/closeout.json`, `?? docs/metrics/runs/2026-12-04T123540Z/ledger.md`, `?? docs/metrics/runs/2026-12-04T123540Z/phase0.json`, `?? docs/metrics/runs/2026-12-04T123540Z/plugin-version` (this pass did not write these. Every command here ran in the snapshot or in the scratch copy.)"
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/tier-outcomes.tsv; ?? docs/metrics/runs/2026-12-04T123540Z/closeout.json; ?? docs/metrics/runs/2026-12-04T123540Z/ledger.md; ?? docs/metrics/runs/2026-12-04T123540Z/phase0.json; ?? docs/metrics/runs/2026-12-04T123540Z/plugin-version (this review wrote none of these: every command chained a cd into the copy or the correctness scratch dir, and the only files written were probe.mjs in scratch and the restored mutants in the copy)"
+    }
+  ],
+  "counts": {
+    "survived": 2,
+    "refuted": 0,
+    "unverified": 15,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4592/run-AziKhST3/snapshot-87426af6",
+  "survived": [
+    {
+      "severity": "important",
+      "file": "tests/review-core-snapshot-path.test.mjs",
+      "line": 341,
+      "claim": "Two untouched comments are now false: line 341 says 'prHead stopped being an operand in #1513, so no refusal can observe its normalization' and that the run log is the only remaining reader of the field. Line 388 says 'nothing downstream compares it against the ref'. This diff makes admitForgeDiff compare normalized prHead against head whenever refHead is absent, and a mismatch withholds the diff.",
+      "evidence": "snapshot review-core.mjs:563 `snap.refHead ? \"ref\" : !snap.prHead ? \"skipped\" : headsAgree(snap.prHead, snap.head) ? \"pr\" : \"withheld\"`. Comments read at tests/review-core-snapshot-path.test.mjs:341-344 and 388-392.",
+      "suggested_fix": "Reword both comments: prHead is again compared, but only when refHead is absent, and a mismatch withholds the forge diff rather than refusing. Name admitForgeDiff as a reader of the normalized field.",
+      "dimension": "comments",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Verified by reading the snapshot and diff; I ran no tests or mutants, so this is a read check only. The snapshot's plugin/scripts/review-core.mjs:563 reads `snap.refHead ? \"ref\" : !snap.prHead ? \"skipped\" : headsAgree(snap.prHead, snap.head) ? \"pr\" : \"withheld\"`. admitForgeDiff returns diffPath null when the check is \"withheld\", so with refHead absent a prHead mismatch does withhold the diff. That makes line 341's 'prHead stopped being an operand in #1513, so no refusal can observe its normalization' false. Line 388's 'nothing downstream compares it against the ref' is only partly wrong: the compare is against head, and only when refHead is absent. The diff's test-file hunks start at lines 6 and 367, so both comments are untouched. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/tier-outcomes.tsv' and untracked docs/metrics/runs/2026-12-04T123540Z/*. I did not create these; I made no writes there."
+        },
+        {
+          "refuted": false,
+          "reason": "Not refuted, by reading the snapshot only. Bash was broken in this session (the pix-optimizer extension error on every call), so I ran nothing and made no copy. Read: plugin/scripts/review-core.mjs:562-564 has admitForgeDiff compare normalized prHead against head with headsAgree whenever refHead is absent. A mismatch returns 'withheld', with diffPath and stats null. The comment at review-core.mjs:544-558 describes exactly that. tests/review-core-snapshot-path.test.mjs:341-342 still says prHead is not an operand and no refusal can observe its normalization. Line 390 still says nothing downstream compares it against the ref. Both contradict the code. The only mitigation is that line 341's 'refusal' might mean snapshotMissing alone; that is a narrower reading of the claim, not a refutation. CWD-AUDIT: not run, bash unavailable; no files were written."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": ".out-of-scope/usable-diff-head-guard.md",
+      "line": 14,
+      "claim": "This untouched doc is falsified in three places. (a) It says the diff log line and both prompt renders call usableDiff, but they now read admitted.diffPath and `usable` from admitForgeDiff, and usableDiff is called only inside admitForgeDiff. (b) It says a skewed diff reaches a specialist 'in only two ways', but with refHead absent the diff was previously handed over unchecked on a prHead skew, and that is now a third, separately handled path. (c) It says swapping the snapshotMissing and usableDiff calls changes only a log line and a TypeError message, but the call that follows snapshotMissing is now admitForgeDiff.",
+      "evidence": "Read .out-of-scope/usable-diff-head-guard.md lines 14-17, 25-31 and 33-41. Call sites in snapshot review-core.mjs at 1430 (`const admitted = admitForgeDiff(snap)`), 1441 and 1448.",
+      "suggested_fix": "Update the doc: name admitForgeDiff as the caller of usableDiff and add the prHead-skew path (withheld) to the list of ways a skewed diff can arrive.",
+      "dimension": "comments",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Static reads of the snapshot, no suite run. (a) The doc is untouched by the diff, which lists nine files and not .out-of-scope/. It says the diff log line and both prompt renders call usableDiff. In review-core.mjs, usableDiff is called only at line 573 inside admitForgeDiff. Line 1430 is `const admitted = admitForgeDiff(snap)` and line 1441 is `const usable = admitted.diffPath`. (b) With refHead absent and prHead differing from head, admitForgeDiff now returns headCheck \"withheld\" and a null diffPath, and the log line says so. That is a third, separately handled path, so the doc's \"only two ways\" no longer holds. (c) The call after snapshotMissing is admitForgeDiff, not usableDiff. Did not check whether admitForgeDiff has its own null guard on snap.diffPath, which would bear on the doc's TypeError claim. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/tier-outcomes.tsv; ?? docs/metrics/runs/2026-12-04T123540Z/{closeout.json,ledger.md,phase0.json,plugin-version} (shown by `head`, so possibly more lines). These are pre-existing and not written by me."
+        },
+        {
+          "refuted": false,
+          "reason": "Read-only check, no suite or mutation run. In the snapshot's plugin/scripts/review-core.mjs, runReview calls snapshotMissing and throws (1427-1428), then calls `admitForgeDiff(snap)` (1430). The log line and renders use `admitted.diffPath`, and `usable` is set from it (1441). usableDiff is called only inside admitForgeDiff (573). The doc, lines 14-17 and 25-31, still says the log line and both prompt renders call usableDiff. It also says a skewed diff can reach a specialist in only two ways, and that swapping the calls changes only a log line and a TypeError message. admitForgeDiff now handles a prHead skew when refHead is absent through a separate 'withheld' path, so (b) and (c) hold too. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/tier-outcomes.tsv and untracked docs/metrics/runs/2026-12-04T123540Z/* files. I only ran a read-only status there and did not make these changes."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/review-core.mjs",
+      "line": 393,
+      "claim": "In the withheld row (refHead absent, prHead differs), every specialist and refuter is told \"No diff file and no file list were captured\". That is false: both were captured and then deliberately withheld, and the prompt never says the forge's change belongs to a different head than the snapshot.",
+      "evidence": "Ran `node probe.mjs` in .../correctness, which calls admitForgeDiff({head: abc1234…, prHead: 9e8ee3d…, diffPath, diffLines:40, diffStats:{single-file a.js}}) and then readRules on the result. Output: `{\"headCheck\":\"withheld\",\"diffPath\":null,\"stats\":null}` and then `No diff file and no file list were captured. Locate the files your dimension covers by searching the snapshot …`. The ticket asks only for the snapshot-search read rules without \"REJECTED\", so this meets the acceptance criteria. The cost is that a specialist who finds pr.diff beside its scratch dir has no reason to distrust it.",
+      "suggested_fix": "Optionally pass the head check into readRules, or prepend a line in runReview when admitted.headCheck === 'withheld', saying the forge's diff and file list describe a different head than the snapshot and must not be read.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/review-core.mjs",
+      "line": 1803,
+      "claim": "The returned review payload carries no record of admitted.headCheck. Only the run log shows that the forge diff and file list were withheld, so a controller reading the payload cannot tell a review that ran without the diff apart from a normal one.",
+      "evidence": "Read review-core.mjs 1803-1825: the return object holds pr, head, resume, testEnvironment, suiteVerdict, dimensionsRun, dimensionsUnrun, cwdAudit, counts, snapshot, survived, refuted and unverified, with no head-check or diff-admission field. A grep for 'headCheck' in review-core.mjs finds it only in admitForgeDiff (563-564) and the two log lines (1431, 1445). Not executed as a behavioral failure, and the ticket requires only the log wording.",
+      "suggested_fix": "If payload readers should see the degraded coverage, add a field such as diffAdmission: admitted.headCheck. Otherwise leave as is: this goes beyond the ticket.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/review-core.mjs",
+      "line": 566,
+      "claim": "admitForgeDiff keeps a bare `catch { stats = null }` around JSON.parse(snap.diffStats). A malformed file-list capture is dropped with no log and no signal, and it looks the same as an omitted diffStats.",
+      "evidence": "Ran admitForgeDiff({...base, prHead:\"abc1234\", diffStats:\"{bad\"}) and got {\"headCheck\":\"pr\",\"diffPath\":\"/r/pr.diff\",\"stats\":null}. The stats are gone and runReview only logs `profile unknown, full set`. The old code had the same catch in runReview and the diff only moved it, so this is not a regression. The diff did add a function that now documents the stats as carried to every consumer.",
+      "suggested_fix": "If cheap, have admitForgeDiff return a `statsError` and log it, so a corrupt diff-stats capture is distinguishable from an absent one. It fails safe: the full dimension set runs.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/review-core.mjs",
+      "line": 568,
+      "claim": "admitForgeDiff returns whatever JSON.parse yields as `stats` without checking it is an object. A diffStats value of `42`, `\"str\"` or `[]` is passed on to every consumer as if it were a file list.",
+      "evidence": "Probe output: diffStats:\"42\" gave stats:42, \"\\\"str\\\"\" gave stats:\"str\", \"[]\" gave stats:[]. selectDimensions then gave 6/6 (full set) for each, so it degrades safely. The consumer readRules(usable, stats, snap) may mishandle a non-object, which I did not probe. Unchanged from before the PR.",
+      "suggested_fix": "Accept only a non-null, non-array object, and otherwise treat it as unparseable (stats null, logged).",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/review-core.mjs",
+      "line": 563,
+      "claim": "No swallowed-error or fallback defect was found in the new head-admission logic. The 'skipped' and 'withheld' outcomes are both logged, and the 'withheld' path withholds both the diff and the file list rather than falling back to them.",
+      "evidence": "Probes: prHead:\" \" gave headCheck withheld with diffPath and stats null (the ` ` is not trimmed here because the probe bypasses runReview's normalization, so this is a probe artifact; in runReview it normalizes to \"\" and takes 'skipped'). With refHead present and prHead:\"zzz\", headCheck was 'ref' and the diff was accepted, which is the documented behaviour. runReview logs 'head check SKIPPED' and 'WITHHELD' on the matching branches. admitForgeDiff has no new try block and no new dereference inside an existing try. The JSON.parse try is unchanged except for being moved. The headsAgree prefix check is symmetric. A non-hex or garbage prHead leads to 'withheld', which fails closed.",
+      "suggested_fix": "None.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/review-core.mjs",
+      "line": 1,
+      "claim": "The malformed-diffStats fallback in the new admitForgeDiff (JSON.parse failure → stats = null) is not pinned: replacing `stats = null` in the catch with `throw 1` leaves every review-core test green.",
+      "evidence": "red: n/a (mutant survived) — mutated `catch { stats = null; }` to `catch { throw 1; }`; `./agent-test tests/review-core*.test.mjs` → exit 0, tests 249, pass 249, fail 0 (also 13/13 in the admission file); baseline: same command on the unmutated tree → tests 249, pass 249, fail 0. The runs were piped through grep, so I did not read the exit code directly. The 18-file glob is not the full suite, so a test elsewhere could still catch it.",
+      "suggested_fix": "Add a case to review-core-forge-diff-admission.test.mjs where diffStats is non-JSON on an accepted row. Assert admitForgeDiff returns stats null with the diff path kept, and that runReview does not throw.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/review-core.mjs",
+      "line": 4,
+      "claim": "The file header enumerates the declarations the file holds but omits the new exports admitForgeDiff and headsAgree, so it reads as a complete list and is now incomplete.",
+      "evidence": "Read review-core.mjs lines 1-9. The list names usableDiff, snapshotMissing and others, with no admitForgeDiff or headsAgree. Both are defined at lines 536-573.",
+      "suggested_fix": "Add `admitForgeDiff` to the header list.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "claim": "PR body: 'a mutant that never withholds turns four of the new tests red' was checked and holds. It is not a defect; recorded so the claim is not re-checked.",
+      "evidence": "In my copy I replaced `if (headCheck === \"withheld\") return` with `if (false) return` and ran node --test tests/review-core-forge-diff-admission.test.mjs. Result: tests 13, pass 9, fail 4. The red tests were: refHead absent/prHead differing; prefix-tolerant both directions; row 5 prompt/log; row 5 withheld stats unknown profile.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/review-core.mjs",
+      "line": 563,
+      "claim": "admitForgeDiff returns `{headCheck, diffPath, stats}` where the invariant 'withheld implies diffPath===null && stats===null' is enforced only by the early return in the function body; the shape does not rule out a caller seeing headCheck 'withheld' with a non-null diffPath.",
+      "evidence": "Read diff lines 39-51. The result is a plain object literal with nullable fields. The only guard is the `if (headCheck === \"withheld\") return {..., null, null}` branch. runReview then reads `admitted.diffPath` and `admitted.stats` independently. The repo is plain JS, so a discriminated union is not available; the test file's assertWithheld covers the invariant at runtime.",
+      "suggested_fix": "Optional: freeze the returned object or keep the single construction point as is. A JSDoc @typedef discriminated union could document it, but is not needed.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/review-core.mjs",
+      "line": 563,
+      "claim": "headCheck 'ref' relies on snapshotMissing having already been called on the same snap, which is a documented but not enforced precondition; admitForgeDiff is exported and, called directly with a refHead that disagrees with head, still returns 'ref' with the diff admitted.",
+      "evidence": "Read diff lines 17-51: the comment says 'snapshotMissing has already admitted' and the function does `snap.refHead ? \"ref\"` with no headsAgree(refHead, head) check. The tests only call it with a matching refHead after asserting snapshotMissing === null. runReview does call snapshotMissing first (line ~1427, grep). Within the repo's only call path the invariant holds.",
+      "suggested_fix": "Optional: make 'ref' depend on headsAgree(snap.refHead, snap.head) (else 'withheld'), so the function is safe standalone.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/review-core.mjs",
+      "line": 17,
+      "claim": "headsAgree(a,b) returns true for an empty string, since startsWith('') is true. Current callers guard against empty values (`snap.refHead &&` and `!snap.prHead`), but the helper itself does not.",
+      "evidence": "Read diff lines 17-19 and the call sites at 533 and 563 (grep). Both call sites check for truthiness before calling. Not executed beyond reading.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/review-core.mjs",
+      "line": 1441,
+      "claim": "runReview keeps two one-use alias locals, `const usable = admitted.diffPath;` (line 1441) and `const stats = admitted.stats;` (line 1448), declared apart from the `admitted` they copy; a single destructure next to `admitForgeDiff(snap)` does the same with one statement.",
+      "evidence": "In the measure copy I replaced line 1430 with `const admitted = admitForgeDiff(snap);` + `const { diffPath: usable, stats } = admitted;` and deleted lines 1441 and 1448. Ran `node --test tests/review-core-*.test.mjs tests/injection-control-prose.test.mjs` → tests 265, pass 265, fail 0, exit 0. That run includes review-core-reads (pins `${readRules(usable, stats, snap)}`), the specialist/refuter-scratch SCOPE pins and review-core-snapshot-path's lifted log line, which still binds `admitted`.",
+      "suggested_fix": "const admitted = admitForgeDiff(snap);\nconst { diffPath: usable, stats } = admitted;\n…and drop the later `const usable = admitted.diffPath;` and `const stats = admitted.stats;` lines. Keep `admitted` as is: review-core-snapshot-path.test.mjs:370 evaluates the snapshot log line with `admitted` bound.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/review-core.mjs",
+      "line": 563,
+      "claim": "admitForgeDiff picks headCheck with a three-deep nested ternary and then checks `headCheck === \"withheld\"` again to return early; an if/else chain that follows the comment's truth table row by row, with the withheld row returning directly, has no nested ternary and no second compare.",
+      "evidence": "In the measure copy I replaced lines 563-564 with `let headCheck; if (snap.refHead) headCheck = \"ref\"; else if (!snap.prHead) headCheck = \"skipped\"; else if (headsAgree(snap.prHead, snap.head)) headCheck = \"pr\"; else return { headCheck: \"withheld\", diffPath: null, stats: null };`. Targeted run (same command as above): 265/265 pass, exit 0. As a check that these tests cover this code, a mutant setting \"pr\"→\"skipped\" in this chain failed 3 of 13 tests in review-core-forge-diff-admission.test.mjs (rows 4, the prefix-tolerance test and the runReview row-4 test); reverted.",
+      "suggested_fix": "let headCheck;\nif (snap.refHead) headCheck = \"ref\";\nelse if (!snap.prHead) headCheck = \"skipped\";\nelse if (headsAgree(snap.prHead, snap.head)) headCheck = \"pr\";\nelse return { headCheck: \"withheld\", diffPath: null, stats: null };",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/review-core.mjs",
+      "line": 569,
+      "claim": "In admitForgeDiff, `catch { stats = null; }` assigns a value `stats` already holds (`let stats = null;` two lines up); the assignment is dead, so an empty catch with a comment does the same.",
+      "evidence": "Code read at review-core.mjs:565-572: `let stats = null; if (snap.diffStats) { try { stats = JSON.parse(snap.diffStats); } catch { stats = null; } }`. JSON.parse throws before it assigns, so `stats` is still null in the catch. Replaced the catch body with a comment in the measure copy; the targeted run passed 265/265, exit 0. This block moved here from runReview in this PR.",
+      "suggested_fix": "} catch {\n  // unparseable: no file list, same as none captured\n}",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/review-core-forge-diff-admission.test.mjs",
+      "line": 136,
+      "claim": "`drive` rebuilds the same base snapshot literal that `snapOf` already builds (`...HOST_SNAP`, path `${ROOT}/snapshot-tree`, head HEAD, diffPath DIFF, diffLines 40, diffStats). The only difference is the statsProfile overlay, so it can call `snapOf` and the fixture base lives in one place.",
+      "evidence": "In the measure copy I replaced drive's 9-line literal (lines 136-144) with `const snap = snapOf({ diffStats: JSON.stringify({ ...PATHS, ...(statsProfile ? { profile: statsProfile } : {}) }), ...snapFields });`. Targeted run including this file: 265/265 pass, exit 0. The row-5 statsProfile test and the single-file size-tier control both still pass, so the profile overlay and the snapFields override order are unchanged.",
+      "suggested_fix": "const snap = snapOf({ diffStats: JSON.stringify({ ...PATHS, ...(statsProfile ? { profile: statsProfile } : {}) }), ...snapFields });",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

@@ -1,0 +1,82 @@
+{
+  "pr": 4563,
+  "head": "0edc404e865455061029b6b18bd73b43a23304a5",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "tests",
+    "comments"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — 4 lines: ' M docs/metrics/tier-outcomes.tsv' and untracked docs/metrics/runs/2026-12-04T123540Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I did not write these (I only ran node in /tmp and read snapshot files), so they come from the controller or other agents."
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/tier-outcomes.tsv; ?? docs/metrics/runs/2026-12-04T123540Z/closeout.json; ?? docs/metrics/runs/2026-12-04T123540Z/ledger.md; ?? docs/metrics/runs/2026-12-04T123540Z/phase0.json; ?? docs/metrics/runs/2026-12-04T123540Z/plugin-version (this review wrote none of these: every write and probe ran in .../correctness/copy, and each shell command first cd'd to an absolute snapshot or copy path)"
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/tier-outcomes.tsv' and untracked docs/metrics/runs/2026-12-04T123540Z/{closeout.json,ledger.md,phase0.json,plugin-version}; I never wrote there (my only writes were in my scratch copy), they come from other agents/controller."
+    }
+  ],
+  "counts": {
+    "survived": 0,
+    "refuted": 0,
+    "unverified": 3,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4563/run-OYiMNAHo/snapshot-0edc404e",
+  "survived": [],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "tests/gh-spawn-bound.test.mjs",
+      "line": 350,
+      "claim": "No test row pins the behaviour change the new comment documents: `1..import(x)` is now refused, where the pre-PR regex accepted it. A later regex change could quietly undo it.",
+      "evidence": "Bun probe: '1..import(p)'.matchAll(OLD) → 0, matchAll(NEW) → 1. grep -n '\\.import\\|\\. import\\|import(x)' tests/gh-spawn-bound.test.mjs found no row with '1..import' (only comment lines 342-350 and accepted rows 2670-2722 for o.import / o . import).",
+      "suggested_fix": "Optional: add a refused row beside the unspaced-spread row, e.g. [\"a property call on a number literal with a doubled dot\", importing(`const v = 1..import(path);`, \"\"), \"an import() of a path it does not spell out\"]. The issue's acceptance criteria do not require it.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/gh-spawn-bound.test.mjs",
+      "line": 341,
+      "claim": "No test fails when the `(?<![\\w$])` identifier-prefix guard is removed from the import-scan regex, so an identifier ending in `import` (e.g. `reimport(x)`) being misread as a dynamic import is untested; likewise the new comment's `1..import(x)` refusal is untested.",
+      "evidence": "red: ./agent-test tests/gh-spawn-bound.test.mjs with regex lookbehind `(?<![\\w$])` removed → exit 0, fail 0 (28 pass), mutant survives; baseline: same cmd → exit 0, all pass. Inconclusive as a kill claim (no red), hence suggestion only.",
+      "suggested_fix": "Add a row to the import-scan tables with `const x = reimport(path);` (must not be flagged) and optionally `1..import(\"./a.mjs\")`.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/gh-spawn-bound.test.mjs",
+      "line": 2577,
+      "claim": "The new unspaced-spread row discriminates: it is killed by reverting the regex to the pre-PR form.",
+      "evidence": "red: ./agent-test tests/gh-spawn-bound.test.mjs → exit 1, fail 1 incl 'the sweep refuses a gh timeout written in the module that declares an object or in one that imports it'; baseline: ./agent-test tests/gh-spawn-bound.test.mjs → exit 0, that test pass",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

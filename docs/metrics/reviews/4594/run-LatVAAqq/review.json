@@ -1,0 +1,310 @@
+{
+  "pr": 4594,
+  "head": "b45c36c0b9251a5c3ac6bc67c10672d322ae5535",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "types",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — printed ` M docs/metrics/tier-outcomes.tsv` and untracked docs/metrics/runs/2026-12-04T123540Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I only ran read-only git status there, so those paths are not mine."
+    },
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/tier-outcomes.tsv' and untracked docs/metrics/runs/2026-12-04T123540Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I did not create or touch these; they predate this review."
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/tier-outcomes.tsv' and '?? docs/metrics/runs/2026-12-04T123540Z/{closeout.json,ledger.md,phase0.json,plugin-version}'. I ran no write there; this is the controller checkout's own run-metrics output, not from this review."
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/tier-outcomes.tsv', '?? docs/metrics/runs/2026-12-04T123540Z/closeout.json', '?? docs/metrics/runs/2026-12-04T123540Z/ledger.md', '?? docs/metrics/runs/2026-12-04T123540Z/phase0.json', '?? docs/metrics/runs/2026-12-04T123540Z/plugin-version' (fleet run metrics output. This review wrote nothing there: it ran only reads, grep, ps, stat and `omp config get` with cwd set elsewhere)"
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/tier-outcomes.tsv', '?? docs/metrics/runs/2026-12-04T123540Z/{closeout.json,ledger.md,phase0.json,plugin-version}'. None of these are mine: every command this pass ran either read or wrote only under the snapshot or simplify/. The paths are run-metrics artifacts dated 2026-12-04, which is before this dispatch."
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/tier-outcomes.tsv' and untracked docs/metrics/runs/2026-12-04T123540Z/{closeout.json,ledger.md,phase0.json,plugin-version}; I never wrote there (my only access was this read-only status), so they predate or come from other agents."
+    }
+  ],
+  "counts": {
+    "survived": 2,
+    "refuted": 0,
+    "unverified": 16,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4594/run-LatVAAqq/snapshot-b45c36c0",
+  "survived": [
+    {
+      "severity": "important",
+      "file": "docs/research/external-assumptions/prose.md",
+      "line": 174,
+      "claim": "Row 124 says `modelRoles.slow|task|smol` is 'the one session-wide, OPERATOR-SET, install-time-only precondition' and quotes the README as 'One install-time precondition, operator-set: ...'. The diff makes that false: README and CONTEXT.md now say two, and the quoted README sentence no longer exists.",
+      "evidence": "sed -n 174p in the snapshot shows the row. grep -rInE 'the (one|only|sole) (session-wide|operator-set|install)' finds it. The diff changes README to 'Two install-time preconditions, operator-set.' and asserts doesNotMatch /One install-time precondition/ in tests/fleet-tick-prose.test.mjs.",
+      "suggested_fix": "Reword row 124 to cover both settings, add `task.maxRecursionDepth` and ADR 0040, and update the quoted README text.",
+      "dimension": "comments",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Snapshot prose.md:174 still says modelRoles is 'the one session-wide, OPERATOR-SET, install-time-only precondition' and quotes README 'One install-time precondition, operator-set: ...'. Snapshot README.md:19 now reads 'Two install-time preconditions, operator-set. The first: ...'; the diff removes the quoted sentence and the new test asserts doesNotMatch /One install-time precondition/. Verified by sed/grep on the snapshot (no suite run needed). CWD-AUDIT: not run (only read-only commands in /Users/chris/dev/fleet-plugin, nothing written)."
+        },
+        {
+          "refuted": false,
+          "reason": "Read-only check of the snapshot and diff; I did not run the test suite or build a measuring copy. prose.md:174 (row 124) still says 'the one session-wide, OPERATOR-SET, install-time-only precondition' and quotes README as 'One install-time precondition, operator-set: ...'. The snapshot README.md:19 now reads 'Two install-time preconditions, operator-set. The first: ...', so the quoted sentence no longer exists. The diff's file list (truncated) does not include prose.md, so nothing updates the row. I did not open CONTEXT.md line 396 or the test assertion; those come from the claim. CWD-AUDIT: not run — bash was unusable; cwd /Users/chris/dev/fleet-plugin, only reads there, nothing written."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "docs/requirements.md",
+      "line": 43,
+      "claim": "requirements.md §1.3 says `modelRoles.slow/.task/.smol` is 'the only install-time setting the fleet needs'. After the diff, `task.maxRecursionDepth` >= 2 is a second one, enforced by Phase 0, so 'only' is false.",
+      "evidence": "sed -n 36,52p docs/requirements.md shows the bullet under 'Settings (ADR 0011, 0014, 0021)'. The diff does not touch this file.",
+      "suggested_fix": "Add a `task.maxRecursionDepth >= 2` bullet citing ADR 0040 and drop 'the only'. Optionally update 'Check: the tier check in README's Installation section'.",
+      "dimension": "comments",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Snapshot docs/requirements.md:43 reads 'the only install-time setting the fleet needs'. The diff adds a second install-time precondition, task.maxRecursionDepth >= 2, enforced by a phase-0 step, and its own text says 'The Install-time precondition is now two settings'. The diff has no `diff --git` entry for requirements.md, so the stale 'only' stands. Checks were a bounded read of the snapshot and greps of the diff; I ran no tests or mutations. The bash tool errored on every call, so I did not run the measure-copy script. CWD-AUDIT: not run (bash unavailable)."
+        },
+        {
+          "refuted": false,
+          "reason": "Read the snapshot's docs/requirements.md: the Settings bullet says 'modelRoles.slow, .task, .smol: set to real models — the only install-time setting the fleet needs'. The file has no mention of recursion. The diff touches README, ADR 0040, phase0.mjs and others, but not requirements.md. The ADR title shows Phase 0 gates on task.maxRecursionDepth >= 2, so 'only' is now false and nothing else corrects it. I ran no tests (the claim is a doc claim). The shell tool was broken, so I read files through eval. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/tier-outcomes.tsv' and untracked docs/metrics/runs/2026-12-04T123540Z/{closeout.json,ledger.md,phase0.json,plugin-version}. This is pre-existing controller state; I only ran read-only git status."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/tier-roles.mjs",
+      "line": 225,
+      "claim": "The refusal and NEED name only fleet-review-runner as the agent that breaks below depth 2, but fleet-fix-applier (`spawns: task`, dispatched by the controller at depth 1 and spawning its refuters at depth 2) is cut off by the same setting. The ADR's 'The fleet nests controller, runner, specialist only' therefore undercounts the depth-2 spawners. The threshold of 2 is still right, so the gate behaves correctly, but the wording misleads.",
+      "evidence": "`grep -n '^spawns:' plugin/agents/*.md` in snapshot → fleet-fix-applier.agent.md:5 `spawns: task` and fleet-review-runner.agent.md:5. Live roster shows fix-pr-4593 → fix-pr-4593.RefuteU0..U8 (depth-2 children of a fix-applier). omp 19.4.9 binary: `$ve` refuses when `!Xb(maxDepth, taskDepth)`, and Xb ≡ `max < 0 || depth < max`, so a depth-1 applier needs max ≥ 2.",
+      "suggested_fix": "Name the fix-applier's refuters in the consequence string, ADR 0040 Context/Alternatives, phase-0.md and README (e.g. 'fleet-review-runner and fleet-fix-applier cannot spawn their specialists/refuters').",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/skills/run-team/references/phase-0.md",
+      "line": 675,
+      "claim": "The SKILL.md sentence moved to keep the byte budget ('a `carried` line is a live token to reconcile first') now sits under the `prior: dead` bullet. There `carried` carries nothing: rotation after a dead run carries no row forward. Its own bullet, `prior: ancestor`, is the next one. The `report #<n>` half fits where it landed. The `carried` half reads as attached to the wrong case.",
+      "evidence": "sed -n 655,690p phase-0.md: the moved lines 675-677 end the `prior: dead` bullet, and line 678 starts `prior: ancestor — … carried lists every live token rotate carried`. tests/skill-budget.test.mjs has a SKILL.md byte ceiling, so moving text out is justified (step 0 is 42 lines, far under its 60-line cap, so the line cap was not the reason).",
+      "suggested_fix": "Put the `carried` clause in the `prior: ancestor` bullet, or before the list, where it covers both.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/phase0.mjs",
+      "line": 979,
+      "claim": "Once recursion-depth is `ok`, a resumed phase 0 within the same run carries it as 'ok (done earlier in this run)' and does not re-read it. That is the same staleness ADR 0040 gives as its reason for rejecting a preflight check. An omp upgrade mid-run, the exact event (19.4.0) that flipped the default to 1, goes unseen until the next rotation. Only `alarm` is exempt from the carry.",
+      "evidence": "phase0.mjs L977-981: `const was = resumed && name !== \"alarm\" ? previous.steps[name] : undefined; receipt.steps[name] = was?.status === \"ok\" ? was : {pending}`, and L990-993 skip ok steps. omp binary changelog string: '19.4.0 … `task.maxRecursionDepth` now defaults to `1`'.",
+      "suggested_fix": "Treat recursion-depth like `alarm` (never carry its ok), since the read is cheap, or note in the ADR that the pass is fixed for the run.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "claim": "[INFERENCE] The gate reads the merged on-disk value through a fresh `omp config get` subprocess. That value can differ from what a long-lived controller session enforces. On this machine `omp config get task.maxRecursionDepth --json` answers 1 (config.yml has no such key; the 19.4.9 binary declares `default: 1`), yet this review runs as a depth-2 child of review-pr-4594, and fix-pr-4593 spawned RefuteU0..U8. At this HEAD, phase 0 would hold a session that nests to depth 2 without trouble, probably because the controller process predates the upgrade.",
+      "evidence": "Ran in copy: `node probe-live.mjs` → `{\"ok\":true,\"value\":1}` and a verdict of ok:false. `omp config get` from copy, snapshot and /tmp all → value 1. `grep -A6 '^task' ~/.omp/agent/config.yml` → no maxRecursionDepth. Binary grep: `id: \"task.maxRecursionDepth\", protocolDefault: [\"rpc\",\"acp\"], type: \"number\", default: 1`. `ps` shows several long-lived omp processes started from Nov 1 to Dec 8. I did not determine which one is Main.",
+      "suggested_fix": "Mention in ADR 0040 / phase-0.md that the check reads the config value, not the running session's in-memory value, and that a session started under an older omp, or before `omp config set`, may differ.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/tier-roles.mjs",
+      "line": 229,
+      "claim": "An unreadable read (e.g. omp missing from PATH, a timeout, or no `--json` support) prints the same `NEED raise-recursion-depth — set task.maxRecursionDepth to 2 or more` advice as a low value, which points the maintainer at the wrong fix. The ADR explicitly marks this behavior as a default open to veto.",
+      "evidence": "Probe in copy: recursionDepthVerdict({read:{ok:false, why:'omp config get x failed: spawnSync omp ENOENT'}}) → lines[1] = 'NEED raise-recursion-depth — set task.maxRecursionDepth to 2 or more once in omp config …'.",
+      "suggested_fix": "Optional: word the NEED for the unreadable case as 'make `omp config get task.maxRecursionDepth --json` answer, then …', or keep it as is per ADR item 3.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/phase0.mjs",
+      "line": 177,
+      "claim": "The new recursion-depth step reads `omp config get` with no timeout, so a hung omp blocks phase 0 indefinitely with no failed step, no NEED and no output.",
+      "evidence": "A fake omp that sleeps 8s then answers {\"value\":2} made readOmpConfigValue(\"task.maxRecursionDepth\") return only after 8.5s, so it waits for however long omp takes. readOmpConfigValue accepts `{timeout}` and throws `did not answer in N ms`, which recursionDepthVerdict would word as `unreadable`. ticket-router.mjs:1228 passes OMP_READ_TIMEOUT_MS (10s) for the same read. The existing tier-roles step runs omp the same untimed way, so this is not a regression, but the new gate is a hold gate.",
+      "suggested_fix": "Call readOmpConfigValue(RECURSION_DEPTH_KEY, { timeout: 10_000 }), like ticket-router, so a hang becomes a worded failed step.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/tier-roles.mjs",
+      "line": 229,
+      "claim": "When omp cannot be run at all (ENOENT, non-zero exit, non-JSON output), the step fails and attaches `NEED raise-recursion-depth — set ... to 2 or more`, which points the maintainer at the setting when the fault is that it could not be read. The failure is not swallowed: the head line names the cause.",
+      "evidence": "Probe with no omp on PATH: head line `task.maxRecursionDepth unreadable (omp config get task.maxRecursionDepth --json failed: spawnSync omp ENOENT), so it cannot be certified at least 2 — ...`, followed by the same NEED raise-recursion-depth line as for a value of 1. Exit-1-with-no-stderr, non-JSON stdout, empty stdout and array stdout all took the same path with an accurate head line.",
+      "suggested_fix": "Optional: use a distinct NEED token (e.g. `NEED read-recursion-depth`) or word the NEED line differently for unreadable reads. It does hold the run correctly.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/tier-roles.mjs",
+      "line": 224,
+      "claim": "No fault-hiding found in the new code. Every probed bad input (string \"2\", missing value, null, 1e400, non-JSON, empty output, array, ENOENT) fails the step with a named cause. The only try/catch is the new `recursionDepth()`, which wraps just the read and keeps `e.message`. No existing try block grew.",
+      "evidence": "All 10 stubbed probes returned ok:false with a cause-naming head line and the NEED line. 2.0 parsed as integer 2 and passes (JSON has no distinct float). The installed omp binary documents `-1` as `Unlimited` and default 1, which matches the negative=ok rule, and the live `omp config get task.maxRecursionDepth --json` returns value 1.",
+      "suggested_fix": "None.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "claim": "No surviving mutants found: every mutation of the PR's changed source and prose was killed by a test that names the recursion-depth behaviour.",
+      "evidence": "red: ./agent-test tests/tier-roles.test.mjs → exit 1, fail 1 incl 'recursionDepthVerdict: 0 refuses the same way' (for c<=0); baseline: ./agent-test tests/tier-roles.test.mjs → exit 0, 128 pass, that test pass. red: ./agent-test tests/phase0.test.mjs → exit 1, fail 1 incl 'recursion-depth: an unreadable value fails the step straight after tier-roles, exits 3 and prints the NEED' (catch-branch mutant); baseline: same command → exit 0, 142 pass. red: ./agent-test tests/phase0-receipt.test.mjs tests/fleet-tick-prose.test.mjs tests/run-team-drivers-prose.test.mjs → exit 1, fail 1 incl 'phase 0 prose names the recursion-depth step, its refusal, its NEED and that the fleet never writes the setting' (SKILL.md edit); baseline: same command → exit 0, 82 pass",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/phase0.mjs",
+      "line": 177,
+      "claim": "The `read` argument of recursionDepthVerdict is an ad-hoc `{ok:true,value}|{ok:false,why}` shape that is neither named nor constructed in one place. phase0.recursionDepth hand-builds it, and tier-roles.readMaxConcurrency builds the same shape separately.",
+      "evidence": "Read phase0.mjs:177-186 (`read = {ok:true,value:readOmpConfigValue(KEY)}` in try, `{ok:false,why:e.message}` in catch) and tier-roles.mjs:410-416 (readMaxConcurrency, identical construction). The two constructors are separate copies, so nothing enforces that they agree. A one-line `JSDoc @typedef` or a shared `readResult(fn)` helper in tier-roles.mjs would make the contract single-sourced.",
+      "suggested_fix": "Export one helper, e.g. `tryRead(fn)`, from tier-roles.mjs returning `{ok,value}|{ok,why}`. Use it in both readMaxConcurrency and recursionDepth.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/tier-roles.mjs",
+      "line": 229,
+      "claim": "The `!read.ok` branch of recursionDepthVerdict calls `read.why.replace(...)` unguarded. A caller that supplies `why` as a non-string, for example `e.message` of a thrown non-Error, would TypeError inside the gate instead of refusing.",
+      "evidence": "Read tier-roles.mjs line 229 in the diff (`read.why.replace(/\\s+/g, \" \")`) and phase0.mjs:182 (`why: e.message`). readOmpJson appears to throw Errors, so this is unlikely in practice. I did not execute it, hence suggestion.",
+      "suggested_fix": "Use `String(read.why)` before `.replace`, or have the shared constructor coerce `why` to a string.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/tier-roles.mjs",
+      "line": 212,
+      "claim": "The invariant 'the gate threshold equals the minimum nesting depth' lives in MIN_RECURSION_DEPTH, but the number 2 is also hard-coded in the prose, ADR, README, CONTEXT.md and the SKILL.md sentence. Prose tests pin those literals, so a change to the constant would not propagate and would only fail the tests by accident.",
+      "evidence": "Read the diff. Tests pin `\"...below 2: report its NEED\"`, `\"2 or more\"` and `\"omp config set task.maxRecursionDepth 2\"` as literals. The verdict tests also hard-code `2` in NEED_RAISE, rather than deriving it from MIN_RECURSION_DEPTH, which is not imported by the tests. Documented, not derived. Low impact because the nesting depth is a fixed architecture fact (ADR 0040 'Requiring more than 2' rejected).",
+      "suggested_fix": "Accept as is, or import MIN_RECURSION_DEPTH in tests so a constant change fails at one visible place.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/phase0-receipt.mjs",
+      "line": 25,
+      "claim": "The invariant that STEP_NAMES order equals the STEPS table in phase0.mjs, and that recursion-depth sits directly after tier-roles, is enforced only by tests and not by construction. STEPS is a separate object literal, so a step could be added to one and omitted from the other.",
+      "evidence": "Read the diff. Both lists were edited by hand (phase0-receipt.mjs:25 and phase0.mjs:727). Existing tests cover this: phase0.test.mjs STEPS/NAMES and receipt.test `STEP_NAMES.indexOf('recursion-depth') === indexOf('tier-roles')+1`. This PR keeps them in sync, so it is not a defect.",
+      "suggested_fix": "None required.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/phase0.mjs",
+      "line": 401,
+      "claim": "phase0's new `recursionDepth()` repeats, almost line for line, the try/catch that turns a read into a result: `{ ok: true, value }` on success, `{ ok: false, why: e.message }` on a throw. `readMaxConcurrency` in tier-roles.mjs:409-415 already does exactly this, so the same read-result shape now has two hand-written producers.",
+      "evidence": "Read snapshot phase0.mjs:401-410 (let read; try { read = { ok: true, value: readOmpConfigValue(RECURSION_DEPTH_KEY) } } catch (e) { read = { ok: false, why: e.message } }) and tier-roles.mjs:409-415 (the same try/catch shape). In the measuring copy I added `export function readSetting(readValue) { try { return { ok: true, value: readValue() }; } catch (e) { return { ok: false, why: e.message }; } }` to tier-roles.mjs. I changed readMaxConcurrency to `return readSetting(() => (path === null ? readOmpConfigValue(\"task.maxConcurrency\") : JSON.parse(readFileSync(path, \"utf8\"))));` and changed phase0's body to `const v = recursionDepthVerdict({ read: readSetting(() => readOmpConfigValue(RECURSION_DEPTH_KEY)) }); return v.ok ? ok(v.line) : failed(v.lines.join(\"\\n\"));`. Then `node --test tests/tier-roles.test.mjs tests/phase0.test.mjs tests/phase0-receipt.test.mjs tests/run-team-drivers-prose.test.mjs` → EXIT=0, tests 312, pass 312, fail 0.",
+      "suggested_fix": "Export one `readSetting(readValue)` helper from tier-roles.mjs that returns `{ ok, value }` or `{ ok: false, why }`. Have both readMaxConcurrency and phase0's recursionDepth call it, so recursionDepth becomes two lines with no `let`.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/tier-roles.mjs",
+      "line": 379,
+      "claim": "recursionDepthVerdict copies two formatting expressions from semaphoreNotice instead of sharing them: the whitespace collapse `read.why.replace(/\\s+/g, \" \").trim()` and the value rendering `c === undefined ? \"no value\" : JSON.stringify(c)`. Each now appears twice in the file, so the two gates' wording of an unreadable or wrong-typed value can drift apart.",
+      "evidence": "`grep -rn 'replace(/\\s+/g, \" \").trim()' plugin/scripts` → tier-roles.mjs:350 and :379 (review-core.mjs:586 already names this `const oneLine = (s) => s.replace(/\\s+/g, \" \").trim();`). `grep -rn '\"no value\"' plugin/scripts` → tier-roles.mjs:352 and :381. In the measuring copy I added module-level `const oneLine = (s) => s.replace(/\\s+/g, \" \").trim();` and `const shown = (v) => (v === undefined ? \"no value\" : JSON.stringify(v));` and used them at all four sites. The four targeted test files then passed: 312/312, EXIT=0. That includes the tests asserting the exact one-line `unreadable (… boom second line)` text and the `got \"2\"` / `got no value` / `got null` text.",
+      "suggested_fix": "Add `const oneLine = (s) => s.replace(/\\s+/g, \" \").trim();` and `const shown = (v) => (v === undefined ? \"no value\" : JSON.stringify(v));` once in tier-roles.mjs. Then write `unreadable(oneLine(read.why))` / `(got ${shown(c)})` in semaphoreNotice and `unreadable (${oneLine(read.why)})` / `(got ${shown(c)})` in recursionDepthVerdict.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/tier-roles.mjs",
+      "line": 362,
+      "claim": "`MIN_RECURSION_DEPTH` is exported, but no module or test imports it: only tier-roles.mjs itself uses it. The `export` widens the module's surface for no consumer.",
+      "evidence": "`grep -rn 'MIN_RECURSION_DEPTH' --exclude-dir=node_modules .` in the snapshot → only tier-roles.mjs lines 362, 366, 376, 379, 381, 383, 384. phase0.mjs imports only RECURSION_DEPTH_KEY, readOmpConfigValue and recursionDepthVerdict, and tests/tier-roles.test.mjs imports recursionDepthVerdict but not the constant. In the measuring copy I changed the line to `const MIN_RECURSION_DEPTH = 2;`. The tier-roles, phase0, phase0-receipt and run-team-drivers-prose tests then passed: 312/312, EXIT=0.",
+      "suggested_fix": "`const MIN_RECURSION_DEPTH = 2;` (drop `export`). Keep `export const RECURSION_DEPTH_KEY`, which phase0.mjs imports.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

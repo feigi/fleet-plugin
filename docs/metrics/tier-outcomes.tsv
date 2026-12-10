@@ -1916,3 +1916,15 @@
 2026-11-30	4546	4530		task-high	yes	no	review run-BVjIsAIp at f7cfbe8, record dispositions-fix-pr-4546.json: no finding stands	light			
 2026-11-30	4543	4477		task-high	yes	no	review run-PfirQ2TN at a5e47e7, record dispositions-fix-pr-4543.json: no finding stands	light			
 2026-11-30	4553	4535		task-high	no	no	review run-z8SHgBA3 at d5b6c1c, record dispositions-fix-pr-4553.json: survived[0] unmet "`coreWorktreeOf` reads only `<common>/config`. When a submodule has `extensions.worktreeConfig` on, which `git sparse-checkout` turns on by itself, git moves `core.worktree` into `<common>/config.worktree`. For such a submodule `mainCheckoutDirFromGitCommonDir` falls back to `dirname()` and again returns `<super>/.git/modules`, the exact bug #4535 reports."; none: survived[1] defect-outside-acceptance, survived[2] defect-outside-acceptance, survived[3] defect-outside-acceptance, survived[4] defect-outside-acceptance, survived[5] defect-outside-acceptance, survived[6] not-the-implementers-text	heavy			
+2026-12-04	4561	4548		task-high	yes	no	review run-9oIiK3PM at ee9bc71, record dispositions-fix-pr-4561.json: no finding stands	light			
+2026-12-04	4563	4547		task-high	yes	no	review run-OYiMNAHo at 0edc404, record dispositions-fix-pr-4563.json: no finding stands	light			
+2026-12-04	4562	4551		task-high	yes	no	review run-wMASDMMt at 3c13383, record dispositions-fix-pr-4562.json: no finding stands	light			
+2026-12-04	4560	4559		task-high	yes	no	review run-fPKslkuq at 2a570ab, record dispositions-fix-pr-4560.json: none: survived[0] defect-outside-acceptance	light			
+2026-12-09	4586	4564		task-medium	yes	no	review run-4jishYiT at 41999e5, record dispositions-fix-pr-4586.json: no finding stands				
+2026-12-09	4591	4581		task-high	yes	no	review run-iDGOUJGw at 83e5071, record dispositions-fix-pr-4591.json: no finding stands	light			
+2026-12-09	4593	4583		task-high	yes	no	review run-ijGgsrZj at 07629bd, record dispositions-fix-pr-4593.json: none: survived[0] not-the-implementers-text	heavy			
+2026-12-09	4592	4582		task-high	yes	no	review run-AziKhST3 at 87426af, record dispositions-fix-pr-4592.json: none: survived[0] not-the-implementers-text, survived[1] not-the-implementers-text	light			
+2026-12-09	4594	4585		task-high	yes	no	review run-LatVAAqq at b45c36c, record dispositions-fix-pr-4594.json: none: survived[0] not-the-implementers-text, survived[1] not-the-implementers-text	heavy			
+2026-12-09	4604	4596		task-high	yes	no	review run-ebPZ1UK1 at 312d44a, record dispositions-fix-pr-4604.json: none: survived[0] defect-outside-acceptance	light			
+2026-12-09	4606	4587		task-medium	yes	no	review run-1lmYX80X at ec6cca3, record dispositions-fix-pr-4606.json: no finding stands	light			
+2026-12-09	4605	4595		task-high	yes	yes	review run-IRTR5PVl at f3e4ec7, record dispositions-fix-pr-4605.json: survived[0] false-claim "The new `applied` assertions check what the preload logs, not what the real spawn receives, so a preload that logs the scaled timeout but passes the unscaled one to the real spawnSync still passes; the test's stated purpose ('the scale reached the real spawns') is not enforced."				
