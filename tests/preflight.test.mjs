@@ -27,17 +27,13 @@ const git = (cwd, ...args) => {
 };
 
 // A repository every check passes against: an `origin` with an `origin/main`,
-// `.worktrees/` and `.fleet/` ignored, and a workflow named CI.
-function fixture({ allowMerge = "true", rulesets = ["main"], ci = "name: CI\n" } = {}) {
+// and `.worktrees/` and `.fleet/` ignored.
+function fixture({ allowMerge = "true", rulesets = ["main"] } = {}) {
   const root = realpathSync(tempDir("preflight-"));
   const ws = join(root, "ws");
   mkdirSync(ws);
   git(ws, "init", "-q");
   writeFileSync(join(ws, ".gitignore"), ".worktrees/\n.fleet/\n");
-  if (ci !== null) {
-    mkdirSync(join(ws, ".github", "workflows"), { recursive: true });
-    writeFileSync(join(ws, ".github", "workflows", "ci.yml"), ci);
-  }
   git(ws, "add", "-A");
   git(ws, "commit", "-qm", "init");
   git(ws, "remote", "add", "origin", join(root, "origin.git"));
@@ -131,15 +127,27 @@ test("a binary that does not answer fails by its own name", () => {
   assert.match(r.stdout, /^PREFLIGHT FAILED: binary:jq$/m);
 });
 
-test("no workflow named CI warns, still passes, and still writes the marker", () => {
-  for (const ci of [null, "name: Build\n"]) {
-    const f = fixture({ ci });
+test("no check reads the repository's workflows: a repo with none, or none named CI, gets no workflow row at all", () => {
+  assert.deepEqual(CHECKS.filter((c) => /workflow/.test(c.name)), []);
+  for (const files of [{}, { "build.yml": "name: Build\n" }]) {
+    const f = fixture();
+    mkdirSync(join(f.ws, ".github", "workflows"), { recursive: true });
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(f.ws, ".github", "workflows", name), text);
     const r = cli(f);
     assert.equal(r.status, 0, r.stdout + r.stderr);
-    assert.match(r.stdout, /^WARN ci-workflow: /m);
+    assert.doesNotMatch(r.stdout, /ci-workflow|WARN/);
     assert.match(r.stdout, /^PREFLIGHT OK/m);
     assert.ok(existsSync(f.marker));
   }
+});
+
+test("a row marked warn reports a miss as WARN, still passes, and still writes the marker", () => {
+  const f = fixture();
+  const checks = [{ name: "optional", argv: ["sh", "-c", "exit 1"], warn: true }, { name: "needed", argv: ["true"] }];
+  const r = runPreflight({ cwd: f.ws, env: f.env, checks });
+  assert.deepEqual(r.failed, []);
+  assert.deepEqual(r.results.map((x) => [x.name, x.warn, x.ok]), [["optional", true, false], ["needed", false, true]]);
+  assert.ok(existsSync(f.marker));
 });
 
 test("run from a linked worktree, the checks run at the main checkout and the marker lands in its .fleet/", () => {
@@ -194,14 +202,13 @@ test("any argument is refused with exit 2 before any check runs", () => {
 });
 
 test("a marker that cannot be written exits 2 naming the path, after printing every row and leaving no temp file", () => {
-  const f = fixture({ ci: null });
+  const f = fixture();
   mkdirSync(f.marker, { recursive: true });
   writeFileSync(join(f.marker, "occupied"), "");
   const r = cli(f);
   assert.equal(r.status, 2, r.stdout + r.stderr);
   assert.match(r.stderr, /cannot write .*preflight\.json/);
   assert.match(r.stdout, /^ok binary:node$/m);
-  assert.match(r.stdout, /^WARN ci-workflow: /m);
   assert.doesNotMatch(r.stdout, /^PREFLIGHT OK/m);
   assert.deepEqual(readdirSync(join(f.ws, ".fleet")).filter((n) => n.endsWith(".tmp")), []);
 });
@@ -221,20 +228,6 @@ test("a ~/ argv element with HOME unset is reported as not run, never resolved a
   const r = runPreflight({ cwd: g.ws, env: noHome, checks });
   assert.deepEqual(r.failed, ["resolver"]);
   assert.match(r.results[0].why, /HOME is not set/);
-});
-
-test("the ci-workflow row reads a workflow's name the way ci-state does", () => {
-  const row = CHECKS.filter((c) => c.name === "ci-workflow");
-  const okOf = (ci) => {
-    const f = fixture({ ci });
-    return runPreflight({ cwd: f.ws, env: f.env, checks: row }).results[0].ok;
-  };
-  for (const ci of ["name: CI\n", 'name: "CI"\n', "name: 'CI'\n", "name: CI # main pipeline\n", "name:CI\n"]) {
-    assert.equal(okOf(ci), true, JSON.stringify(ci));
-  }
-  for (const ci of ["name: Build\n", "name: CI Build\n", "name: CI#1\n", null]) {
-    assert.equal(okOf(ci), false, JSON.stringify(ci));
-  }
 });
 
 test("a value is matched whole after trimming, and the probe's environment carries no ambient git variables", () => {

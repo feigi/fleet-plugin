@@ -26,7 +26,7 @@ const RUN_MERGE_BOT = Pin.file(join(REPO, "commands", "run-merge-bot.md"));
 // string the source no longer emits. Captures the template's literal head only —
 // everything before the `${missing…}` interpolation, which no document can contain.
 const CI_STATE = readFileSync(join(import.meta.dirname, "..", "plugin", "scripts", "ci-state.mjs"), "utf8");
-const ABSENT_REASON = (CI_STATE.match(/reasons\.push\(`([^`$]+)\$\{missing\./) ?? [])[1];
+const ABSENT_REASON = (CI_STATE.match(/note\(`([^`$]+)\$\{absent\./) ?? [])[1];
 
 // Each claim is ONE contiguous span (prose-pin.mjs's convention), because
 // keywords bound only by the slice were not enough: with the `pending`

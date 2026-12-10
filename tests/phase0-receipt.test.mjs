@@ -8,7 +8,7 @@ import { MERGE_DEFAULT, OBJECTIVE_DEFAULT, mergingOf, objectiveFromReceipt, read
 import { OBJECTIVES } from "../plugin/scripts/ledger-grammar.mjs";
 import { gitEnv } from "../plugin/scripts/git-env.mjs";
 
-const STEPS = ["alarm", "branch", "fast-forward", "pin", "baseline", "labels", "preflight", "ruleset", "tier-roles", "recursion-depth", "metrics",
+const STEPS = ["alarm", "branch", "fast-forward", "pin", "baseline", "labels", "ci-workflows", "preflight", "ruleset", "tier-roles", "recursion-depth", "metrics",
   "cockpit", "rotate", "catch-up", "reclaim", "evict", "recipe", "fold-in", "stranded", "shortlist"];
 const receipt = ({ run = 5, session = "/s/run", steps = {}, ...rest } = {}) => ({
   run, session, scratch: "/scratch", ...rest,

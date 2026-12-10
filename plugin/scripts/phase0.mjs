@@ -3,7 +3,6 @@
 //
 //   phase0.mjs [--session <dir>] [--in-flight n] [--objective cost|speed] [--baseline-cell <cell>]
 //              [--merge | --no-merge] [--spend-dir <dir>]
-//              [--workflow <name> | --declare-no-ci]
 //
 // The session directory is `--session`, else `PI_ARTIFACTS_DIR`, which omp
 // exports to its Python eval kernel and the processes that kernel starts (the
@@ -51,6 +50,16 @@
 //                 an exit 3 that printed no question payload — a `certain`
 //                 record and at least one `uncertain` entry, each a record
 //                 naming its `role` — fail the step with ensure's own words.
+//   ci-workflows  `ci-workflows.mjs ensure`, the CI selector step: which workflow
+//                 files gate pull requests. Exit 0 is ok, its last output line
+//                 the selection ensure printed. Exit 3 is pending, the question
+//                 payload as one JSON line and then `NEED answer-ci-workflows`;
+//                 nothing after it runs, the pre-flight included, until the
+//                 selection is written with `ci-workflows.mjs set`. Any other
+//                 exit (2: no repository, `git fetch origin` failed, or
+//                 origin/main could not be read) and an exit 3 that printed no
+//                 question payload — a `candidates` list, each a record
+//                 naming its `path` — fail the step with ensure's own words.
 //   preflight     `preflight.mjs`. A non-zero exit fails the step; the FAIL, WARN
 //                 and PREFLIGHT lines of an exit 1 are printed.
 //   ruleset       `.github/scripts/apply-ruleset.sh --check`, when the workspace
@@ -217,14 +226,9 @@
 // session alone.
 //
 // A step that fails stops the script; so does a pending one — nothing after
-// the Label map may run before it is written, nothing after the recipe before
-// it is proven, and the shortlist waits for the stranded claims. The steps
-// after it stay `pending` in the receipt.
-//
-// `--workflow` and `--declare-no-ci` name how a repository without a workflow
-// called CI runs. `preflight.mjs` takes no arguments, so they are not passed
-// to it: they are checked against each other here and recorded in the
-// `preflight` step's output.
+// the Label map or the CI selector may run before they are written, nothing
+// after the recipe before it is proven, and the shortlist waits for the
+// stranded claims. The steps after it stay `pending` in the receipt.
 //
 // A `session <dir> (from --session|PI_ARTIFACTS_DIR)` line first on stdout,
 // then one `phase0: <step>: <status> …` line per step, a step's further
@@ -372,7 +376,25 @@ function labels({ cwd }) {
   return { status: "pending", output: [JSON.stringify(payload), "NEED answer-label-map"].join("\n") };
 }
 
-function preflight({ cwd, ci }) {
+function ciWorkflows({ cwd }) {
+  const r = node("ci-workflows.mjs", ["ensure"], { cwd });
+  if (r.status === 0) return ok(`ci-workflows.mjs ensure: ${lines(r.stdout).at(-1) ?? "no output"}`);
+  if (r.status !== 3) return failed(withText(`ci-workflows.mjs ensure ${r.how}`, r));
+  // The payload is the controller's question, read off the step's output, so
+  // it travels as one line, as the Label map's does.
+  let payload;
+  try {
+    payload = JSON.parse(r.stdout);
+  } catch {
+    payload = null;
+  }
+  const question = isRecord(payload) && Array.isArray(payload.candidates) && payload.candidates.length > 0 &&
+    payload.candidates.every((entry) => isRecord(entry) && typeof entry.path === "string");
+  if (!question) return failed(withText(`ci-workflows.mjs ensure ${r.how} printed no question payload`, r));
+  return { status: "pending", output: [JSON.stringify(payload), "NEED answer-ci-workflows"].join("\n") };
+}
+
+function preflight({ cwd }) {
   const r = node("preflight.mjs", [], { cwd });
   if (r.status !== 0) {
     // Exit 1 is a row that failed, and its FAIL, WARN and PREFLIGHT lines are
@@ -382,7 +404,7 @@ function preflight({ cwd, ci }) {
     const keep = fails.length > 0 ? fails : lines(r.text);
     return failed([`preflight.mjs ${r.how}`, ...keep].join("\n"));
   }
-  return ok([`preflight.mjs passed (${lines(r.stdout).at(-1) ?? "no output"})`, ...(ci === null ? [] : [ci])].join("\n"));
+  return ok(`preflight.mjs passed (${lines(r.stdout).at(-1) ?? "no output"})`);
 }
 
 function ruleset({ cwd }) {
@@ -724,7 +746,7 @@ function alarm({ fleetDir }) {
 }
 
 const STEPS = {
-  "alarm": alarm, "branch": branch, "fast-forward": fastForward, "pin": pin, "baseline": baseline, "labels": labels,
+  "alarm": alarm, "branch": branch, "fast-forward": fastForward, "pin": pin, "baseline": baseline, "labels": labels, "ci-workflows": ciWorkflows,
   "preflight": preflight, "ruleset": ruleset, "tier-roles": tierRoles, "recursion-depth": recursionDepth, "metrics": metrics, "cockpit": cockpit, "rotate": rotate,
   "catch-up": catchUp, "reclaim": reclaim, "evict": evict, "recipe": recipe, "fold-in": foldIn, "stranded": stranded, "shortlist": shortlist,
 };
@@ -835,7 +857,7 @@ function main() {
   const F = defineFlags(die, {
     flags: {
       session: "value", "in-flight": "value", objective: "value", "baseline-cell": "value", merge: "bool", "no-merge": "bool",
-      "spend-dir": "value", workflow: "value", "declare-no-ci": "bool",
+      "spend-dir": "value",
     },
   });
   F.sweep();
@@ -876,8 +898,6 @@ function main() {
   if (named !== null && !OBJECTIVES.includes(named)) die(`--objective needs ${OBJECTIVES.join(" or ")}, got ${named}`);
   if (F.has("merge") && F.has("no-merge")) die("--merge and --no-merge are alternatives, not a pair");
   const mergeNamed = F.has("no-merge") ? false : F.has("merge") ? true : null;
-  if (F.has("declare-no-ci") && !absent("workflow")) die("--workflow and --declare-no-ci are alternatives, not a pair");
-  const ci = F.has("declare-no-ci") ? "CI: declared absent (--declare-no-ci)" : absent("workflow") ? null : `CI: workflow ${F.arg("workflow")} (--workflow)`;
   const spendDir = absent("spend-dir") ? null : resolve(F.arg("spend-dir"));
 
   let fleetDir;
@@ -982,7 +1002,7 @@ function main() {
     receipt.steps[name] = was?.status === "ok" ? was : { status: "pending", at: now, output: "not run" };
   }
 
-  const ctx = { cwd, fleetDir, held, receipt, receiptPath, scratch, spendDir, ci };
+  const ctx = { cwd, fleetDir, held, receipt, receiptPath, scratch, spendDir };
   const say = (line) => process.stdout.write(`${line}\n`);
   say(`session ${session} (from ${source})`);
   say(`baseline cell ${baseline.cell} (from ${baseline.source})`);

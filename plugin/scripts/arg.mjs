@@ -247,6 +247,27 @@ export function makeArg(die) {
   };
 }
 
+// A value flag that may be given more than once: every occurrence's value, in
+// argv order, `[]` when the flag is absent. Each occurrence is held to the
+// rule arg() holds the first to, so a repeat that is bare, blank or a `--flag`
+// refuses, and the `--flag=value` spelling refuses as arg() has it, never read
+// as the flag being absent.
+export function makeArgs(die) {
+  return function args(name) {
+    if (hasEqualsForm(name)) die(`--${name} needs a space-separated value, not --${name}=`);
+    const values = [];
+    const argv = process.argv;
+    for (let i = 0; i < argv.length; i++) {
+      if (argv[i] !== `--${name}`) continue;
+      const value = argv[i + 1];
+      if (isFlagLike(value)) die(`--${name} needs a value`);
+      values.push(value);
+      i++;
+    }
+    return values;
+  };
+}
+
 // A boolean flag written --name=value must refuse, not read as
 // absent — same fail-open class as arg()'s `=` guard above, but
 // boolean-specific wording: there is no value to take, so "needs a
@@ -592,6 +613,7 @@ export function defineFlags(die, { flags: table, positionals = [] }) {
     }
   }
   const rawArg = makeArg(die);
+  const rawArgs = makeArgs(die);
   const rawHas = makeHas(die);
   const expect = (name, kind) => {
     const declared = Object.hasOwn(flags, name) ? flags[name] : undefined;
@@ -602,6 +624,10 @@ export function defineFlags(die, { flags: table, positionals = [] }) {
     arg(name) {
       expect(name, "value");
       return rawArg(name);
+    },
+    args(name) {
+      expect(name, "value");
+      return rawArgs(name);
     },
     numArg(name) {
       expect(name, "value");

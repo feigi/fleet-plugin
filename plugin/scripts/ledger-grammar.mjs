@@ -258,6 +258,27 @@ export function rowNums(text) {
 export const REVIEW = /^review=(?<kind>wf|member):(?<name>[^=\s]+)(?<failed>=failed)?$/;
 export const REVIEWED = /^reviewed=([0-9a-fA-F]{7,40}):(\d+)\/(\d+)\/(\d+):(run-[A-Za-z0-9]{8})$/;
 
+// A PR's CI reading is one row token per run the CI selector's workflow files
+// bound to the PR's head: `ci=<workflow file>:<event>:<run id>:<attempt>:<conclusion>`,
+// the file as its basename (`test.yml`), the event as the run list names it
+// (`pull_request`, `push`, …), the conclusion `-` while the run is in
+// progress. A row carries several, one per file and event, and a rerun
+// writes a new token beside the old. ciToken() builds the one spelling the
+// watcher writes; CI_TOKEN reads it back, its groups named for the fields.
+export const CI_TOKEN = /^ci=(?<file>[^\s:]+):(?<event>[A-Za-z0-9_-]+):(?<run>\d+):(?<attempt>\d+):(?<conclusion>[A-Za-z0-9_-]+)$/;
+
+/**
+ * The row token of one run of ci-state.mjs's `runs[]`, or null when the entry
+ * binds none (no run id) or a field cannot be written as the token's word.
+ * An unfinished run's conclusion (`""` or null) and a run with no event read
+ * as `-`.
+ */
+export function ciToken(run) {
+  const word = (value) => (value === null || value === undefined || value === "" ? "-" : String(value));
+  const tok = `ci=${word(run?.workflowFile)}:${word(run?.event)}:${word(run?.runId)}:${word(run?.attempt)}:${word(run?.conclusion)}`;
+  return run?.workflowFile && run?.runId !== null && run?.runId !== undefined && CI_TOKEN.test(tok) ? tok : null;
+}
+
 // The stream a row belongs to: its PR, else its key.
 const streamId = (text) => rowNums(text).pr ?? text.split(/\s/)[0];
 

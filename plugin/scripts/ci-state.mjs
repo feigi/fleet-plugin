@@ -14,23 +14,24 @@
 import { execFileSync } from "node:child_process";
 import { gitEnv } from "./git-env.mjs";
 import { makeDie, defineFlags, writeAll, ghBudget } from "./arg.mjs";
+import { FleetDirUnresolvable } from "./fleet-dir.mjs";
+import { CiWorkflowsUnreadable, readCiWorkflows } from "./ci-workflows.mjs";
 
 const NAME = "ci-state";
 
 // die()/arg()/numArg()/has() shared with the other fleet scripts — see
 // arg.mjs for the fail-open and pipe-safety rationale.
-// `base`/`workflow`/`workflow-file` below all fall back with `||`, so a
+// `base` below falls back with `||`, so a
 // trailing `--base` (nothing after it) used to read as omitted and silently
 // compare against the DEFAULT base — `ci-state.mjs --pr 5 --base` gave a
 // real, wrong verdict at exit 0/1 with no refusal, reached here because THIS
 // is the verdict the fleet gates on. die() also has to survive --quiet,
 // which is the mode the controller's CI Monitor polls in.
 const die = makeDie(NAME);
-const { arg, numArg, has, sweep, stray } = defineFlags(die, {
+const { arg, args, numArg, has, sweep, stray } = defineFlags(die, {
   flags: {
     pr: "value",
     base: "value",
-    workflow: "value",
     "workflow-file": "value",
     "declare-no-ci": "bool",
     quiet: "bool",
@@ -80,7 +81,7 @@ const RATE_LIMITED = /rate limit|abuse detection/i;
 //
 // Absence is what a direct reader needs: `merge-gate.mjs` gates every merge
 // on this payload's own fields — `verdict`, `behind`, `missing`, the per-job
-// conclusions, and `prHead == runHeadSha` — and an absent `missing` refuses
+// conclusions, and each run's `runHeadSha` against `prHead` — and an absent `missing` refuses
 // that gate where an empty array would have told it nothing was missing.
 // board-gather.mjs is not that reader — it takes exit 2 as a failed read whatever
 // was printed on the way out, and carries its previous CI value for the PR
@@ -283,13 +284,12 @@ const saw = (obj, key) => {
 const pr = numArg("pr");
 if (pr === null) {
   die(
-    "usage: ci-state.mjs --pr <number> [--base main] [--workflow CI] " +
-      "[--workflow-file <path>] [--declare-no-ci] [--quiet]",
+    "usage: ci-state.mjs --pr <number> [--base main] " +
+      "[--workflow-file <path>]… [--declare-no-ci] [--quiet]",
   );
 }
 
 const base = arg("base") || "main";
-const workflow = arg("workflow") || "CI";
 // --declare-no-ci is the caller's opt-out, never inferred: without it, a repo
 // with no workflow file yields verdict=no-ci but still exits non-zero,
 // so absence never silently reads as pass. Fits the argv-flag surface every
@@ -311,7 +311,7 @@ const declareNoCi = has("declare-no-ci");
 // the flag actually given wrong. Immediately above the sweep, not higher, so
 // it cannot take the `--declare-no-ci=` refusal off the boolean guard that
 // words it better.
-const workflowFileArg = arg("workflow-file");
+const workflowFiles = args("workflow-file");
 
 sweep();
 
@@ -340,19 +340,25 @@ function tryRun(cmd, args) {
 const WORKFLOWS_DIR = ".github/workflows";
 
 // `--workflow-file` names a repo-relative path, read at both commits like a
-// discovered one. It is split into the directory read and the entry picked
-// out of it, so it travels the same tree shape discovery does. A path that
-// could leave the repository, or that names no directory, is refused before
-// any read.
+// selected one, and may be given more than once. Each is split into the
+// directory read and the entry picked out of it, so it travels the same tree
+// shape the cache's selection does; the files named together live in one
+// directory, because one tree is read per commit. A path that could leave the
+// repository, or that names no directory, is refused before any read.
 let wfDir = WORKFLOWS_DIR;
-let wfEntry = null;
-if (workflowFileArg) {
-  const segs = workflowFileArg.replace(/^(?:\.\/)+/, "").split("/");
-  if (workflowFileArg.startsWith("/") || segs.length < 2 || segs.some((s) => s === "" || s === "." || s === "..")) {
-    die(`--workflow-file takes a repo-relative path such as ${WORKFLOWS_DIR}/ci.yml, read at the PR's head and base commits — got '${workflowFileArg}'`);
+const flagEntries = [];
+for (const given of workflowFiles) {
+  const segs = given.replace(/^(?:\.\/)+/, "").split("/");
+  if (given.startsWith("/") || segs.length < 2 || segs.some((s) => s === "" || s === "." || s === "..")) {
+    die(`--workflow-file takes a repo-relative path such as ${WORKFLOWS_DIR}/ci.yml, read at the PR's head and base commits — got '${given}'`);
   }
-  wfEntry = segs.pop();
-  wfDir = segs.join("/");
+  const entry = segs.pop();
+  const dir = segs.join("/");
+  if (flagEntries.length > 0 && dir !== wfDir) {
+    die(`--workflow-file names files in two directories (${wfDir}, ${dir}) — the files named together are read from one directory`);
+  }
+  wfDir = dir;
+  if (!flagEntries.includes(entry)) flagEntries.push(entry);
 }
 
 // --- The repository and its host -------------------------------------------
@@ -528,81 +534,108 @@ const blobText = (entry) => {
   return isObject(o) && o.__typename === "Blob" && typeof o.text === "string" && o.isTruncated === false ? o.text : null;
 };
 
-// The CI workflow in one commit's tree: `{ path, text }`, or null ONLY where
-// that commit genuinely has none — no workflows directory (GitHub's NOT_FOUND
-// for that path, see graphql()), a directory holding no YAML at all, or
-// (explicit route) no entry at the named path. Every other
-// outcome is die() (exit 2, "could not be answered"): the path not a
-// directory, a YAML blob that cannot be read whole, two files sharing the
-// workflow's name. Absence must be established, never inferred from a read
-// that failed: a repo whose CI is merely misconfigured must never read as one
-// with no CI.
-//
-// `side` settles the remaining case, YAML present but none of it carrying the
-// workflow's name. At the base that is a --workflow/--workflow-file mismatch,
-// not an absence — saying "no CI configured" of a directory full of workflows
-// is false, and under --declare-no-ci it would exit 0 for a repo whose CI was
-// never looked at. At the head it is a PR that removed or renamed its CI
-// workflow, which contributes no jobs of its own.
-function findWorkflow(tree, side) {
-  if (tree === null) return null;
+// A commit's workflow directory as its tree entries: `[]` ONLY where that
+// commit genuinely has none — no workflows directory (GitHub's NOT_FOUND for
+// that path, see graphql()). Every other outcome is die() (exit 2, "could not
+// be answered"): the path not a directory, an entry that is no object.
+// Absence must be established, never inferred from a read that failed: a repo
+// whose CI is merely misconfigured must never read as one with no CI.
+function entriesOf(tree, side) {
+  if (tree === null) return [];
   if (!isObject(tree) || tree.__typename !== "Tree" || !Array.isArray(tree.entries) || tree.entries.some((e) => !isObject(e))) {
     die(`${wfDir} at the ${side} commit is not a readable directory (got ${cut(JSON.stringify(tree) ?? "nothing")})`);
   }
-  if (wfEntry !== null) {
-    const entry = tree.entries.find((e) => e.name === wfEntry);
-    if (!entry) return null;
-    const text = blobText(entry);
-    if (text === null) die(`cannot read ${wfDir}/${wfEntry} at the ${side} commit — not a file whose text came back whole`);
-    return { path: `${wfDir}/${wfEntry}`, text };
-  }
-  const yamls = tree.entries
-    .filter((e) => e.type === "blob" && /\.ya?ml$/.test(String(e.name)))
-    .map((e) => ({ name: e.name, path: `${wfDir}/${e.name}`, text: blobText(e) }));
-  const unreadable = yamls.filter((y) => y.text === null).map((y) => y.path);
-  if (unreadable.length) {
-    die(`cannot read ${unreadable.join(", ")} at the ${side} commit — the text came back absent, binary or truncated, so which workflow it is cannot be settled`);
-  }
-  const candidates = [];
-  for (const e of yamls) {
-    // Top-level `name:` only (column 0) — a job's own `name:` step is indented
-    // and expectedJobs() below already treats that as a different concern. The
-    // optional ` #…` tail is a YAML comment, not part of the name: without it
-    // `name: CI  # main pipeline` parsed as a workflow called `CI  # main
-    // pipeline`, so a correctly configured repo reported no-ci. ` #` with the
-    // space is what makes it a comment in YAML, so `name: CI#1` stays `CI#1`.
-    const m = e.text.match(/^name:\s*(.+?)(?:\s+#.*)?\s*$/m);
-    const name = m ? m[1].replace(/^['"]|['"]$/g, "") : null;
-    if (name === workflow) candidates.push({ path: e.path, text: e.text });
-  }
-  if (candidates.length > 1) {
-    die(
-      `${candidates.length} workflow files under ${wfDir}/ at the ${side} commit are named '${workflow}' (${candidates.map((c) => c.path).join(", ")}) — pass --workflow-file to pick one`,
-    );
-  }
-  if (candidates.length === 1) return candidates[0];
-  if (yamls.length && side === "base") {
-    die(
-      `${yamls.length} workflow file(s) under ${wfDir}/ at the ${side} commit (${yamls.map((e) => e.name).join(", ")}), none named '${workflow}' — pass --workflow <name> or --workflow-file <path>`,
-    );
-  }
-  return null;
+  return tree.entries;
 }
 
-// Whether the repo has CI at all is the base's to say: a PR adding a repo's
-// first CI workflow still reads no-ci until that workflow is on the base.
-const baseWf = findWorkflow(baseTree, "base");
-if (baseWf === null && wfEntry !== null) {
-  die(`${wfDir}/${wfEntry} does not exist at the base commit ${baseOid} — an explicit --workflow-file is never read as no CI`);
+const isYaml = (e) => e.type === "blob" && /\.ya?ml$/.test(String(e.name));
+
+// One named file of a commit's entries: `{ path, text }`, or null where that
+// commit has no entry of that name. An entry whose text did not come back
+// whole is die(): a truncated text is not a shorter workflow, and its job set
+// must never be derived from half a file.
+function workflowAt(entries, name, side) {
+  const entry = entries.find((e) => e.name === name);
+  if (!entry) return null;
+  const text = blobText(entry);
+  if (text === null) die(`cannot read ${wfDir}/${name} at the ${side} commit — not a file whose text came back whole`);
+  return { path: `${wfDir}/${name}`, text };
 }
-// No workflows at all, so this repo has no CI configured for ci-state to read.
-// That is its own verdict (`no-ci`), never the exit code reserved for "the
-// question could not be answered" — every way of failing to READ a workflow
-// (a path that is not a directory, a blob not read whole, a malformed file)
-// dies with exit 2 instead, above or via expectedJobs() below.
-const noCi = baseWf === null;
-if (noCi) {
+
+// The base branch's TIP directory, which the cache's candidates are compared
+// against. It is the tip, not the PR's base commit: a PR cut before a workflow
+// was added is not refused while the cache is current. The first reply already
+// carries it, so the check costs no call.
+function tipEntries() {
+  if (!isObject(baseTip) || !Object.hasOwn(baseTip, "file")) {
+    die(`the base branch's tip carries no read of ${wfDir}, so the cache's candidates cannot be compared with it`);
+  }
+  return entriesOf(dirAt(baseTip, "base tip", TIP_DIR, prRead.notFound), "base tip");
+}
+
+// --- Which workflow files to judge ------------------------------------------
+// Whether the repo has CI at all is the base's to say: a PR adding a repo's
+// first workflow still reads no-ci until that workflow is on the base. In this
+// order:
+//   1. No `--workflow-file` and no workflow YAML at the PR's base commit:
+//      `no-ci`, whatever the cache holds. A `--workflow-file` naming a file the
+//      base lacks is never no CI: exit 2, as is every way of failing to READ a
+//      workflow (a directory that is not one, a blob not read whole).
+//   2. `--workflow-file`, repeatable: those files.
+//   3. Otherwise the cache's `selected`, once the cache's `candidates` equal
+//      the workflow YAML at the base tip. A cache-selected file the PR's base
+//      commit lacks is a PR cut before the file was added: it contributes no
+//      expected jobs, because whether CI exists is decided at the base, and the
+//      PR is judged on the selected files its base has. Nothing rebases a PR
+//      before it is labelled, so refusing it would stall it; after its rebase
+//      the merge bot's read sees the current base, where that file's jobs are
+//      expected.
+//   4. Otherwise exit 2, naming `ci-workflows.mjs ensure`, which writes the
+//      cache.
+const baseEntries = entriesOf(baseTree, "base");
+const baseYamls = baseEntries.filter(isYaml).map((e) => e.name);
+let noCi = false;
+let selector = null;
+let files = [];
+if (flagEntries.length > 0) {
+  selector = "flag";
+  for (const entry of flagEntries) {
+    if (!baseEntries.some((e) => e.name === entry)) {
+      die(`${wfDir}/${entry} does not exist at the base commit ${baseOid} — an explicit --workflow-file is never read as no CI`);
+    }
+  }
+  files = flagEntries;
+} else if (baseYamls.length === 0) {
+  // No workflows at all, so this repo has no CI configured for ci-state to read.
+  // That is its own verdict (`no-ci`), never the exit code reserved for "the
+  // question could not be answered".
+  noCi = true;
   vlog(`    no workflow files under ${WORKFLOWS_DIR}/ at the base commit — no-ci verdict`);
+} else {
+  selector = "cache";
+  let cache;
+  try {
+    cache = readCiWorkflows();
+  } catch (e) {
+    if (e instanceof FleetDirUnresolvable || e instanceof CiWorkflowsUnreadable) {
+      die(`${e.message} — with workflow files at the base commit and no --workflow-file, the cache's selection says which to judge`);
+    }
+    throw e;
+  }
+  const atTip = tipEntries().filter(isYaml).map((e) => `${WORKFLOWS_DIR}/${e.name}`).sort();
+  const cached = [...cache.candidates].sort();
+  if (atTip.length !== cached.length || atTip.some((p, i) => p !== cached[i])) {
+    die(
+      `the cache's candidates (${cached.join(", ") || "none"}) differ from the workflow files at the base tip (${atTip.join(", ") || "none"}) — the selection was made for another set: run \`ci-workflows.mjs ensure\`, the CI selector step`,
+    );
+  }
+  const selectedNames = cache.selected.map((p) => p.slice(WORKFLOWS_DIR.length + 1));
+  files = selectedNames.filter((n) => baseYamls.includes(n));
+  const absent = selectedNames.filter((n) => !baseYamls.includes(n));
+  if (absent.length) vlog(`    selected but absent at the base commit ${baseOid}, so contributing no expected jobs: ${absent.join(", ")}`);
+  if (files.length === 0) {
+    die(`none of the selected workflow files (${cache.selected.join(", ")}) exists at the base commit ${baseOid} — the PR was cut before them, and there is no workflow of the base to judge it on`);
+  }
 }
 
 // --- Expected jobs ----------------------------------------------------------
@@ -724,12 +757,7 @@ const reasons = [];
 let jobs = [];
 let missing = [];
 let dropped = [];
-let runId = null;
-let attempt = null;
-let runHeadSha = null;
-let status = null;
-let conclusion = null;
-
+const runs = [];
 if (noCi) {
   reasons.push(
     declareNoCi
@@ -740,22 +768,23 @@ if (noCi) {
   // Derived here rather than above the no-ci fork: the job sets are read on
   // this arm alone. Kept as this arm's first statements — expectedJobs()
   // refuses on an underivable workflow at either commit, and that refusal
-  // belongs before the run query rather than after it.
-  const baseJobs = expectedJobs(baseWf.text, `${baseWf.path} at the base commit`);
-  const headWf = findWorkflow(dirAt(prRead.repo.head, "head", HEAD_DIR, prRead.notFound), "head");
-  const headJobs = headWf === null ? [] : expectedJobs(headWf.text, `${headWf.path} at the head commit`);
-  const droppedByHead = baseJobs.filter((j) => !headJobs.includes(j));
-  vlog(`    head jobs (${headJobs.length}): ${headJobs.join(", ") || `none — no '${workflow}' workflow at the head`}`);
-  if (droppedByHead.length) vlog(`    dropped by the head (${droppedByHead.length}): ${droppedByHead.join(", ")} — still expected where a base rule requires them`);
-  const runs = runJson(
-    "gh",
-    ["run", "list", "--branch", branch, "--workflow", workflow, "--limit", "30", "--json", "databaseId,headSha,status,conclusion,event,createdAt"],
-    (v) => {
-      if (!Array.isArray(v)) return "expected an array of runs";
-      const bad = v.findIndex((r) => !isObject(r));
-      return bad === -1 ? null : `run list row ${bad} is not an object`;
-    },
-  );
+  // belongs before any run query rather than after it. Per file: each file's
+  // expected jobs come from that file's own `jobs:` block.
+  const headEntries = entriesOf(dirAt(prRead.repo.head, "head", HEAD_DIR, prRead.notFound), "head");
+  const plan = files.map((name) => {
+    const baseWf = workflowAt(baseEntries, name, "base");
+    const baseJobs = expectedJobs(baseWf.text, `${baseWf.path} at the base commit`);
+    const headWf = workflowAt(headEntries, name, "head");
+    const headJobs = headWf === null ? [] : expectedJobs(headWf.text, `${headWf.path} at the head commit`);
+    const droppedByHead = baseJobs.filter((j) => !headJobs.includes(j));
+    vlog(`    ${name}: head jobs (${headJobs.length}): ${headJobs.join(", ") || "none — no such workflow at the head"}`);
+    if (droppedByHead.length) vlog(`    ${name}: dropped by the head (${droppedByHead.length}): ${droppedByHead.join(", ")} — still expected where a base rule requires them`);
+    return { name, headJobs, droppedByHead };
+  });
+  // The base rules, read the first time some file's dropped job is also absent
+  // from its run, and never again.
+  let requiredRead = null;
+  const requiredByBase = () => (requiredRead ??= requiredContexts(prInfo.baseRefName));
   const bySecond = (createdAt) => {
     // GitHub's createdAt is already whole-second precision; this guards
     // against any future sub-second drift silently hiding a genuine tie.
@@ -807,11 +836,26 @@ if (noCi) {
     // but the higher/most-recent id is 10.
     return Number(y.databaseId) - Number(x.databaseId);
   };
-  const matching = runs.filter((r) => r.headSha === prHead).sort(compareRuns);
-
-  if (matching.length === 0) {
-    reasons.push(`no ${workflow} run whose headSha equals the PR head ${prHead}`);
-  } else {
+  for (const f of plan) {
+    const note = (text) => reasons.push(`${f.name}: ${text}`);
+    const listed = runJson(
+      "gh",
+      ["run", "list", "--branch", branch, "--workflow", f.name, "--limit", "30", "--json", "databaseId,headSha,status,conclusion,event,createdAt"],
+      (v) => {
+        if (!Array.isArray(v)) return "expected an array of runs";
+        const bad = v.findIndex((r) => !isObject(r));
+        return bad === -1 ? null : `run list row ${bad} is not an object`;
+      },
+    );
+    const matching = listed.filter((r) => r.headSha === prHead).sort(compareRuns);
+    // One entry per judged file, a file with no run on the head included: its
+    // fields stay null, which says nothing was bound.
+    const entry = { workflowFile: f.name, event: null, runId: null, attempt: null, runHeadSha: null, status: null, conclusion: null };
+    runs.push(entry);
+    if (matching.length === 0) {
+      note(`no run whose headSha equals the PR head ${prHead}`);
+      continue;
+    }
     const chosen = matching[0];
     // A tie-break note is NOT pushed into `reasons` — reasons drives the
     // green/not-green verdict below, and disambiguating between otherwise-
@@ -829,15 +873,16 @@ if (noCi) {
         .join(", ");
       writeAll(
         2,
-        `${NAME}: run selection tie-break — ${tiedAtCreatedAt.length} runs share head ${prHead} and createdAt ${bySecond(chosen.createdAt)}; chose #${chosen.databaseId} (${chosen.status}/${chosen.conclusion ?? "null"}) over ${others}\n`,
+        `${NAME}: run selection tie-break — ${f.name}: ${tiedAtCreatedAt.length} runs share head ${prHead} and createdAt ${bySecond(chosen.createdAt)}; chose #${chosen.databaseId} (${chosen.status}/${chosen.conclusion ?? "null"}) over ${others}\n`,
       );
     }
-    runId = chosen.databaseId;
+    entry.runId = chosen.databaseId;
+    entry.event = chosen.event ?? null;
     // Re-query the run itself. The list's conclusion is a second read from a
     // different moment; the authoritative job list is this one.
     const view = runJson(
       "gh",
-      ["run", "view", String(runId), "--json", "jobs,attempt,status,conclusion,headSha"],
+      ["run", "view", String(entry.runId), "--json", "jobs,attempt,status,conclusion,headSha"],
       (v) => {
         if (!isObject(v)) return "expected an object";
         if (!Array.isArray(v.jobs)) return `jobs is not an array (${saw(v, "jobs")})`;
@@ -845,45 +890,48 @@ if (noCi) {
         return bad === -1 ? null : `job entry ${bad} is not an object`;
       },
     );
-    attempt = view.attempt;
-    runHeadSha = view.headSha;
-    status = view.status;
-    conclusion = view.conclusion;
-    jobs = view.jobs.map((j) => ({
+    entry.attempt = view.attempt;
+    entry.runHeadSha = view.headSha;
+    entry.status = view.status;
+    entry.conclusion = view.conclusion;
+    const fileJobs = view.jobs.map((j) => ({
+      workflowFile: f.name,
       name: j.name,
       status: j.status,
       conclusion: j.conclusion ?? null,
     }));
-    for (const j of jobs) vlog(`    ${j.name}: ${j.status}/${j.conclusion ?? "-"}`);
-    vlog(`    attempt=${attempt} runHeadSha=${runHeadSha} status=${status} conclusion=${conclusion}`);
+    jobs.push(...fileJobs);
+    for (const j of fileJobs) vlog(`    ${f.name}: ${j.name}: ${j.status}/${j.conclusion ?? "-"}`);
+    vlog(`    ${f.name}: event=${entry.event} attempt=${entry.attempt} runHeadSha=${entry.runHeadSha} status=${entry.status} conclusion=${entry.conclusion}`);
 
-    if (runHeadSha !== prHead) reasons.push(`run headSha ${runHeadSha} != PR head ${prHead}`);
-    if (status !== "completed") reasons.push(`run status is ${status}, not completed`);
+    if (entry.runHeadSha !== prHead) note(`run headSha ${entry.runHeadSha} != PR head ${prHead}`);
+    if (entry.status !== "completed") note(`run status is ${entry.status}, not completed`);
 
-    const present = new Set(jobs.map((j) => j.name));
+    const present = new Set(fileJobs.map((j) => j.name));
     // A job the head dropped and the run lacks is excused only where no base
     // rule still requires it, and only that case pays for reading the rules.
-    const absentDropped = droppedByHead.filter((j) => !present.has(j));
-    const required = absentDropped.length ? requiredContexts(prInfo.baseRefName) : new Set();
+    const absentDropped = f.droppedByHead.filter((j) => !present.has(j));
+    const required = absentDropped.length ? requiredByBase() : new Set();
     const stillRequired = absentDropped.filter((j) => required.has(j));
-    dropped = absentDropped.filter((j) => !required.has(j));
-    missing = [...headJobs.filter((e) => !present.has(e)), ...stillRequired];
+    dropped.push(...absentDropped.filter((j) => !required.has(j)).map((j) => `${f.name}:${j}`));
+    const absent = [...f.headJobs.filter((e) => !present.has(e)), ...stillRequired];
+    missing.push(...absent.map((j) => `${f.name}:${j}`));
     // An absent job reads as pending and is invisible in a checks summary. This is
     // the case a force-push creates: the run is cancelled, finished jobs keep their
     // conclusions, and the missing ones simply never appear.
-    if (missing.length) {
-      reasons.push(`expected jobs absent from the run: ${missing.map((j) => (stillRequired.includes(j) ? `${j} (dropped by the head's workflow, still required by the base ruleset)` : j)).join(", ")}`);
+    if (absent.length) {
+      note(`expected jobs absent from the run: ${absent.map((j) => (stillRequired.includes(j) ? `${j} (dropped by the head's workflow, still required by the base ruleset)` : j)).join(", ")}`);
     }
 
     // `skipped` is NOT `passed`. When the currency check fails, the heavy suites
     // report skipped — they did not execute.
-    for (const j of jobs) {
+    for (const j of fileJobs) {
       // `??` only falls through on null/undefined; gh reports an empty
       // string `""` for an in-progress job's conclusion (same shape as the
       // rank() tie-break bug above), so `??` alone
       // would print the unreadable "job check is , not success". `||`
       // treats the empty string as absent too and falls through to status.
-      if (j.conclusion !== "success") reasons.push(`job ${j.name} is ${j.conclusion || j.status}, not success`);
+      if (j.conclusion !== "success") note(`job ${j.name} is ${j.conclusion || j.status}, not success`);
     }
   }
 }
@@ -955,7 +1003,7 @@ writeAll(2, `\n${NAME}: verdict=${verdict}${reasons.length ? ` — ${reasons.joi
 // answers the same "nothing was read" question by omitting them rather than
 // emitting them empty; this is the no-ci arm agreeing with it, one
 // convention for both places in this file that never bind a run.
-const payload = { pr, branch, prHead, runId, attempt, runHeadSha, status, conclusion, behind, verdict, reasons };
+const payload = { pr, branch, prHead, selector, runs, behind, verdict, reasons };
 if (!quiet && !noCi) Object.assign(payload, { jobs, missing, dropped });
 writeAll(1, `${JSON.stringify(payload)}\n`);
 

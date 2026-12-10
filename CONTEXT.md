@@ -180,6 +180,16 @@ confirmed by the maintainer where derivation is uncertain, read by scripts and
 runbooks. Absent means "derive", never "infer".
 _Avoid_: label config, vocabulary file, alias, `labels.json` (as a term)
 
+**CI selector**:
+The fleet-state record (`.fleet/ci-workflows.json`) naming which workflow files gate
+the consumer's pull requests: its `candidates` (every `*.yml`/`*.yaml` file under
+`.github/workflows/` at `origin/main`, no trigger parsed) and the `selected` ones,
+at least one, confirmed by the maintainer unless a single candidate makes it
+obvious. `ci-state.mjs` judges a PR on the selected files and refuses when the
+candidates no longer match the base tip; `no-ci` means no workflow file at the
+base, never an empty selection (ADR 0041). Absent means "ask", never "infer".
+_Avoid_: CI config, workflow name, `ci-workflows.json` (as a term)
+
 **Valid green**:
 A test run that completed — the command returned on its own, with no signal and no
 timeout, deadline or kill having fired — with exit 0, `tests` above 0 and `cancelled` 0.
@@ -270,10 +280,10 @@ _Avoid_: false green, cosmetic green
 
 **Expected jobs**:
 The CI jobs a PR's bound run must carry for `ci-state.mjs` to read it green:
-**H ∪ (D ∩ required)**, where H is the job ids of the CI workflow at the PR's
+**H ∪ (D ∩ required)**, per selected workflow file, where H is the job ids of that file at the PR's
 head commit, B those at its base commit (`baseRefOid`), D = B − H the jobs the
 PR drops, and *required* every status-check context the base branch's rulesets
-or classic branch protection still require. Both workflows are read at those
+or classic branch protection still require. Both versions of a file are read at those
 commits, never from the caller's working tree. A PR may drop a job only once no
 human-owned rule still requires it; jobs it adds are covered because every job
 the run reports must succeed. Applies the **Merge gate** to the tooling (#2332).

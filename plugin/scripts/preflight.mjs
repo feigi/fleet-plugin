@@ -8,10 +8,8 @@
 // main checkout as its cwd. A row passes when its argv exits 0 and, where the
 // row says `want`, its stdout carries a line equal to that string — or, for
 // `want: NONEMPTY`, any non-blank line. A row marked `warn` reports a miss as a
-// WARN and passes: the CI-workflow row, because a repo without a workflow
-// named CI still runs, its workflow named per call (`ci-state.mjs
-// --workflow`) or declared absent (`--declare-no-ci`). Every other miss is a
-// FAIL. Every row runs, so one run names every failure, not the first.
+// WARN and passes; every other miss is a FAIL. Every row runs, so one run names
+// every failure, not the first.
 //
 // No row names a manifest, a lockfile or a test runner: the consumer's Install
 // step and Test entrypoint come from its Recipe, and the fleet keeps no table
@@ -52,12 +50,6 @@ const PROBE_TIMEOUT_MS = 60_000;
 const NAME = "preflight";
 const die = makeDie(NAME);
 
-// A workflow file whose top-level `name:` is CI, matched the way ci-state.mjs
-// reads a workflow's name: either quote style, and a trailing ` # comment` is
-// not part of the name. A plain `^name: *CI *$` would WARN for a repo
-// `--workflow CI` resolves without trouble.
-const CI_NAMED = String.raw`grep -lE "^name:[[:space:]]*[\"']?CI[\"']?([[:space:]]+#.*)?[[:space:]]*\$" .github/workflows/*.y*ml`;
-
 // A leading `~/` in an argv element is the user's home, expanded at run time
 // and hashed as written, so the hash does not change with the box.
 export const CHECKS = [
@@ -74,7 +66,6 @@ export const CHECKS = [
   { name: "fleet-ignored", argv: ["git", "check-ignore", "-q", ".fleet/probe"] },
   { name: "allow-merge-commit", argv: ["gh", "api", "repos/{owner}/{repo}", "--jq", ".allow_merge_commit"], want: "true" },
   { name: "ruleset", argv: ["gh", "api", "repos/{owner}/{repo}/rulesets", "--jq", ".[].name"], want: NONEMPTY },
-  { name: "ci-workflow", argv: ["sh", "-c", CI_NAMED], warn: true },
 ];
 
 /** sha256 over every row's name, argv, want and warn, in table order. */

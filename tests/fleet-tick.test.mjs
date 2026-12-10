@@ -2393,7 +2393,7 @@ printf '{"issue":%s,"taken":false,"hits":[],"unknown":[]}\\n' "$1"
 `;
 
 // phase0.mjs's steps, every one present as its receipt always carries them.
-const PHASE0_STEPS = ["alarm", "branch", "fast-forward", "pin", "baseline", "labels", "preflight", "ruleset", "tier-roles", "recursion-depth", "metrics",
+const PHASE0_STEPS = ["alarm", "branch", "fast-forward", "pin", "baseline", "labels", "ci-workflows", "preflight", "ruleset", "tier-roles", "recursion-depth", "metrics",
   "cockpit", "rotate", "catch-up", "reclaim", "evict", "recipe", "fold-in", "stranded", "shortlist"];
 // A receipt in phase0.mjs's shape with every step `ok`; `steps` overrides
 // individual steps.

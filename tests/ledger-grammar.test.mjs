@@ -998,3 +998,39 @@ test("a bare row still runs slow-high, whatever Baseline Cell routed the Pull: t
   assert.equal(expectedDefinition("impl-7"), "fleet-implementer-slow-high");
   assert.equal(expectedDefinition("impl-7 · cell=task-medium"), "fleet-implementer-task-medium");
 });
+
+test("ciToken writes one run as ci=<workflow file>:<event>:<run id>:<attempt>:<conclusion>, and CI_TOKEN reads each field back", async () => {
+  const { ciToken, CI_TOKEN } = await import("../plugin/scripts/ledger-grammar.mjs");
+  const run = { workflowFile: "test.yml", event: "pull_request", runId: 4242, attempt: 3, conclusion: "failure" };
+  assert.equal(ciToken(run), "ci=test.yml:pull_request:4242:3:failure");
+  assert.deepEqual({ ...CI_TOKEN.exec(ciToken(run)).groups }, { file: "test.yml", event: "pull_request", run: "4242", attempt: "3", conclusion: "failure" });
+  for (const unfinished of ["", null, undefined]) {
+    assert.equal(ciToken({ ...run, conclusion: unfinished }), "ci=test.yml:pull_request:4242:3:-", `conclusion ${JSON.stringify(unfinished)} is an in-progress run`);
+  }
+  assert.equal(ciToken({ ...run, event: null }), "ci=test.yml:-:4242:3:failure", "a run with no event reads as -");
+  // Two runs of one file under different events are two tokens, never one.
+  assert.notEqual(ciToken(run), ciToken({ ...run, event: "push" }));
+  // A file whose basename carries dots and dashes is still one field.
+  assert.equal(ciToken({ ...run, workflowFile: "build-and.test.yaml" }), "ci=build-and.test.yaml:pull_request:4242:3:failure");
+});
+
+test("ciToken declines a run that binds none and a field the token cannot carry, rather than writing a token the grammar cannot read", async () => {
+  const { ciToken } = await import("../plugin/scripts/ledger-grammar.mjs");
+  const run = { workflowFile: "test.yml", event: "push", runId: 7, attempt: 1, conclusion: "success" };
+  assert.notEqual(ciToken(run), null, "control: the whole run is accepted");
+  for (const [what, bad] of [
+    ["no run id", { runId: null }],
+    ["an undefined run id", { runId: undefined }],
+    ["a non-numeric run id", { runId: "abc" }],
+    ["no attempt", { attempt: null }],
+    ["no workflow file", { workflowFile: null }],
+    ["a workflow file with a colon", { workflowFile: "a:b.yml" }],
+    ["a workflow file with a space", { workflowFile: "a b.yml" }],
+    ["a conclusion of more than one word", { conclusion: "a b" }],
+    ["an event with a colon", { event: "a:b" }],
+  ]) {
+    assert.equal(ciToken({ ...run, ...bad }), null, what);
+  }
+  assert.equal(ciToken(null), null);
+  assert.equal(ciToken(undefined), null);
+});

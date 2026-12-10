@@ -180,7 +180,7 @@ test("the controller records the bound run identifier under a named field, not j
   const s = ciEdge();
   assert.match(
     s,
-    Pin.phrase('records it as `ci=<run-id>:<attempt>:<conclusion>`, not just "CI green"'),
+    Pin.phrase('records each as `ci=<workflow file>:<event>:<run-id>:<attempt>:<conclusion>`, not just "CI green"'),
     "the bullet no longer tells the controller to record the bound run identifier under a named field",
   );
   assert.match(

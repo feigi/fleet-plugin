@@ -116,6 +116,19 @@ case "$mode" in
 esac
 `);
 
+// What `ci-workflows.mjs show` prints, so the block can size its reserve by the
+// selected workflow files: $NFILES of them (one by default), or `fail` /
+// `garbage` / `empty` for a selection it cannot read.
+stub("ci-workflows.mjs", `#!/bin/sh
+case "$NFILES" in
+  fail) exit 1 ;;
+  garbage) echo 'not json' ;;
+  empty) echo '{"selected":[]}' ;;
+  *) n=\${NFILES:-1}; i=0; out=; while [ "$i" -lt "$n" ]; do out="$out\${out:+,}\\"f$i.yml\\""; i=$((i+1)); done
+     printf '{"selected":[%s]}\\n' "$out" ;;
+esac
+`);
+
 // Counted, never taken — the block's pacing is the thing under test and a real
 // 120s sleep would make the suite unrunnable.
 stub("sleep", `#!/bin/sh
@@ -128,6 +141,7 @@ assert.ok(BLOCK.includes(TICK_LOOP), `the block no longer opens with '${TICK_LOO
 function run(env, ticks, shell = "sh", { strict = false } = {}) {
   const harness = BLOCK
     .replace("~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run ci-state.mjs", "ci-state.mjs")
+    .replace("~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run ci-workflows.mjs", "ci-workflows.mjs")
     .replace(TICK_LOOP, `tick=0\nwhile tick=$((tick+1)); [ "$tick" -le ${ticks} ]; do`);
   const path = join(DIR, "harness.sh");
   // #1334: `strict` prefixes `set -eu` onto the harness so a regression to an
@@ -381,6 +395,32 @@ test("the reserve scales 4 per listed PR at every list size, not at one", () => 
     const out = run({ RL: String(rl), MODE: "empty", PRS: openPrs(n) }, 1);
     assert.equal(count(out, BUDGET), paused ? 1 : 0, `n=${n} rl=${rl}:\n${out}`);
     assert.equal(count(out, BLIND), paused ? 0 : n, `n=${n} rl=${rl}:\n${out}`);
+  }
+});
+
+test("the reserve scales with the selected workflow files: 4 per file per listed PR, at both gates", () => {
+  // Two files, five PRs: 200 + 2 * 4 * 5 = 240. One unit short pauses; the
+  // exact reserve polls — the single-file pair of boundaries is 219/220 above.
+  for (const [nfiles, rl, paused] of [[2, 239, true], [2, 240, false], [3, 259, true], [3, 260, false]]) {
+    const out = run({ NFILES: String(nfiles), RL: String(rl), MODE: "empty", PRS: openPrs(5) }, 1);
+    assert.equal(count(out, BUDGET), paused ? 1 : 0, `files=${nfiles} rl=${rl}:\n${out}`);
+    assert.equal(count(out, BLIND), paused ? 0 : 5, `files=${nfiles} rl=${rl}:\n${out}`);
+    const hidden = run({ NFILES: String(nfiles), HRL: String(rl), MODE: "empty", PRS: openPrs(5) }, 1);
+    assert.equal(count(hidden, "unreported Actions core REST bucket="), paused ? 1 : 0, `files=${nfiles} hrl=${rl}:\n${hidden}`);
+  }
+  const out = run({ NFILES: "2", RL: "239", MODE: "empty", PRS: openPrs(5) }, 1);
+  assert.ok(out.includes("core REST budget=239 < 240 needed for 5 PRs"), out);
+});
+
+test("a selection the block cannot read reserves for one file, and ci-state's own refusal speaks per PR", () => {
+  for (const nfiles of ["fail", "garbage", "empty", "0"]) {
+    const paused = run({ NFILES: nfiles, RL: "219", MODE: "empty", PRS: openPrs(5) }, 1);
+    assert.equal(count(paused, BUDGET), 1, `${nfiles}:\n${paused}`);
+    const polled = run({ NFILES: nfiles, RL: "220", MODE: "empty", PRS: openPrs(5) }, 1);
+    assert.equal(count(polled, BUDGET), 0, `${nfiles}:\n${polled}`);
+    assert.equal(count(polled, BLIND), 5, `${nfiles}:\n${polled}`);
+    const strict = run({ NFILES: nfiles, RL: "220", MODE: "empty", PRS: openPrs(5) }, 1, "sh", { strict: true });
+    assert.equal(count(strict, BLIND), 5, `${nfiles} under set -eu:\n${strict}`);
   }
 });
 

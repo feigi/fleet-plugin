@@ -42,9 +42,10 @@ and will act on it. Relay everything — reversals too — then dispatch.
 
 ## The finisher gate's tests, in full
 
-- **Monitor: CI run completes** → `fleet-event.mjs ci <pr>`, which binds the run
-  (`ci-state.mjs --pr <N>`) and **records it as
-  `ci=<run-id>:<attempt>:<conclusion>`, not just "CI green"** — in the
+- **Monitor: CI run completes** → `fleet-event.mjs ci <pr>`, which binds the runs
+  (`ci-state.mjs --pr <N>`) and **records each as
+  `ci=<workflow file>:<event>:<run-id>:<attempt>:<conclusion>`, not just "CI green"** — one
+  token per run in `runs[]`, in the
   ticket's ledger row, which outlives your context. The key is what the sibling
   bullet below turns on: it tells an edge already spent from one that never
   fired. The whole key, never the conclusion alone: **a
@@ -140,8 +141,8 @@ it. Passing it yourself is not a second opinion. Check the two facts it stands
 for instead:
 
 1. `ci-state.mjs` **without** the flag still reads `verdict: "no-ci"`. A repo
-   whose CI is merely misconfigured — workflow files present under other names,
-   or `.github/workflows/` not a directory — exits 2 there rather than reading no-ci,
+   whose CI is merely misconfigured — workflow files present with no selection
+   written for them (`ci-workflows.mjs ensure`), or `.github/workflows/` not a directory — exits 2 there rather than reading no-ci,
    so this is the check that separates real absence from misconfiguration, the
    case that must never ship silently.
 2. The reviewer's own final verdict reports a green `testCmd` run on the SHA it

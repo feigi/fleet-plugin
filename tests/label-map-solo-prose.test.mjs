@@ -78,7 +78,7 @@ test("/review-and-fix runs ensure standalone before step 1 and says a dispatched
   assert.match(preamble, Pin.phrase("it printed the question payload, whose `tableFile` is the path of the repository's triage-label table"));
   assert.match(preamble, Pin.phrase("(a role declared in the table but not in the tracker names `tableFile`)"));
   assert.match(preamble, Pin.phrase("After that second `ensure`, tell the maintainer to add or edit the role's row in the file `tableFile` names; never write that table yourself."));
-  assert.match(preamble, Pin.phrase("**Dispatched as a fix-applier, you never run `ensure` and never ask:**"));
+  assert.match(preamble, Pin.phrase("**Dispatched as a fix-applier, you never run either `ensure` and never ask:**"));
   // The derivation step is not a numbered step: the fix-applier's brief cites steps 2, 3 and 5 by number.
   assert.doesNotMatch(preamble, /^\d+\. /m, "the derivation step took a step number, which renumbers the steps the fix-applier brief cites");
 });

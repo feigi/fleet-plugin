@@ -662,7 +662,7 @@ const CHANGED = [
   ],
   [
     "Add `--in-flight <n>` when `$ARGUMENTS` gave one, `--plugin-checkout <dir>` when this workspace tracks no `plugin/…` of its own, `--spend-dir <dir>` to name the directory the cockpit's spend panel reads, and `--workflow <name>` or `--declare-no-ci` when the repository has no workflow named CI.",
-    "Add `--in-flight <n>`, `--objective <o>`, `--baseline-cell <c>` and `--merge` or `--no-merge` as `$ARGUMENTS` gave them, `--spend-dir <dir>` for the spend panel, and `--workflow <name>` or `--declare-no-ci` for no CI workflow.",
+    "Add `--in-flight <n>`, `--objective <o>`, `--baseline-cell <c>` and `--merge` or `--no-merge` as `$ARGUMENTS` gave them, `--spend-dir <dir>` for the spend panel.",
   ],
   // The instrument pin certifies the Install root, and phase 0 lost its
   // `--plugin-checkout` flag with the `--audit` it passed through (#3845).

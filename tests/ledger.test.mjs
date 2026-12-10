@@ -21,6 +21,7 @@ import { writeExecStub } from "./support/exec-stub.mjs";
 import { rendering } from "./support/rendered-brief.mjs";
 import { writeQueueGh } from "./support/queue-gh.mjs";
 import { seedLabelMap } from "./support/label-map-seed.mjs";
+import { CI_TOKEN } from "../plugin/scripts/ledger-grammar.mjs";
 
 const SCRIPT = fileURLToPath(new URL("../plugin/scripts/ledger.mjs", import.meta.url));
 // #155's fix resolves the ledger's own repository with a real `git`
@@ -3738,6 +3739,21 @@ test("token takes several tokens in one call and appends them in the order given
   const r = run("token", "5", "ci=2:1:failure", "held-behind:#3");
   assert.deepEqual(r.payload.added, ["ci=2:1:failure", "held-behind:#3"]);
   assert.deepEqual(rows(), [`${SETTLED_ROW} · ci=2:1:failure · held-behind:#3`]);
+});
+
+test("token carries several ci= tokens on one row, one per workflow file and event, and read round-trips each", (t) => {
+  const { run, rows } = tokenFixture(t, [SETTLED_ROW]);
+  const toks = ["ci=test.yml:pull_request:101:1:success", "ci=build.yml:push:102:2:-", "ci=test.yml:push:103:1:failure"];
+  const r = run("token", "5", ...toks);
+  assert.deepEqual(r.payload.added, toks);
+  assert.deepEqual(rows(), [[SETTLED_ROW, ...toks].join(" · ")]);
+  const back = rows()[0].split(" · ").filter((w) => CI_TOKEN.test(w)).map((w) => ({ ...CI_TOKEN.exec(w).groups }));
+  assert.deepEqual(back, [
+    { file: "test.yml", event: "pull_request", run: "101", attempt: "1", conclusion: "success" },
+    { file: "build.yml", event: "push", run: "102", attempt: "2", conclusion: "-" },
+    { file: "test.yml", event: "push", run: "103", attempt: "1", conclusion: "failure" },
+  ]);
+  assert.equal(run("token", "5", toks[1]).payload.added.length, 0, "a token the row carries is not written again");
 });
 
 test("token on a PR key lands on the ticket row once settle impl-N=PR#M has run, else on #M, created when absent", (t) => {

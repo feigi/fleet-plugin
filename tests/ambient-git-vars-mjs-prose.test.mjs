@@ -189,6 +189,12 @@ const COVERED_MJS = {
   // not move the label create". Its other git call is `fleetFile()`'s,
   // counted under fleet-dir.mjs.
   "label-map.mjs": 2,
+  // One `gitEnv()` for every git call `git()` makes (the work-tree probe, the
+  // fetch, the ref check, the tree listing, the blob read). Measured in
+  // ci-workflows.test.mjs, "an ambient GIT_DIR naming another repository does
+  // not change what ensure fetches or reads". Its other git call is
+  // `fleetFile()`'s, counted under fleet-dir.mjs.
+  "ci-workflows.mjs": 1,
   // TWO git-invoking primitives. `readInstruments()`'s `rev-parse
   // --git-common-dir` names the checkout instruments.sh is sent to audit. An
   // ambient GIT_DIR answers it for a DIFFERENT repository, so the gate would

@@ -150,19 +150,19 @@ Branch protection: repository ruleset on `main` ([ADR 0007](adr/0007-main-rulese
 - `integration_id: 15368` (GitHub Actions)
 
 ### 2.7 CI shape — HARD if present, SOFT if none
-- Exactly one workflow file under `.github/workflows/` with top-level `name: CI` (override per call with `--workflow <name>` / `--workflow-file <path>`)
-- Runs on `pull_request` (so a run exists with `headSha` = PR head)
+- One or more workflow files under `.github/workflows/` gate pull requests, under any names. Which ones is the **CI selector** (`.fleet/ci-workflows.json`, fleet state beside the Recipe cache and the Label map, ADR 0041), written by `ci-workflows.mjs ensure`: a repository with exactly one workflow file needs no answer, and with several the maintainer is asked once, shown each file's `name:`, `on:` block and job keys. Nothing is inferred from triggers. Phase 0 runs it next to the Label map step; override per call with `--workflow-file <path>` (repeatable)
+- Each selected file produces a run whose `headSha` = PR head (`pull_request`, or `push` for a file whose `pull_request` trigger skips the base branch)
 - Every job keyed at two-space indent, no job-level `name:` (API won't match display names)
-- Avoid `strategy.matrix` jobs in this workflow
+- Avoid `strategy.matrix` jobs in these workflows
 - Full cycle: ~5–6 minutes (wait budgets: 900–1000 s per watch, 15-minute merge-bot grace)
 - A pipeline slower than ~20 min reads as stuck and is reported, not merged
-- **No CI:** only if caller passes `--declare-no-ci`; merge bot gates on reviewer's suite run
-- A `.github/workflows/` with files but none named `CI` is **not** no-CI — it is exit 2 (misconfigured), never pass
+- **No CI:** `no-ci` means no workflow file at the PR's base commit; it exits 1 unless the caller passes `--declare-no-ci`, and the merge bot then gates on reviewer's suite run
+- Workflow files with no selection are **not** no-CI — it is exit 2 naming `ci-workflows.mjs ensure`, never pass; so is a selection whose candidates differ from the workflow files at the base tip: run `ensure` again after a workflow is added or removed
 
 Check:
 ```sh
-grep -l '^name: *CI *$' .github/workflows/*.y*ml
-awk '/^jobs:/{j=1;next} j&&/^[A-Za-z]/{exit} j&&/^    name:/{print "job-level name"}' .github/workflows/ci.yml
+ls .github/workflows/*.y*ml
+awk '/^jobs:/{j=1;next} j&&/^[A-Za-z]/{exit} j&&/^    name:/{print "job-level name"}' .github/workflows/*.y*ml
 ```
 
 ---

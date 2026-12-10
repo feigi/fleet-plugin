@@ -47,20 +47,19 @@ const REFS = [{ number: 4000, url: "https://github.com/o/r/issues/4000", reposit
 const PR_VIEW = { labels: [{ name: "patch" }, { name: "ready-to-merge" }], reviewDecision: "APPROVED", headRefOid: PRE, body: "", url: PR_URL, closingIssuesReferences: REFS };
 
 // Shaped like ci-state.mjs's own payload (its `payload` literal, plus
-// `jobs`/`missing` outside --quiet), green at exit 0.
+// `jobs`/`missing` outside --quiet), green at exit 0: one `runs[]` entry per
+// selected workflow file.
+const RUN = { workflowFile: "ci.yml", event: "pull_request", runId: 7, attempt: 1, runHeadSha: PRE, status: "completed", conclusion: "success" };
 const CI_GREEN = {
   pr: 42,
   branch: "fix/42",
   prHead: PRE,
-  runId: 7,
-  attempt: 1,
-  runHeadSha: PRE,
-  status: "completed",
-  conclusion: "success",
+  selector: "cache",
+  runs: [RUN],
   behind: 0,
   verdict: "green",
   reasons: [],
-  jobs: [{ name: "check", status: "completed", conclusion: "success" }],
+  jobs: [{ workflowFile: "ci.yml", name: "check", status: "completed", conclusion: "success" }],
   missing: [],
 };
 const ci = (patch) => JSON.stringify({ ...CI_GREEN, ...patch });
@@ -331,11 +330,8 @@ test("no-ci verdict with the label present → 0, the arm that cleared visible i
       pr: 42,
       branch: "fix/42",
       prHead: PRE,
-      runId: null,
-      attempt: null,
-      runHeadSha: null,
-      status: null,
-      conclusion: null,
+      selector: null,
+      runs: [],
       behind: 0,
       verdict: "no-ci",
       reasons: ["no workflows configured under .github/workflows/ — --declare-no-ci passed, gating on the caller's verified suite run instead"],
@@ -755,7 +751,7 @@ test("a carried head is still decided by every other row, in the same order", (t
     ["changes-requested", { prView: prView({ reviewDecision: "CHANGES_REQUESTED" }) }],
     ["main-gain-removed:tests/gate.test.mjs", { mgOut: mg({ head: carried, hits: [HIT] }), mgExit: 1 }],
     ["ci:job check failed", { ciOut: ci({ ...onCarried, verdict: "not-green", reasons: ["job check failed"] }), ciExit: 1 }],
-    ["ci:no CI run", { ciOut: ci({ ...onCarried, runId: null, runHeadSha: null, verdict: "not-green", reasons: ["no CI run"] }), ciExit: 1 }],
+    ["ci:no CI run", { ciOut: ci({ ...onCarried, runs: [{ ...RUN, runId: null, runHeadSha: null }], verdict: "not-green", reasons: ["no CI run"] }), ciExit: 1 }],
     ["behind:3", { ciOut: ci({ ...onCarried, behind: 3 }) }],
   ];
   for (const [reason, opts] of rows) {
@@ -798,15 +794,20 @@ test("a third head at ci-state's read stays 1 head-moved-after-label, even when 
   assert.deepEqual(r.json.rebaseCarry, { labelled: fx.preHead, accepted: carried });
 });
 
-test("ci-state exit 1 (in progress, no conclusion) → 1 ci:<first reason>, runId and status carried for the wait", (t) => {
-  const reasons = ["run status is in_progress, not completed", "job check is in_progress, not success"];
+test("ci-state exit 1 (in progress, no conclusion) → 1 ci:<first reason>, every run echoed in ci.runs for the wait", (t) => {
+  const reasons = ["ci.yml: run status is in_progress, not completed", "ci.yml: job check is in_progress, not success"];
+  const runs = [{ ...RUN, status: "in_progress", conclusion: null }, { ...RUN, workflowFile: "lint.yml", runId: 8 }];
   const r = gate(t, {
-    ciOut: ci({ status: "in_progress", conclusion: null, verdict: "not-green", reasons }),
+    ciOut: ci({ runs, verdict: "not-green", reasons }),
     ciExit: 1,
   });
   assertRow(r, 1, "blocked", `ci:${reasons[0]}`);
-  assert.equal(r.json.ci.status, "in_progress");
-  assert.equal(r.json.ci.runId, 7);
+  assert.deepEqual(r.json.ci.runs, runs);
+});
+
+test("a ci-state payload with no runs array is unreadable, the old singular shape included", (t) => {
+  const { runs, ...noRuns } = CI_GREEN;
+  assertRow(gate(t, { ciOut: JSON.stringify({ ...noRuns, runId: 7 }) }), 2, "unknown", "ci-unreadable");
 });
 
 test("green with behind 3 → 1 behind:3", (t) => {

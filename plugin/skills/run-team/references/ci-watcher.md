@@ -19,6 +19,9 @@ pr_cap=200                                   # the open-PR read's --limit; gh st
 while :; do                                   # one tick
   rl=$(gh api rate_limit --jq '.resources.core.remaining' 2>/dev/null || echo ERR)
   case "$rl" in ''|*[!0-9]*) rl=ERR;; esac    # a non-numeric read is an outage, not a budget
+  nf=$(~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run ci-workflows.mjs show 2>/dev/null | jq -r '.selected | length' 2>/dev/null) || nf=
+  case "$nf" in ''|*[!0-9]*|0) nf=1;; esac    # an unreadable selection reads as one file: ci-state refuses it per PR below
+  per=$((4 * nf))                             # core REST units one PR's pass can spend: 4 per selected workflow file
   if [ "$rl" = ERR ] || [ "$rl" -lt 200 ]; then
     if [ -z "$budget_out" ]; then             # ONE global latch: a quota outage hits every PR
       echo "WATCHER DEGRADED: core REST budget=$rl — CI polling paused, silence is NOT green"
@@ -39,10 +42,11 @@ while :; do                                   # one tick
       fi
       # gh pr list is GraphQL, so $rl still holds. The pass is budgeted at 4 core
       # REST units per listed PR on top of the 200 floor.
+      # That 4 is per selected workflow file, so $per is what one PR can spend.
       # A shortfall here, or at the Actions-bucket gate below, pauses this tick's pass.
-      if [ "$rl" -lt $((200 + 4 * count)) ]; then
+      if [ "$rl" -lt $((200 + per * count)) ]; then
         if [ -z "$budget_out" ]; then
-          echo "WATCHER DEGRADED: core REST budget=$rl < $((200 + 4 * count)) needed for $count PRs — CI polling paused, silence is NOT green"
+          echo "WATCHER DEGRADED: core REST budget=$rl < $((200 + per * count)) needed for $count PRs — CI polling paused, silence is NOT green"
           budget_out=1
         fi
       else
@@ -54,9 +58,9 @@ while :; do                                   # one tick
         # while this one still pauses it.
         hrl=$(gh api -i 'repos/{owner}/{repo}/actions/workflows?per_page=1' 2>/dev/null | awk 'tolower($1)=="x-ratelimit-remaining:" {sub(/\r$/, "", $2); print $2; exit}')
         case "$hrl" in ''|*[!0-9]*) hrl=ERR;; esac # a missing header is an outage, not a budget
-        if [ "$hrl" = ERR ] || [ "$hrl" -lt $((200 + 4 * count)) ]; then
+        if [ "$hrl" = ERR ] || [ "$hrl" -lt $((200 + per * count)) ]; then
           if [ -z "$hidden_out" ]; then
-            need=; [ "$hrl" = ERR ] || need=" < $((200 + 4 * count)) needed for $count PRs" # an unreadable header has no amount to compare
+            need=; [ "$hrl" = ERR ] || need=" < $((200 + per * count)) needed for $count PRs" # an unreadable header has no amount to compare
             echo "WATCHER DEGRADED: unreported Actions core REST bucket=$hrl$need — CI polling paused, silence is NOT green"
             hidden_out=1
           fi
@@ -140,6 +144,8 @@ parseability: that payload is perfectly good JSON.
 ## The pass is budgeted at 4 core REST units per listed PR
 
 The 4 is the measured ceiling of one ci-state.mjs call on the counter `gh api rate_limit` reports, for single-page reads: 2 on the common path, 4 for a PR whose head dropped required jobs.
+
+That ceiling is for one selected workflow file: a call lists and views the runs of each selected file, and on the Actions bucket described below each list and each view costs 2, so one PR's pass spends 4 there per file. The block reads the file count from `ci-workflows.mjs show` once per tick (`nf`, one file when the selection cannot be read, which `ci-state` refuses per PR anyway) and reserves `200 + per × count` at both gates, `per` being `4 × nf` — the reported counter's gate included, rather than guessing how that counter scales with files.
 
 ## One gate, not a gate plus a caveat
 

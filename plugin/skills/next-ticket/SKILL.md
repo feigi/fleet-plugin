@@ -23,6 +23,14 @@ Before the query, run the Label map derivation step:
 
 Exit 0 → the map is in place; go on. Exit 3 → it printed the question payload, a JSON object with `certain`, `uncertain` and `tableFile`, the path of the repository's triage-label table: render it to the maintainer as one question listing each uncertain role, its suggestion, why it is uncertain (a role declared in the table but not in the tracker names the payload's `tableFile`) and the alternatives, ending with "reply `defaults` to accept every suggestion, or name `<role>=<label>` for any you want otherwise — a role with no suggestion must be named; labels that do not exist are created on your confirmation". **Wait for the answer**, then run `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run label-map.mjs set --create` with it — `--accept-suggestions` for `defaults`, plus each `<role>=<label>` the maintainer named — and run `ensure` again, which now exits 0. Tell the maintainer how to make the answer permanent: add or edit the row for the role in the file the payload's `tableFile` names, the role in the first cell and the string in the second; never write that table yourself. Exit 1 or 2 → show what it printed and stop; neither is a question.
 
+Then run the CI selector step beside it, which names the workflow files that gate pull requests:
+
+```bash
+~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run ci-workflows.mjs ensure
+```
+
+Exit 0 → the selector is in place (or the repository has no workflow file); go on. Exit 3 → it printed the question payload, a JSON object with `reason`, `preselected` and `candidates`, one record per workflow file of `path`, `name`, `on` (the block as written, never read by the script) and `jobs`: render it to the maintainer as one question listing each candidate with those three, naming the preselection as the default, ending "reply with the paths that gate your pull requests, at least one". **Wait for the answer**, then run `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run ci-workflows.mjs set <path>…` with it and `ensure` again, which now exits 0. Exit 1 of `set` names a path that is not a candidate: ask again. Exit 2 of either is no question — no repository, `git fetch origin` failed or `origin/main` unreadable: show what it printed and stop.
+
 ```bash
 ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run candidates.mjs --require-label ready-for-agent --allow-fallback
 ```

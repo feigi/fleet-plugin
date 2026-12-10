@@ -190,7 +190,7 @@ const needKinds = (script) =>
 
 test("every NEED kind phase0.mjs prints has its paragraph in phase 0 step 0", () => {
   const kinds = needKinds("phase0.mjs");
-  assert.deepEqual(kinds, ["answer-label-map", "derive-recipe", "resume"], "phase0.mjs prints a NEED kind this test does not list — give it a paragraph");
+  assert.deepEqual(kinds, ["answer-ci-workflows", "answer-label-map", "derive-recipe", "resume"], "phase0.mjs prints a NEED kind this test does not list — give it a paragraph");
   const s = step0();
   for (const kind of kinds) assert.ok(s.includes(`\`NEED ${kind}`), `step 0 has no paragraph for \`NEED ${kind}\``);
 });
@@ -216,12 +216,13 @@ test("the answer-label-map paragraph asks the Label map question, waits, writes 
 });
 
 test("phase-0.md derives the Label map after the baseline and before the pre-flight, in its order list and its sections", () => {
-  assert.match(PHASE0, Pin.phrase("its fixed order — alarm, branch, fast-forward, pin, baseline, labels, preflight, ruleset,"));
+  assert.match(PHASE0, Pin.phrase("its fixed order — alarm, branch, fast-forward, pin, baseline, labels, ci-workflows, preflight, ruleset,"));
   const headings = PHASE0.split("\n").filter((l) => l.startsWith("## "));
   const at = (h) => headings.indexOf(h);
   assert.ok(at("## Derive the Label map") !== -1, "phase-0.md has no Label map section");
   assert.equal(at("## Derive the Label map"), at("## Record the main-checkout baseline") + 1, "the Label map section does not follow the baseline");
-  assert.equal(at("## Run the pre-flight"), at("## Derive the Label map") + 1, "the pre-flight does not follow the Label map section");
+  assert.equal(at("## Derive the CI selector"), at("## Derive the Label map") + 1, "the CI selector section does not follow the Label map section");
+  assert.equal(at("## Run the pre-flight"), at("## Derive the CI selector") + 1, "the pre-flight does not follow the CI selector section");
   const preflight = Pin.of(PHASE0, "phase-0.md").section("## Run the pre-flight", "phase-0 pre-flight section").text;
   assert.doesNotMatch(preflight, /label/i, "the pre-flight section still names a label check");
 });
@@ -287,6 +288,7 @@ test("phase-0.md has one heading per moved step, in the order phase0.mjs runs th
     "## Pin the instruments",
     "## Record the main-checkout baseline",
     "## Derive the Label map",
+    "## Derive the CI selector",
     "## Run the pre-flight",
     "## Check the merge gate against its spec",
     "## Check omp's recursion depth",

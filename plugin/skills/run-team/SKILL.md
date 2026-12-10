@@ -41,9 +41,7 @@ Nothing in this phase, or in any later one, asks the maintainer which tickets to
    `subprocess.run([os.path.expanduser("~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run"),
    "phase0.mjs", …], stderr=subprocess.STDOUT)`. Add `--in-flight <n>`,
    `--objective <o>`, `--baseline-cell <c>` and `--merge` or `--no-merge` as `$ARGUMENTS` gave them, `--spend-dir <dir>` for the
-   spend panel, and `--workflow <name>` or `--declare-no-ci`
-   for no CI workflow. Its steps and receipt: See
-   references/phase-0.md. Dispatch nothing before it exits 0. Exit 4 is a
+   spend panel. Dispatch nothing before it exits 0. Exit 4 is a
    step that needs you: act on each `NEED` line below, then run it again. Once
    `rotate` has run, a re-run skips every `ok` step but `alarm` and resumes
    where the last one stopped; before it, a re-run runs every step again.
@@ -71,6 +69,7 @@ Nothing in this phase, or in any later one, asks the maintainer which tickets to
      `label-map.mjs set --create` with the answer (`--accept-suggestions`
      for `defaults`), say how to make it permanent, and run phase 0 again.
      A `failed` `labels` step is no question: show it, stop.
+   - `NEED answer-ci-workflows` — ask its question; `ci-workflows.mjs set <path>…`.
    - `NEED resume #<n> <worktree> <branch>` — a dead run's claim: no PR, or not only `CLOSED` ones.
      Dispatch a stranded `impl-<n>-b` the ordinary way (record it with
      `ledger.mjs row`, render its brief, `ledger.mjs dispatch`, the `task`
@@ -526,9 +525,9 @@ Dispatch a finisher only when every test here passes at once — the review retu
 
 ### The tests
 
-- **Monitor: CI run completes** → `fleet-event.mjs ci <pr>`, which binds the run
-  (`ci-state.mjs --pr <N>`) and **records it as
-  `ci=<run-id>:<attempt>:<conclusion>`, not just "CI green"** — the whole key,
+- **Monitor: CI run completes** → `fleet-event.mjs ci <pr>`, which binds the runs
+  (`ci-state.mjs --pr <N>`) and **records each as
+  `ci=<workflow file>:<event>:<run-id>:<attempt>:<conclusion>`, not just "CI green"** — the whole key,
   never the conclusion alone, since **a conclusion is not stable** (below). The
   diff-validating `check` job green with no heavy job (not the `rebase-check`
   currency gate) in `failure` → a finisher CANDIDATE (gated below); a `check`

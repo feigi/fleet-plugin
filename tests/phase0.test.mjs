@@ -30,6 +30,8 @@ const RUN_LOGIN = "fleet-maintainer";
 const IDENTITY_MAP = JSON.stringify(Object.fromEntries(
   ["needs-triage", "needs-info", "ready-for-agent", "ready-for-human", "wontfix", "in-progress", "onhold", "ready-to-merge"].map((r) => [r, r]),
 ));
+// What `ci-workflows.mjs ensure` prints on exit 0: the selection, one JSON line.
+const SELECTION = JSON.stringify({ selected: [".github/workflows/test.yml"], origin: "maintainer" });
 
 const GIT_ENV = { ...process.env };
 delete GIT_ENV.GIT_DIR;
@@ -92,7 +94,7 @@ export function rotate() {
 if (process.argv[1].endsWith("stub-driver.mjs")) drive(process.argv[2], process.argv.slice(3));
 `;
 
-const MJS_STUBS = ["main-checkout", "label-map", "preflight", "tier-roles", "metrics-refresh", "board", "reclaim-scratch", "evict", "stranded", "shortlist", "fleet-heartbeat"];
+const MJS_STUBS = ["main-checkout", "label-map", "ci-workflows", "preflight", "tier-roles", "metrics-refresh", "board", "reclaim-scratch", "evict", "stranded", "shortlist", "fleet-heartbeat"];
 const SH_STUBS = ["instruments", "derive-testcmd"];
 
 // The plugin's scripts directory, copied once, with the external steps
@@ -106,7 +108,7 @@ writeFileSync(STUBBED, DRIVER);
 // The ones in IMPORTED are imported by other scripts for their exports
 // (ledger.mjs imports label-map.mjs's reader), so the real module stays
 // importable behind the stub and only its command line is replaced.
-const IMPORTED = ["main-checkout", "tier-roles", "label-map"];
+const IMPORTED = ["main-checkout", "tier-roles", "label-map", "ci-workflows"];
 for (const n of MJS_STUBS) {
   if (IMPORTED.includes(n)) {
     cpSync(join(SCRIPTS, `${n}.mjs`), join(SCRIPTS, `${n}-real.mjs`));
@@ -167,7 +169,7 @@ const REAL_TABLE = { [process.pid]: { ppid: OMP, argv: [process.execPath, "--tes
 // step: the stub names its work shows up under in `order.log`.
 const STEPS = [
   ["alarm", []],
-  ["branch", []], ["fast-forward", []], ["pin", ["instruments"]], ["baseline", ["main-checkout"]], ["labels", ["label-map"]],
+  ["branch", []], ["fast-forward", []], ["pin", ["instruments"]], ["baseline", ["main-checkout"]], ["labels", ["label-map"]], ["ci-workflows", ["ci-workflows"]],
   ["preflight", ["preflight"]], ["ruleset", ["ruleset"]], ["tier-roles", ["tier-roles"]], ["recursion-depth", []],
   ["metrics", ["metrics-refresh"]], ["cockpit", ["board"]], ["rotate", ["rotate"]], ["catch-up", []],
   ["reclaim", ["reclaim-scratch"]], ["evict", ["evict"]], ["recipe", ["derive-testcmd"]], ["fold-in", ["gh"]],
@@ -203,6 +205,7 @@ function fixture({ spec = false } = {}) {
   writeFileSync(join(stubs, "gh.login"), `${RUN_LOGIN}\n`);
   writeFileSync(join(stubs, "stranded.json"), JSON.stringify({ out: JSON.stringify({ prior: "dead", claims: [], carried: [] }) }));
   writeFileSync(join(stubs, "label-map.json"), JSON.stringify({ out: `${IDENTITY_MAP}\n` }));
+  writeFileSync(join(stubs, "ci-workflows.json"), JSON.stringify({ out: `${SELECTION}\n` }));
   if (spec) {
     mkdirSync(join(repo, ".github", "rulesets"), { recursive: true });
     mkdirSync(join(repo, ".github", "scripts"), { recursive: true });
@@ -297,11 +300,13 @@ test("a clean run passes every step in order, writes one receipt and exits 0", (
   // The scripts ran in the runbook's order. The cockpit is detached, so its
   // own line in the log lands whenever it starts.
   const order = f.order().filter((n) => n !== "board");
-  assert.deepEqual(order, ["instruments", "main-checkout", "label-map", "preflight", "ruleset", "tier-roles", "metrics-refresh", "rotate", "reclaim-scratch", "reclaim-scratch", "evict", "derive-testcmd", "derive-testcmd", "derive-testcmd", "gh", "stranded", "shortlist"]);
+  assert.deepEqual(order, ["instruments", "main-checkout", "label-map", "ci-workflows", "preflight", "ruleset", "tier-roles", "metrics-refresh", "rotate", "reclaim-scratch", "reclaim-scratch", "evict", "derive-testcmd", "derive-testcmd", "derive-testcmd", "gh", "stranded", "shortlist"]);
   assert.deepEqual(f.calls("instruments")[0].args, ["--pin"]);
   assert.deepEqual(f.calls("main-checkout")[0].args, ["--record"]);
   assert.deepEqual(f.calls("label-map")[0].args, ["ensure"]);
   assert.equal(receipt.steps.labels.output, `label-map.mjs ensure: ${IDENTITY_MAP}`, "the ok line carries the map ensure printed");
+  assert.deepEqual(f.calls("ci-workflows")[0].args, ["ensure"]);
+  assert.equal(receipt.steps["ci-workflows"].output, `ci-workflows.mjs ensure: ${SELECTION}`, "the ok line carries the selection ensure printed");
   assert.deepEqual(f.calls("preflight")[0].args, []);
   assert.deepEqual(f.calls("ruleset")[0].args, ["--check"]);
   assert.deepEqual(f.calls("tier-roles")[0].args, ["--check", "--in-flight", "5"]);
@@ -398,19 +403,25 @@ test("catch-up: a PR that fails to open after the push names the pushed branch, 
 test("every flag reaches the step that owns it", () => {
   const f = fixture();
   const spend = join(f.dir, "spend");
-  const r = f.run(["--session", f.session, "--in-flight", "3", "--spend-dir", spend, "--workflow", "CI"]);
+  const r = f.run(["--session", f.session, "--in-flight", "3", "--spend-dir", spend]);
   assert.equal(r.status, 0, r.err);
   const receipt = f.receipt();
   assert.deepEqual(f.calls("instruments")[0].args, ["--pin"], "the pin certifies the Install root and takes no tree");
   assert.deepEqual(f.calls("tier-roles")[0].args, ["--check", "--in-flight", "3"], "--in-flight reaches tier-roles, the step that owns it");
-  assert.deepEqual(f.calls("preflight")[0].args, [], "preflight.mjs takes no arguments, so the CI flag is recorded and never passed");
-  assert.match(receipt.steps.preflight.output, /CI: workflow CI/);
+  assert.deepEqual(f.calls("preflight")[0].args, [], "preflight.mjs takes no arguments");
+  assert.doesNotMatch(receipt.steps.preflight.output, /CI:/, "the preflight step records no CI line");
   for (let i = 0; i < 40 && f.calls("board").length === 0; i++) wait(100);
   assert.deepEqual(f.calls("board")[0].args, ["serve", "--open", "--spend-dir", spend]);
+});
 
-  const g = fixture();
-  assert.equal(g.run(["--session", g.session, "--declare-no-ci"]).status, 0);
-  assert.match(g.receipt().steps.preflight.output, /CI: declared absent/);
+test("--workflow and --declare-no-ci are gone: phase 0 refuses them as unknown flags", () => {
+  for (const flag of [["--workflow", "CI"], ["--declare-no-ci"]]) {
+    const f = fixture();
+    const r = f.run(["--session", f.session, ...flag]);
+    assert.equal(r.status, 2, `${flag[0]}: ${r.stdout}${r.err}`);
+    assert.match(r.err, new RegExp(`unknown flag ${flag[0]} — accepted:`));
+    assert.equal(f.order().length, 0, "nothing ran");
+  }
 });
 
 test("--plugin-checkout is gone: phase 0 refuses it as an unknown flag", () => {
@@ -530,7 +541,7 @@ for (const [value, head] of [
     assert.match(receipt.steps["recursion-depth"].output, RAISE);
     assert.match(r.stdout, new RegExp(`^phase0: recursion-depth: failed — ${head.source}`, "m"));
     assert.match(r.out.at(-1), RAISE, "the NEED line comes last");
-    assert.deepEqual(f.order(), ["instruments", "main-checkout", "label-map", "preflight", "tier-roles"], "nothing after the step ran, the metrics refresh included");
+    assert.deepEqual(f.order(), ["instruments", "main-checkout", "label-map", "ci-workflows", "preflight", "tier-roles"], "nothing after the step ran, the metrics refresh included");
   });
 }
 
@@ -632,6 +643,12 @@ const REFUSALS = [
   ["labels", (f) => f.control("label-map", { exit: 3, out: '{"uncertain":[],"certain":{}}' }), /payload\n\{"uncertain":\[\],"certain":\{\}\}/],
   ["labels", (f) => f.control("label-map", { exit: 3, out: '{"uncertain":[{}],"certain":{}}' }), /payload\n\{"uncertain":\[\{\}\],"certain":\{\}\}/],
   ["labels", (f) => f.control("label-map", { exit: 3, out: '{"certain":5,"uncertain":[{"role":"in-progress"}]}' }), /payload\n\{"certain":5,"uncertain":\[\{"role":"in-progress"\}\]\}/],
+  ["ci-workflows", (f) => f.control("ci-workflows", { exit: 2, err: "ci-workflows: `git fetch origin` failed (exit 128)" }), /mjs ensure exit 2\nci-workflows: `git fetch origin` failed/],
+  ["ci-workflows", (f) => f.control("ci-workflows", { exit: 7, err: "ci-workflows: something else" }), /mjs ensure exit 7\nci-workflows: something else/],
+  ["ci-workflows", (f) => f.control("ci-workflows", { exit: 3, out: "not a payload" }), /mjs ensure exit 3 printed no question payload\nnot a payload/],
+  ["ci-workflows", (f) => f.control("ci-workflows", { exit: 3, out: '{"reason":"no-cache","candidates":[]}' }), /payload\n\{"reason":"no-cache","candidates":\[\]\}/],
+  ["ci-workflows", (f) => f.control("ci-workflows", { exit: 3, out: '{"candidates":"x"}' }), /payload\n\{"candidates":"x"\}/],
+  ["ci-workflows", (f) => f.control("ci-workflows", { exit: 3, out: '{"candidates":[{"name":"Test"}]}' }), /payload\n\{"candidates":\[\{"name":"Test"\}\]\}/],
   ["preflight", (f) => f.control("preflight", { exit: 1, out: "ok gh-auth\nFAIL allow-merge-commit: false\nFAIL ruleset: none\nPREFLIGHT FAILED: allow-merge-commit, ruleset" }), /FAIL allow-merge-commit: false\nFAIL ruleset: none/],
   ["preflight", (f) => f.control("preflight", { exit: 2, err: "preflight: cannot write the marker" }), /preflight: cannot write the marker/],
   ["tier-roles", (f) => f.control("tier-roles", { exit: 1, err: "tier-roles: no modelRoles.slow" }), /tier-roles: no modelRoles\.slow/],
@@ -1065,6 +1082,55 @@ test("labels: a map ensure cannot settle is a pending NEED with exit 4, its payl
   assert.deepEqual(statuses(f.receipt()), allOk);
   assert.equal(f.calls("label-map").length, 2, "before the rotation a re-run runs the step again");
   assert.equal(f.calls("preflight").length, 1);
+});
+
+// The question payload `ci-workflows.mjs ensure` prints on exit 3, pretty-printed
+// here so the step's own compaction to one line is visible.
+const CI_PAYLOAD = {
+  reason: "no-cache",
+  preselected: [],
+  candidates: [
+    { path: ".github/workflows/test.yml", name: "Test", on: "on:\n  push:", jobs: ["unit"] },
+    { path: ".github/workflows/lint.yml", name: "Lint", on: "on: pull_request", jobs: ["lint"] },
+  ],
+};
+
+test("ci-workflows: a selection ensure cannot settle is a pending NEED with exit 4, its payload one line, and no pre-flight runs; answered, the re-run goes on", () => {
+  const f = fixture();
+  f.control("ci-workflows", { exit: 3, out: `${JSON.stringify(CI_PAYLOAD, null, 2)}\n` });
+  const r = f.run();
+  assert.equal(r.status, 4, r.stdout + r.err);
+  assert.equal(r.out.at(-1), "NEED answer-ci-workflows", "the NEED lines come last");
+  assert.ok(r.out.includes(`phase0: ci-workflows: pending — ${JSON.stringify(CI_PAYLOAD)}`), r.stdout);
+  const receipt = f.receipt();
+  assert.deepEqual(statuses(receipt), Object.fromEntries(NAMES.map((n, i) => [n, i < NAMES.indexOf("ci-workflows") ? "ok" : "pending"])));
+  assert.equal(receipt.steps["ci-workflows"].output, `${JSON.stringify(CI_PAYLOAD)}\nNEED answer-ci-workflows`);
+  assert.deepEqual(f.calls("preflight"), [], "the pre-flight waits for the CI selector");
+  assert.deepEqual(f.order().filter((n) => n !== "board"), ["instruments", "main-checkout", "label-map", "ci-workflows"], "nothing after the step ran");
+
+  f.control("ci-workflows", { out: `${SELECTION}\n` });
+  const again = f.run();
+  assert.equal(again.status, 0, again.stdout + again.err);
+  assert.deepEqual(statuses(f.receipt()), allOk);
+  assert.equal(f.calls("ci-workflows").length, 2, "before the rotation a re-run runs the step again");
+  assert.equal(f.calls("preflight").length, 1);
+});
+
+test("ci-workflows: a resumed run whose step is ok does not run ensure again, and a run starting in a subdirectory runs it at the checkout's top", () => {
+  const f = fixture();
+  f.control("derive-testcmd", { by: { ". install --at origin/main": { exit: 1, err: "no Recipe cache" }, ". test --at origin/main": {} } });
+  assert.equal(f.run().status, 4);
+  assert.equal(f.receipt().steps["ci-workflows"].status, "ok");
+  f.control("derive-testcmd", { by: { ". install --at origin/main": { out: "npm ci" }, ". test --at origin/main": { out: "./agent-test" } } });
+  const again = f.run();
+  assert.equal(again.status, 0, again.stdout + again.err);
+  assert.equal(f.calls("ci-workflows").length, 1, "ensure ran once in this run");
+  assert.match(again.stdout, /^phase0: ci-workflows: ok \(done earlier in this run\)$/m);
+  const g = fixture();
+  const sub = join(g.repo, "sub");
+  mkdirSync(sub);
+  assert.equal(g.run(null, { cwd: sub }).status, 0);
+  assert.equal(g.calls("ci-workflows")[0].cwd, g.repo, "ensure runs in the main checkout");
 });
 
 test("labels: a resumed run whose labels step is ok does not run ensure again", () => {
@@ -2028,8 +2094,8 @@ test("usage: every malformed command line exits 2 before a step runs", () => {
   refuses(f, [...s, "--in-flight", "many"], /needs a number/);
   refuses(f, [...s, "--in-flight", ""], /--in-flight needs a value/);
   refuses(f, [...s, "--max-reviews", "2"], /--max-reviews/);
-  refuses(f, [...s, "--workflow", "CI", "--declare-no-ci"], /alternatives/);
-  refuses(f, [...s, "--declare-no-ci=1"], /boolean flag/);
+  refuses(f, [...s, "--workflow", "CI"], /unknown flag --workflow — accepted:/);
+  refuses(f, [...s, "--declare-no-ci"], /unknown flag --declare-no-ci — accepted:/);
   refuses(f, [...s, "stray"], /unexpected argument 'stray'/);
   refuses(f, [...s, "--objective", "fast"], /--objective needs cost or speed, got fast/);
 });
@@ -2128,7 +2194,7 @@ test("an ambient GIT_DIR or GH_REPO naming another repository does not change wh
   const r = f.run(null, { env: { GIT_DIR: join(elsewhere.repo, ".git"), GH_REPO: "someone/else" } });
   assert.equal(r.status, 0, r.stdout + r.err);
   assert.deepEqual(statuses(f.receipt()), allOk);
-  for (const call of ["instruments", "main-checkout", "label-map", "preflight", "tier-roles", "metrics-refresh", "derive-testcmd", "stranded", "shortlist"]) {
+  for (const call of ["instruments", "main-checkout", "label-map", "ci-workflows", "preflight", "tier-roles", "metrics-refresh", "derive-testcmd", "stranded", "shortlist"]) {
     assert.equal(f.calls(call)[0].GIT_DIR, null, `${call} inherited GIT_DIR`);
   }
   assert.match(readFileSync(join(f.stubs, "gh.calls"), "utf8"), /GH_REPO=\[\] GIT_DIR=\[\]/);
