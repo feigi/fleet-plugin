@@ -33,12 +33,15 @@ elsewhere. Tell members monitor event is wake-up, never verdict — they re-quer
 **Several workflows, bound by file.** The files that gate a repository's pull
 requests are the CI selector's `selected` paths (`ci-workflows.mjs`, written
 once and never inferred from triggers), or the `--workflow-file` paths of one
-call. `ci-state.mjs` lists each file's own runs, applies the four-way binding
-with that file's own expected jobs, and reports green only when every file is
-green; a run of another workflow never satisfies a file. The payload's
-`runs[]` carries one entry per file (`workflowFile`, `event`, `runId`,
+call. `ci-state.mjs` lists each file's own runs and takes the newest run of
+each `event` on the PR's head (`push` and `pull_request` start two runs on
+one head, one building the head commit and one the merge with the base),
+applies the four-way binding to each with that file's own expected jobs, and
+reports green only when every file's every event is green; a run of another
+workflow never satisfies a file. The payload's
+`runs[]` carries one entry per (file, event) (`workflowFile`, `event`, `runId`,
 `attempt`, `runHeadSha`, `status`, `conclusion`), and `reasons` names the file
-of each failure. A selected file the PR's base commit does not yet have
+and event of each failure. A selected file the PR's base commit does not yet have
 contributes no expected jobs: the PR is judged on the files its base has, and
 the merge bot's read after its rebase expects the new file's jobs. A selector
 whose candidates differ from the workflow files at the base branch's tip is

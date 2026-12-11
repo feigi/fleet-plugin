@@ -824,7 +824,7 @@ function requiredContexts(branchName) {
 // --- Find the run bound to this head --------------------------------------
 // `--limit 1` is wrong: the newest run on a branch is frequently a label or
 // policy workflow, which hides the CI result entirely. Filter by workflow, then
-// match the head, then take the newest survivor.
+// match the head, then take the newest survivor of each event.
 //
 // Skipped entirely under no-ci: there is no workflow to bind a run to, and
 // asking anyway would spend the already-tight REST budget on a
@@ -913,7 +913,6 @@ if (noCi) {
     return Number(y.databaseId) - Number(x.databaseId);
   };
   for (const f of plan) {
-    const note = (text) => reasons.push(`${f.name}: ${text}`);
     const listed = runJson(
       "gh",
       ["run", "list", "--branch", branch, "--workflow", f.name, "--limit", "30", "--json", "databaseId,headSha,status,conclusion,event,createdAt"],
@@ -924,90 +923,109 @@ if (noCi) {
       },
     );
     const matching = listed.filter((r) => r.headSha === prHead).sort(compareRuns);
-    // One entry per judged file, a file with no run on the head included: its
-    // fields stay null, which says nothing was bound.
-    const entry = { workflowFile: f.name, event: null, runId: null, attempt: null, runHeadSha: null, status: null, conclusion: null };
-    runs.push(entry);
     if (matching.length === 0) {
-      note(`no run whose headSha equals the PR head ${prHead}`);
+      // One entry per judged file with no run on the head: its fields stay
+      // null, which says nothing was bound.
+      runs.push({ workflowFile: f.name, event: null, runId: null, attempt: null, runHeadSha: null, status: null, conclusion: null });
+      reasons.push(`${f.name}: no run whose headSha equals the PR head ${prHead}`);
       continue;
     }
-    const chosen = matching[0];
-    // A tie-break note is NOT pushed into `reasons` — reasons drives the
-    // green/not-green verdict below, and disambiguating between otherwise-
-    // identical candidates must never turn a green board red on its own.
-    // It goes to stderr unconditionally, like the verdict summary further
-    // down, rather than behind `vlog`/`--quiet`: the callers most likely to
-    // hit this — hot pollers that pass `--quiet` — are exactly the ones who
-    // need to know the pick required disambiguation rather than being the
-    // one unambiguous match.
-    const tiedAtCreatedAt = matching.filter((r) => bySecond(r.createdAt) === bySecond(chosen.createdAt));
-    if (tiedAtCreatedAt.length > 1) {
-      const others = tiedAtCreatedAt
-        .filter((r) => r.databaseId !== chosen.databaseId)
-        .map((r) => `#${r.databaseId} (${r.status}/${r.conclusion ?? "null"})`)
-        .join(", ");
-      writeAll(
-        2,
-        `${NAME}: run selection tie-break — ${f.name}: ${tiedAtCreatedAt.length} runs share head ${prHead} and createdAt ${bySecond(chosen.createdAt)}; chose #${chosen.databaseId} (${chosen.status}/${chosen.conclusion ?? "null"}) over ${others}\n`,
+    // One run per event, not one per file. A workflow that triggers on both
+    // `push` and `pull_request` starts two runs on one head: the push run
+    // builds the head commit, the pull_request run builds the merge with the
+    // base. They carry the same jobs, so the newest run across events would let
+    // a red merged-tree run hide behind a green push run. Each event's own
+    // newest run (compareRuns order, same-second tie-break included) must be
+    // green. `matching` is already in that order, so a group's first row is
+    // its pick, and the groups come out in the order of their picks.
+    const byEvent = new Map();
+    for (const r of matching) {
+      const key = r.event ?? null;
+      if (!byEvent.has(key)) byEvent.set(key, []);
+      byEvent.get(key).push(r);
+    }
+    for (const [event, group] of byEvent) {
+      const where = event === null ? f.name : `${f.name} (${event})`;
+      const note = (text) => reasons.push(`${where}: ${text}`);
+      const entry = { workflowFile: f.name, event, runId: null, attempt: null, runHeadSha: null, status: null, conclusion: null };
+      runs.push(entry);
+      const chosen = group[0];
+      // A tie-break note is NOT pushed into `reasons` — reasons drives the
+      // green/not-green verdict below, and disambiguating between otherwise-
+      // identical candidates must never turn a green board red on its own.
+      // It goes to stderr unconditionally, like the verdict summary further
+      // down, rather than behind `vlog`/`--quiet`: the callers most likely to
+      // hit this — hot pollers that pass `--quiet` — are exactly the ones who
+      // need to know the pick required disambiguation rather than being the
+      // one unambiguous match.
+      const tiedAtCreatedAt = group.filter((r) => bySecond(r.createdAt) === bySecond(chosen.createdAt));
+      if (tiedAtCreatedAt.length > 1) {
+        const others = tiedAtCreatedAt
+          .filter((r) => r.databaseId !== chosen.databaseId)
+          .map((r) => `#${r.databaseId} (${r.status}/${r.conclusion ?? "null"})`)
+          .join(", ");
+        writeAll(
+          2,
+          `${NAME}: run selection tie-break — ${where}: ${tiedAtCreatedAt.length} runs share head ${prHead} and createdAt ${bySecond(chosen.createdAt)}; chose #${chosen.databaseId} (${chosen.status}/${chosen.conclusion ?? "null"}) over ${others}\n`,
+        );
+      }
+      entry.runId = chosen.databaseId;
+      // Re-query the run itself. The list's conclusion is a second read from a
+      // different moment; the authoritative job list is this one.
+      const view = runJson(
+        "gh",
+        ["run", "view", String(entry.runId), "--json", "jobs,attempt,status,conclusion,headSha"],
+        (v) => {
+          if (!isObject(v)) return "expected an object";
+          if (!Array.isArray(v.jobs)) return `jobs is not an array (${saw(v, "jobs")})`;
+          const bad = v.jobs.findIndex((j) => !isObject(j));
+          return bad === -1 ? null : `job entry ${bad} is not an object`;
+        },
       );
-    }
-    entry.runId = chosen.databaseId;
-    entry.event = chosen.event ?? null;
-    // Re-query the run itself. The list's conclusion is a second read from a
-    // different moment; the authoritative job list is this one.
-    const view = runJson(
-      "gh",
-      ["run", "view", String(entry.runId), "--json", "jobs,attempt,status,conclusion,headSha"],
-      (v) => {
-        if (!isObject(v)) return "expected an object";
-        if (!Array.isArray(v.jobs)) return `jobs is not an array (${saw(v, "jobs")})`;
-        const bad = v.jobs.findIndex((j) => !isObject(j));
-        return bad === -1 ? null : `job entry ${bad} is not an object`;
-      },
-    );
-    entry.attempt = view.attempt;
-    entry.runHeadSha = view.headSha;
-    entry.status = view.status;
-    entry.conclusion = view.conclusion;
-    const fileJobs = view.jobs.map((j) => ({
-      workflowFile: f.name,
-      name: j.name,
-      status: j.status,
-      conclusion: j.conclusion ?? null,
-    }));
-    jobs.push(...fileJobs);
-    for (const j of fileJobs) vlog(`    ${f.name}: ${j.name}: ${j.status}/${j.conclusion ?? "-"}`);
-    vlog(`    ${f.name}: event=${entry.event} attempt=${entry.attempt} runHeadSha=${entry.runHeadSha} status=${entry.status} conclusion=${entry.conclusion}`);
+      entry.attempt = view.attempt;
+      entry.runHeadSha = view.headSha;
+      entry.status = view.status;
+      entry.conclusion = view.conclusion;
+      const runJobs = view.jobs.map((j) => ({
+        workflowFile: f.name,
+        event,
+        name: j.name,
+        status: j.status,
+        conclusion: j.conclusion ?? null,
+      }));
+      jobs.push(...runJobs);
+      for (const j of runJobs) vlog(`    ${where}: ${j.name}: ${j.status}/${j.conclusion ?? "-"}`);
+      vlog(`    ${where}: attempt=${entry.attempt} runHeadSha=${entry.runHeadSha} status=${entry.status} conclusion=${entry.conclusion}`);
 
-    if (entry.runHeadSha !== prHead) note(`run headSha ${entry.runHeadSha} != PR head ${prHead}`);
-    if (entry.status !== "completed") note(`run status is ${entry.status}, not completed`);
+      if (entry.runHeadSha !== prHead) note(`run headSha ${entry.runHeadSha} != PR head ${prHead}`);
+      if (entry.status !== "completed") note(`run status is ${entry.status}, not completed`);
 
-    const present = new Set(fileJobs.map((j) => j.name));
-    // A job the head dropped and the run lacks is excused only where no base
-    // rule still requires it, and only that case pays for reading the rules.
-    const absentDropped = f.droppedByHead.filter((j) => !present.has(j));
-    const required = absentDropped.length ? requiredByBase() : new Set();
-    const stillRequired = absentDropped.filter((j) => required.has(j));
-    dropped.push(...absentDropped.filter((j) => !required.has(j)).map((j) => `${f.name}:${j}`));
-    const absent = [...f.headJobs.filter((e) => !present.has(e)), ...stillRequired];
-    missing.push(...absent.map((j) => `${f.name}:${j}`));
-    // An absent job reads as pending and is invisible in a checks summary. This is
-    // the case a force-push creates: the run is cancelled, finished jobs keep their
-    // conclusions, and the missing ones simply never appear.
-    if (absent.length) {
-      note(`expected jobs absent from the run: ${absent.map((j) => (stillRequired.includes(j) ? `${j} (dropped by the head's workflow, still required by the base ruleset)` : j)).join(", ")}`);
-    }
+      const present = new Set(runJobs.map((j) => j.name));
+      // A job the head dropped and the run lacks is excused only where no base
+      // rule still requires it, and only that case pays for reading the rules.
+      const absentDropped = f.droppedByHead.filter((j) => !present.has(j));
+      const required = absentDropped.length ? requiredByBase() : new Set();
+      const stillRequired = absentDropped.filter((j) => required.has(j));
+      dropped.push(...absentDropped.filter((j) => !required.has(j)).map((j) => `${f.name}:${j}`));
+      const absent = [...f.headJobs.filter((e) => !present.has(e)), ...stillRequired];
+      missing.push(...absent.map((j) => `${f.name}:${j}`));
+      // An absent job reads as pending and is invisible in a checks summary. This is
+      // the case a force-push creates: the run is cancelled, finished jobs keep their
+      // conclusions, and the missing ones simply never appear.
+      if (absent.length) {
+        note(`expected jobs absent from the run: ${absent.map((j) => (stillRequired.includes(j) ? `${j} (dropped by the head's workflow, still required by the base ruleset)` : j)).join(", ")}`);
+      }
 
-    // `skipped` is NOT `passed`. When the currency check fails, the heavy suites
-    // report skipped — they did not execute.
-    for (const j of fileJobs) {
-      // `??` only falls through on null/undefined; gh reports an empty
-      // string `""` for an in-progress job's conclusion (same shape as the
-      // rank() tie-break bug above), so `??` alone
-      // would print the unreadable "job check is , not success". `||`
-      // treats the empty string as absent too and falls through to status.
-      if (j.conclusion !== "success") note(`job ${j.name} is ${j.conclusion || j.status}, not success`);
+      // `skipped` is NOT `passed`. When the currency check fails, the heavy suites
+      // report skipped — they did not execute.
+      for (const j of runJobs) {
+        // `??` only falls through on null/undefined; gh reports an empty
+        // string `""` for an in-progress job's conclusion (same shape as the
+        // rank() tie-break bug above), so `??` alone
+        // would print the unreadable "job check is , not success". `||`
+        // treats the empty string as absent too and falls through to status.
+        if (j.conclusion !== "success") note(`job ${j.name} is ${j.conclusion || j.status}, not success`);
+      }
     }
   }
 }
