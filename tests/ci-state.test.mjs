@@ -630,6 +630,12 @@ for (const [value, reason] of [
   ['"a" b', /after the closing quote/],
   ['"a', /unterminated/],
   ["a: b", /: /],
+  ["%x", /reserved indicator/],
+  ["@x", /reserved indicator/],
+  ["`x`", /reserved indicator/],
+  ["- x", /reserved indicator/],
+  ["? x", /reserved indicator/],
+  [": x", /reserved indicator/],
 ]) {
   test(`name: ${JSON.stringify(value)} is refused, naming the job, before the run list`, () => {
     const r = run([], { repoFiles: { ".github/workflows/ci.yml": wfOf(jobOf("check", `    name:${value === "" ? "" : ` ${value}`}\n`)) } });
@@ -637,6 +643,16 @@ for (const [value, reason] of [
     assert.match(r.stderr, reason);
   });
 }
+
+test("a `name:` continued on a deeper line is refused, naming the job, before the run list", () => {
+  const r = run([], { repoFiles: { ".github/workflows/ci.yml": wfOf(jobOf("check", "    name: Lint\n      and Format\n")) } });
+  refusedBefore(r, /'name:' of job 'check' on a deeper line/);
+});
+
+test("a job that sets `name:` twice is refused, naming the job, before the run list", () => {
+  const r = run([], { repoFiles: { ".github/workflows/ci.yml": wfOf(jobOf("check", "    name: A\n    name: B\n")) } });
+  refusedBefore(r, /job 'check' sets 'name:' twice/);
+});
 
 test("a job with `strategy:` is refused as a matrix job, a job with `uses:` as a reusable-workflow job", () => {
   const strategy = run([], { repoFiles: { ".github/workflows/ci.yml": wfOf(jobOf("check") + jobOf("build", "    strategy:\n      matrix:\n        os: [a, b]\n")) } });
@@ -670,6 +686,29 @@ for (const [spelling, jobs] of [
   test(`scanner strictness: ${spelling} is refused, naming the line, before the run list`, () => {
     const r = run([], { repoFiles: { ".github/workflows/ci.yml": wfOf(jobs) } });
     refusedBefore(r, /line/);
+  });
+}
+
+for (const [shape, indent] of [["three spaces", "   "], ["six spaces", "      "], ["a tab", "\t"]]) {
+  test(`scanner strictness: a job whose properties sit at ${shape} is refused, naming the job, before the run list`, () => {
+    const r = run([], { repoFiles: { ".github/workflows/ci.yml": wfOf(`  check:\n${indent}name: Lint\n${indent}runs-on: x\n`) } });
+    refusedBefore(r, /line 5 .*first line under job 'check'/);
+  });
+}
+
+test("scanner strictness: a job property line before any job key is refused, naming the line, before the run list", () => {
+  const r = run([], { repoFiles: { ".github/workflows/ci.yml": wfOf("    check:\n      runs-on: x\n") } });
+  refusedBefore(r, /line 4 .*before any job key/);
+});
+
+for (const [shape, text] of [
+  ["a `jobs:` block with no job keys", wfOf("")],
+  ["a flow `jobs: {}`", "name: CI\non: [pull_request]\njobs: {}\n"],
+  ["a key that only begins with `jobs`", "name: CI\non: [pull_request]\njobsx:\n  a:\n    runs-on: x\n"],
+]) {
+  test(`${shape} derives zero jobs and is refused before the run list`, () => {
+    const r = run([], { repoFiles: { ".github/workflows/ci.yml": text } });
+    refusedBefore(r, /derived zero jobs .* refusing to answer/);
   });
 }
 
@@ -1837,7 +1876,7 @@ const jobId = (i) => `generated-job-${String(i).padStart(6, "0")}-padding-paddin
 // matters is "past SHORT_WRITE_BYTES", and a hardcoded count silently stops
 // clearing it the moment the id shape or the payload's other fields change. The
 // ids are shaped the way expectedJobs() derives them, and carry no job-level
-// `name:`, which that derivation refuses.
+// `name:`, so each one is reported under its key.
 function jobsClearingShortWrite() {
   const ids = [];
   for (let joined = 0; joined <= SHORT_WRITE_BYTES; ) {

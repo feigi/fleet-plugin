@@ -677,8 +677,10 @@ function expectedJobs(text, label) {
   // what it cannot decode rather than guess:
   //
   //   - a `name:` that is not a plain single-line scalar or a simple quoted
-  //     one (an expression, block scalar, flow value, anchor, alias, tag, or a
-  //     quoted value whose escapes would need real YAML decoding);
+  //     one (an expression, block scalar, flow value, anchor, alias, tag,
+  //     null, a reserved indicator, a plain value holding `: `, a value
+  //     continued on a deeper line, or a quoted value whose escapes would need
+  //     real YAML decoding), or one set twice;
   //   - a job with `strategy:` or `uses:`, whose runs report as one job per
   //     matrix combination or as `caller / callee-job`, never as the key;
   //   - two jobs of one file reporting the same name, which one present job
@@ -686,7 +688,10 @@ function expectedJobs(text, label) {
   //   - a line at the two structural depths inside `jobs:` — job keys at two
   //     spaces, job properties at four — spelled any way but the plain `key:`
   //     form (`"b":`, `name :`, `<<: *x`), since a spelling this scanner
-  //     cannot read could be the one that sets or changes a name.
+  //     cannot read could be the one that sets or changes a name;
+  //   - a job whose first line is not at four spaces, or a property line
+  //     before any job key, since properties at a depth this scanner does not
+  //     read would go unread: a `name:` unmapped, a `strategy:` unrefused.
   //
   // The reader most likely to break this reading is the workflow itself, so the
   // same rule stands at that end: the NOTE heading the `rebase-check:` job in
@@ -694,6 +699,10 @@ function expectedJobs(text, label) {
   const jobs = [];
   let inJobs = false;
   let job = null;
+  // What the next line that is neither blank nor a comment must satisfy: the
+  // first under a job key opens its properties at four spaces, and the one
+  // after a `name:` does not continue its value deeper.
+  let after = null;
   const refuse = (what) => die(`${label}: ${what}`);
   for (const [i, raw] of text.split("\n").entries()) {
     const line = raw.replace(/\r$/, "");
@@ -704,21 +713,27 @@ function expectedJobs(text, label) {
     if (inJobs && /^[A-Za-z]/.test(line)) break; // next top-level key ends the section
     if (!inJobs || /^\s*(#.*)?$/.test(line)) continue;
     const at = `line ${i + 1} (${JSON.stringify(line.trim())})`;
+    const indent = line.match(/^[ \t]*/)[0];
+    if (after === "key" && indent !== "  " && indent !== "    ") refuse(`${at} is the first line under job '${job.key}' and is not indented four spaces — job properties at any other depth are ones this derivation cannot read`);
+    if (after === "name" && indent.length > 4) refuse(`${at} continues the 'name:' of job '${job.key}' on a deeper line — a multi-line value this derivation cannot decode`);
+    after = null;
     if (/^ {2}\S/.test(line)) {
       const m = line.match(/^ {2}([A-Za-z0-9_-]+):\s*$/);
       if (!m) refuse(`${at} is at a job key's depth inside 'jobs:' and is not a plain \`key:\` — a spelling this derivation cannot read`);
       job = { key: m[1], name: null };
       jobs.push(job);
+      after = "key";
     } else if (/^ {4}\S/.test(line)) {
       if (/^ {4}-(\s|$)/.test(line)) continue; // an unindented `steps:` list, never a job property
       const m = line.match(/^ {4}([A-Za-z0-9_-]+):(\s.*)?$/);
       if (!m) refuse(`${at} is at a job property's depth inside 'jobs:' and is not a plain \`key:\` — a spelling this derivation cannot read`);
-      if (job === null) continue;
+      if (job === null) refuse(`${at} is at a job property's depth before any job key inside 'jobs:' — jobs keyed at a depth this derivation cannot read`);
       if (m[1] === "strategy") refuse(`job '${job.key}' sets 'strategy:' (a matrix job) — its runs report one job per combination, never the key, so they cannot be matched to it`);
       if (m[1] === "uses") refuse(`job '${job.key}' calls a reusable workflow ('uses:') — its runs report as 'caller / callee-job', never the key, so they cannot be matched to it`);
       if (m[1] === "name") {
         if (job.name !== null) refuse(`job '${job.key}' sets 'name:' twice`);
         job.name = decodeJobName(job.key, m[2] ?? "", refuse);
+        after = "name";
       }
     }
   }
@@ -735,11 +750,12 @@ function expectedJobs(text, label) {
 // A job-level `name:` value as the name GitHub reports. Decoded only when it
 // is a plain single-line scalar (a trailing ` #…` comment removed) or a single-
 // or double-quoted one whose content holds no ` #`, no backslash and no `''`;
-// anything else is refused through `refuse`. Not `findWorkflow`'s top-level
-// regex, which cuts `"Build #1"` to `Build` and unescapes nothing.
+// anything else is refused through `refuse`. Not the top-level `NAME_LINE`
+// regex `describeWorkflow` reads in ci-workflows.mjs, which cuts `"Build #1"`
+// to `Build` and unescapes nothing.
 function decodeJobName(key, rest, refuse) {
-  const no = (why) => refuse(`job '${key}' sets a 'name:' this derivation cannot decode (${why}): ${JSON.stringify(rest.trim())}`);
   const value = rest.trim();
+  const no = (why) => refuse(`job '${key}' sets a 'name:' this derivation cannot decode (${why}): ${JSON.stringify(value)}`);
   if (value === "" || value.startsWith("#") || /^(null|Null|NULL|~)(\s+#.*)?$/.test(value)) no("empty");
   if (value.includes("${{")) no("a `${{` expression");
   const first = value[0];
@@ -760,7 +776,7 @@ function decodeJobName(key, rest, refuse) {
     return content;
   }
   if (/^(%|@|`|-\s|\?\s|:\s)/.test(value)) no("a reserved indicator");
-  const plain = value.replace(/\s+#.*$/, "").trim();
+  const plain = value.replace(/\s+#.*$/, "");
   if (/:(\s|$)/.test(plain)) no("a plain value containing ': '");
   return plain;
 }
