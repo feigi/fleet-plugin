@@ -1479,8 +1479,8 @@ test("the outage payload reports no CI state it could not observe", () => {
 });
 
 // #927: `jobs`/`missing` used to ship as `[]` on the no-ci arm too — module
-// scope initialises `let jobs = []`/`let missing = []` and the no-ci branch
-// never reaches the run-binding code that reassigns them, so every no-ci
+// scope initialises `const jobs = []`/`const missing = []` and the no-ci branch
+// never reaches the run-binding code that pushes to them, so every no-ci
 // payload carried them empty. An empty `missing` is a READING — "nothing is
 // missing" — and no-ci never took a reading: there was no workflow file to
 // derive an expected-job set from, let alone a run to check it against.
@@ -2103,6 +2103,18 @@ test("drift: a workflow added at the base tip and absent from the cache's candid
   const current = run([], { repoFiles: { ".github/workflows/test.yml": TEST_WORKFLOW }, tipFiles: TWO_FILES, candidates: Object.keys(TWO_FILES), selected: ["test.yml"] });
   assert.equal(current.status, 0, current.stdout + current.stderr);
   assert.equal(current.payload.verdict, "green");
+});
+
+test("drift: a cache listing a workflow the base tip no longer has, or one the tip renamed, is exit 2 naming ensure", () => {
+  for (const [what, tipFiles] of [
+    ["gone from the tip", { ".github/workflows/lint.yml": LINT_WORKFLOW }],
+    ["renamed at the tip", { ".github/workflows/check.yml": LINT_WORKFLOW, ".github/workflows/test.yml": TEST_WORKFLOW }],
+  ]) {
+    const r = run([], { repoFiles: TWO_FILES, tipFiles, candidates: Object.keys(TWO_FILES), selected: ["lint.yml"], ...lists([run_(11)], [run_(22)]) });
+    assert.equal(r.status, 2, `${what}: ${r.stdout}${r.stderr}`);
+    assert.match(r.stderr, /ci-workflows\.mjs ensure/, what);
+    assert.match(r.stderr, /differ from the workflow files at the base tip/, what);
+  }
 });
 
 test("no workflow files at the base: no-ci whatever the cache holds, and --workflow-file x.yml there is still exit 2", () => {

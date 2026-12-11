@@ -350,6 +350,12 @@ test("describeWorkflow reads name, the raw on: block and the job keys without pa
   assert.equal(describeWorkflow("name: X\non: [push, pull_request]\njobs:\n  a:\n").on, "on: [push, pull_request]");
 });
 
+test("describeWorkflow reads no name off a bare `name:` line, never the line after it", () => {
+  assert.equal(describeWorkflow("name:\non:\n  push:\njobs:\n  a:\n").name, null);
+  assert.equal(describeWorkflow("name:   \non: push\njobs:\n  a:\n").name, null);
+  assert.equal(describeWorkflow("name: CI # gate\non: push\n").name, "CI");
+});
+
 test("an ambient GIT_DIR naming another repository does not change what ensure fetches or reads", () => {
   const w = world({ [TEST]: TEST_YML });
   const elsewhere = world({ [BUILD]: BUILD_YML });

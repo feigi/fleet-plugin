@@ -1322,7 +1322,7 @@ test("step 3 waits and re-gates on a null ci.runId instead of routing it into st
   const s = step3();
   assert.match(
     s,
-    Pin.phrase("Exit 1 with every unfinished `ci.runs[]` entry's `runId` **null** (`reason` reads `ci:<workflow file>: no run whose headSha equals`) → GitHub has not yet registered a run of that workflow file for this head at all"),
+    Pin.phrase("Exit 1 with every unfinished `ci.runs[]` entry's `runId` **null** and no entry `completed` with a `conclusion` other than `success` (`reason` reads `ci:<workflow file>: no run whose headSha equals`) → GitHub has not yet registered a run of that workflow file for this head at all"),
     "step 3 no longer carves the no-run-yet case out of the unfinished-run wait",
   );
   assert.match(

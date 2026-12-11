@@ -754,9 +754,9 @@ function requiredContexts(branchName) {
 // asking anyway would spend the already-tight REST budget on a
 // question this repo cannot answer either way.
 const reasons = [];
-let jobs = [];
-let missing = [];
-let dropped = [];
+const jobs = [];
+const missing = [];
+const dropped = [];
 const runs = [];
 if (noCi) {
   reasons.push(
@@ -996,8 +996,8 @@ writeAll(2, `\n${NAME}: verdict=${verdict}${reasons.length ? ` — ${reasons.joi
 //
 // no-ci drops them unconditionally, quiet or not — never folded into the
 // `!quiet` check above, which is about duplication, not about what was read.
-// They stay at their `let … = []` initialisers on this path (the no-ci branch
-// never reaches the run-binding arm that assigns them), so shipping them read
+// They stay empty on this path (the no-ci branch never reaches the
+// run-binding arm that pushes to them), so shipping them read
 // as "checked, nothing missing" to a caller gating on `missing.length` when no
 // workflow was ever read to check against. `emitRateLimited()` above already
 // answers the same "nothing was read" question by omitting them rather than

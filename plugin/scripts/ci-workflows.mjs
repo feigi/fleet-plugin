@@ -232,7 +232,7 @@ export function readCandidates({ cwd = process.cwd() } = {}) {
 // the text the way a person scanning the file would — nothing here is parsed
 // as YAML, and the `on:` block in particular is shown as written. ci-state.mjs
 // derives the job set it enforces on its own, with its own refusals.
-const NAME_LINE = /^name:\s*(.+?)(?:\s+#.*)?\s*$/m;
+const NAME_LINE = /^name:[ \t]*(\S.*?)(?:[ \t]+#.*)?[ \t]*$/m;
 const ON_KEY = /^(?:on|"on"|'on')\s*:/;
 const JOB_KEY = /^ {2}([A-Za-z0-9_-]+):\s*$/;
 

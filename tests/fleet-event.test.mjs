@@ -1621,23 +1621,32 @@ test("ci writes nothing and prints no degraded line for a verdict that binds no 
   assert.equal(f.ledger(), ledger);
 });
 
-for (const [missing, over] of [
-  ["attempt", { attempt: null }],
-  ["runId", { runId: null }],
-  ["workflowFile", { workflowFile: null }],
-  ["a conclusion that is not one word", { conclusion: "a b" }],
+for (const [missing, over, note] of [
+  ["attempt", { attempt: null }, "run test.yml#123 cannot be written as a ci= token, not recorded"],
+  ["runId", { runId: null }, "verdict green binds no run, nothing to record"],
+  ["workflowFile", { workflowFile: null }, "run -#123 cannot be written as a ci= token, not recorded"],
+  ["a conclusion that is not one word", { conclusion: "a b" }, "run test.yml#123 cannot be written as a ci= token, not recorded"],
 ]) {
-  test(`ci writes nothing for a run with no ${missing}, whichever other part of the run key it carries`, () => {
+  test(`ci writes nothing for a run with no ${missing}, whichever other part of the run key it carries, and says why`, () => {
     const f = fixture({ rows: ["#412 impl-412=PR#88"] });
     f.control("ci-state", { out: `${ciPayload({ runs: [ciRun(over)] })}\n` });
     const ledger = f.ledger();
     const r = f.run(["ci", "88"]);
     assert.equal(r.status, 0, r.err + r.stdout);
-    assert.match(eventLine(r), /#88 ci: verdict green binds no run, nothing to record$/);
+    assert.equal(eventLine(r), `event: ci: #88 ci: ${note}`);
     assert.deepEqual(r.order, ["ci-state --pr 88", TICK]);
     assert.equal(f.ledger(), ledger);
   });
 }
+
+test("ci names a bound run whose file name a ci= token cannot carry, and still records every other run", () => {
+  const f = fixture({ rows: ["#412 impl-412=PR#88"] });
+  f.control("ci-state", { out: `${ciPayload({ runs: [ciRun(), ciRun({ workflowFile: "my ci.yml", runId: 9 })] })}\n` });
+  const r = f.run(["ci", "88"]);
+  assert.equal(r.status, 0, r.err + r.stdout);
+  assert.deepEqual(r.order, ["ci-state --pr 88", `ledger token 88 ${KEY}:2:success`, TICK]);
+  assert.match(eventLine(r), /#88 ci: run my ci\.yml#9 cannot be written as a ci= token, not recorded/);
+});
 
 test("ci writes nothing for a payload carrying no runs array, the old singular shape included", () => {
   const f = fixture({ rows: ["#412 impl-412=PR#88"] });

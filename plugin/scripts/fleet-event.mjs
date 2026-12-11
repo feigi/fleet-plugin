@@ -123,6 +123,9 @@
 //       rate-limited`, prints `WATCHER DEGRADED: no usable ci-state reading
 //       for #<pr> — silence is NOT green` and writes nothing; a payload that
 //       binds no run (`no-ci`, or no run on the head yet) writes nothing either.
+//       A run that binds one but that a `ci=` token cannot spell (a file
+//       name with a space, a conclusion of two words, no attempt) is named in
+//       the summary as not recorded, never read as binding no run.
 //       `token` appends the key to the PR's row and keeps every token already on it, where `row` would replace the whole line.
 //       That key cannot be reconstructed once the head is superseded, so a controller holding only the colour cannot later tell an edge it has already spent from one that never fired.
 //   label <pr>
@@ -944,9 +947,16 @@ function ci(ev, pr) {
     ev.note(`#${pr} ci: no usable ci-state reading, nothing written`);
     return;
   }
-  const tokens = (Array.isArray(payload.runs) ? payload.runs : []).map(ciToken).filter((tok) => tok !== null);
+  const tokens = [];
+  const unspelled = [];
+  for (const run of Array.isArray(payload.runs) ? payload.runs : []) {
+    const tok = ciToken(run);
+    if (tok !== null) tokens.push(tok);
+    else if (run?.runId !== null && run?.runId !== undefined) unspelled.push(`${run.workflowFile ?? "-"}#${run.runId}`);
+  }
+  for (const run of unspelled) ev.note(`#${pr} ci: run ${run} cannot be written as a ci= token, not recorded`);
   if (tokens.length === 0) {
-    ev.note(`#${pr} ci: verdict ${verdict} binds no run, nothing to record`);
+    if (unspelled.length === 0) ev.note(`#${pr} ci: verdict ${verdict} binds no run, nothing to record`);
     return;
   }
   for (const tok of tokens) {

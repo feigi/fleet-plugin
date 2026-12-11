@@ -126,6 +126,15 @@ const CORRECTIONS = [
     "While the table's `burn_in` is true every Pull draws, over every cell, the policy cell included.",
     "While the table's `burn_in` is true every Pull draws, over the starting cells (the three models at `high`) the guard has not tripped, the policy cell included; a cell the table lists beyond them is never drawn.",
   ],
+  // The watcher's pass gates reserve per selected workflow file (#4534).
+  [
+    "reserves `200 + 4 × count` core REST units — 4 per listed PR on top of the floor,",
+    "reserves `200 + per × count` core REST units — `per` per listed PR on top of the floor, `per` being 4 for each selected workflow file,",
+  ],
+  [
+    "spends 4 units of it on the common path — one `gh run list` and one `gh run view` cost 2 each (measured the same day) — so it is held to the same `200 + 4 × count` reserve.",
+    "spends 4 units of it on the common path for each selected workflow file — one `gh run list` and one `gh run view` cost 2 each (measured the same day) — so it is held to the same `200 + per × count` reserve.",
+  ],
 ];
 
 // The removed text as its blocks — paragraphs, a table, a code block — each
