@@ -1,0 +1,425 @@
+{
+  "pr": 4613,
+  "head": "a74d54d0ba6db03a770b4c0e21ca8512c1d414b1",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "types",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ?? docs/metrics/runs/2026-12-10T205054Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I only ran read commands from that directory, so I cannot account for these paths."
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ?? docs/metrics/runs/2026-12-10T205054Z/{closeout.json,ledger.md,phase0.json,plugin-version}; these are run-metric artifacts from another process and I wrote nothing under that path."
+    },
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — `git status --porcelain -uall` printed 4 untracked files: docs/metrics/runs/2026-12-10T205054Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I created none of them."
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ?? docs/metrics/runs/2026-12-10T205054Z/closeout.json, ?? docs/metrics/runs/2026-12-10T205054Z/ledger.md, ?? docs/metrics/runs/2026-12-10T205054Z/phase0.json, ?? docs/metrics/runs/2026-12-10T205054Z/plugin-version (I did not write these; every write of mine went to the scratch dir)"
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ?? docs/metrics/runs/2026-12-10T205054Z/closeout.json, ?? docs/metrics/runs/2026-12-10T205054Z/ledger.md, ?? docs/metrics/runs/2026-12-10T205054Z/phase0.json, ?? docs/metrics/runs/2026-12-10T205054Z/plugin-version (dated the day before this run; this pass ran no command that writes to that tree)"
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ?? docs/metrics/runs/2026-12-10T205054Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I did not create these; I ran no fleet tooling that writes docs/metrics, and my commands ran only in the tests/ scratch copy."
+    }
+  ],
+  "counts": {
+    "survived": 3,
+    "refuted": 0,
+    "unverified": 23,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4613/run-F2XTTLAM/snapshot-a74d54d0",
+  "survived": [
+    {
+      "severity": "important",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 627,
+      "claim": "The cache-drift check compares only a prefix: dropping `atTip.length !== cached.length ||`, or dropping `|| atTip.some(...)`, is not caught by any test, so the case where the cache lists a workflow that is gone from the base tip, and the case of a renamed workflow with the same file count, are unguarded.",
+      "evidence": "Mutation 1: removed `atTip.length !== cached.length || ` at line 627. Mutation 2: removed `|| atTip.some((p, i) => p !== cached[i])` at line 627. Each run: node --test tests/ci-state.test.mjs → exit 0, tests 145, pass 145, fail 0, cancelled 0. Both mutants also passed the narrowed run --test-name-pattern=drift (tests 1, pass 1). The unmutated baseline ran 145/145 green, so the mutants survive. The one drift test ('drift: a workflow added at the base tip and absent from the cache's candidates…') only adds a file at the tip, so the surviving `.some` still catches it. No red, so no kill claimed.",
+      "suggested_fix": "Add drift cases to ci-state.test.mjs: (a) the cache candidates list a file the base tip no longer has (the cache is a superset of the tip), and (b) the cache and the tip have the same count but different names (a rename). Both must exit 2 naming `ensure`.",
+      "dimension": "tests",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Both mutants reproduced in my own measure-copy of the reviewed head. The copy's line 627 matches the claim. Mutant 1 (drop `atTip.length !== cached.length ||`) gave `node --test tests/ci-state.test.mjs` → tests 145, pass 145, fail 0, cancelled 0. Mutant 2 (drop `|| atTip.some(...)`) gave the same 145/145. The positive control is the printed line 627 after each sed, which shows each mutation reached the file. I did not run an unmutated baseline in my copy; the claim's own baseline was also 145/145. I ran the single test file, not the `node --test tests/*.test.mjs` entrypoint, and I did not run the narrowed `--test-name-pattern=drift`. The only drift test in the diff (diff line 2316) adds a file at the tip. Either check alone catches that, so the clause that goes unguarded is whichever one the mutant removed. Nothing in the diff covers a removed or renamed workflow. No red, so no kill; the claim stands as unguarded checks. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ?? docs/metrics/runs/2026-12-10T205054Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I only ran read-only commands there, so these four untracked files are not mine; they look like the controller's own run output."
+        },
+        {
+          "refuted": false,
+          "reason": "Reproduced in my own measure-copy (exit 0, head c65b5824, tree matched). Mutation 1 (removed `atTip.length !== cached.length || `) → node --test tests/ci-state.test.mjs: tests 145, pass 145, fail 0, cancelled 0. Mutation 2 (removed `|| atTip.some(...)`) → the same 145/145 green. Both mutants survive, so there is no kill and no red. The lone drift test (line 2097) only adds a file at the tip, so whichever check remains still catches it. I found nothing elsewhere that covers the gone-from-tip case or the same-count rename. Limit: I did not write a new test to confirm the mutants would fail on those cases; that part rests on reading the code. I ran the full file, not the narrowed `--test-name-pattern=drift` run, and neither mutant was reverted in a separate re-run, though I restored both .bak files. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — only untracked docs/metrics/runs/2026-12-10T205054Z/{closeout.json,ledger.md,phase0.json,plugin-version}; I did not create these and did not touch that tree."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "docs/requirements.md",
+      "line": 229,
+      "claim": "The pre-flight check table in docs/requirements.md still documents a `ci-workflow` row (a `grep -lE` for top-level `name: CI`, 'a miss is a WARN and passes'), but this PR removes that row from preflight.mjs CHECKS, so the doc now describes a check that no longer runs.",
+      "evidence": "`sed -n 229p docs/requirements.md` shows the `ci-workflow` row. The diff's preflight.mjs hunk deletes `{ name: \"ci-workflow\", ... warn: true }` and CI_NAMED. tests/preflight.test.mjs:130-138 asserts no workflow row exists. The PR's requirements.md hunk edits §2.7 only, at lines 150-170, and never touches the table at line 229.",
+      "suggested_fix": "Delete the `ci-workflow` row from the pre-flight table in docs/requirements.md (line 229).",
+      "dimension": "comments",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "I ran grep and sed over the snapshot, not the test suite. `docs/requirements.md:229` still has the `ci-workflow` row ('a miss is a WARN and passes'). `plugin/scripts/preflight.mjs` has no `ci-workflow` or `CI_NAMED` match; its last CHECKS entries are `allow-merge-commit` and `ruleset` at lines 67-68. `tests/preflight.test.mjs:138` asserts the output does not match /ci-workflow|WARN/. A pattern for the removed tokens would not catch a differently named replacement check, and I did not look for one. I did not build a copy or run any tests. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — only untracked docs/metrics/runs/2026-12-10T205054Z/{closeout.json,ledger.md,phase0.json}, which I did not write."
+        },
+        {
+          "refuted": false,
+          "reason": "I read the snapshot and did not run the test suite or build a measuring copy. docs/requirements.md:229 still has the `ci-workflow` row (a `grep -lE` for top-level `name: CI`, 'a miss is a WARN and passes'). plugin/scripts/preflight.mjs has no `ci-workflow` or `CI_NAMED` match, so the check no longer exists. tests/preflight.test.mjs:138 asserts stdout has no `ci-workflow` or `WARN`. Searching docs/requirements.md and the .mjs files for other mentions turned up only the §2.7 text at lines 153 and 160, which describes the new selector behaviour and does not restore the row. The doc therefore documents a check that no longer runs. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — only untracked docs/metrics/runs/2026-12-10T205054Z/* files (closeout.json, ledger.md, phase0.json, plugin-version) appeared in the first 4 lines of the output, which I truncated with head, so any further entries are unseen; these files are not from my commands, since I wrote nothing there."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/skills/run-team/references/ci-watcher.md",
+      "line": 179,
+      "claim": "The watcher's rate-limit prose, outside the hunks the PR changed, still states the pass gate reserves a fixed `200 + 4 × count` and calls 4 the most one ci-state call spends, but the PR changes the block's code to `200 + per * count` with `per = 4 * nf` (4 per selected workflow file).",
+      "evidence": "`grep -n '4 × count' ci-watcher.md` hits lines 179 and 200. Line 179: 'the pass gate reserves `200 + 4 × count` core REST units — 4 per listed PR'. Line 200: 'so it is held to the same `200 + 4 × count` reserve. 4 is the most one call spends on this bucket... 0 with no CI, 2 with no run on the PR's head, 4 otherwise'. The diff changes the code at lines 47, 49, 61 and 63 to `per * count`, and the heading at line 144 ('4 core REST units per listed PR') is also left unchanged.",
+      "suggested_fix": "Restate lines 144, 179 and 200-203 in terms of `per` (4 per selected file), or say they describe the one-file case.",
+      "dimension": "comments",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Read-only check of the snapshot: ci-watcher.md lines 179 and 200 still say the gate reserves a fixed `200 + 4 × count` and that 4 is the most one call spends. The code at lines 24, 47, 49, 61 and 63 now uses `per = 4 * nf` and `200 + per * count`. The heading at line 144 ('4 core REST units per listed PR') is also unchanged. Line 148, added by the PR, says the reserve is `200 + per × count` with `per` being `4 × nf`. So the prose contradicts itself and the code. I ran no tests and built no copy, since this is a text check. grep scope: ci-watcher.md only. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — untracked docs/metrics/runs/2026-12-10T205054Z/{closeout.json,ledger.md,phase0.json}; I wrote none of these and made no edits (output cut to the first 3 lines)."
+        },
+        {
+          "refuted": false,
+          "reason": "Read the snapshot and the diff. Snapshot ci-watcher.md line 179 still says the pass gate reserves `200 + 4 × count`, and line 200 still says 'held to the same `200 + 4 × count` reserve. 4 is the most one call spends on this bucket'. The heading at line 144 is also unchanged. The PR changes the block's code to `200 + per * count` with `per=$((4 * nf))`. Mitigation: the PR adds a paragraph after the line-144 heading saying 'That ceiling is for one selected workflow file… reserves `200 + per × count`, `per` being `4 × nf`'. That qualifies the heading and the ceiling, but it does not edit lines 179 and 200, so those lines are stale and contradict it. The two readings agree only when nf=1. I did not run a test or a mutant, because this is a prose-versus-code consistency claim. Search scope: the diff hunks for ci-watcher.md and lines 40-66, 140-146, 175-182 and 196-204 of the snapshot file. CWD-AUDIT: not run; I wrote nothing in the cwd /Users/chris/dev/fleet-plugin."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-workflows.mjs",
+      "line": 307,
+      "claim": "When origin/main stops holding any workflow file, `ensure` exits 0 with 'nothing to select' and leaves the stale cache in place. For any PR whose base commit still has workflow files, ci-state.mjs then refuses with exit 2 and tells you to run `ensure`, which cannot clear it. `set` cannot clear it either, because there are no candidates. Only rebasing the PR gets out of this state.",
+      "evidence": "Fixture repo: ensure rc=3, then set .github/workflows/ci.yml rc=0. Then `git rm -r .github`, commit, push, and `ci-workflows.mjs ensure` printed 'no workflow file under .github/workflows/ at origin/main — nothing to select' with rc=0. `show` afterwards still printed the old cache {candidates:[ci.yml, lint.yaml], selected:[ci.yml]} with rc=0. ci-state probe PROBE-G (cache candidates lint.yml and test.yml, tipFiles {}, baseTip moved): status 2, stderr \"the cache's candidates (.github/workflows/lint.yml, .github/workflows/test.yml) differ from the workflow files at the base tip (none) — … run `ci-workflows.mjs ensure`\".",
+      "suggested_fix": "When there are zero candidates, have `ensure` remove a cache that holds candidates, or have ci-state skip the drift check when the tip has no YAML. Either way, the remedy its exit-2 message names should actually clear the state.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 843,
+      "claim": "`--workflow-file` still accepts directories other than .github/workflows, but runs are now listed by basename only (`gh run list --workflow <basename>`). So `--workflow-file tools/ci.yml` binds the runs of whatever GitHub resolves `ci.yml` to, while taking its expected jobs from tools/ci.yml.",
+      "evidence": "PROBE-A: run([\"--workflow-file\",\"tools/ci.yml\"], …) gave status 0, verdict green, runs[0].workflowFile \"ci.yml\". The gh log shows `run list --branch fix/1 --workflow ci.yml …` with the directory dropped. That real gh resolves the basename to .github/workflows/ci.yml is my inference; I did not run it against GitHub.",
+      "suggested_fix": "Now that runs are bound by file, refuse a `--workflow-file` whose directory is not .github/workflows. The wfDir and two-directory machinery then becomes dead and can go.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 855,
+      "claim": "A PR whose head deletes a cache-selected workflow file can never read green, even when no base rule requires that file's jobs. No run of the deleted file exists on the head, so the 'no run whose headSha equals' note makes it not-green, while missing[] and dropped[] stay empty. Several selected files make this reachable, for example a PR that retires a lint.yml.",
+      "evidence": "PROBE-D: TWO_FILES selected, headFiles holds only test.yml, runLists {test.yml:[run 11], lint.yml:[]}, no rules. Result: status 1, verdict not-green, reasons [\"lint.yml: no run whose headSha equals the PR head abc123def\"], missing [], dropped [].",
+      "suggested_fix": "When the head no longer has a selected file (headWf === null) and none of its base jobs is in requiredByBase(), excuse the missing run. Or document that the maintainer must `set` a selection without that file before such a PR can merge.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/commands/run-merge-bot.md",
+      "line": 207,
+      "claim": "The step-1 arm 'Exit 1 with every unfinished ci.runs[] entry's runId null → wait 15s, up to 20 attempts' also matches a PR where one selected file already completed red and another has no run yet. It is even vacuously true when every run has completed. So a merge bot can spend about 5 minutes polling a PR that is already red. With one run this mix could not happen.",
+      "evidence": "Read run-merge-bot.md:207 in the snapshot (sed -n 207,208p). I did not execute this; it is inferred from the runbook text and the per-file reasons order in ci-state.mjs:839-936.",
+      "suggested_fix": "Make the arm conditional on no runs[] entry having status 'completed' with a non-success conclusion, or on reasons[0] being the 'no run whose headSha' note.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/skills/run-team/references/phase-0.md",
+      "line": 219,
+      "claim": "Mid-run drift has no runbook remedy. Once some merged PR adds or removes a workflow file on main, every ci-state read (merge gate, closeout, board, watcher) exits 2 until someone runs `ensure`. Re-running phase0 in the same run does not re-run the `ci-workflows` step, because a resumed receipt keeps an `ok` step's status.",
+      "evidence": "phase0.mjs:998-1003 (read) carries `was.status === 'ok'` for every step except alarm and recursion-depth. rg 'ci-workflows.mjs ensure|drift' over plugin/skills and plugin/commands finds ensure only in the phase-0 step, next-ticket, review-and-fix, and ci-and-staleness.md:45's description of the exit 2. No controller instruction covers merge-gate 'ci-unreadable' caused by drift. Reasoned; not executed end to end.",
+      "suggested_fix": "Add a controller instruction: on ci-state's drift refusal, run `ci-workflows.mjs ensure` and ask the question. Or exempt the ci-workflows step from the resumed-ok carry, as alarm and recursion-depth already are.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-workflows.mjs",
+      "line": 235,
+      "claim": "In the maintainer's question payload, describeWorkflow's NAME_LINE `^name:\\s*(.+?)…` with the m flag lets `\\s*` cross a newline. A bare top-level `name:` line therefore reports the next line as the workflow's name, so the question shows a wrong name.",
+      "evidence": "node -e describeWorkflow(\"name:\\non:\\n  push:\\njobs: # all\\n  a:\\n    runs-on: x\\n\") gave {\"name\":\"on:\",\"on\":\"on:\\n  push:\",\"jobs\":[]}.",
+      "suggested_fix": "Use `[ \\t]*` in place of `\\s*` before the capture.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger-grammar.mjs",
+      "line": 1246,
+      "claim": "ciToken() returns null both for an entry that binds no run and for a bound run whose fields cannot be written as the token, so fleet-event `ci` drops that run silently and reports it as 'binds no run'.",
+      "evidence": "Ran ciToken on `{workflowFile, event:'pull_request', runId:5, attempt:1, conclusion:'success'}`: it returns `ci=ci.yml:pull_request:5:1:success`. With workflowFile 'my ci.yml' it returns null. The same happens for 'a:b.yml', conclusion 'action required' and event 'workflow.run'. A null attempt also gives null, because the word `-` fails CI_TOKEN's `\\d+`. In fleet-event.mjs:1202-1206 the `.filter(tok => tok !== null)` removes these. When the dropped run is the only one, the note reads 'verdict X binds no run, nothing to record', which is false. When other runs are bound, the dropped one vanishes with no note. The CI watcher then writes no ledger reading for that run and does not print WATCHER DEGRADED. Every plausible GitHub conclusion and event value does fit the pattern, so only unusual workflow file names trigger it.",
+      "suggested_fix": "Have fleet-event separate entries with no runId (skip quietly) from entries with a runId that ciToken could not spell, and emit `ev.note` or the degraded line for the latter.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-workflows.mjs",
+      "line": 1020,
+      "claim": "`ensure` reports an existing cache that parses but is schema-invalid as `reason: \"no-cache\"` with `preselected: []`, which loses both the fault and the maintainer's earlier selection. A corrupt cache is overwritten without notice when there is exactly one candidate.",
+      "evidence": "In a fixture repo with two workflow files at origin/main and a `.fleet/ci-workflows.json` that was valid JSON with `\"origin\":\"bogus\"`, `node ci-workflows.mjs ensure` printed `{\"reason\":\"no-cache\",\"preselected\":[],\"candidates\":[...]}` and exited 0. A truncated-JSON cache gave the same payload. With the candidates reduced to one file and a corrupt cache (`{\"candidates\":[`), `ensure` printed `{\"selected\":[\".github/workflows/ci.yml\"],\"origin\":\"single\"}`, exited 0, and rewrote the cache. cacheBefore() (ci-workflows.mjs:1029) collapses an absent cache, an unparsable one and one that fails cacheFault() into `null`. Only a filesystem read error (an error with `.cause`) is refused.",
+      "suggested_fix": "Return a distinct reason such as `invalid-cache` carrying cacheFault()'s text, and keep the salvageable selected paths in `preselected`. Alternatively, refuse to overwrite a present-but-invalid cache the way an unreadable one is refused.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 635,
+      "claim": "Selected workflow files that the PR's base commit lacks are dropped from the judged set with a `vlog` line only. `vlog` is suppressed by `--quiet`, the mode the controller's CI Monitor polls in, and neither the payload nor the reasons carry the omission.",
+      "evidence": "Read ci-state.mjs: `vlog` is `if (!quiet) console.error(...)` (line 48). Line 635 is `if (absent.length) vlog(...)`, and the payload `{pr, branch, prHead, selector, runs, behind, verdict, reasons}` has no field for it. A PR cut before a selected file existed is therefore judged green on the remaining files. The design comment says this is intended, and merge-gate's `behind > 0` block would stop the merge. I did not run ci-state with a gh stub, so this is read from the source only.",
+      "suggested_fix": "Add the omitted names to the payload (for example an `absentAtBase` array that is not dropped under `--quiet`), so a direct reader can see the verdict covered fewer files than the selector names.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/skills/run-team/references/ci-watcher.md",
+      "line": 203,
+      "claim": "The sentence 'the workflow-name lookup pages 100 workflows per page, so a repo with more pays more per call' is likely no longer true, because ci-state now passes a workflow file basename (`gh run list --workflow <file>.yml`) rather than the name `CI`.",
+      "evidence": "ci-state.mjs:843 runs `[\"run\",\"list\",\"--branch\",branch,\"--workflow\",f.name,...]` with f.name a file basename (ci-state.mjs:604, 625-640). The paging claim dates from the by-name lookup. [INFERENCE] about gh's file-name resolution; I did not run gh.",
+      "suggested_fix": "Re-measure or reword the 2/4 costs on the Actions bucket for the by-file lookup.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/ci-state.test.mjs",
+      "line": 742,
+      "claim": "The comment 'renamed away (YAML present, none named CI) are both that case at the head, where at the base the second one is a refusal' is stale: ci-state no longer discovers a workflow by the name CI, so 'none named CI' is no longer a refusal shape.",
+      "evidence": "`sed -n 739,744p tests/ci-state.test.mjs`. The diff removes the by-name lookup; the base now refuses only for a missing or drifted selection, per ci-state.mjs:576-594. The file is not in the diff, so the comment was left behind.",
+      "suggested_fix": "Reword to the current refusal cases: files at the base with no selection, or a drifted selection.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 642,
+      "claim": "The comment 'the expected set is derived from the CI workflow's `jobs:` block' still reads as a single workflow, but the code now derives each selected file's expected jobs from that file's own `jobs:` block.",
+      "evidence": "ci-state.mjs:642 against lines 771-780 ('Per file: each file's expected jobs come from that file's own `jobs:` block'). The comment is untouched by the diff.",
+      "suggested_fix": "Say 'each selected workflow file's `jobs:` block'.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/phase0.mjs",
+      "line": 53,
+      "claim": "The `ci-workflows` step comment says exit 0 is 'ok, its last output line the selection ensure printed', but for a repository with no workflow file `ensure` exits 0 with empty stdout, so the step line reads `ci-workflows.mjs ensure: no output`, and phase-0.md's 'its line the selection' is likewise not literally true.",
+      "evidence": "ci-workflows.mjs ensureCiWorkflows returns `{ code: 0, stdout: \"\" }` when `paths.length === 0`, and phase0.mjs:381 prints `lines(r.stdout).at(-1) ?? \"no output\"`.",
+      "suggested_fix": "Add 'or no output when the repository has no workflow file'.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "claim": "PR body: 'about ten scripts and ten docs' is loose, though not falsified.",
+      "evidence": "The diff touches 11 plugin/scripts files (arg, board-gather, ci-state, ci-workflows, closeout, fleet-event, ledger-grammar, merge-gate, phase0-receipt, phase0, preflight) and 13 doc files (CONTEXT, ADR 0041, ci-state.md, requirements, 2 commands, next-ticket, 5 run-team references, run-team SKILL), plus about 26 test and fixture files. Every other claim checked in the PR body and commit message holds: the ci= token shape, --workflow and phase 0's --declare-no-ci removed, the preflight row removed, drift naming ensure with exit 2, and the ensure/set/show verbs.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-workflows.mjs",
+      "line": 141,
+      "claim": "writeCiWorkflows() is exported and writes any object without running cacheFault(), so the cache invariants (non-empty selected, selected ⊆ candidates, origin in ORIGINS) are enforced only when the file is read back.",
+      "evidence": "Read snapshot lines 122-160: cacheFault() checks the shape and writeCiWorkflows() only calls JSON.stringify, writeFileSync and renameSync. Both callers in the file, ensureCiWorkflows and setCiWorkflows, build valid caches, but nothing stops a future caller from writing an invalid one. That would fail later in ci-state as 'selector invalid', not at the write.",
+      "suggested_fix": "Call cacheFault(cache) at the start of writeCiWorkflows() and throw on a non-null result, so an invalid cache cannot be written.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-workflows.mjs",
+      "line": 124,
+      "claim": "cacheFault() leaves two documented relations unchecked: `origin: \"single\"` is not tied to selected.length === 1, and `derivedAt` is only checked as a non-empty string although its fault message says 'is not a time'.",
+      "evidence": "Read snapshot lines 95-135. The checks are typeof string with non-empty, isPathList, subset of candidates, and ORIGINS membership. There is no cardinality check against origin and no Date parse of derivedAt.",
+      "suggested_fix": "Either add the origin/cardinality and Date.parse checks, or reword the fault message to say the field is not a non-empty string.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/merge-gate.mjs",
+      "line": 389,
+      "claim": "The merge gate's validation of ci-state's payload only checks that `runs` is an array. The element shape (workflowFile, runId, status, conclusion) is trusted without a check, while closeout.mjs, board-gather.mjs and ledger-grammar.mjs's ciToken each re-validate entries defensively.",
+      "evidence": "Read merge-gate.mjs lines 375-392: `!Array.isArray(ci.runs)` is the only check on runs. merge-gate.mjs line 389 is the only use of `ci.runs` there, so the gate's verdict does not depend on entry shape. Element shape is re-checked at ledger-grammar.mjs:276-279 (ciToken, backed by CI_TOKEN), board-gather.mjs:421 and closeout.mjs:601.",
+      "suggested_fix": "None required. If the runs entries gain a decision role in the gate, add one shared run-entry validator in place of the per-consumer checks.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 757,
+      "claim": "`let jobs = []; let missing = []; let dropped = [];` no longer need `let`, because the PR changed every write to them from assignment to `.push(...)` inside the per-file loop, so they can be `const`; the comment at lines 998-999 ('They stay at their `let … = []` initialisers … the run-binding arm that assigns them') is now stale as well.",
+      "evidence": "In the snapshot, `grep -nE '\\b(jobs|missing|dropped)\\s*=[^=]' plugin/scripts/ci-state.mjs` matches only the declarations at lines 757-759. Every other write is a push: `jobs.push(...fileJobs)`, `missing.push(...)`, `dropped.push(...)` (sed -n 896-918). After changing the three to const in simplify/copy, `node --test tests/ci-state.test.mjs tests/ci-state-prose.test.mjs tests/ci-workflows.test.mjs tests/ledger-grammar.test.mjs` gave tests 240, pass 240, fail 0, and `node --test tests/quiet-payload-prose.test.mjs tests/fleet-event*.test.mjs` gave tests 204, pass 204, fail 0.",
+      "suggested_fix": "`const jobs = []; const missing = []; const dropped = [];`. Reword the payload comment to say the arrays stay empty on the no-ci path because only the run-binding arm pushes to them. The comment at tests/ci-state.test.mjs:1482 also mentions `let jobs = []`.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 597,
+      "claim": "`noCi` duplicates `selector`: it is true exactly when `selector` stays null (only the `baseYamls.length === 0` arm sets it, and that arm is the only one that leaves `selector` null), so the two can drift apart.",
+      "evidence": "In the snapshot, sed -n 594-639: the flag arm sets `selector = \"flag\"`, the cache arm sets `selector = \"cache\"`, and the middle arm sets only `noCi = true`. Every other arm either sets selector or dies. In simplify/copy I deleted `let noCi = false;` and `noCi = true;` and added `const noCi = selector === null;` after the if/else chain. The same 240/240 and 204/204 runs passed, including quiet-payload-prose, which pins the `!quiet && !noCi` expression.",
+      "suggested_fix": "Remove the mutable `noCi` and write `const noCi = selector === null;` right after the selection chain, or have each arm assign `selector` and derive the rest from it.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 340,
+      "claim": "ci-state.mjs keeps its own `const WORKFLOWS_DIR = \".github/workflows\"` even though the PR now imports from ci-workflows.mjs, which exports the same constant. The cache path format belongs to ci-workflows.mjs, but ci-state.mjs strips it with its own copy (`p.slice(WORKFLOWS_DIR.length + 1)`, line 631) and rebuilds it (`${WORKFLOWS_DIR}/${e.name}`, line 625), so the two literals can drift apart.",
+      "evidence": "In the snapshot, ci-workflows.mjs has `export const WORKFLOWS_DIR = \".github/workflows\";`. The export-usage grep showed that the only plugin consumer of WORKFLOWS_DIR outside ci-workflows.mjs is ci-state.mjs, which defines its own copy instead of importing it. In simplify/copy I changed the import to `{ CiWorkflowsUnreadable, WORKFLOWS_DIR, readCiWorkflows }` and deleted line 340. The 240/240 and 204/204 runs passed.",
+      "suggested_fix": "`import { CiWorkflowsUnreadable, WORKFLOWS_DIR, readCiWorkflows } from \"./ci-workflows.mjs\";` and delete ci-state.mjs's own `const WORKFLOWS_DIR`.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger-grammar.mjs",
+      "line": 279,
+      "claim": "In ciToken, the check `run?.runId !== null && run?.runId !== undefined` can never change the result. word() turns a null, undefined or empty runId into `-`, and CI_TOKEN requires `(?<run>\\d+)` in that position, so `CI_TOKEN.test(tok)` already rejects every case the extra check catches.",
+      "evidence": "simplify/probe-citoken.mjs compared the shipped ciToken with `run?.workflowFile && CI_TOKEN.test(tok) ? tok : null` across 19 values each for workflowFile, event, runId and attempt (null, undefined, \"\", 0, false, NaN, \"a:b\", objects, and so on), 4 conclusions, and the runs null, undefined, {} and 5. Output: `{ n: 521288, diff: 0 }`. With the simpler form in simplify/copy, tests/ledger-grammar.test.mjs (including 'ciToken declines a run that binds none…') passed within the 240/240 run, and the fleet-event tests passed 204/204. The `run?.workflowFile` check is NOT redundant: word(0) and word(false) would match `[^\\s:]+`.",
+      "suggested_fix": "`return run?.workflowFile && CI_TOKEN.test(tok) ? tok : null;`",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-workflows.mjs",
+      "line": 188,
+      "claim": "`readCiWorkflows({ cwd, file = null })` takes a `file` override that no caller passes. It was copied from readLabelMap's signature, where callers do use it, but here it is dead indirection, and the JSDoc ('or of the cache at `file` when the caller has resolved that path already') describes a path no caller takes.",
+      "evidence": "`grep -rn 'readCiWorkflows(' plugin tests` in the snapshot finds only `readCiWorkflows()` (ci-state.mjs:618) and `readCiWorkflows({ cwd: … })` (tests/ci-workflows.test.mjs:320, 322, 325, 329, 331). By contrast, readLabelMap is called with `file:` at fleet-tick.mjs:2433, board-gather.mjs:1229 and stranded.mjs:303. In simplify/copy I changed the function to `readCiWorkflows({ cwd = process.cwd() } = {})` with `const at = fleetFile(CI_WORKFLOWS_FILE, { cwd });`, and tests/ci-workflows.test.mjs passed within the 240/240 run.",
+      "suggested_fix": "Drop the parameter: `export function readCiWorkflows({ cwd = process.cwd() } = {}) { const at = fleetFile(CI_WORKFLOWS_FILE, { cwd }); … }`, and remove the `file` sentence from its JSDoc.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/preflight.mjs",
+      "line": 127,
+      "claim": "The PR removed the `ci-workflow` row, which was the only row in CHECKS marked `warn: true`. The WARN tier (header comment at line 10, `warn` in checkSetHash at 73, `warn: c.warn === true` at 127, `!r.warn` in the failed filter at 129, the WARN print at 163) is now reachable only through tests that inject their own `checks`. Removing it is a design choice for the owner rather than a pure no-op: runPreflight's `checks` parameter is exported, and dropping `warn` from checkSetHash changes the hash value. This PR already changes that hash by removing a row.",
+      "evidence": "In the snapshot, `grep -n 'warn' plugin/scripts/preflight.mjs` matches lines 10, 21, 71, 73, 114, 127, 129 and 163, and none is a CHECKS row (sed -n 55-69 lists 13 rows, none with `warn`). The only `warn: true` in tests is the injected row at tests/preflight.test.mjs:146, plus the hash assertion at :185. I did not mutate or test this.",
+      "suggested_fix": "Either delete the warn tier (the `warn` field in results, the `!r.warn` filter, the WARN print, and `warn` in checkSetHash rows) together with the two tests that inject a warn row, or keep it and say in the header comment that no production row uses it today.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}
