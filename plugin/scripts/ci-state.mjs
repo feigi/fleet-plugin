@@ -640,17 +640,21 @@ if (flagEntries.length > 0) {
 
 // --- Expected jobs ----------------------------------------------------------
 // Never hardcoded: the expected set is derived from the CI workflow's `jobs:`
-// block as it stands at the PR's two commits, read above — H, the job ids at
-// the head, and B, the job ids at the base. The run must carry every job in
+// block as it stands at the PR's two commits, read above — H, the reported
+// job names at the head, and B, the reported names at the base. The run must
+// carry every job in
 //
 //   expected = H ∪ (D ∩ required), where D = B − H
 //
 // D is what the PR's own diff drops, and `required` is every status-check
 // context the base branch's rules still require — its rulesets and classic
-// branch protection together. So a PR may drop a CI job only once no rule a
-// human owns still requires it: deleting a failing job is not a way to read
-// green while the base still demands that job. A job the PR adds needs no
-// clause of its own, since every job the run reports must succeed anyway.
+// branch protection together. Both are in reported names, which is what a
+// ruleset requires a context by: a PR that only renames a job drops the old
+// name, and that name stays expected while a rule still requires it. So a PR
+// may drop a CI job only once no rule a human owns still requires it:
+// deleting a failing job is not a way to read green while the base still
+// demands that job. A job the PR adds needs no clause of its own, since every
+// job the run reports must succeed anyway.
 // The rules are read only when some dropped job is also absent from the run;
 // otherwise the answer cannot depend on them.
 //
@@ -666,50 +670,106 @@ if (flagEntries.length > 0) {
 // skills` matches only this file), so a
 // list built from those documents would have accepted a run missing it.
 function expectedJobs(text, label) {
-  const ids = [];
+  // Reading the workflow the way GitHub reports it, by lines. A job is
+  // reported under its key unless it sets a literal job-level `name:`; the
+  // derivation compares the names `gh run view --json jobs` reports, so it
+  // reads each job's reported name from its key or its `name:`, and refuses
+  // what it cannot decode rather than guess:
+  //
+  //   - a `name:` that is not a plain single-line scalar or a simple quoted
+  //     one (an expression, block scalar, flow value, anchor, alias, tag, or a
+  //     quoted value whose escapes would need real YAML decoding);
+  //   - a job with `strategy:` or `uses:`, whose runs report as one job per
+  //     matrix combination or as `caller / callee-job`, never as the key;
+  //   - two jobs of one file reporting the same name, which one present job
+  //     would satisfy twice;
+  //   - a line at the two structural depths inside `jobs:` — job keys at two
+  //     spaces, job properties at four — spelled any way but the plain `key:`
+  //     form (`"b":`, `name :`, `<<: *x`), since a spelling this scanner
+  //     cannot read could be the one that sets or changes a name.
+  //
+  // The reader most likely to break this reading is the workflow itself, so the
+  // same rule stands at that end: the NOTE heading the `rebase-check:` job in
+  // this repo's `.github/workflows/ci.yml`.
+  const jobs = [];
   let inJobs = false;
-  let sawNameOverride = false;
-  for (const line of text.split("\n")) {
+  let job = null;
+  const refuse = (what) => die(`${label}: ${what}`);
+  for (const [i, raw] of text.split("\n").entries()) {
+    const line = raw.replace(/\r$/, "");
     if (/^jobs:\s*$/.test(line)) {
       inJobs = true;
       continue;
     }
     if (inJobs && /^[A-Za-z]/.test(line)) break; // next top-level key ends the section
-    if (!inJobs) continue;
-    const m = line.match(/^ {2}([A-Za-z0-9_-]+):\s*$/);
-    if (m) ids.push(m[1]);
-    if (/^ {4}name:/.test(line)) sawNameOverride = true;
+    if (!inJobs || /^\s*(#.*)?$/.test(line)) continue;
+    const at = `line ${i + 1} (${JSON.stringify(line.trim())})`;
+    if (/^ {2}\S/.test(line)) {
+      const m = line.match(/^ {2}([A-Za-z0-9_-]+):\s*$/);
+      if (!m) refuse(`${at} is at a job key's depth inside 'jobs:' and is not a plain \`key:\` — a spelling this derivation cannot read`);
+      job = { key: m[1], name: null };
+      jobs.push(job);
+    } else if (/^ {4}\S/.test(line)) {
+      if (/^ {4}-(\s|$)/.test(line)) continue; // an unindented `steps:` list, never a job property
+      const m = line.match(/^ {4}([A-Za-z0-9_-]+):(\s.*)?$/);
+      if (!m) refuse(`${at} is at a job property's depth inside 'jobs:' and is not a plain \`key:\` — a spelling this derivation cannot read`);
+      if (job === null) continue;
+      if (m[1] === "strategy") refuse(`job '${job.key}' sets 'strategy:' (a matrix job) — its runs report one job per combination, never the key, so they cannot be matched to it`);
+      if (m[1] === "uses") refuse(`job '${job.key}' calls a reusable workflow ('uses:') — its runs report as 'caller / callee-job', never the key, so they cannot be matched to it`);
+      if (m[1] === "name") {
+        if (job.name !== null) refuse(`job '${job.key}' sets 'name:' twice`);
+        job.name = decodeJobName(job.key, m[2] ?? "", refuse);
+      }
+    }
   }
-  // Fail closed on the assumption this derivation rests on. If a job's
-  // reported name diverges from its YAML key, ids no longer equal the names
-  // `gh run view` reports, and every comparison below would silently compare
-  // the wrong strings.
-  //
-  // The reader most likely to cause that divergence is standing in the
-  // workflow, not here, so the same constraint is written at that end too:
-  // the NOTE heading the `rebase-check:` job in this repo's
-  // `.github/workflows/ci.yml`. It names this derivation as a live reader of
-  // that job's name, alongside the `main` ruleset, which requires a
-  // status-check context by the name the API reports — and records that a
-  // YAML job key and an API-reported display name coincide only while every
-  // job's reported name is its own key. This guard only catches one of the
-  // ways that can break: the canonical `    name:` spelling. A
-  // `strategy.matrix` block, or `name:` written as `name :` or `"name":`, sets
-  // (or changes) the reported name just as validly and slips past unnoticed —
-  // `sawNameOverride` stays false, and this function returns a verdict built
-  // on an id the API no longer reports under.
-  if (sawNameOverride) {
-    die(`${label} sets a job-level 'name:' — job ids no longer match reported job names, derivation invalid`);
+  if (jobs.length === 0) die(`derived zero jobs from ${label} — refusing to answer`);
+  const reported = new Map();
+  for (const j of jobs) {
+    const name = j.name ?? j.key;
+    if (reported.has(name)) refuse(`jobs '${reported.get(name)}' and '${j.key}' both report the name '${name}' — one present job would satisfy both`);
+    reported.set(name, j.key);
   }
-  if (ids.length === 0) die(`derived zero jobs from ${label} — refusing to answer`);
-  return ids;
+  return [...reported.keys()];
+}
+
+// A job-level `name:` value as the name GitHub reports. Decoded only when it
+// is a plain single-line scalar (a trailing ` #…` comment removed) or a single-
+// or double-quoted one whose content holds no ` #`, no backslash and no `''`;
+// anything else is refused through `refuse`. Not `findWorkflow`'s top-level
+// regex, which cuts `"Build #1"` to `Build` and unescapes nothing.
+function decodeJobName(key, rest, refuse) {
+  const no = (why) => refuse(`job '${key}' sets a 'name:' this derivation cannot decode (${why}): ${JSON.stringify(rest.trim())}`);
+  const value = rest.trim();
+  if (value === "" || value.startsWith("#") || /^(null|Null|NULL|~)(\s+#.*)?$/.test(value)) no("empty");
+  if (value.includes("${{")) no("a `${{` expression");
+  const first = value[0];
+  if (first === "|" || first === ">") no("a block scalar");
+  if (first === "{" || first === "[") no("a flow value");
+  if (first === "&") no("an anchor");
+  if (first === "*") no("an alias");
+  if (first === "!") no("a tag");
+  if (first === '"' || first === "'") {
+    const close = value.indexOf(first, 1);
+    if (close === -1) no("an unterminated quoted value");
+    const content = value.slice(1, close);
+    if (content.includes(" #")) no("a quoted value containing ' #'");
+    if (content.includes("\\")) no("a quoted value containing a backslash");
+    if (first === "'" && value[close + 1] === "'") no("a quoted value containing ''");
+    if (!/^(\s*|\s+#.*)$/.test(value.slice(close + 1))) no("content after the closing quote");
+    if (content === "") no("empty");
+    return content;
+  }
+  if (/^(%|@|`|-\s|\?\s|:\s)/.test(value)) no("a reserved indicator");
+  const plain = value.replace(/\s+#.*$/, "").trim();
+  if (/:(\s|$)/.test(plain)) no("a plain value containing ': '");
+  return plain;
 }
 
 // The status-check contexts the base branch's rules require: every active
 // ruleset's `required_status_checks` rule, plus classic branch protection's
 // own list. Both are read because either alone can miss a requirement — a
 // branch protected the classic way shows nothing under its rulesets. A
-// dropped job counts as required when its id equals a context exactly; the
+// dropped job counts as required when its reported name equals a context exactly; the
 // app a context is pinned to plays no part. Either read failing is exit 2,
 // never an empty set: an empty set would let every dropped job go.
 function requiredContexts(branchName) {

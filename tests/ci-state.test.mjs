@@ -573,18 +573,146 @@ test("an inherited GIT_DIR or GIT_WORK_TREE never reaches gh", () => {
   }
 });
 
-// expectedJobs() refuses on the assumption its derivation rests on, and that
-// refusal has to land before the run query — the answer it would otherwise
-// spend a REST read on is one it has already decided it cannot give. Nothing
-// else in this file reaches the derivation's die() at all, so the gh log is
-// what pins the order rather than the refusal alone.
-const CI_WORKFLOW_NAMED_JOB = CI_WORKFLOW.replace("  check:\n", "  check:\n    name: Check\n");
-
-test("an invalid job derivation refuses before the run list is ever requested", () => {
-  const r = run([], { repoFiles: { ".github/workflows/ci.yml": CI_WORKFLOW_NAMED_JOB } });
+// expectedJobs() maps each job key to the name GitHub reports for it, and
+// refuses what it cannot read; a refusal has to land before the run query —
+// the answer it would otherwise spend a REST read on is one it has already
+// decided it cannot give. Nothing else in this file reaches the derivation's
+// die() at all, so the gh log is what pins the order rather than the refusal
+// alone.
+const wfOf = (jobs) => `name: CI\non: [pull_request]\njobs:\n${jobs}`;
+const jobOf = (key, props = "") => `  ${key}:\n${props}    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n`;
+const viewOf = (...names) => JSON.stringify({ ...JSON.parse(RUN_VIEW), jobs: names.map((name) => ({ name, status: "completed", conclusion: "success" })) });
+const refusedBefore = (r, pattern) => {
   assert.equal(r.status, 2, r.stdout + r.stderr);
-  assert.match(r.stderr, /derivation invalid/);
+  assert.match(r.stderr, pattern);
   assert.doesNotMatch(r.log, /run list/, `the derivation must refuse before the query, and gh was asked: ${r.log}`);
+};
+
+test("a job-level `name:` is the name the run reports it under: green on it, missing without it", () => {
+  const repoFiles = { ".github/workflows/lint.yml": wfOf(jobOf("lint", "    name: Lint & Format\n")) };
+  const green = run([], { repoFiles, runView: viewOf("Lint & Format") });
+  assert.equal(green.status, 0, green.stdout + green.stderr);
+  assert.equal(green.payload.verdict, "green");
+  const other = run([], { repoFiles, runView: viewOf("lint") });
+  assert.equal(other.status, 1, other.stdout + other.stderr);
+  assert.equal(other.payload.verdict, "not-green");
+  assert.deepEqual(other.payload.missing, ["lint.yml:Lint & Format"]);
+  assert.match(other.payload.reasons.join("; "), /expected jobs absent from the run: Lint & Format/);
+});
+
+for (const spelling of ['"Lint"', "'Lint'", "Lint # c", "Lint\t# c", '"Lint" # c', "'Lint'   # c", "  Lint  "]) {
+  test(`name: ${JSON.stringify(spelling)} maps to Lint, never to the job key`, () => {
+    const repoFiles = { ".github/workflows/ci.yml": wfOf(jobOf("check", `    name: ${spelling}\n`)) };
+    const green = run([], { repoFiles, runView: viewOf("Lint") });
+    assert.equal(green.status, 0, green.stdout + green.stderr);
+    const byKey = run([], { repoFiles, runView: viewOf("check") });
+    assert.equal(byKey.status, 1, byKey.stdout + byKey.stderr);
+    assert.deepEqual(byKey.payload.missing, ["ci.yml:Lint"]);
+  });
+}
+
+for (const [value, reason] of [
+  ["${{ matrix.x }}", /\$\{\{/],
+  ["|", /block scalar/],
+  [">", /block scalar/],
+  ["{a: b}", /flow/],
+  ["[a]", /flow/],
+  ["&a x", /anchor/],
+  ["*a", /alias/],
+  ["!!str x", /tag/],
+  ["", /empty/],
+  ["# only a comment", /empty/],
+  ['""', /empty/],
+  ['"a #b"', / #/],
+  ['"a\\"b"', /backslash/],
+  ["'it''s'", /''/],
+  ["'a #b'", / #/],
+  ['"a" b', /after the closing quote/],
+  ['"a', /unterminated/],
+  ["a: b", /: /],
+]) {
+  test(`name: ${JSON.stringify(value)} is refused, naming the job, before the run list`, () => {
+    const r = run([], { repoFiles: { ".github/workflows/ci.yml": wfOf(jobOf("check", `    name:${value === "" ? "" : ` ${value}`}\n`)) } });
+    refusedBefore(r, /job 'check'/);
+    assert.match(r.stderr, reason);
+  });
+}
+
+test("a job with `strategy:` is refused as a matrix job, a job with `uses:` as a reusable-workflow job", () => {
+  const strategy = run([], { repoFiles: { ".github/workflows/ci.yml": wfOf(jobOf("check") + jobOf("build", "    strategy:\n      matrix:\n        os: [a, b]\n")) } });
+  refusedBefore(strategy, /job 'build'.*matrix/);
+  const uses = run([], { repoFiles: { ".github/workflows/ci.yml": wfOf(jobOf("call", "    uses: ./.github/workflows/x.yml\n")) } });
+  refusedBefore(uses, /job 'call'.*reusable workflow/);
+});
+
+test("two jobs reporting the same name are refused, a `name:` equal to another job's key included", () => {
+  const same = run([], { repoFiles: { ".github/workflows/ci.yml": wfOf(jobOf("a", "    name: X\n") + jobOf("b", "    name: X\n")) } });
+  refusedBefore(same, /'a' and 'b'.*'X'/);
+  const key = run([], { repoFiles: { ".github/workflows/ci.yml": wfOf(jobOf("a", "    name: b\n") + jobOf("b")) } });
+  refusedBefore(key, /'a' and 'b'.*'b'/);
+});
+
+test("the same name in two different workflow files is not a duplicate", () => {
+  const r = run([], {
+    repoFiles: { ".github/workflows/ci.yml": wfOf(jobOf("check")), ".github/workflows/lint.yml": wfOf(jobOf("lint", "    name: check\n")) },
+    runView: viewOf("check"),
+  });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+for (const [spelling, jobs] of [
+  ["a job key with a trailing comment", "  check:\n    runs-on: x\n  b: # x\n    runs-on: x\n"],
+  ["a quoted job key", "  check:\n    runs-on: x\n  \"b\":\n    runs-on: x\n"],
+  ["a space before the colon of name", jobOf("check", "    name : Check\n")],
+  ["a quoted name key", jobOf("check", "    \"name\": Check\n")],
+  ["a merge key", jobOf("check", "    <<: *x\n")],
+]) {
+  test(`scanner strictness: ${spelling} is refused, naming the line, before the run list`, () => {
+    const r = run([], { repoFiles: { ".github/workflows/ci.yml": wfOf(jobs) } });
+    refusedBefore(r, /line/);
+  });
+}
+
+test("scanner strictness: comments, blank lines and an unindented `steps:` list are accepted", () => {
+  const jobs = "  # c\n\n  check:\n    # c\n\n    runs-on: ubuntu-latest\n    steps:\n    - run: x\n      # deeper\n    - run: y\n";
+  const r = run([], { repoFiles: { ".github/workflows/ci.yml": wfOf(jobs) } });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+test("CRLF line endings read like LF", () => {
+  const r = run([], { repoFiles: { ".github/workflows/ci.yml": wfOf(jobOf("check", "    name: Check\n")).replaceAll("\n", "\r\n") }, runView: viewOf("Check") });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+test("this repo's own CI workflow derives its jobs with no refusal", () => {
+  const text = readFileSync(fileURLToPath(new URL("../.github/workflows/ci.yml", import.meta.url)), "utf8");
+  const r = run([], { repoFiles: { ".github/workflows/ci.yml": text }, runView: viewOf("rebase-check", "check", "proc-macos", "smoke-omp", "install-and-smoke") });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stderr, /head jobs \(5\): rebase-check, check, proc-macos, smoke-omp, install-and-smoke/);
+});
+
+// A PR that only renames a job drops the old name, and the old name is what a
+// ruleset requires: reported names, not keys, decide what is dropped.
+const RENAME = {
+  baseFiles: { ".github/workflows/ci.yml": wfOf(jobOf("check", "    name: Check\n")) },
+  headFiles: { ".github/workflows/ci.yml": wfOf(jobOf("check", "    name: Checks\n")) },
+  runView: viewOf("Checks"),
+};
+
+test("a rename-only PR whose old name a base rule still requires: not-green, naming the old name", () => {
+  const r = run([], { ...RENAME, rules: ["Check"] });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.equal(r.payload.verdict, "not-green");
+  assert.deepEqual(r.payload.missing, ["ci.yml:Check"]);
+  assert.match(r.payload.reasons.join("; "), /Check \(dropped by the head's workflow, still required by the base ruleset\)/);
+});
+
+test("a rename-only PR whose old name no rule requires: green, the old name in `dropped`", () => {
+  const r = run([], RENAME);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.payload.verdict, "green");
+  assert.deepEqual(r.payload.dropped, ["ci.yml:Check"]);
+  assert.deepEqual(r.payload.missing, []);
 });
 
 // --- The not-green detectors, one negative case each ------------------------
