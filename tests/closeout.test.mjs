@@ -162,8 +162,9 @@ if [ -f "$CLOSEOUT_STUBS/gh.dirty" ]; then printf 'late\\n' >> docs/metrics/memb
 // `ci-state.mjs`'s payload at exit 0 (green), or at exit 1 (not green) with a
 // run that has or has not completed.
 const view = (state, mergeStateStatus, head = "@HEAD@") => ({ out: JSON.stringify({ state, headRefOid: head, mergeStateStatus }) + "\n" });
-const ciGreen = { out: JSON.stringify({ pr: 7, prHead: "@HEAD@", status: "completed", conclusion: "success", verdict: "green", reasons: [] }) + "\n" };
-const ciNotGreen = (status, reason) => ({ exit: 1, out: JSON.stringify({ pr: 7, prHead: "@HEAD@", status, conclusion: status === "completed" ? "failure" : "", verdict: "not-green", reasons: [reason] }) + "\n" });
+const RUN = (status) => ({ workflowFile: "ci.yml", event: "pull_request", runId: 1, attempt: 1, runHeadSha: "@HEAD@", status, conclusion: status === "completed" ? "failure" : "" });
+const ciGreen = { out: JSON.stringify({ pr: 7, prHead: "@HEAD@", selector: "cache", runs: [{ ...RUN("completed"), conclusion: "success" }], verdict: "green", reasons: [] }) + "\n" };
+const ciNotGreen = (status, reason) => ({ exit: 1, out: JSON.stringify({ pr: 7, prHead: "@HEAD@", selector: "cache", runs: [RUN(status)], verdict: "not-green", reasons: [reason] }) + "\n" });
 const ciPending = ciNotGreen("in_progress", "run status is in_progress, not completed");
 
 const HEADER = `# ${COLUMNS.join("\t")}\n`;

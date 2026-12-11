@@ -30,14 +30,30 @@ head-SHA binding alone misses it, because head right and only conclusions belong
 elsewhere. Tell members monitor event is wake-up, never verdict — they re-query
 `gh run view <rid> --json jobs` at labelling time.
 
+**Several workflows, bound by file.** The files that gate a repository's pull
+requests are the CI selector's `selected` paths (`ci-workflows.mjs`, written
+once and never inferred from triggers), or the `--workflow-file` paths of one
+call. `ci-state.mjs` lists each file's own runs, applies the four-way binding
+with that file's own expected jobs, and reports green only when every file is
+green; a run of another workflow never satisfies a file. The payload's
+`runs[]` carries one entry per file (`workflowFile`, `event`, `runId`,
+`attempt`, `runHeadSha`, `status`, `conclusion`), and `reasons` names the file
+of each failure. A selected file the PR's base commit does not yet have
+contributes no expected jobs: the PR is judged on the files its base has, and
+the merge bot's read after its rebase expects the new file's jobs. A selector
+whose candidates differ from the workflow files at the base branch's tip is
+exit 2, naming `ci-workflows.mjs ensure`, which asks again with the previous
+selection preselected.
+
 ## `no-ci`: absence is its own verdict, never green and never red
 
 Third verdict `ci-state.mjs` emits, alongside `green`/`not-green`. Only genuine
 absence earns it, judged at the PR's base commit: no `.github/workflows/`
 directory there, or one holding no workflow files. Every failure to *read* a
-workflow — the path not a directory, a workflow blob not read whole, files
-present under names other than `--workflow`, two files sharing that name, no
-GitHub repository gh resolves from the cwd's git remotes — is exit 2, "could
+workflow — the path not a directory, a workflow blob not read whole, workflow
+files present with no CI selector written for them or a selector whose
+candidates differ from the base tip's files (both name `ci-workflows.mjs
+ensure`), no GitHub repository gh resolves from the cwd's git remotes — is exit 2, "could
 not be answered", never `no-ci`. So a repo whose CI is merely misconfigured
 can never borrow the declarable verdict.
 

@@ -19,6 +19,9 @@ pr_cap=200                                   # the open-PR read's --limit; gh st
 while :; do                                   # one tick
   rl=$(gh api rate_limit --jq '.resources.core.remaining' 2>/dev/null || echo ERR)
   case "$rl" in ''|*[!0-9]*) rl=ERR;; esac    # a non-numeric read is an outage, not a budget
+  nf=$(~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run ci-workflows.mjs show 2>/dev/null | jq -r '.selected | length' 2>/dev/null) || nf=
+  case "$nf" in ''|*[!0-9]*|0) nf=1;; esac    # an unreadable selection reads as one file: ci-state refuses it per PR below
+  per=$((4 * nf))                             # core REST units one PR's pass can spend: 4 per selected workflow file
   if [ "$rl" = ERR ] || [ "$rl" -lt 200 ]; then
     if [ -z "$budget_out" ]; then             # ONE global latch: a quota outage hits every PR
       echo "WATCHER DEGRADED: core REST budget=$rl — CI polling paused, silence is NOT green"
@@ -39,10 +42,11 @@ while :; do                                   # one tick
       fi
       # gh pr list is GraphQL, so $rl still holds. The pass is budgeted at 4 core
       # REST units per listed PR on top of the 200 floor.
+      # That 4 is per selected workflow file, so $per is what one PR can spend.
       # A shortfall here, or at the Actions-bucket gate below, pauses this tick's pass.
-      if [ "$rl" -lt $((200 + 4 * count)) ]; then
+      if [ "$rl" -lt $((200 + per * count)) ]; then
         if [ -z "$budget_out" ]; then
-          echo "WATCHER DEGRADED: core REST budget=$rl < $((200 + 4 * count)) needed for $count PRs — CI polling paused, silence is NOT green"
+          echo "WATCHER DEGRADED: core REST budget=$rl < $((200 + per * count)) needed for $count PRs — CI polling paused, silence is NOT green"
           budget_out=1
         fi
       else
@@ -54,9 +58,9 @@ while :; do                                   # one tick
         # while this one still pauses it.
         hrl=$(gh api -i 'repos/{owner}/{repo}/actions/workflows?per_page=1' 2>/dev/null | awk 'tolower($1)=="x-ratelimit-remaining:" {sub(/\r$/, "", $2); print $2; exit}')
         case "$hrl" in ''|*[!0-9]*) hrl=ERR;; esac # a missing header is an outage, not a budget
-        if [ "$hrl" = ERR ] || [ "$hrl" -lt $((200 + 4 * count)) ]; then
+        if [ "$hrl" = ERR ] || [ "$hrl" -lt $((200 + per * count)) ]; then
           if [ -z "$hidden_out" ]; then
-            need=; [ "$hrl" = ERR ] || need=" < $((200 + 4 * count)) needed for $count PRs" # an unreadable header has no amount to compare
+            need=; [ "$hrl" = ERR ] || need=" < $((200 + per * count)) needed for $count PRs" # an unreadable header has no amount to compare
             echo "WATCHER DEGRADED: unreported Actions core REST bucket=$hrl$need — CI polling paused, silence is NOT green"
             hidden_out=1
           fi
@@ -141,6 +145,8 @@ parseability: that payload is perfectly good JSON.
 
 The 4 is the measured ceiling of one ci-state.mjs call on the counter `gh api rate_limit` reports, for single-page reads: 2 on the common path, 4 for a PR whose head dropped required jobs.
 
+That ceiling is for one selected workflow file: a call lists and views the runs of each selected file, and on the Actions bucket described below each list and each view costs 2, so one PR's pass spends 4 there per file. The block reads the file count from `ci-workflows.mjs show` once per tick (`nf`, one file when the selection cannot be read, which `ci-state` refuses per PR anyway) and reserves `200 + per × count` at both gates, `per` being `4 × nf` — the reported counter's gate included, rather than guessing how that counter scales with files.
+
 ## One gate, not a gate plus a caveat
 
 **One gate, not a gate plus a caveat.** `jq -e '.verdict and .verdict !=
@@ -170,8 +176,8 @@ probe pairs during exactly the outage it is reporting. Every degraded branch of 
 **The budget is gated at the floor and again at the pass, and only the pass
 gates announce recovery.** The tick-top floor (`200`) covers the `rate_limit`
 and `gh pr list` reads. Once the open-PR list is
-read, the pass gate reserves `200 + 4 × count` core REST units — 4 per listed PR
-on top of the floor, so the reserve grows with the list instead of staying a
+read, the pass gate reserves `200 + per × count` core REST units — `per` per listed PR
+on top of the floor, `per` being 4 for each selected workflow file, so the reserve grows with the list instead of staying a
 flat 200 that a long list drains mid-pass. The 4 is the measured ceiling of one
 `ci-state.mjs` call's cost on the counter `gh api rate_limit` reports (measured
 2026-10-13): 2 on the common path, 4 when the head dropped required jobs, for up
@@ -190,12 +196,13 @@ gate therefore probes it too**: one `gh api -i` read of
 `actions/workflows?per_page=1` per tick, 1 unit of that bucket (measured
 2026-10-13: its remaining count fell by 1 per call while `rate_limit` stood
 still, and its reset epoch differed from `rate_limit`'s). A `ci-state` call
-spends 4 units of it on the common path — one `gh run list` and one `gh run view`
-cost 2 each (measured the same day) — so it is held to the same `200 + 4 × count`
-reserve. 4 is the most one call spends on this bucket for a repo with at most 100
-workflows: 0 with no CI, 2 with no run on the PR's head, 4 otherwise. The
-dropped-required-jobs path adds only reported-bucket calls, and the workflow-name
-lookup pages 100 workflows per page, so a repo with more pays more per call. The
+spends 4 units of it on the common path for each selected workflow file — one `gh run list` and one `gh run view`
+cost 2 each (measured the same day) — so it is held to the same `200 + per × count`
+reserve. 4 is the most one call spends on this bucket per selected workflow file:
+0 with no CI, 2 with no run on the PR's head, 4 otherwise. The
+dropped-required-jobs path adds only reported-bucket calls, and the by-file lookup
+(`gh run list --workflow <file>.yml`) is one `actions/workflows/<file>` request, not a
+paged name lookup, so the repository's workflow count does not change the cost. The
 bucket is account-wide, not per repository: probes on three unrelated
 repositories drew one countdown and one reset epoch (measured 2026-10-19), so
 another run on the same token, or any `gh run` use, spends it, and its

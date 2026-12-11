@@ -112,15 +112,20 @@
 //       `wf:<runId>`), skipped when the rows already carry it; the summary
 //       names the runner the PR's next launch takes, as `review` reports it.
 //   ci <pr>
-//       `ci-state.mjs --pr <pr>`, never `--quiet`, then `ledger.mjs token <pr>
-//       ci=<run-id>:<attempt>:<conclusion>` on the PR's row, `<conclusion>`
-//       `-` when ci-state reports it as `""` or null (an in-progress run),
+//       `ci-state.mjs --pr <pr>`, never `--quiet`, then one `ledger.mjs token
+//       <pr> ci=<workflow file>:<event>:<run-id>:<attempt>:<conclusion>` on
+//       the PR's row for each entry of the payload's `runs` that binds a run
+//       (a run id), the file as its basename, `<conclusion>` `-` when
+//       ci-state reports it as `""` or null (an in-progress run), each
 //       skipped when the PR's rows already carry that token. The payload is
 //       the verdict, never the exit code: not-green exits 1 and is an
 //       ordinary state. A payload with no `verdict`, or `verdict:
 //       rate-limited`, prints `WATCHER DEGRADED: no usable ci-state reading
 //       for #<pr> — silence is NOT green` and writes nothing; a payload that
-//       binds no run (`no-ci`) writes nothing either.
+//       binds no run (`no-ci`, or no run on the head yet) writes nothing either.
+//       A run that binds one but that a `ci=` token cannot spell (a file
+//       name with a space, a conclusion of two words, no attempt) is named in
+//       the summary as not recorded, never read as binding no run.
 //       `token` appends the key to the PR's row and keeps every token already on it, where `row` would replace the whole line.
 //       That key cannot be reconstructed once the head is superseded, so a controller holding only the colour cannot later tell an edge it has already spent from one that never fired.
 //   label <pr>
@@ -229,7 +234,7 @@ import { FleetDirUnresolvable, fleetFile } from "./fleet-dir.mjs";
 import { gitEnv } from "./git-env.mjs";
 import { isCLI } from "./is-cli.mjs";
 import { LabelMapUnreadable, readLabelMap } from "./label-map.mjs";
-import { BRIEFS, REVIEW, REVIEWED, REVIEWER, dispositionsToken, memberTokens, nextReviewerName, parseDispatchedEntry, parseMember, parseToken, readRetired, rowNums } from "./ledger-grammar.mjs";
+import { BRIEFS, REVIEW, REVIEWED, REVIEWER, ciToken, dispositionsToken, memberTokens, nextReviewerName, parseDispatchedEntry, parseMember, parseToken, readRetired, rowNums } from "./ledger-grammar.mjs";
 import { NO_TRANSCRIPT_AFTER_DEFAULT, PARKS, controllerState, foldLedger, latestFinisherAttempts, parkedToken } from "./fleet-tick.mjs";
 import { phase0Gate, readRunReceipt, tickCaps } from "./phase0-receipt.mjs";
 import { newestHeadRecord } from "./ready-to-merge-head.mjs";
@@ -942,18 +947,25 @@ function ci(ev, pr) {
     ev.note(`#${pr} ci: no usable ci-state reading, nothing written`);
     return;
   }
-  const { runId, attempt, conclusion } = payload;
-  if (!isDigits(String(runId)) || !isDigits(String(attempt))) {
-    ev.note(`#${pr} ci: verdict ${verdict} binds no run, nothing to record`);
+  const tokens = [];
+  const unspelled = [];
+  for (const run of Array.isArray(payload.runs) ? payload.runs : []) {
+    const tok = ciToken(run);
+    if (tok !== null) tokens.push(tok);
+    else if (run?.runId !== null && run?.runId !== undefined) unspelled.push(`${run.workflowFile ?? "-"}#${run.runId}`);
+  }
+  for (const run of unspelled) ev.note(`#${pr} ci: run ${run} cannot be written as a ci= token, not recorded`);
+  if (tokens.length === 0) {
+    if (unspelled.length === 0) ev.note(`#${pr} ci: verdict ${verdict} binds no run, nothing to record`);
     return;
   }
-  // `""` is an in-progress run, which `//` would pass through as a conclusion.
-  const tok = `ci=${runId}:${attempt}:${conclusion === null || conclusion === undefined || conclusion === "" ? "-" : conclusion}`;
-  if (prWords(ev.ledger, pr).includes(tok)) {
-    ev.note(`#${pr} already ${tok}`);
-    return;
+  for (const tok of tokens) {
+    if (prWords(ev.ledger, pr).includes(tok)) {
+      ev.note(`#${pr} already ${tok}`);
+      continue;
+    }
+    ev.token(pr, tok);
   }
-  ev.token(pr, tok);
 }
 
 // A second hold on a row that already answered one is the same word spelled

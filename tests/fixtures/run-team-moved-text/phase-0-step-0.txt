@@ -68,9 +68,7 @@
    dispatch. Report every `FAIL` line to the maintainer by its check's name;
    the run starts again once they are fixed. Exit 2 means it could not run at
    all, or every check passed and the marker could not be written, and stops
-   the run the same way. `WARN ci-workflow` stops nothing:
-   a repo with no workflow named CI still runs, its workflow named per call
-   with `--workflow` or declared absent with `--declare-no-ci`. A pass writes
+   the run the same way. A pass writes
    `.fleet/preflight.json`, keyed to a hash of the check set, and every later
    run prints `PREFLIGHT SKIPPED` without a single `gh` call until a check is
    added or changed.

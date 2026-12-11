@@ -583,9 +583,9 @@ function readPr(n, cwd, timeoutMs) {
 }
 
 // CI as the merge gate reads it, `ci-state.mjs --pr <n> --declare-no-ci`, with
-// the payload and the exit status agreeing. A not-green answer whose run has
-// not completed, or that found no run on the head yet, is still pending; one
-// whose run completed is a failed check.
+// the payload and the exit status agreeing. A not-green answer with a run that
+// has not completed, or with no run on the head yet for some workflow file, is
+// still pending; one whose every run completed is a failed check.
 function readCi(n, cwd, timeoutMs) {
   const r = node("ci-state.mjs", ["--pr", n, "--declare-no-ci"], { cwd, env: { GH_REPO: "" }, timeoutMs });
   let ci = null;
@@ -598,7 +598,8 @@ function readCi(n, cwd, timeoutMs) {
   if (r.status === 0 && (ci.verdict === "green" || ci.verdict === "no-ci")) return { green: true, prHead: ci.prHead };
   if (r.status === 1 && ci.verdict === "not-green" && Array.isArray(ci.reasons)) {
     const why = ci.reasons.join("; ") || "not green";
-    return ci.status === "completed" ? { failed: why } : { pending: why };
+    const settled = Array.isArray(ci.runs) && ci.runs.length > 0 && ci.runs.every((run) => run?.status === "completed");
+    return settled ? { failed: why } : { pending: why };
   }
   return { unreadable: `ci-state.mjs ${r.how}, verdict ${ci.verdict ?? "absent"}` };
 }

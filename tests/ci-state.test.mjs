@@ -24,6 +24,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stripComments } from "./support/strip-comments.mjs";
 import { writeExecStub } from "./support/exec-stub.mjs";
+import { seedCiWorkflows } from "./support/ci-workflows-seed.mjs";
 
 const SCRIPT = fileURLToPath(new URL("../plugin/scripts/ci-state.mjs", import.meta.url));
 
@@ -54,8 +55,9 @@ case "$1 $2" in
     if grep -q '"errors":' "$f"; then echo "gh: Could not resolve file for path" >&2; exit 1; fi ;;
   "api repos/{owner}/{repo}/rules/branches/"*) [ -f "$RULES_FILE" ] && cat "$RULES_FILE" || fail ;;
   "api repos/{owner}/{repo}/branches/"*) [ -f "$PROTECTION_FILE" ] && cat "$PROTECTION_FILE" || fail ;;
-  "run list") [ -f "$RUN_LIST_FILE" ] && cat "$RUN_LIST_FILE" || fail ;;
-  "run view") [ -f "$RUN_VIEW_FILE" ] && cat "$RUN_VIEW_FILE" || fail ;;
+  "run list") wf=; prev=; for a in "$@"; do [ "$prev" = "--workflow" ] && wf=$a; prev=$a; done
+    if [ -n "$wf" ] && [ -f "$RUN_LIST_DIR/$wf.json" ]; then cat "$RUN_LIST_DIR/$wf.json"; else [ -f "$RUN_LIST_FILE" ] && cat "$RUN_LIST_FILE" || fail; fi ;;
+  "run view") if [ -f "$RUN_VIEW_DIR/$3.json" ]; then cat "$RUN_VIEW_DIR/$3.json"; else [ -f "$RUN_VIEW_FILE" ] && cat "$RUN_VIEW_FILE" || fail; fi ;;
   "repo view") [ -f "$REPO_VIEW_FILE" ] && cat "$REPO_VIEW_FILE" || fail ;;
   *) fail ;;
 esac
@@ -138,10 +140,25 @@ const protectionReply = (contexts) =>
 // `repoView` is gh's own resolution of the cwd's repository, which is where
 // the script takes the host from; `remotes` ({ name: url }) are added to the
 // fixture's git repository, which the script must never read a host from.
-function run(args, { repoFiles = {}, headFiles = null, baseFiles = null, tipFiles = null, baseEntryRaw, baseTip = BASE_OID, baseReadOid = BASE_OID, headOid = PR_HEAD, prErrors = [], rules = [], classic = [], rulesRaw, protectionRaw, cwd = ".", localFiles = {}, pr = "42", prView = PR_VIEW, runList = RUN_LIST, runView = RUN_VIEW, ghFailMsg = "", tolerateUnparsedStdout = false, readOnlyStdout = false, nonBlockingStdout = false, repoView = REPO_VIEW, remotes = {}, spawnEnv = {} } = {}) {
+function run(args, { repoFiles = {}, headFiles = null, baseFiles = null, tipFiles = null, baseEntryRaw, baseTip = BASE_OID, baseReadOid = BASE_OID, headOid = PR_HEAD, prErrors = [], rules = [], classic = [], rulesRaw, protectionRaw, cwd = ".", localFiles = {}, pr = "42", prView = PR_VIEW, runList = RUN_LIST, runView = RUN_VIEW, ghFailMsg = "", tolerateUnparsedStdout = false, readOnlyStdout = false, nonBlockingStdout = false, repoView = REPO_VIEW, remotes = {}, spawnEnv = {}, selected = "all", selectorRaw, candidates = null, runLists = null, runViews = null } = {}) {
   const repoDir = mkdtempSync(join(tmpdir(), "ci-state-repo-"));
   spawnSync("git", ["init", "-q", repoDir], { stdio: "ignore" });
   for (const [name, url] of Object.entries(remotes)) spawnSync("git", ["remote", "add", name, url], { cwd: repoDir, stdio: "ignore" });
+  // The CI selector cache, `.fleet/ci-workflows.json`, which a call with no
+  // `--workflow-file` reads. `selected` "all" selects every workflow file the
+  // base tip holds (`candidates` defaults to those same files), an array
+  // selects those basenames, and `null` leaves no cache at all.
+  const tipSide = tipFiles ?? baseFiles ?? repoFiles;
+  const yamlPaths = Object.entries(tipSide)
+    .filter(([p, c]) => p.startsWith(`${WF}/`) && !p.slice(WF.length + 1).includes("/") && /\.ya?ml$/.test(p) && !(isObj(c) && c.dir))
+    .map(([p]) => p);
+  if (selected !== null && (candidates ?? yamlPaths).length > 0) {
+    seedCiWorkflows(repoDir, {
+      candidates: candidates ?? yamlPaths,
+      selected: selected === "all" ? yamlPaths : selected.map((s) => (s.includes("/") ? s : `${WF}/${s}`)),
+    });
+  }
+  if (selectorRaw !== undefined) seedCiWorkflows(repoDir, { raw: selectorRaw });
   const binDir = mkdtempSync(join(tmpdir(), "ci-state-bin-"));
   // localFiles: written into the caller's working tree, which the script must
   // never read — the cwd-independence tests put a DIFFERENT workflow here.
@@ -178,6 +195,12 @@ function run(args, { repoFiles = {}, headFiles = null, baseFiles = null, tipFile
     writeFileSync(p, content);
     return p;
   };
+  const keyedFixtures = (dirName, byKey) => {
+    const dir = join(binDir, dirName);
+    mkdirSync(dir);
+    for (const [key, value] of Object.entries(byKey ?? {})) writeFileSync(join(dir, `${key}.json`), typeof value === "string" ? value : JSON.stringify(value));
+    return dir;
+  };
   const env = {
     ...process.env,
     PATH: `${binDir}:${process.env.PATH}`,
@@ -189,6 +212,11 @@ function run(args, { repoFiles = {}, headFiles = null, baseFiles = null, tipFile
     PROTECTION_FILE: fixtureFile("protection.json", protectionRaw === undefined ? protectionReply(classic) : protectionRaw),
     RUN_LIST_FILE: fixtureFile("run-list.json", runList),
     RUN_VIEW_FILE: fixtureFile("run-view.json", runView),
+    // Per-workflow answers, for a call that judges several files: a run list is
+    // looked up by the `--workflow` value it was asked for, a run view by its
+    // run id, and either falls back to the single fixture above.
+    RUN_LIST_DIR: keyedFixtures("run-lists", runLists),
+    RUN_VIEW_DIR: keyedFixtures("run-views", runViews),
     REPO_VIEW_FILE: fixtureFile("repo-view.json", repoView),
     // Last, so a test can deliberately put back a var spawn()'s gitEnv()
     // scrub removes — that is the whole point of the ambient GIT_DIR test
@@ -276,27 +304,48 @@ test("no CI + --declare-no-ci: still no-ci verdict, but gate satisfied — exit 
   assert.match(r.payload.reasons[0], /gating on the caller's verified suite run/);
 });
 
-test("workflow file discovered by name, not the hard-coded ci.yml path — repo behaviour unchanged", () => {
+// The files judged are the cache's `selected` ones, bound to runs by FILE: the
+// workflow's own `name:` plays no part, so a repo whose workflow is called
+// `Test` is read as readily as one called `CI`.
+const TEST_WORKFLOW = CI_WORKFLOW.replace("name: CI", "name: Test");
+const DEPENDABOT_WORKFLOW = OTHER_WORKFLOW.replace("Release Label", "Dependabot auto-merge");
+
+test("a repo whose only gating workflow is test.yml (name: Test): a green run listed by --workflow test.yml is green from the cache, never refused for lacking a CI name", () => {
+  const r = run([], {
+    repoFiles: { ".github/workflows/test.yml": TEST_WORKFLOW, ".github/workflows/dependabot-auto-merge.yml": DEPENDABOT_WORKFLOW },
+    selected: ["test.yml"],
+  });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.payload.verdict, "green");
+  assert.equal(r.payload.selector, "cache");
+  assert.deepEqual(r.payload.reasons, []);
+  assert.deepEqual(r.payload.runs, [{ workflowFile: "test.yml", event: "pull_request", runId: 1, attempt: 1, runHeadSha: PR_HEAD, status: "completed", conclusion: "success" }]);
+  assert.match(r.log, /run list --branch fix\/1 --workflow test\.yml --limit 30/);
+  assert.doesNotMatch(r.log, /dependabot-auto-merge/, "an unselected workflow is never listed");
+});
+
+test("workflow files are bound by file, not discovered by name: a selected pipeline.yml is judged and its unselected sibling is not", () => {
   const r = run([], {
     repoFiles: {
       ".github/workflows/pipeline.yml": CI_WORKFLOW, // not named ci.yml
-      ".github/workflows/release-label.yml": OTHER_WORKFLOW, // sibling, different name — must not confuse discovery
+      ".github/workflows/release-label.yml": OTHER_WORKFLOW, // sibling, different job — must not be expected
     },
+    selected: ["pipeline.yml"],
   });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(r.payload.verdict, "green");
   assert.deepEqual(r.payload.reasons, []);
+  assert.deepEqual(r.payload.runs.map((x) => x.workflowFile), ["pipeline.yml"]);
+  assert.doesNotMatch(r.log, /release-label\.yml/);
 });
 
-test("two workflow files share the target name: ambiguous, dies (exit 2) rather than guessing", () => {
+test("two workflow files sharing one name are no ambiguity: the selector says which, and both are judged when both are selected", () => {
   const r = run([], {
-    repoFiles: {
-      ".github/workflows/a.yml": CI_WORKFLOW,
-      ".github/workflows/b.yml": CI_WORKFLOW,
-    },
+    repoFiles: { ".github/workflows/a.yml": CI_WORKFLOW, ".github/workflows/b.yml": CI_WORKFLOW },
+    selected: ["a.yml", "b.yml"],
   });
-  assert.equal(r.status, 2);
-  assert.match(r.stderr, /pass --workflow-file to pick one/);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.deepEqual(r.payload.runs.map((x) => x.workflowFile), ["a.yml", "b.yml"]);
 });
 
 // Both routes to a workflow blob the API could not hand back whole refuse with
@@ -381,40 +430,48 @@ test("a workflows directory holding no YAML at the base is a genuine no-ci", () 
   assert.equal(r.payload.verdict, "no-ci");
 });
 
-test("workflow name with a trailing YAML comment (and quotes) still matches — a configured repo never reads as no-ci", () => {
-  const r = run([], { repoFiles: { ".github/workflows/ci.yml": CI_WORKFLOW_COMMENTED } });
-  assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.equal(r.payload.verdict, "green");
-});
-
-test("workflow files present but none named CI: exit 2 naming them, never a declarable no-ci", () => {
+test("workflow files present with no selector written: exit 2 naming ci-workflows.mjs ensure, never a declarable no-ci, whatever their names", () => {
   for (const args of [[], ["--declare-no-ci"]]) {
-    const r = run(args, {
-      repoFiles: {
-        ".github/workflows/release-label.yml": OTHER_WORKFLOW,
-        ".github/workflows/release.yml": OTHER_WORKFLOW.replace("Release Label", "Release"),
-      },
-    });
-    assert.equal(r.status, 2, r.stdout + r.stderr);
-    assert.match(r.stderr, /none named 'CI'/);
-    assert.match(r.stderr, /release-label\.yml/);
-    // The false statement this replaced: "no workflows configured under
-    // .github/workflows/" said of a directory full of workflows.
-    assert.doesNotMatch(r.stderr, /no workflows configured/);
+    for (const repoFiles of [
+      { ".github/workflows/ci.yml": CI_WORKFLOW },
+      { ".github/workflows/release-label.yml": OTHER_WORKFLOW, ".github/workflows/release.yml": OTHER_WORKFLOW },
+    ]) {
+      const r = run(args, { repoFiles, selected: null });
+      assert.equal(r.status, 2, r.stdout + r.stderr);
+      assert.match(r.stderr, /ci-workflows\.mjs ensure/);
+      assert.equal(r.payload, null);
+      // The false statement an earlier wording made: "no workflows configured
+      // under .github/workflows/" said of a directory full of workflows.
+      assert.doesNotMatch(r.stderr, /no workflows configured/);
+      assert.doesNotMatch(r.log, /run list|run view/, "nothing was bound to a run");
+    }
   }
 });
 
-// Discovery cannot skip a YAML blob it could not read: until its text is
-// read, nothing says it is not a second file carrying the workflow's name.
-test("an unreadable sibling YAML blob refuses rather than being skipped — its name cannot be settled", () => {
-  const r = run([], {
-    repoFiles: {
-      ".github/workflows/ci.yml": CI_WORKFLOW,
-      ".github/workflows/zz-other.yml": { truncated: true },
-    },
-  });
-  assert.equal(r.status, 2, r.stdout + r.stderr);
-  assert.match(r.stderr, /cannot read \.github\/workflows\/zz-other\.yml/);
+test("an invalid or unreadable selector refuses the same way: exit 2 naming ensure, the cause shown", () => {
+  for (const [raw, shows] of [
+    ["{not json", /does not parse/],
+    [JSON.stringify({ derivedAt: "x", candidates: [".github/workflows/ci.yml"], selected: [], origin: "single" }), /invalid/],
+    [JSON.stringify({ derivedAt: "x", candidates: [".github/workflows/ci.yml"], selected: [".github/workflows/other.yml"], origin: "single" }), /not in `candidates`/],
+  ]) {
+    const r = run([], { repoFiles: { ".github/workflows/ci.yml": CI_WORKFLOW }, selected: null, selectorRaw: raw });
+    assert.equal(r.status, 2, r.stdout + r.stderr);
+    assert.match(r.stderr, shows);
+    assert.match(r.stderr, /ci-workflows\.mjs ensure/);
+  }
+});
+
+// Only the files judged are read whole. A SELECTED blob that came back
+// truncated or binary refuses; an unselected sibling's text is nobody's
+// business, so it cannot stall a PR the selector never asked about.
+test("an unreadable blob of a selected file refuses, and one of an unselected sibling is not read", () => {
+  const repoFiles = { ".github/workflows/ci.yml": CI_WORKFLOW, ".github/workflows/zz-other.yml": { truncated: true } };
+  const both = run([], { repoFiles });
+  assert.equal(both.status, 2, both.stdout + both.stderr);
+  assert.match(both.stderr, /cannot read \.github\/workflows\/zz-other\.yml/);
+  const one = run([], { repoFiles, selected: ["ci.yml"] });
+  assert.equal(one.status, 0, one.stdout + one.stderr);
+  assert.equal(one.payload.verdict, "green");
 });
 
 // A non-YAML entry and a subdirectory are neither workflows nor unreadable
@@ -604,7 +661,7 @@ test("no run in the list matches the PR head at all: not-green, exit 1 — the u
   });
   assert.equal(r.status, 1);
   assert.equal(r.payload.verdict, "not-green");
-  assert.match(r.payload.reasons.join("; "), /no CI run whose headSha equals the PR head abc123def/);
+  assert.match(r.payload.reasons.join("; "), /^ci\.yml: no run whose headSha equals the PR head abc123def$/);
 });
 
 // --- Expected = H ∪ (D ∩ required): a PR may drop a job no rule requires ----
@@ -623,7 +680,7 @@ test("a job the head drops and no rule requires: green, named in `dropped`, neve
   const r = run([], DROPS_INTEGRATION);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(r.payload.verdict, "green");
-  assert.deepEqual(r.payload.dropped, ["integration"]);
+  assert.deepEqual(r.payload.dropped, ["ci.yml:integration"]);
   assert.deepEqual(r.payload.missing, []);
   assert.match(r.log, RULES_READ, "an allowed drop has to be established against the rules, never assumed");
   assert.match(r.log, PROTECTION_READ);
@@ -637,7 +694,7 @@ for (const [authority, opts] of [
     const r = run([], { ...DROPS_INTEGRATION, ...opts });
     assert.equal(r.status, 1, r.stdout + r.stderr);
     assert.equal(r.payload.verdict, "not-green");
-    assert.deepEqual(r.payload.missing, ["integration"]);
+    assert.deepEqual(r.payload.missing, ["ci.yml:integration"]);
     assert.deepEqual(r.payload.dropped, []);
     assert.match(r.payload.reasons.join("; "), /expected jobs absent from the run: integration \(dropped by the head's workflow, still required by the base ruleset\)/);
   });
@@ -649,7 +706,7 @@ for (const [authority, opts] of [
 test("a required context that merely resembles the dropped job does not keep it expected", () => {
   const r = run([], { ...DROPS_INTEGRATION, rules: ["CI / integration", "Integration"], classic: ["integration-docker"] });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.deepEqual(r.payload.dropped, ["integration"]);
+  assert.deepEqual(r.payload.dropped, ["ci.yml:integration"]);
 });
 
 test("no dropped job absent from the run: the rules are never read", () => {
@@ -675,7 +732,7 @@ test("a job the head adds and the run lacks is missing like any other, and reads
     protectionRaw: null,
   });
   assert.equal(r.status, 1, r.stdout + r.stderr);
-  assert.deepEqual(r.payload.missing, ["integration"]);
+  assert.deepEqual(r.payload.missing, ["ci.yml:integration"]);
   assert.match(r.payload.reasons.join("; "), /expected jobs absent from the run: integration$|expected jobs absent from the run: integration;/);
   assert.doesNotMatch(r.log, RULES_READ);
 });
@@ -691,7 +748,7 @@ for (const [shape, headFiles] of [
   test(`a head with ${shape}: its still-required base jobs stay expected`, () => {
     const r = run([], { baseFiles: { ".github/workflows/ci.yml": TWO_JOB_WORKFLOW }, headFiles, rules: ["integration"] });
     assert.equal(r.status, 1, r.stdout + r.stderr);
-    assert.deepEqual(r.payload.missing, ["integration"]);
+    assert.deepEqual(r.payload.missing, ["ci.yml:integration"]);
   });
 }
 
@@ -711,13 +768,15 @@ test("the base tree is the one at baseRefOid, never the base branch's newer tip"
   assert.match(r.log, /baseExpr=bbb000bbb/, "the base has to be read at baseRefOid itself");
 });
 
-test("a base branch that no longer exists still reads the base at baseRefOid", () => {
-  const r = run([], {
-    repoFiles: { ".github/workflows/ci.yml": CI_WORKFLOW },
-    prView: JSON.stringify({ ...JSON.parse(PR_VIEW), baseRef: null }),
-  });
-  assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.log, /baseExpr=bbb000bbb/);
+test("a base branch that no longer exists still reads the base at baseRefOid for an explicit file, and refuses the cache for lack of a tip to compare it with", () => {
+  const gone = { repoFiles: { ".github/workflows/ci.yml": CI_WORKFLOW }, prView: JSON.stringify({ ...JSON.parse(PR_VIEW), baseRef: null }) };
+  const flagged = run(["--workflow-file", ".github/workflows/ci.yml"], gone);
+  assert.equal(flagged.status, 0, flagged.stdout + flagged.stderr);
+  assert.match(flagged.log, /baseExpr=bbb000bbb/);
+  const cached = run([], gone);
+  assert.equal(cached.status, 2, cached.stdout + cached.stderr);
+  assert.match(cached.stderr, /the base branch's tip carries no read of \.github\/workflows/);
+  assert.equal(cached.payload, null);
 });
 
 // Every way the expected set's sources can fail to answer is exit 2 (or the
@@ -725,7 +784,7 @@ test("a base branch that no longer exists still reads the base at baseRefOid", (
 for (const [what, opts, said] of [
   ["the head ref answering for another commit", { headOid: "fff999fff" }, /refs\/pull\/42\/head resolves to fff999fff, not the PR head abc123def/],
   ["the base read answering for another commit", { baseTip: "ccc111ccc", baseReadOid: "ddd222ddd" }, /base commit bbb000bbb reads back as ddd222ddd/],
-  ["two head files sharing the CI name", { headFiles: { ".github/workflows/a.yml": CI_WORKFLOW, ".github/workflows/b.yml": CI_WORKFLOW } }, /2 workflow files under \.github\/workflows\/ at the head commit are named 'CI'/],
+  ["a head CI blob that is no file", { headFiles: { ".github/workflows/ci.yml": { dir: true } } }, /cannot read \.github\/workflows\/ci\.yml at the head commit/],
   ["a head CI blob truncated", { headFiles: { ".github/workflows/ci.yml": { truncated: true } } }, /cannot read \.github\/workflows\/ci\.yml at the head commit/],
   ["the PR read missing baseRefOid", { prView: JSON.stringify({ headRefName: BRANCH, headRefOid: PR_HEAD, baseRefName: "main" }) }, /baseRefOid \(the base sha\) is not a non-empty string \(the key is absent\)/],
   ["the ruleset read failing", { ...DROPS_INTEGRATION, rulesRaw: null }, /gh failed/],
@@ -766,7 +825,7 @@ test("--workflow-file absent at the head: the head contributes no jobs and the d
     headFiles: { ".github/workflows/other.yml": CI_WORKFLOW },
   });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.deepEqual(r.payload.dropped, ["integration"]);
+  assert.deepEqual(r.payload.dropped, ["ci.yml:integration"]);
 });
 
 for (const bad of ["/abs/.github/workflows/ci.yml", ".github/../ci.yml", ".github/./ci.yml", "ci.yml", ".github/workflows/"]) {
@@ -809,7 +868,7 @@ test("two runs share head SHA and createdAt to the second, one cancelled one com
   });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(r.payload.verdict, "green");
-  assert.equal(r.payload.runId, completed.databaseId, "must bind to the completed run, not the cancelled sibling sharing its head and createdAt");
+  assert.equal(r.payload.runs[0].runId, completed.databaseId, "must bind to the completed run, not the cancelled sibling sharing its head and createdAt");
   assert.match(r.log, new RegExp(`run view ${completed.databaseId}\\b`));
   assert.match(r.stderr, new RegExp(`run selection tie-break.*chose #${completed.databaseId} \\(completed/success\\) over #${cancelled.databaseId} \\(completed/cancelled\\)`));
 });
@@ -828,7 +887,7 @@ test("two runs share head SHA and createdAt to the second, one cancelled one com
   });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(r.payload.verdict, "green");
-  assert.equal(r.payload.runId, completed.databaseId, "must bind to the completed run regardless of gh's response order");
+  assert.equal(r.payload.runs[0].runId, completed.databaseId, "must bind to the completed run regardless of gh's response order");
 });
 
 test("two runs share head SHA, createdAt to the second, and conclusion rank: the numerically higher databaseId wins, not the lexicographically greater one", () => {
@@ -845,7 +904,7 @@ test("two runs share head SHA, createdAt to the second, and conclusion rank: the
   });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(r.payload.verdict, "green");
-  assert.equal(r.payload.runId, higherId.databaseId, "the numerically higher databaseId must win the final tie-break, not the lexicographically greater one");
+  assert.equal(r.payload.runs[0].runId, higherId.databaseId, "the numerically higher databaseId must win the final tie-break, not the lexicographically greater one");
   assert.match(r.stderr, new RegExp(`run selection tie-break.*chose #${higherId.databaseId} \\(completed/success\\) over #${lowerId.databaseId} \\(completed/success\\)`));
 });
 
@@ -863,7 +922,7 @@ test("two runs' createdAt differs only in the fractional-second component: still
   });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(r.payload.verdict, "green");
-  assert.equal(r.payload.runId, completed.databaseId, "sub-second createdAt drift must not hide a genuine tie; conclusion still decides");
+  assert.equal(r.payload.runs[0].runId, completed.databaseId, "sub-second createdAt drift must not hide a genuine tie; conclusion still decides");
   assert.match(r.stderr, /run selection tie-break/);
 });
 
@@ -877,7 +936,7 @@ test("untied path: a newer non-completed run still beats an older completed one 
   });
   assert.equal(r.status, 1);
   assert.equal(r.payload.verdict, "not-green");
-  assert.equal(r.payload.runId, newer.databaseId, "recency stays primary: a newer in-progress run must still beat an older completed one when createdAt is NOT tied");
+  assert.equal(r.payload.runs[0].runId, newer.databaseId, "recency stays primary: a newer in-progress run must still beat an older completed one when createdAt is NOT tied");
   assert.doesNotMatch(r.stderr, /run selection tie-break/, "createdAt differs here, so no tie-break note should fire");
 });
 
@@ -903,7 +962,7 @@ test("two runs share head SHA and createdAt to the second, one in-progress (conc
   });
   assert.equal(r.status, 1);
   assert.equal(r.payload.verdict, "not-green");
-  assert.equal(r.payload.runId, inProgress.databaseId, "still-running (conclusion \"\") must outrank a settled cancelled run in the tie-break, not lose to it on databaseId");
+  assert.equal(r.payload.runs[0].runId, inProgress.databaseId, "still-running (conclusion \"\") must outrank a settled cancelled run in the tie-break, not lose to it on databaseId");
   assert.match(r.stderr, new RegExp(`run selection tie-break.*chose #${inProgress.databaseId} \\(in_progress/\\) over #${cancelled.databaseId} \\(completed/cancelled\\)`));
 });
 
@@ -922,10 +981,20 @@ test("trailing --base (no value) dies (exit 2) rather than silently comparing ag
   assert.equal(r.log, "", "must die before ever asking gh anything");
 });
 
-test("--workflow=CI form dies by name, not silently read as absent (indexOf cannot see it)", () => {
-  const r = run(["--workflow=CI"]);
+test("--workflow-file=<path> form dies by name, not silently read as absent (indexOf cannot see it)", () => {
+  const r = run(["--workflow-file=.github/workflows/ci.yml"], { repoFiles: { ".github/workflows/ci.yml": CI_WORKFLOW } });
   assert.equal(r.status, 2);
-  assert.match(r.stderr, /--workflow needs a space-separated value/);
+  assert.match(r.stderr, /--workflow-file needs a space-separated value/);
+  assert.equal(r.log, "", "must die before ever asking gh anything");
+});
+
+test("--workflow is gone: it is refused as an unknown flag, in both spellings, before any read", () => {
+  for (const argv of [["--workflow", "CI"], ["--workflow=CI"]]) {
+    const r = run(argv, { repoFiles: { ".github/workflows/ci.yml": CI_WORKFLOW } });
+    assert.equal(r.status, 2, r.stdout + r.stderr);
+    assert.match(r.stderr, new RegExp(`unknown flag ${argv[0]}.* accepted: --pr, --base, --workflow-file, --declare-no-ci, --quiet`));
+    assert.equal(r.log, "");
+  }
 });
 
 // #364: has() used exact argv.includes, so a boolean flag written --name=value
@@ -1303,7 +1372,7 @@ test("in-progress job with conclusion:null is accepted — not refused as malfor
 // A repo-relative path: the script reads it at the PR's head and base
 // commits, which run() serves from the same files.
 test("every flag ci-state.mjs accepts survives the unknown-flag sweep in one invocation", () => {
-  const r = run(["--base", "main", "--workflow", "CI", "--workflow-file", ".github/workflows/ci.yml", "--declare-no-ci", "--quiet"], {
+  const r = run(["--base", "main", "--workflow-file", ".github/workflows/ci.yml", "--declare-no-ci", "--quiet"], {
     repoFiles: { ".github/workflows/ci.yml": CI_WORKFLOW },
   });
   assert.equal(r.status, 0, `a working invocation was refused: ${r.stderr}`);
@@ -1401,7 +1470,7 @@ test("a gh read failing for any other reason reports exactly as it did before: e
 // observed state.
 test("the outage payload reports no CI state it could not observe", () => {
   const r = ghFailure(RATE_LIMIT_STDERR);
-  for (const field of ["status", "conclusion", "jobs", "missing", "dropped", "runId"]) {
+  for (const field of ["runs", "selector", "jobs", "missing", "dropped"]) {
     assert.ok(
       !(field in r.payload),
       `a probe that never read CI must not report \`${field}\`, and the payload reads ${JSON.stringify(r.payload)}`,
@@ -1410,8 +1479,8 @@ test("the outage payload reports no CI state it could not observe", () => {
 });
 
 // #927: `jobs`/`missing` used to ship as `[]` on the no-ci arm too — module
-// scope initialises `let jobs = []`/`let missing = []` and the no-ci branch
-// never reaches the run-binding code that reassigns them, so every no-ci
+// scope initialises `const jobs = []`/`const missing = []` and the no-ci branch
+// never reaches the run-binding code that pushes to them, so every no-ci
 // payload carried them empty. An empty `missing` is a READING — "nothing is
 // missing" — and no-ci never took a reading: there was no workflow file to
 // derive an expected-job set from, let alone a run to check it against.
@@ -1967,4 +2036,103 @@ test("a slow gh that answers inside the bound is read as usual", () => {
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.payload.verdict, "green");
   assert.doesNotMatch(r.stderr, /ETIMEDOUT/);
+});
+
+// --- The CI selector: selection order, several files, drift -----------------
+
+const run_ = (id, over = {}) => ({ databaseId: id, headSha: PR_HEAD, status: "completed", conclusion: "success", event: "pull_request", createdAt: "2026-01-01T00:00:00Z", ...over });
+const view_ = (job, over = {}) => ({ jobs: [{ name: job, status: "completed", conclusion: "success" }], attempt: 1, status: "completed", conclusion: "success", headSha: PR_HEAD, ...over });
+const LINT_WORKFLOW = CI_WORKFLOW.replace("name: CI", "name: Lint").replace("  check:", "  lint:");
+const TWO_FILES = { ".github/workflows/test.yml": TEST_WORKFLOW, ".github/workflows/lint.yml": LINT_WORKFLOW };
+const lists = (testRuns, lintRuns) => ({ runLists: { "test.yml": testRuns, "lint.yml": lintRuns }, runViews: { 11: view_("check"), 22: view_("lint") } });
+
+test("--workflow-file a.yml: a run of another workflow (CI-named) never satisfies the file — not green", () => {
+  const r = run(["--workflow-file", ".github/workflows/a.yml"], {
+    repoFiles: { ".github/workflows/a.yml": CI_WORKFLOW, ".github/workflows/ci.yml": CI_WORKFLOW },
+    runLists: { "a.yml": [] },
+    runList: JSON.stringify([run_(1)]),
+  });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.equal(r.payload.selector, "flag");
+  assert.deepEqual(r.payload.runs.map((x) => [x.workflowFile, x.runId]), [["a.yml", null]]);
+  assert.match(r.payload.reasons[0], /^a\.yml: no run whose headSha equals/);
+});
+
+test("two selected files: green only when both are green, each bound to its own run", () => {
+  const r = run([], { repoFiles: TWO_FILES, ...lists([run_(11)], [run_(22, { event: "push" })]) });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.deepEqual(r.payload.runs.map((x) => [x.workflowFile, x.event, x.runId]), [["test.yml", "pull_request", 11], ["lint.yml", "push", 22]]);
+  assert.match(r.log, /--workflow test\.yml/);
+  assert.match(r.log, /--workflow lint\.yml/);
+});
+
+test("two selected files: one red, or one still running, or one with no run, is not-green and the reason names the file", () => {
+  for (const [what, lintRuns, runViews, shows] of [
+    ["red", [run_(22)], { 11: view_("check"), 22: view_("lint", { jobs: [{ name: "lint", status: "completed", conclusion: "failure" }] }) }, /^lint\.yml: job lint is failure, not success$/],
+    ["running", [run_(22, { status: "in_progress", conclusion: "" })], { 11: view_("check"), 22: view_("lint", { status: "in_progress", conclusion: "" }) }, /^lint\.yml: run status is in_progress, not completed$/],
+    ["unbound", [], { 11: view_("check") }, /^lint\.yml: no run whose headSha equals/],
+  ]) {
+    const r = run([], { repoFiles: TWO_FILES, runLists: { "test.yml": [run_(11)], "lint.yml": lintRuns }, runViews });
+    assert.equal(r.status, 1, `${what}: ${r.stdout}${r.stderr}`);
+    assert.equal(r.payload.verdict, "not-green");
+    assert.ok(r.payload.reasons.some((x) => shows.test(x)), `${what}: ${JSON.stringify(r.payload.reasons)}`);
+    assert.equal(r.payload.reasons.filter((x) => x.startsWith("test.yml:")).length, 0, "the green file is not blamed");
+    assert.equal(r.payload.runs.length, 2);
+  }
+});
+
+test("a selected file the PR's base commit lacks is judged on the other file alone; with both at the base, both are expected", () => {
+  const lacking = run([], { repoFiles: TWO_FILES, baseFiles: { ".github/workflows/test.yml": TEST_WORKFLOW }, tipFiles: TWO_FILES, baseTip: "ccc111ccc", ...lists([run_(11)], []) });
+  assert.equal(lacking.status, 0, lacking.stdout + lacking.stderr);
+  assert.deepEqual(lacking.payload.runs.map((x) => x.workflowFile), ["test.yml"]);
+  assert.doesNotMatch(lacking.log, /--workflow lint\.yml/);
+  const both = run([], { repoFiles: TWO_FILES, tipFiles: TWO_FILES, ...lists([run_(11)], []) });
+  assert.equal(both.status, 1, both.stdout + both.stderr);
+  assert.deepEqual(both.payload.runs.map((x) => x.workflowFile), ["test.yml", "lint.yml"]);
+  const none = run([], { repoFiles: TWO_FILES, baseFiles: { ".github/workflows/other.yml": CI_WORKFLOW }, tipFiles: TWO_FILES, baseTip: "ccc111ccc", selected: ["test.yml", "lint.yml"] });
+  assert.equal(none.status, 2, none.stdout + none.stderr);
+  assert.match(none.stderr, /none of the selected workflow files \(\.github\/workflows\/test\.yml, \.github\/workflows\/lint\.yml\) exists at the base commit/);
+});
+
+test("drift: a workflow added at the base tip and absent from the cache's candidates is exit 2 naming ensure; a current cache on a PR cut earlier is not refused", () => {
+  const drift = run([], { repoFiles: { ".github/workflows/test.yml": TEST_WORKFLOW }, tipFiles: TWO_FILES, candidates: [".github/workflows/test.yml"], selected: ["test.yml"] });
+  assert.equal(drift.status, 2, drift.stdout + drift.stderr);
+  assert.match(drift.stderr, /ci-workflows\.mjs ensure/);
+  assert.match(drift.stderr, /differ from the workflow files at the base tip/);
+  assert.doesNotMatch(drift.log, /run list/);
+  const current = run([], { repoFiles: { ".github/workflows/test.yml": TEST_WORKFLOW }, tipFiles: TWO_FILES, candidates: Object.keys(TWO_FILES), selected: ["test.yml"] });
+  assert.equal(current.status, 0, current.stdout + current.stderr);
+  assert.equal(current.payload.verdict, "green");
+});
+
+test("drift: a cache listing a workflow the base tip no longer has, or one the tip renamed, is exit 2 naming ensure", () => {
+  for (const [what, tipFiles] of [
+    ["gone from the tip", { ".github/workflows/lint.yml": LINT_WORKFLOW }],
+    ["renamed at the tip", { ".github/workflows/check.yml": LINT_WORKFLOW, ".github/workflows/test.yml": TEST_WORKFLOW }],
+  ]) {
+    const r = run([], { repoFiles: TWO_FILES, tipFiles, candidates: Object.keys(TWO_FILES), selected: ["lint.yml"], ...lists([run_(11)], [run_(22)]) });
+    assert.equal(r.status, 2, `${what}: ${r.stdout}${r.stderr}`);
+    assert.match(r.stderr, /ci-workflows\.mjs ensure/, what);
+    assert.match(r.stderr, /differ from the workflow files at the base tip/, what);
+  }
+});
+
+test("no workflow files at the base: no-ci whatever the cache holds, and --workflow-file x.yml there is still exit 2", () => {
+  const stale = run([], { repoFiles: {}, selectorRaw: JSON.stringify({ derivedAt: "x", candidates: [".github/workflows/x.yml"], selected: [".github/workflows/x.yml"], origin: "single" }) });
+  assert.equal(stale.status, 1, stale.stdout + stale.stderr);
+  assert.equal(stale.payload.verdict, "no-ci");
+  assert.deepEqual(stale.payload.runs, []);
+  assert.equal(stale.payload.selector, null);
+  const flagged = run(["--workflow-file", ".github/workflows/x.yml"], { repoFiles: {} });
+  assert.equal(flagged.status, 2, flagged.stdout + flagged.stderr);
+});
+
+test("--workflow-file is repeatable, takes the files of one directory, and refuses a second directory", () => {
+  const r = run(["--workflow-file", ".github/workflows/test.yml", "--workflow-file", ".github/workflows/lint.yml"], { repoFiles: TWO_FILES, selected: null, ...lists([run_(11)], [run_(22)]) });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.payload.selector, "flag");
+  assert.equal(r.payload.runs.length, 2);
+  const two = run(["--workflow-file", ".github/workflows/test.yml", "--workflow-file", "ci/lint.yml"], { repoFiles: TWO_FILES });
+  assert.equal(two.status, 2);
+  assert.match(two.stderr, /two directories/);
 });

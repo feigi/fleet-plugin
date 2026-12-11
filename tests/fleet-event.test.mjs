@@ -1525,48 +1525,75 @@ test("review-failed on a launch already =failed refuses a ## Retired line naming
 
 // ── ci ───────────────────────────────────────────────────────────────────────
 
-const ciPayload = (over = {}) => JSON.stringify({ pr: 88, branch: "b", prHead: HEAD, runId: 123, attempt: 2, runHeadSha: HEAD, status: "completed", conclusion: "success", behind: 0, verdict: "green", reasons: [], ...over });
+const ciRun = (over = {}) => ({ workflowFile: "test.yml", event: "pull_request", runId: 123, attempt: 2, runHeadSha: HEAD, status: "completed", conclusion: "success", ...over });
+const ciPayload = (over = {}) => JSON.stringify({ pr: 88, branch: "b", prHead: HEAD, selector: "cache", runs: [ciRun()], behind: 0, verdict: "green", reasons: [], ...over });
 const DEGRADED = "WATCHER DEGRADED: no usable ci-state reading for #88 — silence is NOT green";
+const KEY = "ci=test.yml:pull_request:123";
 
 test("ci reads ci-state without --quiet and records the run's key on the PR's row, then ticks; a second run with the same key writes nothing, a rerun's key is new", () => {
   const f = fixture({ rows: ["#412 impl-412=PR#88 · ports=1"] });
-  f.control("ci-state", { out: `${ciPayload({ conclusion: "failure", verdict: "not-green" })}\n`, exit: 1 });
+  f.control("ci-state", { out: `${ciPayload({ runs: [ciRun({ conclusion: "failure" })], verdict: "not-green" })}\n`, exit: 1 });
   const first = f.run(["ci", "88"]);
   assert.equal(first.status, 0, "not-green exits 1 from ci-state and is an ordinary reading: " + first.err + first.stdout);
-  assert.deepEqual(first.order, ["ci-state --pr 88", "ledger token 88 ci=123:2:failure", TICK]);
-  assert.deepEqual(f.rows(), ["#412 impl-412=PR#88 · ports=1 · ci=123:2:failure"]);
-  assert.match(eventLine(first), /^event: ci: #88 ci=123:2:failure$/);
+  assert.deepEqual(first.order, ["ci-state --pr 88", `ledger token 88 ${KEY}:2:failure`, TICK]);
+  assert.deepEqual(f.rows(), [`#412 impl-412=PR#88 · ports=1 · ${KEY}:2:failure`]);
+  assert.match(eventLine(first), new RegExp(`^event: ci: #88 ${KEY}:2:failure$`));
 
   const ledger = f.ledger();
   const second = f.run(["ci", "#88"]);
   assert.equal(second.status, 0, second.err);
   assert.deepEqual(second.order, ["ci-state --pr 88", TICK]);
   assert.equal(f.ledger(), ledger);
-  assert.match(eventLine(second), /#88 already ci=123:2:failure$/);
+  assert.match(eventLine(second), new RegExp(`#88 already ${KEY}:2:failure$`));
 
-  f.control("ci-state", { out: `${ciPayload({ attempt: 3, conclusion: "success" })}\n` });
+  f.control("ci-state", { out: `${ciPayload({ runs: [ciRun({ attempt: 3 })] })}\n` });
   const rerun = f.run(["ci", "88"]);
-  assert.deepEqual(rerun.order, ["ci-state --pr 88", "ledger token 88 ci=123:3:success", TICK]);
-  assert.deepEqual(f.rows(), ["#412 impl-412=PR#88 · ports=1 · ci=123:2:failure · ci=123:3:success"]);
+  assert.deepEqual(rerun.order, ["ci-state --pr 88", `ledger token 88 ${KEY}:3:success`, TICK]);
+  assert.deepEqual(f.rows(), [`#412 impl-412=PR#88 · ports=1 · ${KEY}:2:failure · ${KEY}:3:success`]);
+});
+
+test("ci writes one token per run of runs[], each carrying its workflow file and event, in the order ci-state gave them; a token the row carries is skipped alone", () => {
+  const f = fixture({ rows: ["#412 impl-412=PR#88 · ports=1"] });
+  const runs = [ciRun(), ciRun({ workflowFile: "build.yml", event: "push", runId: 456, attempt: 1, conclusion: "failure" })];
+  f.control("ci-state", { out: `${ciPayload({ runs, verdict: "not-green" })}\n`, exit: 1 });
+  const r = f.run(["ci", "88"]);
+  assert.equal(r.status, 0, r.err + r.stdout);
+  assert.deepEqual(r.order, ["ci-state --pr 88", `ledger token 88 ${KEY}:2:success`, "ledger token 88 ci=build.yml:push:456:1:failure", TICK]);
+  assert.deepEqual(f.rows(), [`#412 impl-412=PR#88 · ports=1 · ${KEY}:2:success · ci=build.yml:push:456:1:failure`]);
+  // The same two runs again write nothing; a third run of the same file under another event is new.
+  const again = f.run(["ci", "88"]);
+  assert.deepEqual(again.order, ["ci-state --pr 88", TICK]);
+  f.control("ci-state", { out: `${ciPayload({ runs: [...runs, ciRun({ event: "push", runId: 789 })], verdict: "not-green" })}\n`, exit: 1 });
+  const third = f.run(["ci", "88"]);
+  assert.deepEqual(third.order, ["ci-state --pr 88", "ledger token 88 ci=test.yml:push:789:2:success", TICK]);
+});
+
+test("ci skips a runs[] entry that binds no run (a file with no run on the head yet) and writes the others", () => {
+  const f = fixture({ rows: ["#412 impl-412=PR#88"] });
+  const none = ciRun({ workflowFile: "build.yml", event: null, runId: null, attempt: null, runHeadSha: null, status: null, conclusion: null });
+  f.control("ci-state", { out: `${ciPayload({ runs: [none, ciRun()], verdict: "not-green" })}\n`, exit: 1 });
+  const r = f.run(["ci", "88"]);
+  assert.deepEqual(r.order, ["ci-state --pr 88", `ledger token 88 ${KEY}:2:success`, TICK]);
+  assert.deepEqual(f.rows(), [`#412 impl-412=PR#88 · ${KEY}:2:success`]);
 });
 
 for (const conclusion of ["", null, undefined]) {
   test(`ci keys an in-progress run's ${JSON.stringify(conclusion)} conclusion as -, never as a terminal one, while a real conclusion passes through`, () => {
     const f = fixture({ rows: ["#412 impl-412=PR#88"] });
-    f.control("ci-state", { out: `${ciPayload({ status: "in_progress", conclusion, verdict: "not-green" })}\n`, exit: 1 });
+    f.control("ci-state", { out: `${ciPayload({ runs: [ciRun({ status: "in_progress", conclusion })], verdict: "not-green" })}\n`, exit: 1 });
     const r = f.run(["ci", "88"]);
     assert.equal(r.status, 0, r.err + r.stdout);
-    assert.deepEqual(r.order, ["ci-state --pr 88", "ledger token 88 ci=123:2:-", TICK]);
-    assert.deepEqual(f.rows(), ["#412 impl-412=PR#88 · ci=123:2:-"]);
-    f.control("ci-state", { out: `${ciPayload({ conclusion: "cancelled", verdict: "not-green" })}\n`, exit: 1 });
-    assert.deepEqual(f.run(["ci", "88"]).order.at(1), "ledger token 88 ci=123:2:cancelled", "the real conclusion is a new key beside the in-progress one");
+    assert.deepEqual(r.order, ["ci-state --pr 88", `ledger token 88 ${KEY}:2:-`, TICK]);
+    assert.deepEqual(f.rows(), [`#412 impl-412=PR#88 · ${KEY}:2:-`]);
+    f.control("ci-state", { out: `${ciPayload({ runs: [ciRun({ conclusion: "cancelled" })], verdict: "not-green" })}\n`, exit: 1 });
+    assert.deepEqual(f.run(["ci", "88"]).order.at(1), `ledger token 88 ${KEY}:2:cancelled`, "the real conclusion is a new key beside the in-progress one");
   });
 }
 
 for (const [why, control] of [
-  ["no verdict", { out: `${JSON.stringify({ pr: 88, runId: 1, attempt: 1, conclusion: "success" })}\n` }],
+  ["no verdict", { out: `${JSON.stringify({ pr: 88, runs: [ciRun()] })}\n` }],
   ["a rate-limited verdict", { out: `${JSON.stringify({ pr: 88, verdict: "rate-limited" })}\n`, exit: 2 }],
-  ["an empty verdict", { out: `${JSON.stringify({ pr: 88, verdict: "", runId: 1, attempt: 1, conclusion: "success" })}\n` }],
+  ["an empty verdict", { out: `${JSON.stringify({ pr: 88, verdict: "", runs: [ciRun()] })}\n` }],
   ["output that is no JSON", { out: "garbage\n", exit: 2 }],
   ["no output at all", { exit: 2 }],
 ]) {
@@ -1584,7 +1611,7 @@ for (const [why, control] of [
 
 test("ci writes nothing and prints no degraded line for a verdict that binds no run (no-ci)", () => {
   const f = fixture({ rows: ["#412 impl-412=PR#88"] });
-  f.control("ci-state", { out: `${ciPayload({ verdict: "no-ci", runId: null, attempt: null, conclusion: null })}\n`, exit: 1 });
+  f.control("ci-state", { out: `${ciPayload({ verdict: "no-ci", selector: null, runs: [] })}\n`, exit: 1 });
   const ledger = f.ledger();
   const r = f.run(["ci", "88"]);
   assert.equal(r.status, 0, r.err + r.stdout);
@@ -1594,26 +1621,41 @@ test("ci writes nothing and prints no degraded line for a verdict that binds no 
   assert.equal(f.ledger(), ledger);
 });
 
-for (const [missing, over] of [["attempt", { attempt: null }], ["runId", { runId: null }]]) {
-  test(`ci writes nothing for a payload with no ${missing}, whichever other half of the run key it carries`, () => {
+for (const [missing, over, note] of [
+  ["attempt", { attempt: null }, "run test.yml#123 cannot be written as a ci= token, not recorded"],
+  ["runId", { runId: null }, "verdict green binds no run, nothing to record"],
+  ["workflowFile", { workflowFile: null }, "run -#123 cannot be written as a ci= token, not recorded"],
+  ["a conclusion that is not one word", { conclusion: "a b" }, "run test.yml#123 cannot be written as a ci= token, not recorded"],
+]) {
+  test(`ci writes nothing for a run with no ${missing}, whichever other part of the run key it carries, and says why`, () => {
     const f = fixture({ rows: ["#412 impl-412=PR#88"] });
-    f.control("ci-state", { out: `${ciPayload(over)}\n` });
+    f.control("ci-state", { out: `${ciPayload({ runs: [ciRun(over)] })}\n` });
     const ledger = f.ledger();
     const r = f.run(["ci", "88"]);
     assert.equal(r.status, 0, r.err + r.stdout);
-    assert.match(eventLine(r), /#88 ci: verdict green binds no run, nothing to record$/);
+    assert.equal(eventLine(r), `event: ci: #88 ci: ${note}`);
     assert.deepEqual(r.order, ["ci-state --pr 88", TICK]);
     assert.equal(f.ledger(), ledger);
   });
 }
 
-test("ci passes a ledger refusal through and still ticks", () => {
+test("ci names a bound run whose file name a ci= token cannot carry, and still records every other run", () => {
   const f = fixture({ rows: ["#412 impl-412=PR#88"] });
-  f.control("ci-state", { out: `${ciPayload({ conclusion: "a b" })}\n` });
+  f.control("ci-state", { out: `${ciPayload({ runs: [ciRun(), ciRun({ workflowFile: "my ci.yml", runId: 9 })] })}\n` });
   const r = f.run(["ci", "88"]);
-  assert.equal(r.status, 2, r.err + r.stdout);
-  assert.match(r.err, /is not one token/);
-  assert.equal(r.order.at(-1), TICK);
+  assert.equal(r.status, 0, r.err + r.stdout);
+  assert.deepEqual(r.order, ["ci-state --pr 88", `ledger token 88 ${KEY}:2:success`, TICK]);
+  assert.match(eventLine(r), /#88 ci: run my ci\.yml#9 cannot be written as a ci= token, not recorded/);
+});
+
+test("ci writes nothing for a payload carrying no runs array, the old singular shape included", () => {
+  const f = fixture({ rows: ["#412 impl-412=PR#88"] });
+  f.control("ci-state", { out: `${JSON.stringify({ pr: 88, verdict: "green", runId: 123, attempt: 2, conclusion: "success", reasons: [] })}\n` });
+  const ledger = f.ledger();
+  const r = f.run(["ci", "88"]);
+  assert.equal(r.status, 0, r.err + r.stdout);
+  assert.match(eventLine(r), /#88 ci: verdict green binds no run, nothing to record$/);
+  assert.equal(f.ledger(), ledger);
 });
 
 // ── label ────────────────────────────────────────────────────────────────────

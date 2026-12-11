@@ -11,14 +11,19 @@ reads all call it rather than reading `gh pr checks` directly.
 
 ## How it works
 1. **Locate.** `ci-state.mjs --pr <n> [--base <ref>]
-   [--declare-no-ci]` reads the PR and its CI workflow — found by name
-   (default `CI`, overridable via `--workflow`/`--workflow-file`) — at
-   the PR's head commit and at its base commit — one GraphQL read, two
-   when the base branch has moved past the PR's base commit — never from
-   the caller's working tree.
-2. **Bind.** It reads every job GitHub's API reports for the run bound
-   to the PR's *current* head SHA — nothing is cached, since a rerun
-   rewrites a run's conclusions in place with no new push.
+   [--workflow-file <path>]… [--declare-no-ci]` reads the PR and its
+   workflow files — the files named by `--workflow-file`, else the
+   **CI selector** (`.fleet/ci-workflows.json`, written by
+   `ci-workflows.mjs ensure`, ADR 0041) — at the PR's head commit and at
+   its base commit — one GraphQL read, two when the base branch has moved
+   past the PR's base commit — never from the caller's working tree. A
+   selector whose candidates differ from the workflow files at the base
+   tip is a refusal naming `ensure`.
+2. **Bind.** For each selected file it lists that file's runs, binds the
+   one on the PR's *current* head SHA and reads every job GitHub's API
+   reports for it — nothing is cached, since a rerun rewrites a run's
+   conclusions in place with no new push. The payload's `runs[]` holds one
+   entry per file.
 3. **Classify:** **green** (every [expected job](../../CONTEXT.md)
    present and passed: the head workflow's jobs, plus any job the head
    dropped that the base branch's rules still require; a drop no rule

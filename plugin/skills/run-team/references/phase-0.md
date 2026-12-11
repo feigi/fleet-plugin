@@ -63,7 +63,7 @@ refreshes the Shortlist itself, and every admission is a **Pull** — one ticket
 into one free implementer slot, the moment it frees (phase 1).
 
 `phase0.mjs` runs the start sequence in
-its fixed order — alarm, branch, fast-forward, pin, baseline, labels, preflight, ruleset,
+its fixed order — alarm, branch, fast-forward, pin, baseline, labels, ci-workflows, preflight, ruleset,
 tier-roles, recursion-depth, metrics, cockpit, rotate, catch-up, reclaim, evict, recipe, fold-in, stranded,
 shortlist — prints one `phase0: <step>: <status>` line per step with the
 `NEED` lines last, and records each step in `.fleet/phase0.json`, which the
@@ -212,6 +212,57 @@ no repository, `gh` could not create or list a label — what it printed names
 any label it created before it — or the cache not readable or writable. Show
 the maintainer what it printed and stop, as for a failed `labels` step.
 
+## Derive the CI selector
+
+**Derive the CI selector — the CI selector step — straight after the Label
+map and before the pre-flight.** The **CI selector** (`.fleet/ci-workflows.json`)
+names which of the repository's workflow files gate its pull requests, so no
+caller of `ci-state.mjs` depends on a workflow being named `CI`. The
+`ci-workflows` step runs
+`~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run ci-workflows.mjs ensure` in this
+main checkout, which fetches `origin` and reads the `*.yml`/`*.yaml` files
+under `.github/workflows/` at the fetched `origin/main`, the base tip
+`ci-state.mjs` compares the selector against. This step is yours, once per
+run start: a member never writes the selector and never asks.
+
+- **Exit 0** — nothing is uncertain: the repository has no workflow file
+  (nothing to select; `ci-state.mjs` reads `no-ci`), exactly one (taken, and
+  written with origin `single`), or the cached selector's `candidates` equal
+  the files now there. The step is `ok`, its line the selection.
+- **Exit 3** — several candidates and no current selector, nothing written.
+  The step is `pending`, its line the question payload, one JSON object, and
+  phase 0 prints `NEED answer-ci-workflows`. Nothing after it runs — no
+  pre-flight, no Shortlist, no claim — until the selector is written.
+- **Exit 2** — no repository, `git fetch origin` failed, `origin/main` or the
+  directory could not be read, or the selector exists and cannot be read.
+  It fails the step, as does any other exit and an exit 3 that printed no
+  question to ask (no `candidates` list, or an entry naming no `path`): show
+  the maintainer what the step printed and stop. Once the cause is fixed,
+  run phase 0 again.
+
+**Ask once, as one question, and wait.** The payload holds `reason`
+(`no-cache`, or `drift` when a selector exists whose candidates no longer
+match), `preselected` (a drifted selector's paths that are still candidates,
+else empty) and `candidates`, one record per workflow file:
+`{path, name, on, jobs}`, its top-level `name:`, its `on:` block exactly as
+written and its job keys. Put it to the maintainer as one question: list each
+candidate with those three, say that nothing was read out of `on:` — a file
+that runs on `push` alone gates through its branch's push runs, which only the
+maintainer can tell from the block — name the preselection as the default, and
+end with: reply with the paths that gate your pull requests (at least one).
+
+**Write the answer, run phase 0 again.** Run
+`~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run ci-workflows.mjs set <path>…` with the
+reply's paths. Exit 0 prints the selection it wrote, with origin
+`maintainer`; exit 1 refuses a path that is not a current candidate, naming it
+and the candidates, nothing written — put it to the maintainer and ask again.
+Exit 2 is no question: no path given, no repository, `git fetch origin`
+failed, or the selector not writable. Show the maintainer what it printed and
+stop. Then run phase 0 again; `ensure` now exits 0. The selector never says
+that no workflow gates pull requests: a repository that gates on its own
+suite run alone is `no-ci`, which means no workflow file at the base, and its
+callers declare it with `--declare-no-ci`.
+
 ## Run the pre-flight
 
 **Run the pre-flight, once the pin and the baseline are recorded.**
@@ -223,9 +274,7 @@ check, each naming its check. **Exit 1 stops the run:** no shortlist, no
 dispatch. Report every `FAIL` line to the maintainer by its check's name;
 the run starts again once they are fixed. Exit 2 means it could not run at
 all, or every check passed and the marker could not be written, and stops
-the run the same way. `WARN ci-workflow` stops nothing:
-a repo with no workflow named CI still runs, its workflow named per call
-with `--workflow` or declared absent with `--declare-no-ci`. A pass writes
+the run the same way. A pass writes
 `.fleet/preflight.json`, keyed to a hash of the check set, and every later
 run prints `PREFLIGHT SKIPPED` without a single `gh` call until a check is
 added or changed.

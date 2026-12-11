@@ -1369,3 +1369,38 @@ test("sweep refuses a stray that arrives BEFORE the good flags, not only after t
   assert.equal(r.status, 2, r.stderr);
   assert.match(r.stderr, /unknown flag --bogus/);
 });
+
+// args(): a value flag that may repeat. Every occurrence is read in order and
+// held to the rule arg() holds the first to.
+function runArgs(argv) {
+  const dir = tempDir("arg-args-unit-");
+  writeFileSync(join(dir, "arg.mjs"), readFileSync(ARG_MODULE));
+  writeFileSync(join(dir, "run.mjs"), [
+    'import { makeDie, defineFlags } from "./arg.mjs";',
+    'const die = makeDie("probe");',
+    'const f = defineFlags(die, { flags: { file: "value", base: "value", quiet: "bool" } });',
+    'f.sweep();',
+    'f.stray();',
+    'console.log(JSON.stringify(f.args("file")));',
+    "",
+  ].join("\n"));
+  return spawnSync(process.execPath, [join(dir, "run.mjs"), ...argv], { encoding: "utf8" });
+}
+
+test("args() reads every occurrence of a repeatable value flag, in order, and [] when absent", () => {
+  const many = runArgs(["--file", "a.yml", "--base", "main", "--file", "b.yml", "--quiet", "--file", "c.yml"]);
+  assert.equal(many.status, 0, many.stderr);
+  assert.deepEqual(JSON.parse(many.stdout), ["a.yml", "b.yml", "c.yml"]);
+  assert.deepEqual(JSON.parse(runArgs(["--base", "main"]).stdout), []);
+});
+
+test("args() refuses a repeat that is bare, blank or a flag, and the --flag=value spelling, never skipping it", () => {
+  for (const argv of [["--file", "a.yml", "--file"], ["--file", "a.yml", "--file", " "], ["--file", "a.yml", "--file", "--quiet"]]) {
+    const r = runArgs(argv);
+    assert.equal(r.status, 2, argv.join(" "));
+    assert.match(r.stderr, /--file needs a value/);
+  }
+  const eq = runArgs(["--file=a.yml"]);
+  assert.equal(eq.status, 2);
+  assert.match(eq.stderr, /unknown flag --file=a\.yml|--file needs a space-separated value/);
+});

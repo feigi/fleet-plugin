@@ -28,17 +28,26 @@ const GATHER = fileURLToPath(new URL("../plugin/scripts/board-gather.mjs", impor
 // mapCi regression gate — pins the ci-state verdict mapping, incl. the two paths
 // an "empty repo" live test cannot reach: a completed not-green run → red, and a
 // no-run-yet / still-running state → unknown (never a false red).
+const RUNS_DONE = [{ workflowFile: "ci.yml", status: "completed" }];
 test("mapCi: completed green → green", () => {
-  assert.equal(mapCi(JSON.stringify({ status: "completed", verdict: "green" })), "green");
+  assert.equal(mapCi(JSON.stringify({ runs: RUNS_DONE, verdict: "green" })), "green");
 });
 test("mapCi: completed not-green → red", () => {
-  assert.equal(mapCi(JSON.stringify({ status: "completed", verdict: "not-green" })), "red");
+  assert.equal(mapCi(JSON.stringify({ runs: RUNS_DONE, verdict: "not-green" })), "red");
+});
+test("mapCi: every selected file's run completed, one red → red; one still running or with no run yet → unknown, never a false red", () => {
+  const two = (b) => JSON.stringify({ runs: [{ workflowFile: "a.yml", status: "completed" }, b], verdict: "not-green" });
+  assert.equal(mapCi(two({ workflowFile: "b.yml", status: "completed" })), "red");
+  assert.equal(mapCi(two({ workflowFile: "b.yml", status: "in_progress" })), "unknown");
+  assert.equal(mapCi(two({ workflowFile: "b.yml", status: null })), "unknown");
 });
 test("mapCi: still-running → unknown (never a false red)", () => {
-  assert.equal(mapCi(JSON.stringify({ status: "in_progress", verdict: "not-green" })), "unknown");
+  assert.equal(mapCi(JSON.stringify({ runs: [{ workflowFile: "ci.yml", status: "in_progress" }], verdict: "not-green" })), "unknown");
 });
-test("mapCi: no run yet (status null) → unknown, not red", () => {
-  assert.equal(mapCi(JSON.stringify({ status: null, verdict: "not-green" })), "unknown");
+test("mapCi: no run yet (status null) or no runs at all → unknown, not red", () => {
+  assert.equal(mapCi(JSON.stringify({ runs: [{ workflowFile: "ci.yml", status: null }], verdict: "not-green" })), "unknown");
+  assert.equal(mapCi(JSON.stringify({ runs: [], verdict: "not-green" })), "unknown");
+  assert.equal(mapCi(JSON.stringify({ verdict: "not-green" })), "unknown", "the old singular shape binds no run");
 });
 // ci-state.mjs (#111) added verdict: "no-ci" for a repo with no workflow
 // configured. mapCi has no branch for that string, so what protects the board
@@ -50,7 +59,7 @@ test("mapCi: no run yet (status null) → unknown, not red", () => {
 // shape that reaches the last line, so a silent no-ci→green mapping fails here
 // and nowhere else.
 test("mapCi: no-ci verdict past the status gate → unknown, not silently mapped", () => {
-  assert.equal(mapCi(JSON.stringify({ status: "completed", verdict: "no-ci" })), "unknown");
+  assert.equal(mapCi(JSON.stringify({ runs: RUNS_DONE, verdict: "no-ci" })), "unknown");
 });
 // A non-empty payload that will not parse is a THIRD state, and the return
 // value cannot carry it: "unknown" is pinned above and stays pinned — a false
@@ -117,7 +126,7 @@ test("mapCi: a legitimately unknown state — status null, in_progress, no-ci �
   const errs = withStderr(() => {
     mapCi(JSON.stringify({ status: null, verdict: "not-green" }), 6053);
     mapCi(JSON.stringify({ status: "in_progress", verdict: "not-green" }), 6053);
-    mapCi(JSON.stringify({ status: "completed", verdict: "no-ci" }), 6053);
+    mapCi(JSON.stringify({ runs: RUNS_DONE, verdict: "no-ci" }), 6053);
   });
   assert.deepEqual(errs, []);
 });
@@ -260,7 +269,7 @@ test("gather: a rate-limited ci-state — exit 2 WITH a payload — carries the 
 // prev is "green" here precisely so a passing "red" can only have come from
 // mapCi reading this payload, never from the carry-forward.
 const NOT_GREEN_EXIT_1 = `import { writeSync } from "node:fs";
-writeSync(1, JSON.stringify({ pr: 42, status: "completed", verdict: "not-green", reasons: ["x"] }) + "\\n");
+writeSync(1, JSON.stringify({ pr: 42, runs: [{ workflowFile: "ci.yml", status: "completed" }], verdict: "not-green", reasons: ["x"] }) + "\\n");
 process.exit(1);`;
 
 test("gather: exit 1 is a verdict, not a failed read — it still overrides the previous value", async (t) => {

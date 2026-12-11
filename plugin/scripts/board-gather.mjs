@@ -261,7 +261,7 @@ function labelsOf(row) {
 // stdout was only ever a proxy for it, and that proxy no longer holds: a quota
 // refusal now names its cause on stdout on the way out at exit 2, so "non-empty
 // stdout" began reading an outage as a reading. That payload carries no
-// `status`, so mapCi answered "unknown" and gather()'s prevCi carry-forward —
+// `runs`, so mapCi answered "unknown" and gather()'s prevCi carry-forward —
 // which only a null return reaches — was skipped, overwriting a PR's
 // last-known-good CI state during a blip that clears itself. Exit 2 means the
 // question could not be answered, whatever the script printed while saying so.
@@ -281,8 +281,8 @@ function labelsOf(row) {
 // other candidate, because only the parse gets both directions right. It
 // catches the cut-off exit-1 write, which carries status 1 and no signal at all
 // (measured), and it goes on ACCEPTING a complete payload from a child killed
-// after writing it, as well as no-ci — a real exit-1 verdict whose own `status`
-// field is null, so a status-shaped guard tightened far enough to catch a
+// after writing it, as well as no-ci — a real exit-1 verdict whose own `runs`
+// is empty, so a runs-shaped guard tightened far enough to catch a
 // truncation starts refusing it and resurrects a red for a PR with no run
 // behind it. Wholeness is the only question asked here; SHAPE stays mapCi's,
 // which is total over every payload that parses.
@@ -416,7 +416,10 @@ export function mapCi(ciJson, pr) {
   // cannot read a status from without a line, and a bare "null" is no more
   // corrupt than those.
   if (d === null) return "unknown";
-  if (d.status !== "completed") return "unknown"; // still running, or no run yet (status null)
+  // Settled means every judged workflow file has a completed run: a run still
+  // going, or a file with no run on the head yet, leaves the PR unknown.
+  const runs = Array.isArray(d.runs) ? d.runs : [];
+  if (runs.length === 0 || !runs.every((run) => run !== null && typeof run === "object" && run.status === "completed")) return "unknown";
   if (d.verdict === "green") return "green";
   if (d.verdict === "not-green") return "red";
   return "unknown";

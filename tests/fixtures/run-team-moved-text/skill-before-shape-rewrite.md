@@ -952,9 +952,10 @@ owes beyond its call:
      the ledger marks reviewed with no verdict row: append it with the verdict
      you rule (**Guard: accumulate per PR**) and run `finish` again. A step it
      fails is explained in references/close-out.md. Exit 0 is the run closed.
-- **Monitor: CI run completes** → `fleet-event.mjs ci <pr>`, which binds the run
-  (`ci-state.mjs --pr <N>`) and **records it as
-  `ci=<run-id>:<attempt>:<conclusion>`, not just "CI green"** — in the
+- **Monitor: CI run completes** → `fleet-event.mjs ci <pr>`, which binds the runs
+  (`ci-state.mjs --pr <N>`) and **records each as
+  `ci=<workflow file>:<event>:<run-id>:<attempt>:<conclusion>`, not just "CI green"** — one
+  token per run in `runs[]`, in the
   ticket's ledger row, which outlives your context. The key is what the sibling
   bullet below turns on: it tells an edge already spent from one that never
   fired. The whole key, never the conclusion alone: **a
@@ -1353,6 +1354,9 @@ pr_cap=200                                   # the open-PR read's --limit; gh st
 while :; do                                   # one tick
   rl=$(gh api rate_limit --jq '.resources.core.remaining' 2>/dev/null || echo ERR)
   case "$rl" in ''|*[!0-9]*) rl=ERR;; esac    # a non-numeric read is an outage, not a budget
+  nf=$(~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run ci-workflows.mjs show 2>/dev/null | jq -r '.selected | length' 2>/dev/null) || nf=
+  case "$nf" in ''|*[!0-9]*|0) nf=1;; esac    # an unreadable selection reads as one file: ci-state refuses it per PR below
+  per=$((4 * nf))                             # core REST units one PR's pass can spend: 4 per selected workflow file
   if [ "$rl" = ERR ] || [ "$rl" -lt 200 ]; then
     if [ -z "$budget_out" ]; then             # ONE global latch: a quota outage hits every PR
       echo "WATCHER DEGRADED: core REST budget=$rl — CI polling paused, silence is NOT green"
@@ -1373,10 +1377,11 @@ while :; do                                   # one tick
       fi
       # gh pr list is GraphQL, so $rl still holds. The pass is budgeted at 4 core
       # REST units per listed PR on top of the 200 floor. See references/ci-watcher.md.
+      # That 4 is per selected workflow file, so $per is what one PR can spend.
       # A shortfall here, or at the Actions-bucket gate below, pauses this tick's pass.
-      if [ "$rl" -lt $((200 + 4 * count)) ]; then
+      if [ "$rl" -lt $((200 + per * count)) ]; then
         if [ -z "$budget_out" ]; then
-          echo "WATCHER DEGRADED: core REST budget=$rl < $((200 + 4 * count)) needed for $count PRs — CI polling paused, silence is NOT green"
+          echo "WATCHER DEGRADED: core REST budget=$rl < $((200 + per * count)) needed for $count PRs — CI polling paused, silence is NOT green"
           budget_out=1
         fi
       else
@@ -1388,9 +1393,9 @@ while :; do                                   # one tick
         # while this one still pauses it.
         hrl=$(gh api -i 'repos/{owner}/{repo}/actions/workflows?per_page=1' 2>/dev/null | awk 'tolower($1)=="x-ratelimit-remaining:" {sub(/\r$/, "", $2); print $2; exit}')
         case "$hrl" in ''|*[!0-9]*) hrl=ERR;; esac # a missing header is an outage, not a budget
-        if [ "$hrl" = ERR ] || [ "$hrl" -lt $((200 + 4 * count)) ]; then
+        if [ "$hrl" = ERR ] || [ "$hrl" -lt $((200 + per * count)) ]; then
           if [ -z "$hidden_out" ]; then
-            need=; [ "$hrl" = ERR ] || need=" < $((200 + 4 * count)) needed for $count PRs" # an unreadable header has no amount to compare
+            need=; [ "$hrl" = ERR ] || need=" < $((200 + per * count)) needed for $count PRs" # an unreadable header has no amount to compare
             echo "WATCHER DEGRADED: unreported Actions core REST bucket=$hrl$need — CI polling paused, silence is NOT green"
             hidden_out=1
           fi
@@ -2081,8 +2086,8 @@ it. Passing it yourself is not a second opinion. Check the two facts it stands
 for instead:
 
 1. `ci-state.mjs` **without** the flag still reads `verdict: "no-ci"`. A repo
-   whose CI is merely misconfigured — workflow files present under other names,
-   or `.github/workflows/` not a directory — exits 2 there rather than reading no-ci,
+   whose CI is merely misconfigured — workflow files present with no selection
+   written for them (`ci-workflows.mjs ensure`), or `.github/workflows/` not a directory — exits 2 there rather than reading no-ci,
    so this is the check that separates real absence from misconfiguration, the
    case that must never ship silently.
 2. The reviewer's own final verdict reports a green `testCmd` run on the SHA it

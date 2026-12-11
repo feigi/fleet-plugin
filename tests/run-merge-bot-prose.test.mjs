@@ -1307,7 +1307,7 @@ test("step 3 waits on an unfinished run instead of skipping the PR, and only the
   // on the first reading.
   assert.match(
     step3(),
-    Pin.phrase("Exit 1 with a `ci:…` `reason`, `ci.runId` set and `ci.status` not `completed` → the run has started but not finished: wait on `ci.runId` (step 2), then run it again."),
+    Pin.phrase("Exit 1 with a `ci:…` `reason` and some `ci.runs[]` entry whose `runId` is set and `status` is not `completed` → a run has started but not finished: wait on every such entry (step 2), then run it again."),
     "step 3 no longer separates the not-yet-finished run from a real refusal",
   );
 });
@@ -1322,7 +1322,7 @@ test("step 3 waits and re-gates on a null ci.runId instead of routing it into st
   const s = step3();
   assert.match(
     s,
-    Pin.phrase("Exit 1 with `ci.runId` **null** (`reason` starts `no CI run whose headSha equals`) → GitHub has not yet registered a run for this head at all"),
+    Pin.phrase("Exit 1 with every unfinished `ci.runs[]` entry's `runId` **null** and no entry `completed` with a `conclusion` other than `success` (`reason` reads `ci:<workflow file>: no run whose headSha equals`) → GitHub has not yet registered a run of that workflow file for this head at all"),
     "step 3 no longer carves the no-run-yet case out of the unfinished-run wait",
   );
   assert.match(
@@ -1485,7 +1485,7 @@ test("step 2's poll cell exits at the bound as well as at completed, and re-issu
   const s = DOC.paragraph("`bash` backgrounds any call past about 60s even with `timeout` set, so hold the wait", "run-merge-bot.md's step 2 poll-cell paragraph", "A CI cycle here runs").text;
   assert.match(
     s,
-    Pin.phrase("until `status` reads `completed` or the 20-minute bound above runs out"),
+    Pin.phrase("until every one's `status` reads `completed` or the 20-minute bound above runs out"),
     "the poll cell no longer exits at the bound",
   );
   assert.match(
