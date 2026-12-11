@@ -705,6 +705,7 @@ for (const [shape, text] of [
   ["a `jobs:` block with no job keys", wfOf("")],
   ["a flow `jobs: {}`", "name: CI\non: [pull_request]\njobs: {}\n"],
   ["a key that only begins with `jobs`", "name: CI\non: [pull_request]\njobsx:\n  a:\n    runs-on: x\n"],
+  ["a `jobs:` header carrying a comment", "name: CI\non: [pull_request]\njobs: # c\n  a:\n    runs-on: x\n"],
 ]) {
   test(`${shape} derives zero jobs and is refused before the run list`, () => {
     const r = run([], { repoFiles: { ".github/workflows/ci.yml": text } });
