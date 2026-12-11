@@ -21,7 +21,7 @@ while :; do                                   # one tick
   case "$rl" in ''|*[!0-9]*) rl=ERR;; esac    # a non-numeric read is an outage, not a budget
   nf=$(~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run ci-workflows.mjs show 2>/dev/null | jq -r '.selected | length' 2>/dev/null) || nf=
   case "$nf" in ''|*[!0-9]*|0) nf=1;; esac    # an unreadable selection reads as one file: ci-state refuses it per PR below
-  per=$((4 * nf))                             # core REST units one PR's pass can spend: 4 per selected workflow file
+  per=$((6 * nf))                             # core REST units one PR's pass can spend: 6 per selected workflow file
   if [ "$rl" = ERR ] || [ "$rl" -lt 200 ]; then
     if [ -z "$budget_out" ]; then             # ONE global latch: a quota outage hits every PR
       echo "WATCHER DEGRADED: core REST budget=$rl — CI polling paused, silence is NOT green"
@@ -40,9 +40,9 @@ while :; do                                   # one tick
         echo "WATCHER DEGRADED: open-PR list hit its --limit $pr_cap — PRs past it are NOT watched, silence on them is NOT green"
         cap_out=1
       fi
-      # gh pr list is GraphQL, so $rl still holds. The pass is budgeted at 4 core
+      # gh pr list is GraphQL, so $rl still holds. The pass is budgeted at $per core
       # REST units per listed PR on top of the 200 floor.
-      # That 4 is per selected workflow file, so $per is what one PR can spend.
+      # That is 6 per selected workflow file, so $per is what one PR can spend.
       # A shortfall here, or at the Actions-bucket gate below, pauses this tick's pass.
       if [ "$rl" -lt $((200 + per * count)) ]; then
         if [ -z "$budget_out" ]; then
@@ -141,11 +141,11 @@ or unparseable output is the degraded case; parseable JSON reading
 reading, which is why the gate above tests the verdict rather than mere
 parseability: that payload is perfectly good JSON.
 
-## The pass is budgeted at 4 core REST units per listed PR
+## The pass is budgeted per selected workflow file and listed PR
 
 The 4 is the measured ceiling of one ci-state.mjs call on the counter `gh api rate_limit` reports, for single-page reads: 2 on the common path, 4 for a PR whose head dropped required jobs.
 
-That ceiling is for one selected workflow file: a call lists and views the runs of each selected file, and on the Actions bucket described below each list and each view costs 2, so one PR's pass spends 4 there per file. The block reads the file count from `ci-workflows.mjs show` once per tick (`nf`, one file when the selection cannot be read, which `ci-state` refuses per PR anyway) and reserves `200 + per × count` at both gates, `per` being `4 × nf` — the reported counter's gate included, rather than guessing how that counter scales with files.
+That ceiling was measured on one selected workflow file with one run viewed. A call lists the runs of each selected file and views the newest run of each event on the PR's head, and on the Actions bucket described below each list and each view costs 2, so one PR's pass spends 2 there per file plus 2 per event: 6 for a workflow that runs on both `push` and `pull_request`. The block reads the file count from `ci-workflows.mjs show` once per tick (`nf`, one file when the selection cannot be read, which `ci-state` refuses per PR anyway) and reserves `200 + per × count` at both gates, `per` being `6 × nf` — the reported counter's gate included, rather than guessing how that counter scales with files and events.
 
 ## One gate, not a gate plus a caveat
 
@@ -177,7 +177,7 @@ probe pairs during exactly the outage it is reporting. Every degraded branch of 
 gates announce recovery.** The tick-top floor (`200`) covers the `rate_limit`
 and `gh pr list` reads. Once the open-PR list is
 read, the pass gate reserves `200 + per × count` core REST units — `per` per listed PR
-on top of the floor, `per` being 4 for each selected workflow file, so the reserve grows with the list instead of staying a
+on top of the floor, `per` being 6 for each selected workflow file, so the reserve grows with the list instead of staying a
 flat 200 that a long list drains mid-pass. The 4 is the measured ceiling of one
 `ci-state.mjs` call's cost on the counter `gh api rate_limit` reports (measured
 2026-10-13): 2 on the common path, 4 when the head dropped required jobs, for up
@@ -196,10 +196,10 @@ gate therefore probes it too**: one `gh api -i` read of
 `actions/workflows?per_page=1` per tick, 1 unit of that bucket (measured
 2026-10-13: its remaining count fell by 1 per call while `rate_limit` stood
 still, and its reset epoch differed from `rate_limit`'s). A `ci-state` call
-spends 4 units of it on the common path for each selected workflow file — one `gh run list` and one `gh run view`
-cost 2 each (measured the same day) — so it is held to the same `200 + per × count`
-reserve. 4 is the most one call spends on this bucket per selected workflow file:
-0 with no CI, 2 with no run on the PR's head, 4 otherwise. The
+spends 2 units of it for each selected workflow file's `gh run list` and 2 more for each `gh run view`, one per event with a run on the PR's head — each costs 2 (measured the same day) — so it is held to the same `200 + per × count`
+reserve. Per selected workflow file, one call spends 0 on this bucket with no CI, 2 with no run on the PR's head, and otherwise
+2 plus 2 for each event with a run on the head: 6 for a workflow that runs on both `push` and `pull_request`, the case `per`
+reserves for. A head carrying runs of a third event spends 2 more per such event than `per` reserves. The
 dropped-required-jobs path adds only reported-bucket calls, and the by-file lookup
 (`gh run list --workflow <file>.yml`) is one `actions/workflows/<file>` request, not a
 paged name lookup, so the repository's workflow count does not change the cost. The

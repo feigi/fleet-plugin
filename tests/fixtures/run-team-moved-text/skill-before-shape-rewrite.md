@@ -1356,7 +1356,7 @@ while :; do                                   # one tick
   case "$rl" in ''|*[!0-9]*) rl=ERR;; esac    # a non-numeric read is an outage, not a budget
   nf=$(~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run ci-workflows.mjs show 2>/dev/null | jq -r '.selected | length' 2>/dev/null) || nf=
   case "$nf" in ''|*[!0-9]*|0) nf=1;; esac    # an unreadable selection reads as one file: ci-state refuses it per PR below
-  per=$((4 * nf))                             # core REST units one PR's pass can spend: 4 per selected workflow file
+  per=$((6 * nf))                             # core REST units one PR's pass can spend: 6 per selected workflow file
   if [ "$rl" = ERR ] || [ "$rl" -lt 200 ]; then
     if [ -z "$budget_out" ]; then             # ONE global latch: a quota outage hits every PR
       echo "WATCHER DEGRADED: core REST budget=$rl — CI polling paused, silence is NOT green"
@@ -1375,9 +1375,9 @@ while :; do                                   # one tick
         echo "WATCHER DEGRADED: open-PR list hit its --limit $pr_cap — PRs past it are NOT watched, silence on them is NOT green"
         cap_out=1
       fi
-      # gh pr list is GraphQL, so $rl still holds. The pass is budgeted at 4 core
+      # gh pr list is GraphQL, so $rl still holds. The pass is budgeted at $per core
       # REST units per listed PR on top of the 200 floor. See references/ci-watcher.md.
-      # That 4 is per selected workflow file, so $per is what one PR can spend.
+      # That is 6 per selected workflow file, so $per is what one PR can spend.
       # A shortfall here, or at the Actions-bucket gate below, pauses this tick's pass.
       if [ "$rl" -lt $((200 + per * count)) ]; then
         if [ -z "$budget_out" ]; then

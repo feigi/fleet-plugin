@@ -25,6 +25,7 @@ import { fileURLToPath } from "node:url";
 import { stripComments } from "./support/strip-comments.mjs";
 import { writeExecStub } from "./support/exec-stub.mjs";
 import { seedCiWorkflows } from "./support/ci-workflows-seed.mjs";
+import { ciToken } from "../plugin/scripts/ledger-grammar.mjs";
 
 const SCRIPT = fileURLToPath(new URL("../plugin/scripts/ci-state.mjs", import.meta.url));
 
@@ -2236,17 +2237,109 @@ test("two selected files: green only when both are green, each bound to its own 
 
 test("two selected files: one red, or one still running, or one with no run, is not-green and the reason names the file", () => {
   for (const [what, lintRuns, runViews, shows] of [
-    ["red", [run_(22)], { 11: view_("check"), 22: view_("lint", { jobs: [{ name: "lint", status: "completed", conclusion: "failure" }] }) }, /^lint\.yml: job lint is failure, not success$/],
-    ["running", [run_(22, { status: "in_progress", conclusion: "" })], { 11: view_("check"), 22: view_("lint", { status: "in_progress", conclusion: "" }) }, /^lint\.yml: run status is in_progress, not completed$/],
+    ["red", [run_(22)], { 11: view_("check"), 22: view_("lint", { jobs: [{ name: "lint", status: "completed", conclusion: "failure" }] }) }, /^lint\.yml \(pull_request\): job lint is failure, not success$/],
+    ["running", [run_(22, { status: "in_progress", conclusion: "" })], { 11: view_("check"), 22: view_("lint", { status: "in_progress", conclusion: "" }) }, /^lint\.yml \(pull_request\): run status is in_progress, not completed$/],
     ["unbound", [], { 11: view_("check") }, /^lint\.yml: no run whose headSha equals/],
   ]) {
     const r = run([], { repoFiles: TWO_FILES, runLists: { "test.yml": [run_(11)], "lint.yml": lintRuns }, runViews });
     assert.equal(r.status, 1, `${what}: ${r.stdout}${r.stderr}`);
     assert.equal(r.payload.verdict, "not-green");
     assert.ok(r.payload.reasons.some((x) => shows.test(x)), `${what}: ${JSON.stringify(r.payload.reasons)}`);
-    assert.equal(r.payload.reasons.filter((x) => x.startsWith("test.yml:")).length, 0, "the green file is not blamed");
+    assert.equal(r.payload.reasons.filter((x) => x.startsWith("test.yml")).length, 0, "the green file is not blamed");
     assert.equal(r.payload.runs.length, 2);
   }
+});
+
+// --- #4609: one run per (file, event) -----------------------------------------
+// A workflow triggered on both `push` and `pull_request` starts two runs on one
+// head: the push run builds the head commit, the pull_request run the merge with
+// the base. Both carry the same jobs, so only the event tells them apart.
+
+const redJobs = view_("check", { jobs: [{ name: "check", status: "completed", conclusion: "failure" }], conclusion: "failure" });
+const bothEvents = (runList, runViews) => run([], { repoFiles: GREEN_REPO, runLists: { "ci.yml": runList }, runViews });
+
+test("a green push run does not hide a red pull_request run, started in the same second or later, whatever order gh lists them", () => {
+  for (const [when, prAt] of [["the same second", "2026-01-01T00:00:00Z"], ["later", "2026-01-01T00:00:30Z"], ["earlier", "2025-12-31T23:59:30Z"]]) {
+    for (const order of ["push first", "pull_request first"]) {
+      const push = run_(1, { event: "push" });
+      const pr = run_(2, { event: "pull_request", createdAt: prAt, conclusion: "failure" });
+      const r = bothEvents(order === "push first" ? [push, pr] : [pr, push], { 1: view_("check"), 2: redJobs });
+      const what = `${when}, ${order}`;
+      assert.equal(r.status, 1, `${what}: ${r.stdout}${r.stderr}`);
+      assert.equal(r.payload.verdict, "not-green", what);
+      assert.deepEqual(r.payload.reasons, ["ci.yml (pull_request): job check is failure, not success"], what);
+      assert.deepEqual(r.payload.runs.map((x) => [x.workflowFile, x.event, x.runId, x.conclusion]).sort(), [["ci.yml", "pull_request", 2, "failure"], ["ci.yml", "push", 1, "success"]], what);
+    }
+  }
+});
+
+test("two pull_request runs in one second, one cancelled and one green, beside a green push run: green, one run per event", () => {
+  const createdAt = "2026-03-01T10:00:00Z";
+  const cancelled = run_(3, { event: "pull_request", conclusion: "cancelled", createdAt });
+  const green = run_(2, { event: "pull_request", createdAt });
+  const push = run_(1, { event: "push", createdAt });
+  const r = bothEvents([cancelled, green, push], { 1: view_("check"), 2: view_("check") });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.payload.verdict, "green");
+  assert.deepEqual(r.payload.reasons, []);
+  assert.deepEqual(r.payload.runs.map((x) => [x.event, x.runId]).sort(), [["pull_request", 2], ["push", 1]]);
+  assert.match(r.stderr, /run selection tie-break — ci\.yml \(pull_request\): 2 runs .* chose #2 /);
+  assert.doesNotMatch(r.log, /run view 3\b/, "the cancelled sibling is never the run read");
+  const tokens = r.payload.runs.map((x) => ciToken(x));
+  assert.deepEqual(tokens.map((t) => t?.split(":")[1]).sort(), ["pull_request", "push"], "the ledger carries one ci= token per (file, event)");
+  assert.equal(new Set(tokens).size, 2);
+});
+
+test("a completed green push run beside a pull_request run still running is not done, never green, naming pull_request", () => {
+  for (const order of ["push first", "pull_request first"]) {
+    const push = run_(1, { event: "push" });
+    const pr = run_(2, { event: "pull_request", status: "in_progress", conclusion: "" });
+    const r = bothEvents(order === "push first" ? [push, pr] : [pr, push], { 1: view_("check"), 2: view_("check", { status: "in_progress", conclusion: "" }) });
+    assert.equal(r.status, 1, `${order}: ${r.stdout}${r.stderr}`);
+    assert.equal(r.payload.verdict, "not-green");
+    assert.ok(r.payload.reasons.some((x) => /^ci\.yml \(pull_request\): run status is in_progress, not completed$/.test(x)), JSON.stringify(r.payload.reasons));
+    assert.equal(r.payload.reasons.filter((x) => x.includes("(push)")).length, 0, "the completed event is not blamed");
+    assert.equal(r.payload.runs.find((x) => x.event === "pull_request").status, "in_progress");
+  }
+});
+
+test("a workflow with only push runs on the head is green when that run is green", () => {
+  const r = bothEvents([run_(1, { event: "push" })], { 1: view_("check") });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.payload.verdict, "green");
+  assert.deepEqual(r.payload.runs.map((x) => [x.workflowFile, x.event, x.runId]), [["ci.yml", "push", 1]]);
+});
+
+test("only each event's newest run counts: an older red run of an event whose newest run is green is not blamed", () => {
+  const r = bothEvents(
+    [
+      run_(4, { event: "pull_request", createdAt: "2026-01-01T00:00:10Z" }),
+      run_(3, { event: "pull_request", createdAt: "2026-01-01T00:00:00Z", conclusion: "failure" }),
+      run_(2, { event: "push", createdAt: "2026-01-01T00:00:10Z" }),
+      run_(1, { event: "push", createdAt: "2026-01-01T00:00:00Z", conclusion: "failure" }),
+    ],
+    { 2: view_("check"), 4: view_("check") },
+  );
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.payload.verdict, "green");
+  assert.deepEqual(r.payload.runs.map((x) => x.runId).sort(), [2, 4]);
+});
+
+test("a job both events' runs lack is one `missing` entry, and a drop both lack one `dropped` entry, while `reasons` names each event", () => {
+  const both = [run_(1, { event: "push" }), run_(2, { event: "pull_request" })];
+  const lacking = bothEvents(both, { 1: view_("lint"), 2: view_("lint") });
+  assert.equal(lacking.status, 1, lacking.stdout + lacking.stderr);
+  assert.equal(lacking.payload.verdict, "not-green");
+  assert.deepEqual(lacking.payload.missing, ["ci.yml:check"]);
+  assert.deepEqual(
+    lacking.payload.reasons.filter((x) => x.endsWith("expected jobs absent from the run: check")).sort(),
+    ["ci.yml (pull_request): expected jobs absent from the run: check", "ci.yml (push): expected jobs absent from the run: check"],
+  );
+  const drops = run([], { ...DROPS_INTEGRATION, runLists: { "ci.yml": both }, runViews: { 1: view_("check"), 2: view_("check") } });
+  assert.equal(drops.status, 0, drops.stdout + drops.stderr);
+  assert.equal(drops.payload.verdict, "green");
+  assert.deepEqual(drops.payload.dropped, ["ci.yml:integration"]);
+  assert.deepEqual(drops.payload.missing, []);
 });
 
 test("a selected file the PR's base commit lacks is judged on the other file alone; with both at the base, both are expected", () => {

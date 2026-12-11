@@ -367,71 +367,71 @@ test("the budget latch clears once on recovery, not once per tick", () => {
 
 // The pre-tick floor of 200 says nothing about the pass that follows it: every
 // listed PR costs its own ci-state read, so the budget the tick needs scales
-// with the list. The gate after the list reserves 200 + 4 per listed PR; one
+// with the list. The gate after the list reserves 200 + 6 per listed PR; one
 // unit short of that must pause polling through the same one-shot budget latch,
 // and do no per-PR work at all — MODE "empty" makes every ci-state call that
 // does run print a blind line, so a zero count of those is a zero count of reads.
 const BUDGET = "core REST budget=";
 const BLIND = "no usable ci-state reading";
 
-test("a budget under 200 + 4 per listed PR pauses the pass once, before any per-PR read", () => {
-  const out = run({ RL: "219", MODE: "empty", PRS: openPrs(5) }, 3);
+test("a budget under 200 + 6 per listed PR pauses the pass once, before any per-PR read", () => {
+  const out = run({ RL: "229", MODE: "empty", PRS: openPrs(5) }, 3);
   assert.equal(count(out, BUDGET), 1, `expected one budget DEGRADED across three ticks, got:\n${out}`);
   assert.equal(count(out, "WATCHER RECOVERED"), 0, `a sustained shortfall flapped the budget latch:\n${out}`);
   assert.equal(count(out, BLIND), 0, `the per-PR pass ran on a budget that cannot pay for it:\n${out}`);
   assert.equal(count(out, "SLEEP"), 3, `every tick must reach the tail sleep, got:\n${out}`);
 });
 
-test("a budget at 200 + 4 per listed PR polls every listed PR and says nothing about the budget", () => {
-  const out = run({ RL: "220", MODE: "empty", PRS: openPrs(5) }, 1);
+test("a budget at 200 + 6 per listed PR polls every listed PR and says nothing about the budget", () => {
+  const out = run({ RL: "230", MODE: "empty", PRS: openPrs(5) }, 1);
   assert.equal(count(out, BUDGET), 0, `a budget that covers the pass was reported short:\n${out}`);
   assert.equal(count(out, BLIND), 5, `expected every listed PR polled, got:\n${out}`);
 });
 
-test("the reserve scales 4 per listed PR at every list size, not at one", () => {
-  // One boundary at five PRs fits any floor-and-slope pair that crosses 220 there;
+test("the reserve scales 6 per listed PR at every list size, not at one", () => {
+  // One boundary at five PRs fits any floor-and-slope pair that crosses 230 there;
   // a second and third size, one of them past any small cap, fix both numbers.
-  for (const [n, rl, paused] of [[1, 203, true], [1, 204, false], [20, 279, true], [20, 280, false], [60, 439, true], [60, 440, false]]) {
+  for (const [n, rl, paused] of [[1, 205, true], [1, 206, false], [20, 319, true], [20, 320, false], [60, 559, true], [60, 560, false]]) {
     const out = run({ RL: String(rl), MODE: "empty", PRS: openPrs(n) }, 1);
     assert.equal(count(out, BUDGET), paused ? 1 : 0, `n=${n} rl=${rl}:\n${out}`);
     assert.equal(count(out, BLIND), paused ? 0 : n, `n=${n} rl=${rl}:\n${out}`);
   }
 });
 
-test("the reserve scales with the selected workflow files: 4 per file per listed PR, at both gates", () => {
-  // Two files, five PRs: 200 + 2 * 4 * 5 = 240. One unit short pauses; the
-  // exact reserve polls — the single-file pair of boundaries is 219/220 above.
-  for (const [nfiles, rl, paused] of [[2, 239, true], [2, 240, false], [3, 259, true], [3, 260, false]]) {
+test("the reserve scales with the selected workflow files: 6 per file per listed PR, at both gates", () => {
+  // Two files, five PRs: 200 + 2 * 6 * 5 = 260. One unit short pauses; the
+  // exact reserve polls — the single-file pair of boundaries is 229/230 above.
+  for (const [nfiles, rl, paused] of [[2, 259, true], [2, 260, false], [3, 289, true], [3, 290, false]]) {
     const out = run({ NFILES: String(nfiles), RL: String(rl), MODE: "empty", PRS: openPrs(5) }, 1);
     assert.equal(count(out, BUDGET), paused ? 1 : 0, `files=${nfiles} rl=${rl}:\n${out}`);
     assert.equal(count(out, BLIND), paused ? 0 : 5, `files=${nfiles} rl=${rl}:\n${out}`);
     const hidden = run({ NFILES: String(nfiles), HRL: String(rl), MODE: "empty", PRS: openPrs(5) }, 1);
     assert.equal(count(hidden, "unreported Actions core REST bucket="), paused ? 1 : 0, `files=${nfiles} hrl=${rl}:\n${hidden}`);
   }
-  const out = run({ NFILES: "2", RL: "239", MODE: "empty", PRS: openPrs(5) }, 1);
-  assert.ok(out.includes("core REST budget=239 < 240 needed for 5 PRs"), out);
+  const out = run({ NFILES: "2", RL: "259", MODE: "empty", PRS: openPrs(5) }, 1);
+  assert.ok(out.includes("core REST budget=259 < 260 needed for 5 PRs"), out);
 });
 
 test("a selection the block cannot read reserves for one file, and ci-state's own refusal speaks per PR", () => {
   for (const nfiles of ["fail", "garbage", "empty", "0"]) {
-    const paused = run({ NFILES: nfiles, RL: "219", MODE: "empty", PRS: openPrs(5) }, 1);
+    const paused = run({ NFILES: nfiles, RL: "229", MODE: "empty", PRS: openPrs(5) }, 1);
     assert.equal(count(paused, BUDGET), 1, `${nfiles}:\n${paused}`);
-    const polled = run({ NFILES: nfiles, RL: "220", MODE: "empty", PRS: openPrs(5) }, 1);
+    const polled = run({ NFILES: nfiles, RL: "230", MODE: "empty", PRS: openPrs(5) }, 1);
     assert.equal(count(polled, BUDGET), 0, `${nfiles}:\n${polled}`);
     assert.equal(count(polled, BLIND), 5, `${nfiles}:\n${polled}`);
-    const strict = run({ NFILES: nfiles, RL: "220", MODE: "empty", PRS: openPrs(5) }, 1, "sh", { strict: true });
+    const strict = run({ NFILES: nfiles, RL: "230", MODE: "empty", PRS: openPrs(5) }, 1, "sh", { strict: true });
     assert.equal(count(strict, BLIND), 5, `${nfiles} under set -eu:\n${strict}`);
   }
 });
 
 test("the pass gate's DEGRADED line names the amount it needed and the list it needed it for", () => {
-  const out = run({ RL: "219", MODE: "empty", PRS: openPrs(5) }, 1);
-  assert.ok(out.includes("core REST budget=219 < 220 needed for 5 PRs"), `the line does not say what the pass needed:\n${out}`);
+  const out = run({ RL: "229", MODE: "empty", PRS: openPrs(5) }, 1);
+  assert.ok(out.includes("core REST budget=229 < 230 needed for 5 PRs"), `the line does not say what the pass needed:\n${out}`);
 });
 
 test("the per-PR budget latch recovers once, on the tick the budget covers the pass again", () => {
   const seq = join(DIR, "seq-rl-per-pr");
-  writeFileSync(seq, "219\n219\n220\n220\n");
+  writeFileSync(seq, "229\n229\n230\n230\n");
   const out = run({ RLSEQ: seq, MODE: "empty", PRS: openPrs(5) }, 4);
   assert.equal(count(out, BUDGET), 1, `expected one budget DEGRADED, got:\n${out}`);
   assert.equal(count(out, "WATCHER RECOVERED: core budget="), 1, `expected exactly one budget RECOVERED, got:\n${out}`);
@@ -477,16 +477,16 @@ test("a recovered PR leaves the blind latch under zsh too", () => {
 const HIDDEN = "unreported Actions core REST bucket=";
 const hiddenLines = (out) => out.split("\n").filter((l) => l.includes(HIDDEN));
 
-test("the unreported bucket under 200 + 4 per listed PR pauses the pass once, names itself, and costs one probe per tick", () => {
+test("the unreported bucket under 200 + 6 per listed PR pauses the pass once, names itself, and costs one probe per tick", () => {
   const log = join(DIR, "probe-log-pause");
   writeFileSync(log, "");
   for (const shell of ["sh", "bash", "zsh"]) {
     if (!hasShell(shell)) continue;
     writeFileSync(log, "");
-    const out = run({ HRL: "219", MODE: "empty", PRS: openPrs(5), HLOG: log }, 3, shell);
+    const out = run({ HRL: "229", MODE: "empty", PRS: openPrs(5), HLOG: log }, 3, shell);
     assert.equal(count(out, "WATCHER DEGRADED"), 1, `${shell}: expected one DEGRADED across three ticks, got:\n${out}`);
     assert.ok(
-      out.includes(`WATCHER DEGRADED: ${HIDDEN}219 < 220 needed for 5 PRs`),
+      out.includes(`WATCHER DEGRADED: ${HIDDEN}229 < 230 needed for 5 PRs`),
       `${shell}: the line does not name the bucket or what the pass needed:\n${out}`,
     );
     assert.equal(count(out, "WATCHER RECOVERED"), 0, `${shell}: a sustained shortfall flapped the latch:\n${out}`);
@@ -498,8 +498,8 @@ test("the unreported bucket under 200 + 4 per listed PR pauses the pass once, na
 
 test("an unreported bucket that covers the pass says nothing and the pass runs, at every list size", () => {
   // The input the gate must ACCEPT, at both sides of each boundary: the same
-  // 4-per-PR slope and 200 floor as the reported bucket.
-  for (const [n, hrl, paused] of [[1, 203, true], [1, 204, false], [20, 279, true], [20, 280, false], [60, 439, true], [60, 440, false]]) {
+  // 6-per-PR slope and 200 floor as the reported bucket.
+  for (const [n, hrl, paused] of [[1, 205, true], [1, 206, false], [20, 319, true], [20, 320, false], [60, 559, true], [60, 560, false]]) {
     const out = run({ HRL: String(hrl), MODE: "empty", PRS: openPrs(n) }, 1);
     assert.equal(count(out, HIDDEN), paused ? 1 : 0, `n=${n} hrl=${hrl}:\n${out}`);
     assert.equal(count(out, BLIND), paused ? 0 : n, `n=${n} hrl=${hrl}:\n${out}`);
@@ -508,10 +508,10 @@ test("an unreported bucket that covers the pass says nothing and the pass runs, 
 
 test("the unreported-bucket latch recovers once, on the tick that bucket covers the pass again", () => {
   const seq = join(DIR, "seq-hrl-recover");
-  writeFileSync(seq, "219\n219\n220\n220\n");
+  writeFileSync(seq, "229\n229\n230\n230\n");
   const out = run({ HRLSEQ: seq, MODE: "empty", PRS: openPrs(5) }, 4);
   assert.equal(count(out, "WATCHER DEGRADED: " + HIDDEN), 1, `expected one DEGRADED, got:\n${out}`);
-  assert.equal(count(out, "WATCHER RECOVERED: " + HIDDEN + "220"), 1, `expected exactly one RECOVERED naming the bucket, got:\n${out}`);
+  assert.equal(count(out, "WATCHER RECOVERED: " + HIDDEN + "230"), 1, `expected exactly one RECOVERED naming the bucket, got:\n${out}`);
   assert.equal(count(out, BLIND), 5, `expected the pass to resume on recovery and each PR to latch once, got:\n${out}`);
 });
 
