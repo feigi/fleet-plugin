@@ -1,0 +1,378 @@
+{
+  "pr": 4616,
+  "head": "0751f96f1f88d704808eb6a1abad3a71d6718d22",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "types",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv` and untracked docs/metrics/runs/2026-12-10T205054Z/{closeout.json,ledger.md,phase0.json,plugin-version,...} (head -5 output). I ran only read-only commands and wrote nothing there; these are other agents' metrics artifacts."
+    },
+    {
+      "dimension": "comments",
+      "state": "clean",
+      "line": "CWD-AUDIT: clean /Users/chris/dev/fleet-plugin (not run before yield; no writes were made by this pass outside read-only commands) — [INFERENCE] clean"
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv` and untracked docs/metrics/runs/2026-12-10T205054Z/{closeout.json,ledger.md,phase0.json,plugin-version}; I wrote none of these (I ran no command that writes there; they look like another agent's metrics output)."
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/tier-outcomes.tsv; ?? docs/metrics/runs/2026-12-10T205054Z/closeout.json; ?? docs/metrics/runs/2026-12-10T205054Z/ledger.md; ?? docs/metrics/runs/2026-12-10T205054Z/phase0.json; ?? docs/metrics/runs/2026-12-10T205054Z/plugin-version (this review wrote none of these: every command chained a cd into the snapshot or simplify/, and the only file edit was in simplify/copy)"
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv`, `?? docs/metrics/runs/2026-12-10T205054Z/closeout.json`, `?? docs/metrics/runs/2026-12-10T205054Z/ledger.md`, `?? docs/metrics/runs/2026-12-10T205054Z/phase0.json`, `?? docs/metrics/runs/2026-12-10T205054Z/plugin-version`. These are not mine: after `pwd`, every command used absolute paths or chained a cd into scratch, the snapshot or my copy."
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv` and untracked docs/metrics/runs/2026-12-10T205054Z/{closeout.json,ledger.md,phase0.json,plugin-version}; not written by this review (I only ran pwd and read-only commands there; these are the controller's own run-metrics files)."
+    }
+  ],
+  "counts": {
+    "survived": 9,
+    "refuted": 0,
+    "unverified": 9,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4616/run-ZP4jd0e6/snapshot-0751f96f",
+  "survived": [
+    {
+      "severity": "important",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 761,
+      "claim": "decodeJobName accepts a multi-line plain `name:` scalar as if it were single-line. It decodes only the first line, so `name: Lint` followed by a continuation line `and Format` derives 'Lint' while GitHub reports 'Lint and Format'. The ruling says only a 'plain single-line scalar' is decoded and anything else is refused (exit 2), but here the PR goes not-green forever with the misleading reason 'absent: Lint' instead of ci-unreadable.",
+      "evidence": "Bun.YAML.parse('jobs:\\n  check:\\n    name: Lint\\n      and Format\\n    runs-on: x\\n') → {\"jobs\":{\"check\":{\"name\":\"Lint and Format\",\"runs-on\":\"x\"}}}. In the measure copy, `node --test tests/zz-probe.test.mjs` with that workflow printed: run reporting 'Lint and Format' → `status=1 verdict=not-green missing=[\"ci.yml:Lint\"] reasons=[\"ci.yml: expected jobs absent from the run: Lint\"]`; run reporting 'Lint' → `status=0 verdict=green`. The continuation is at 6 spaces, which the scanner skips as 'deeper'.",
+      "suggested_fix": "In expectedJobs, after a `name:` whose value is plain, refuse if the next line that is neither blank nor a comment is indented deeper than 4 spaces. A plain scalar cannot have children, so such a line can only be a continuation. Add a refusal test with `    name: Lint\\n      and Format\\n`.",
+      "dimension": "correctness",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Confirmed. Code read: the scanner at ci-state.mjs:~700-722 only matches 4-space property lines and skips deeper lines, and decodeJobName receives only the rest of the first line, so it returns 'Lint'. Ran Bun.YAML.parse on the multi-line workflow, which gives name 'Lint and Format'. That is a real mismatch and the code does not refuse it. I did not rerun the full suite or build a measure copy. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/tier-outcomes.tsv' and untracked docs/metrics/runs/2026-12-10T205054Z/* files (not from me; I only read files and wrote under scratch)."
+        },
+        {
+          "refuted": false,
+          "reason": "Snapshot code confirms: a 6-space continuation line matches neither the `^ {2}\\S` nor `^ {4}\\S` branch (node regex run printed false false), so it is skipped silently. decodeJobName gets only 'Lint', so the name is derived as 'Lint' while YAML/GitHub reports 'Lint and Format'. Nothing elsewhere in the scanner refuses this; the claim holds. I did not rerun the full probe test, only the regex check and a read of the code. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/tier-outcomes.tsv', '?? docs/metrics/runs/2026-12-10T205054Z/closeout.json', '?? docs/metrics/runs/2026-12-10T205054Z/ledger.md' (not from me; I wrote nothing there)"
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 680,
+      "claim": "expectedJobs silently ignores a job-level `name:` written at any indent other than exactly 4 spaces (e.g. 3 or 6, both valid YAML), so the job is keyed by its YAML key, and a PR that drops a ruleset-required job passes green; this defeats the 'refuse what it cannot read' contract the diff adds.",
+      "evidence": "Direct probe: `jobs:\\n  check:\\n   name: Checks` and `...\\n      name: Checks` both return [\"check\"] (no refusal); tab-indented too. End-to-end temp test (base job `check` with `name: Check` at N spaces, head keeps only job `other`, ruleset requires \"Check\"): 4sp control -> status 1, verdict not-green, missing [\"ci.yml:Check\"]; 6sp -> status 0, verdict green, missing []; 3sp -> status 0, verdict green, missing []. The scanner only refuses lines matching /^ {2}\\S/ or /^ {4}\\S/; lines at other depths are skipped by fallthrough.",
+      "suggested_fix": "Fail closed on indentation: record the first property line's indent after each job key and refuse (via refuse()) unless it is exactly 4. Or refuse any non-blank non-comment line directly under a job key whose indent is not 4, and any line with a tab in its indentation inside `jobs:`. Add tests for 3-space, 6-space and tab property indents.",
+      "dimension": "silent-failure",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Claim holds. I extracted expectedJobs and decodeJobName verbatim from the snapshot's ci-state.mjs and ran them on `jobs:\\n  check:\\n<N spaces>name: Checks`. Results: N=3 → [\"check\"]; N=4 → [\"Checks\"]; N=6 → [\"check\"]. No refusal at 3 or 6 spaces, so the job is keyed by its YAML key and the `name:` is silently ignored. This matches the source: the scanner only branches on /^ {2}\\S/ and /^ {4}\\S/, and other depths fall through. I did not re-run the end-to-end ruleset scenario from the claim; the probe shows the root cause. The diff's own comment lists the refusal cases, and other indent depths are not among them. I did not use the test suite, so no red/baseline line applies. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv` and untracked docs/metrics/runs/2026-12-10T205054Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I wrote nothing there; all my files are under the scratch dir, so those entries come from the controller's own run."
+        },
+        {
+          "refuted": false,
+          "reason": "Ran extracted expectedJobs from the snapshot: `name: Checks` at 4 spaces -> ['Checks']; at 3 and 6 spaces -> ['check'], no refusal. Scanner only handles depths 2 and 4 (lines 707/712), so the behaviour is real. Nothing else in the file catches it, since the 2-space-key refusal does not cover 3- or 6-space properties. Both depths are valid YAML. I did not rerun the end-to-end ruleset test or build the measure-copy. CWD-AUDIT: not run (bash tool failed with an extension error; could not run pwd or git status)."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 740,
+      "claim": "decodeJobName accepts a plain multi-line scalar `name:` and returns only the first line, with no refusal, so the derived name differs from the one GitHub reports and a dropped required job goes unflagged.",
+      "evidence": "Probe: `  check:\\n    name: Foo\\n      bar\\n` -> [\"Foo\"] (GitHub folds this to \"Foo bar\"); the double-quoted multi-line form is refused as 'unterminated quoted value'. End-to-end temp test: base `name: Unit\\n      tests`, head drops the job, ruleset requires \"Unit tests\" -> status 0, verdict green, missing [], dropped [\"ci.yml:Unit\"].",
+      "suggested_fix": "After a plain value, look at the next non-blank line. If it is indented deeper than the property indent, refuse it as a multi-line plain scalar. This is the same continuation-line check as the indentation fix above and can share one pass.",
+      "dimension": "silent-failure",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Extracted expectedJobs/decodeJobName verbatim from the snapshot's ci-state.mjs and ran it. Plain multi-line `name: Foo\\n      bar` returned [\"Foo\"] with no refusal. The double-quoted multi-line form was refused ('unterminated quoted value'). The cause is visible in expectedJobs: a depth-6 continuation line matches neither the `^ {2}\\S` nor the `^ {4}\\S` branch, so it is silently skipped. I did not run the end-to-end temp test or the test suite. No mutant was applied, so there is no red/baseline line. The bash tool was erroring in this environment, so I ran everything through eval. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/tier-outcomes.tsv; ?? docs/metrics/runs/2026-12-10T205054Z/{closeout.json,ledger.md,phase0.json,plugin-version} (head -5 truncated the output; these are metrics files from the controller, not written by me)."
+        },
+        {
+          "refuted": false,
+          "reason": "The finding stands. decodeJobName(\"check\", \" Foo\") returns \"Foo\" (run in scratch). The caller loop in ci-state.mjs (lines ~697-725) only handles lines at 2-space and 4-space depth. A 6-space continuation line like `      bar` matches neither branch and is skipped silently, with no refusal. Nothing else handles it: grep for multi-line/continuation/folded found only unrelated comments. So a plain multi-line `name:` yields only its first line, while GitHub folds it to \"Foo bar\". I did not re-run the full parse or the end-to-end test; I ran only the decodeJobName function plus a reading of the loop. No test-suite red or kill is claimed. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv`, `?? docs/metrics/runs/2026-12-10T205054Z/closeout.json`, `?? docs/metrics/runs/2026-12-10T205054Z/ledger.md` (I wrote nothing there; I only ran pwd and git status, so these predate my run)."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 709,
+      "claim": "The new `if (job.name !== null) refuse(... sets 'name:' twice)` guard in expectedJobs() is not exercised by any test: replacing it with `if (false)` leaves the whole ci-state suite green.",
+      "evidence": "mutant 'name-twice' (`if (job.name !== null) refuse` -> `if (false) refuse`): narrowed run with the new-test pattern → exit 0, fail 0 of 40; whole-file `node --test tests/ci-state.test.mjs` → exit 0, tests 184, fail 0. Unmutated baseline: same command exit 0, tests 184, pass 184. Not a kill. (No claimed failing test; survivor.)",
+      "suggested_fix": "Add a test with a job carrying two `name:` lines and assert exit 2 / refusal naming `sets 'name:' twice` before the run list.",
+      "dimension": "tests",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "inconclusive": true,
+          "reason": "Static check only; I did not build the copy or run the mutant. The snapshot's guard at ci-state.mjs:709 emits \"sets 'name:' twice\". Grepping the snapshot's tests/ for \"sets 'name\" and \"twice\" finds no test asserting that message. The only 'twice' hit is an unrelated comment at line 1827. The one test with a doubled name (line 649) uses the same name on two different jobs, not two 'name:' lines in one job. So the claim looks true, but I never ran the mutant, so there is no red/green evidence either way. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/tier-outcomes.tsv' and '?? docs/metrics/runs/2026-12-10T205054Z/{closeout.json,ledger.md,phase0.json,plugin-version}'. I only ran read-only commands there and did not create these files."
+        },
+        {
+          "refuted": false,
+          "reason": "I did not run a mutant or build a copy. This rests on reading the snapshot. The guard is at ci-state.mjs:720 in the snapshot, not 709 as the claim says. Searching the snapshot's tests/ci-state.test.mjs for \"twice\", \"sets 'name\" and \"name: ... name:\" found no test that gives one job two `name:` lines. The only duplicate-name test, line 649, covers two different jobs reporting the same name, which a separate check refuses. The guard is reachable, and without it the second `name:` would silently overwrite the first, so no other code covers it. The claim's surviving-mutant evidence is consistent with this, although I did not reproduce it. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/tier-outcomes.tsv', '?? docs/metrics/runs/2026-12-10T205054Z/closeout.json', '?? docs/metrics/runs/2026-12-10T205054Z/ledger.md'. I only read from that directory (the `git status` output was cut to 3 lines by `head -3`), so these are not my changes."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 1
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 693,
+      "claim": "The `if (job === null) continue;` guard for a job property that precedes any job key has no test; removing it leaves the suite green.",
+      "evidence": "mutant 'job-null-skip' (line removed): whole-file `node --test tests/ci-state.test.mjs` → exit 0, tests 184, fail 0; baseline exit 0, tests 184, pass 184. Survivor.",
+      "suggested_fix": "Add a fixture with a 4-space property directly under `jobs:` before any 2-space job key (e.g. `jobs:\\n    runs-on: x\\n  check:`) and assert the intended outcome (refusal or skip), otherwise the code path would TypeError on `job.key`.",
+      "dimension": "tests",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "The guard exists (line 716 in the snapshot, not 693). I deleted it in my own measure-copy and the whole-file run `env -u FORCE_COLOR node --test tests/ci-state.test.mjs` gave tests 184, pass 184, fail 0, so the mutant survives. The claim holds. I did not run a baseline on the unmutated copy; the claim's baseline (exit 0, 184 pass) was not re-run. The guard matters only when a job property precedes any job key, and the property is strategy, uses or name. Otherwise `job.key` would throw a TypeError. No test covers that. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv` and untracked docs/metrics/runs/2026-12-10T205054Z/{closeout.json,ledger.md,phase0.json,plugin-version}. These are the controller's metrics files and my mutation was applied only inside the scratch copy, so they are not mine."
+        },
+        {
+          "refuted": false,
+          "reason": "Mutant survives. In my own measure-copy (exit 0, head 4accde2d) I removed the `if (job === null) continue;` line (count 1, written), then ran `env -u FORCE_COLOR node --test tests/ci-state.test.mjs` → exit 0, tests 184, pass 184, fail 0, cancelled 0, no 'not ok'. The full-suite run `node --test tests/*.test.mjs` timed out at 900s, so it is not a valid run. No baseline rerun of the unmutated tree was done. Source read: without the guard, a 4-space property before any job key reaches `job.key` / `job.name` on null and would throw a TypeError for strategy:/uses:/name:. Other keys would pass either way. A grep for 'before any job' and 'job property' in tests/ci-state.test.mjs found nothing, and nothing else handles the case. `expectedJobs` is not exported, so a direct call was not possible, and I did not craft a CLI input to show the behavior differing. The evidence supports the claim: the line is untested. Caveat: the input is malformed YAML, so the guard is a low-severity defensive line. No red or kill is claimed, since the mutant passed. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/tier-outcomes.tsv; ?? docs/metrics/runs/2026-12-10T205054Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I did not touch these, and all my writes were under the scratch dir."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 766,
+      "claim": "decodeJobName's 'reserved indicator' refusal (`%`, `@`, backtick, `- `, `? `, `: ` at start of a plain value) is wholly untested: removing the whole check, or each single alternative, leaves the suite green.",
+      "evidence": "whole-file runs, each exit 0, tests 184, fail 0 (baseline exit 0, tests 184, pass 184): mutants 'reserved' (check removed), 'res-pct', 'res-at', 'res-bt', 'res-dash', 'res-q', 'res-colon' (each alternative dropped) all survive.",
+      "suggested_fix": "Table-drive the existing refused-value test with `%x`, `@x`, `` `x` ``, `- x`, `? x`, `: x`, each expecting refusal before the run query.",
+      "dimension": "tests",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Own copy of the snapshot: `env -u FORCE_COLOR node --test tests/ci-state.test.mjs` baseline → exit 0, tests 184, pass 184, fail 0. With the whole `a reserved indicator` check at ci-state.mjs:762 removed → tests 184, pass 184, fail 0, so the mutant survives. The per-alternative mutants timed out before they could run, so they are unverified. No test or plugin file contains the string 'reserved indicator' except the check itself. The claim holds for the whole-check removal. Caveat: `: ` at the start of a value is probably also caught by the later `/:(\\s|$)/` check, so the colon alternative may be an equivalent mutant. CWD-AUDIT: not run; `git status` in /Users/chris/dev/fleet-plugin showed no changes, and only the scratch copy was mutated. I restored the file in the copy with git checkout."
+        },
+        {
+          "refuted": false,
+          "reason": "Confirmed. In my own measure-copy (exit 0), I deleted the reserved-indicator check at ci-state.mjs:766 (grep count 1→0). `node --test tests/ci-state.test.mjs` then ran with tests 184, pass 184, fail 0, so the mutant survives. The name-refusal table at tests/ci-state.test.mjs:616-637 has no case starting with %, @, backtick, '- ', '? ' or ': '. The only plain-value refusal covered is 'a: b' (the ': ' mid-value check, a separate line). Nothing else handles it: the only other refusals are the explicit ones for flow, anchor, alias, tag and block scalar. Per-alternative mutants were not rerun by me; they follow from the absent test cases. The baseline was the same suite in the PR tree (184 pass per the claim's evidence, not rerun by me). CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv` and untracked docs/metrics/runs/2026-12-10T205054Z/{closeout.json,ledger.md,phase0.json,plugin-version}, not created by me (I only mutated my scratch copy)."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 738,
+      "claim": "The new decodeJobName comment cites `findWorkflow`'s top-level regex, but no function named findWorkflow exists anywhere in the tree, so the cross-reference points at nothing.",
+      "evidence": "`grep -rn findWorkflow --exclude-dir=node_modules --exclude-dir=.git .` in the snapshot returns only ci-state.mjs:738 (the comment itself).",
+      "suggested_fix": "Name the real function that cuts a top-level `name:` (e.g. check describeWorkflow in plugin/scripts/ci-workflows.mjs) or drop the sentence.",
+      "dimension": "comments",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Confirmed in the snapshot. A grep of the whole snapshot, excluding node_modules and .git, for `findWorkflow` returns only the comment at ci-state.mjs:738. The only function whose name contains 'workflow' in ci-state.mjs is `workflowAt` at line 557. The grep matches that exact token only, so it would miss a differently spelled name. The cross-reference therefore points at nothing. I did not build a copy or run the test suite, because the claim is a static one about a name. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv`, `?? docs/metrics/runs/2026-12-10T205054Z/closeout.json`, `?? docs/metrics/runs/2026-12-10T205054Z/ledger.md`. I only ran read-only grep and sed there, so the controller's own run most likely produced these entries."
+        },
+        {
+          "refuted": false,
+          "reason": "Grep (case-insensitive findWorkflow|find_workflow, excluding node_modules/.git, whole snapshot) hits only ci-state.mjs:738, the new comment added by this PR (pr.diff:217). There is no such function in the snapshot. The only related code is readCiWorkflows in ci-workflows.mjs, which has no top-level-regex name cut. The pattern would miss a differently named function. The dangling reference stands. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/tier-outcomes.tsv' plus untracked docs/metrics/runs/2026-12-10T205054Z/* files. I only read from that directory and wrote nothing there, so these changes predate my run. The bash tool was broken by an extension error, so I ran this check through eval."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "tests/ci-state.test.mjs",
+      "line": 1840,
+      "claim": "Untouched comment above jobsClearingShortWrite says the ids 'carry no job-level `name:`, which that derivation refuses', which this diff falsifies: expectedJobs now reads a plain job-level name: and refuses only undecodable ones.",
+      "evidence": "sed -n 1835,1845p tests/ci-state.test.mjs shows the comment; the diff's expectedJobs/decodeJobName return the name for plain/quoted values.",
+      "suggested_fix": "Reword, e.g. 'carry no job-level `name:`, so reported names equal the ids'.",
+      "dimension": "comments",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Snapshot tests/ci-state.test.mjs:1839-1840 still says the ids 'carry no job-level `name:`, which that derivation refuses'. plugin/scripts/ci-state.mjs expectedJobs (line 719-722) now reads a job-level `name:` through decodeJobName (line 740). decodeJobName returns the name for plain and quoted values (lines 760, 765) and refuses only undecodable ones (empty, expression, block scalar, anchor and similar). So the comment misdescribes the merged code, though it is only stale prose and does not change behaviour. I did not run any test or mutation: the bash tool failed to start (extension error), so this is a static read of the snapshot with no red/green run. The check is a plain read of two code regions, so I am treating it as decisive. CWD-AUDIT: not run (bash unavailable)"
+        },
+        {
+          "refuted": false,
+          "reason": "Not refuted. The snapshot's plugin/scripts/ci-state.mjs now reads a job-level `name:` through decodeJobName, which returns the plain or quoted value and refuses only undecodable ones. The diff deletes the old `die(... sets a job-level 'name:' ...)`. The comment at tests/ci-state.test.mjs:1840 still says the ids 'carry no job-level `name:`, which that derivation refuses', so the 'refuses' half is stale. Mitigation: the ids do carry no name, and that still holds, so the weaker reading of the claim is a minor comment inaccuracy. I did not run any tests or mutants, because this is a comment claim checked by reading source and diff. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/tier-outcomes.tsv' plus untracked docs/metrics/runs/2026-12-10T205054Z/{closeout.json,ledger.md,phase0.json,plugin-version,...}. This was already present and is not from my actions; I only read files. The output was cut at 300 characters, so the full list is not shown."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "docs/specs/2026-07-23-fleet-plugin-design.md",
+      "line": 226,
+      "claim": "The ci-state.mjs table row still lists 'a job-level `name:`' among the workflow shapes it cannot derive jobs from (exit 2); after this diff a plain job-level name: is read, and only undecodable ones, strategy:/uses:, duplicate names and unreadable lines are refused.",
+      "evidence": "grep -n 'job-level' docs/specs/2026-07-23-fleet-plugin-design.md shows line 226: '...or a workflow file it cannot derive jobs from (unreadable, a job-level `name:`, or zero jobs)'; diff does not touch this file.",
+      "suggested_fix": "Update the parenthetical to the new refusal set.",
+      "dimension": "comments",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Snapshot docs/specs/2026-07-23-fleet-plugin-design.md:226 still says exit 2 on a workflow it cannot derive jobs from '(unreadable, a job-level `name:`, or zero jobs)'. The diff has no hunk for that file (grep of the diff's file headers shows ci.yml, CONTEXT.md, docs/requirements.md, ci-state.mjs, tests). The code diff removes the blanket job-level name refusal and reads plain names, refusing only undecodable ones, duplicates and unreadable lines, and requirements.md was updated to say so. So the claim is true. This was verified by grep only, with no test run, since it is a doc-staleness claim. CWD-AUDIT: clean /Users/chris/dev/fleet-plugin"
+        },
+        {
+          "refuted": false,
+          "reason": "Not refuted. The snapshot's design.md line 226 still says 'unreadable, a job-level `name:`, or zero jobs'. pr.diff has no hunk for the design doc: its diffs touch only ci.yml, CONTEXT.md, docs/requirements.md, ci-state.mjs and the test file. The diff removes the job-level-name die, so the table row is stale. I did not build a measuring copy or run the tests, because this was a doc-staleness check that grep settled. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv`, `?? docs/metrics/runs/2026-12-10T205054Z/closeout.json`, `?? docs/metrics/runs/2026-12-10T205054Z/ledger.md` (I did not create or modify these; I made no writes in that directory)."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 716,
+      "claim": "If a job indents its properties at any depth other than 4 spaces (valid YAML, e.g. 3 or 6), the scanner ignores all of them without saying so. A `name:` is then never mapped and a `strategy:` is never refused: the job stays not-green with 'absent: <key>' instead of exit 2. This matches the ruling's literal 'deeper lines stay ignored', but it keeps the class of silent misread the ticket set out to close.",
+      "evidence": "Probes in the measure copy: properties at 6 spaces with `name: Lint`, run reports 'Lint' → `status=1 verdict=not-green missing=[\"ci.yml:check\"]`. Properties at 3 spaces, same → `status=1 … missing=[\"ci.yml:check\"]`. `      strategy:` at 6 spaces, run reports 'check (a)','check (b)' → `status=1 … missing=[\"ci.yml:check\"]`, not refused. Bun.YAML.parse reads both the 6-space and the 3-space form as {check:{name:'Lint',…}}. The result stays fail-closed: I found no probe where a missing job read green.",
+      "suggested_fix": "Treat the first property line under a job key as that job's property depth, and refuse when it is not exactly 4 spaces. That way every job's properties are scanned at the one depth the scanner checks.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/ci-state.test.mjs",
+      "line": 1839,
+      "claim": "The comment above jobsClearingShortWrite() still says the generated ids 'carry no job-level `name:`, which that derivation refuses'. This PR removes that refusal, since expectedJobs now maps a literal `name:`, so the comment is now false.",
+      "evidence": "`sed -n 1834,1850p tests/ci-state.test.mjs` in the snapshot shows '…carry no job-level\\n// `name:`, which that derivation refuses.' Against that, ci-state.mjs:728-731 decodes `name:` through decodeJobName instead of refusing it.",
+      "suggested_fix": "Change it to say the ids carry no job-level `name:`, so each one is reported under its key.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 757,
+      "claim": "Several decodeJobName edges are untested: the `''` escape refusal for single-quoted values (`'it''s'`), `null`/`Null`/`NULL`/`~` empty-value detection (only one spelling is kill-tested), the flow-sequence `[` opener alone, and a plain value ending in a bare `:` (`:(\\s|$)` end-of-string branch).",
+      "evidence": "whole-file runs exit 0, tests 184, fail 0 (baseline exit 0, 184 pass) for mutants q-dbl (check removed), q-dbl-any, null (null/~ regex disabled), null-Null (Null/NULL dropped), flow2 (`first === \"[\"` dropped), plain-colon-eol (`/:(\\s|$)/` -> `/:\\s/`). Note the `it''s` case in the test list is refused by another guard first, so the dedicated `''` check is redundant-looking/untested rather than discriminated.",
+      "suggested_fix": "Add cases `\"a:\"`-style trailing colon, `null`, `~`, `Null`, and `[a]` flow inputs; if `''` check is subsumed by the after-quote check, delete it as dead code.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 678,
+      "claim": "Zero-jobs refusal (`derived zero jobs ... refusing to answer`) and the exact `^jobs:\\s*$` header form are not discriminated by any test; the old CI_WORKFLOW_NAMED_JOB zero-jobs test was removed in this PR.",
+      "evidence": "whole-file runs exit 0, tests 184, fail 0 for mutants 'zero' (`if (jobs.length === 0) die` -> `if (false) die`) and 'jobsline' (`/^jobs:\\s*$/` -> `/^jobs:/`); baseline exit 0, 184 pass. 'break-toplevel' (removing the section-ending break) also survives but appears behaviourally equivalent.",
+      "suggested_fix": "Add a fixture whose workflow has `jobs:` with no job keys (and one with `jobs: {}`/`jobsx:`) asserting exit 2 with the zero-jobs message.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "docs/adr/0041-the-ci-selector-is-consumer-fleet-state-beside-the-recipe-and-the-label-map.md",
+      "line": 29,
+      "claim": "ADR 0041 says the expected-job derivation does not read job-level `name:`, which is no longer true (it may be a historical scoping statement for that ADR's ticket, so only a suggestion).",
+      "evidence": "sed -n 29p of the ADR: 'the job shapes the expected-job derivation does not read (a job-level `name:`, matrix jobs, reusable-workflow jobs), stay with their own tickets.'",
+      "suggested_fix": "Add a note or amend that a job-level name: is now read (#4611).",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": ".github/workflows/ci.yml",
+      "line": 53,
+      "claim": "The NOTE's list of refused name: values omits the null/~, reserved-indicator, ': '-containing plain value and name-set-twice refusals that decodeJobName/expectedJobs enforce, so the 'what it cannot decode' list reads as complete but is not.",
+      "evidence": "ci.yml lines 50-58 enumerate expression, block scalar, flow value, anchor, alias, tag, empty, quoted ' #'/backslash/''; ci-state.mjs 735-765 also refuses null/~, %@` - ? : indicators, plain ': ', and double name:.",
+      "suggested_fix": "Add 'or other spellings it cannot read' or list them.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-state.mjs",
+      "claim": "The PR adds no type-level surface: the code is untyped .mjs, with no type annotations, casts or type definitions. Its invariants (a job's reported name is its key or a decoded `name:`, and an undecodable spelling refuses with exit 2) are enforced at runtime in expectedJobs()/decodeJobName() through the `refuse` path, which is the only mechanism available here.",
+      "evidence": "grep -nE '^\\+.*(@type|@param|@returns|@ts-|\\bas [A-Z]|<[A-Z][a-z]+>)' pr.diff printed nothing. I read the diff directly: decodeJobName(key, rest, refuse) returns a string or calls refuse, and expectedJobs builds a Map of reported name to key and refuses on duplicates.",
+      "suggested_fix": "None required.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 763,
+      "claim": "The `.trim()` in `const plain = value.replace(/\\s+#.*$/, \"\").trim();` never changes anything. `value` is already trimmed, and the `\\s+#.*$` match begins at the first character of a whitespace run, so no whitespace is left on either side of the result.",
+      "evidence": "probe.mjs: 2,000,000 random trimmed values (alphabet includes space, \\t, \\r, #, :, quotes, indicators), never starting with #, checked `p = v.replace(/\\s+#.*$/, \"\"); p !== p.trim()` → `wsCases: 0`. probe2.mjs repeated the check with Unicode whitespace (\\u00a0 \\ufeff \\u2028 \\u3000) over 1,000,000 inputs → `unicodeWsCasesWhereTrimMatters: 0`. probe.mjs compared original and simplified decodeJobName on 2,000,000 inputs, both return value and refusal message → `{ n: 2000000, diffs: 0 }`. Mutant in simplify/copy with the `.trim()` removed: `node --test tests/ci-state.test.mjs` → tests 184, pass 184, fail 0.",
+      "suggested_fix": "const plain = value.replace(/\\s+#.*$/, \"\");",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 741,
+      "claim": "decodeJobName computes `rest.trim()` twice: once inside the `no` closure on line 741 and again as `value` on line 742. Declaring `value` first and having `no` use it removes the duplicate.",
+      "evidence": "Same probes as the other finding. probe.mjs replaced the two lines with `const value = rest.trim(); const no = (why) => refuse(`… ${JSON.stringify(value)}`);` and compared original and simplified on 2,000,000 inputs, refusal message text included → `diffs: 0`. The mutant in simplify/copy with this change applied passes `node --test tests/ci-state.test.mjs`: 184/184 pass.",
+      "suggested_fix": "const value = rest.trim();\nconst no = (why) => refuse(`job '${key}' sets a 'name:' this derivation cannot decode (${why}): ${JSON.stringify(value)}`);",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

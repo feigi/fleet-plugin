@@ -1,0 +1,261 @@
+{
+  "pr": 4617,
+  "head": "b1a90bf9f219696df6178778b08aa294d1d7fea4",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "types",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/tier-outcomes.tsv' and '?? docs/metrics/runs/2026-12-10T205054Z/{closeout.json,ledger.md,phase0.json,plugin-version}'. I ran only read commands and did not create these; they appear to come from other agents' work in that checkout."
+    },
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv`, `?? docs/metrics/runs/2026-12-10T205054Z/{closeout.json,ledger.md,phase0.json,plugin-version}`. I ran only read commands from there; these paths were already present and are not mine."
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/tier-outcomes.tsv; ?? docs/metrics/runs/2026-12-10T205054Z/{closeout.json,ledger.md,phase0.json,plugin-version}. These were already present on my first `git status` before any command of mine wrote anything; I wrote only under the scratch dir."
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/tier-outcomes.tsv; ?? docs/metrics/runs/2026-12-10T205054Z/closeout.json; ?? docs/metrics/runs/2026-12-10T205054Z/ledger.md; ?? docs/metrics/runs/2026-12-10T205054Z/phase0.json; ?? docs/metrics/runs/2026-12-10T205054Z/plugin-version (none written by this reviewer: every command chained a cd into the snapshot or the scratch dir; the first was a read-only pwd/wc)"
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv`, `?? docs/metrics/runs/2026-12-10T205054Z/closeout.json`, `?? docs/metrics/runs/2026-12-10T205054Z/ledger.md`, `?? docs/metrics/runs/2026-12-10T205054Z/phase0.json`, `?? docs/metrics/runs/2026-12-10T205054Z/plugin-version` (none were written by this pass: every command here chained a cd into the snapshot or the scratch dir, and only the first `pwd` ran in that checkout)"
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/tier-outcomes.tsv' and untracked docs/metrics/runs/2026-12-10T205054Z/{closeout.json,ledger.md,phase0.json,plugin-version,...} (head -10 only); I wrote nothing there (my commands ran in the scratch copy; these predate/belong to the controller's own metrics)."
+    }
+  ],
+  "counts": {
+    "survived": 2,
+    "refuted": 0,
+    "unverified": 12,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4617/run-BaLRh7nk/snapshot-b1a90bf9",
+  "survived": [
+    {
+      "severity": "important",
+      "file": "plugin/skills/run-team/references/ci-watcher.md",
+      "line": 24,
+      "claim": "The PR calls `gh run view` once per event, not once per file. So for the push+pull_request workflows the ticket targets, one ci-state call now spends 6 units of the hidden Actions REST bucket per selected file (2 for `run list` plus 2 for each `run view`). The CI watcher still reserves `per=$((4 * nf))` and its doc says '4 is the most one call spends on this bucket per selected workflow file'. The watcher's pass gate therefore under-reserves by 50% and can drain the bucket below its 200 floor.",
+      "evidence": "Probe B in my copy fed ci-state a push run and a pull_request run on one head and counted gh calls in the stub log. PR code printed `PROBE_B verdict= green run list calls= 1 run view calls= 2`. The same probe after `git apply -R --include=plugin/scripts/ci-state.mjs pr.diff` printed `run list calls= 1 run view calls= 1`. ci-watcher.md:199-203 says 'one `gh run list` and one `gh run view` cost 2 each … 4 is the most one call spends on this bucket per selected workflow file', and line 24 sets `per=$((4 * nf))`.",
+      "suggested_fix": "Update the watcher's budget formula and the ci-watcher.md cost text to 2 + 2×(events per file). For example, budget 2 + 2×E with E = 2 for push+pull_request repos, or derive it from the selected files' trigger events. Alternatively, keep the cost to 4 per file and state that bound.",
+      "dimension": "correctness",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "I confirmed this by reading the code. I did not run a probe. In ci-state.mjs, `gh run list` runs once per file (line 842). `gh run view` runs inside `for (const [event, group] of byEvent)` (lines 871-901), so it runs once per event. A file with both push and pull_request runs on the head therefore costs 2 + 2×2 = 6 units. ci-watcher.md:24 still sets `per=$((4 * nf))`. Lines 199-203 still say 4 is the maximum per selected file. The under-reservation is real. I did not measure the Actions bucket directly. The 2 units per call comes from the doc's own claim. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/tier-outcomes.tsv', '?? docs/metrics/runs/2026-12-10T205054Z/closeout.json', '?? .../ledger.md', '?? .../phase0.json', '?? .../plugin-version'. I wrote nothing in that directory, and the paths look like pre-existing controller metrics."
+        },
+        {
+          "refuted": false,
+          "reason": "Not refuted. This was read-only: I did not build a copy or run a probe, so the finding's own Probe B is not reproduced. Snapshot ci-state.mjs groups matching runs by event (byEvent). It then calls `gh run view` once per group inside `for (const [event, group] of byEvent)`. One file with push and pull_request runs on the head therefore costs 1 `run list` plus 2 `run view`, which is 2+2+2=6 units by the doc's own 2-per-call figure. The 2-unit cost per call is taken from ci-watcher.md, not measured here. The PR diff does not touch ci-watcher.md (`grep ci-watcher pr.diff` returned nothing). Line 24 still has `per=$((4 * nf))`, and lines 199-203 still call 4 the maximum per selected file. The reservation is stale for the multi-event case, and I found nothing else that handles it. Further events such as workflow_dispatch would raise the cost again. CWD-AUDIT: not run; I only read files and wrote nothing in /Users/chris/dev/fleet-plugin."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/skills/run-team/references/ci-watcher.md",
+      "line": 199,
+      "claim": "The diff falsifies this untouched prose: it says 4 is the most one ci-state call spends per selected workflow file (and says the same at lines 148-149, 'one list and one view'), but a file with runs from two events now costs one list plus one view per event, so 2 + 2n = 6 units with push and pull_request. The PR body admits it left this prose alone.",
+      "evidence": "Read ci-watcher.md:148 and 199-201 ('4 is the most one call spends on this bucket per selected workflow file: 0 with no CI, 2 with no run on the PR's head, 4 otherwise') against the diff's byEvent loop, which runs `gh run view` once per event group. PR body: 'Not changed: ci-watcher.md still states one list and one view, 4 units, per selected file as the ceiling'. Nothing else in the tree restates the ceiling that way.",
+      "suggested_fix": "Restate the ceiling as 2 per list plus 2 per event's view, or re-measure it. Also check that the `per = 4 × nf` reserve in the same file still bounds the call: it is a code-level gap if two events per file are common.",
+      "dimension": "comments",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Read the diff and snapshot, no tests run (bash tool was broken, so I used a python subprocess for the reads). The diff's byEvent loop calls `gh run view` once per event group, so a file with push and pull_request runs costs 1 list + 2 views = 6 units. The snapshot's ci-watcher.md:199-201 still says '4 is the most one call spends on this bucket per selected workflow file', and line 148 says 'one list and one view'. The PR body admits the prose was left alone. CWD-AUDIT: clean /Users/chris/dev/fleet-plugin (git status --porcelain -uall printed nothing)."
+        },
+        {
+          "refuted": false,
+          "reason": "The diff (pr.diff lines 134-170) moves `gh run view` inside `for (const [event, group] of byEvent)`, so a file with push and pull_request runs costs 1 list plus 2 views, i.e. 6 units. ci-watcher.md:148-149 and 199-201 still say one list and one view, 4 units, per file as the ceiling. The PR body (pr-messages.md:13) admits it left that prose alone. I only read the diff, PR body and snapshot, and ran nothing. Scope: ci-watcher.md and the diff only. My grep would miss ceiling prose elsewhere phrased without 'view' or 'units'. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv` and `??` entries under docs/metrics/runs/2026-12-10T205054Z/ (closeout.json, ledger.md, phase0.json, plugin-version). I wrote nothing there, so this is other agents' output."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "plugin/commands/run-merge-bot.md",
+      "line": 219,
+      "claim": "Two passages in run-merge-bot.md still describe the old model. Line 219 says '`ci-state.mjs` binds one run per selected workflow file … the `reason` names the file that failed', and line 184 calls the `ci.runs[]` entries 'one per selected workflow file'. The PR changes both: runs[] now has one entry per (file, event), and reasons read `ci.yml (pull_request): …`. The PR updated ci-state.md and ci-and-staleness.md but not these two passages.",
+      "evidence": "`rg -n -i \"...per selected workflow file|binds one run|one run per\"` repo-wide (tests/ and node_modules/ left out) matched run-merge-bot.md:184 and :219. `sed -n 180,186p; 205,222p plugin/commands/run-merge-bot.md` shows the wording. Probe output shows the new reason form: `ci.yml (pull_request): job check is failure, not success`. Doc only, not executed against an agent.",
+      "suggested_fix": "Change line 184 to 'one per selected workflow file and event'. Change line 219 to say ci-state binds the newest run per (file, event) and that the reason names the file and the event.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 935,
+      "claim": "`missing` and `dropped` are still keyed only by `${f.name}:${job}` but are now pushed once per event. When both events' runs lack a job, the job appears twice in the non-quiet payload. A dropped job the rules allow also appears twice in `dropped`. The verdict is unaffected, and no consumer in plugin/ reads these arrays.",
+      "evidence": "Probe A (both runs have empty jobs) printed `missing= [\"ci.yml:check\",\"ci.yml:check\"]`. Probe C (DROPS_INTEGRATION with a push run and a pull_request run) printed `verdict= green dropped= [\"ci.yml:integration\",\"ci.yml:integration\"] missing= []`.",
+      "suggested_fix": "Add the event to the key (for example `ci.yml (push):check`, matching the reason format), or dedupe before emitting.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 865,
+      "claim": "Grouping by every event, not just push and pull_request, means any failed run of another event on the PR head now makes the file not-green, even when a newer pull_request run is green. Before this PR the newer green run won. A manually dispatched workflow_dispatch run that failed is one example. The ticket's rule ('every event') allows this, so it is an intended but undocumented widening.",
+      "evidence": "Probe D listed a green pull_request run at 00:05:00 and an older failed workflow_dispatch run. PR code: `PROBE_D verdict= not-green reasons= [\"ci.yml (workflow_dispatch): job check is failure, not success\"]`. Baseline with ci-state.mjs reverse-applied: `PROBE_D verdict= green reasons= []`.",
+      "suggested_fix": "Either document that every event's newest run on the head gates, including manual dispatches, in ci-state.md and ci-and-staleness.md, or limit grouping to the events the workflow's gating triggers declare, if the maintainer intends that.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 866,
+      "claim": "Grouping by every event means any non-PR event whose run is on the PR head SHA (workflow_dispatch, schedule, repository_dispatch, etc.) now has its own newest run judged. A red manual or scheduled run therefore turns the verdict not-green even when the pull_request and push runs are green. This is a loud over-block, not a swallowed error.",
+      "evidence": "Probe in the copy: run list [pull_request #1 green, workflow_dispatch #2 failure, createdAt older]. Output: `P1 1 \"not-green\" [\"ci.yml (workflow_dispatch): job check is failure, not success\"] [[\"pull_request\",1],[\"workflow_dispatch\",2]]`. The reason names the event, so it is visible.",
+      "suggested_fix": "If only push and pull_request are meant to gate, restrict grouping to those events or document that every event on the head gates. The docs currently say 'per event (push, pull_request, …)', which does state the all-events behavior.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 900,
+      "claim": "`missing` gets one `file:job` entry per event, so it carries duplicates when several events lack the same job. `jobs[]` also now carries an `event` field it did not carry before.",
+      "evidence": "Probe P3, with push and pull_request runs both lacking `check`: `missing` = [\"ci.yml:check\",\"ci.yml:check\"]. `reasons` has two separate lines naming each event. No consumer in plugin/ reads ci `missing` (grep found only unrelated `.missing` uses), so this has no effect today.",
+      "suggested_fix": "Dedupe `missing` and `dropped` per file, or key them by (file, event).",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 866,
+      "claim": "Rows with a missing, null or empty `event` become a separate group. A row with no event is not merged with named events and gets its own runs[] entry with event null. An empty-string event is a different group from a null event.",
+      "evidence": "Probe P2: [push #1 green, no-event #2 red] gives not-green, reasons [\"ci.yml: job check is failure, not success\"], runs [[\"push\",1],[null,2]], so the red run is not hidden. Probe P4: events \"\" and null give two entries [\"\",1] and [null,2]. This fails loud and not-green, never as a false green. The \"\" case is cosmetic only.",
+      "suggested_fix": "Optionally normalise `\"\"` to null so the two cases share a group.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-state.mjs",
+      "claim": "The new `event` field added to each entry of the payload's `jobs[]` is asserted by no test: setting it to null survives.",
+      "evidence": "mutation `event,\\n name: j.name,` -> `event: null,\\n name: j.name,` in runJobs; node --test --test-reporter=tap tests/ci-state.test.mjs --test-name-pattern=<new tests|two selected files> -> exit 0, fail 0 (no test names payload.jobs event; grep 'payload.jobs' tests/ci-state.test.mjs finds none); baseline same command -> exit 0, tests 151 pass 151. Survivor, not a kill.",
+      "suggested_fix": "In the two-event test assert r.payload.jobs.map(j=>[j.event,j.name]) distinguishes push vs pull_request rows.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-state.mjs",
+      "claim": "The documented ordering of runs[] ('groups come out in the order of their picks') is untested: reversing byEvent iteration survives because the new tests .sort() the runs before comparing.",
+      "evidence": "mutation `for (const [event, group] of byEvent)` -> `of [...byEvent].reverse()`; same narrowed command -> exit 0, fail 0; baseline exit 0, tests 151 pass 151. Tests use `.map(...).sort()` / find, so order is never asserted.",
+      "suggested_fix": "Either assert un-sorted runs[] order in one test or drop the ordering claim from the code comment/docs.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "docs/adr/0041-the-ci-selector-is-consumer-fleet-state-beside-the-recipe-and-the-label-map.md",
+      "line": 17,
+      "claim": "ADR 0041 item 5 says ci-state lists 'the runs of that file' and 'applies its four-way binding with that file's own expected jobs; the verdict is green only when every file is'. This is silent on the per-event binding the diff adds, though it still reads as true.",
+      "evidence": "Read ADR 0041:17 against the changed docs/components/ci-state.md step 2 and ci-and-staleness.md. Both were updated to say 'per event' and 'one entry per (file, event)'. The ADR still says 'one entry per run', which is accurate, so the drift is mild.",
+      "suggested_fix": "Optionally add 'each event's newest run' to ADR item 5 for consistency.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 934,
+      "claim": "The `missing` and `dropped` payload arrays keep the `file:job` key shape but are now filled once per (file, event) run. A job absent from both the push and pull_request runs appears twice with identical strings, and a job absent from only one event cannot be told apart from one absent from both. The `runs[]` entries and `jobs[]` entries gained an `event` discriminator (the new `event` field on `jobs[]` is not described in the docs), but `missing`/`dropped` did not.",
+      "evidence": "Diff lines 196-204: `missing.push(...absent.map((j) => `${f.name}:${j}`))` and `dropped.push(...)` now sit inside the `for (const [event, group] of byEvent)` loop. Observed by reading only, not run.",
+      "suggested_fix": "Either key those entries by event (`${f.name} (${event}):${j}`), or dedupe them, and document the shape. Otherwise leave as is, since `reasons` already names the event.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 857,
+      "claim": "The `byEvent` Map key is `r.event ?? null`. An empty-string event would form its own group and render as `ci.yml ()`. The null-event group and an empty-string group are also distinct entries, but `ciToken` maps both to `-`, so they would produce an identical `ci=` token only if the run ids matched. This is an unenforced input assumption. The previous code had no such grouping.",
+      "evidence": "Diff lines 134-141 and ledger-grammar.mjs:278, where `word()` maps null, undefined and \"\" to \"-\". Observed by reading only, not run.",
+      "suggested_fix": "Normalise with `r.event || null` so that every falsy event lands in one group.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 874,
+      "claim": "In the per-event loop, the run entry starts out mostly null, is pushed into runs[], and is then filled in one field at a time (runId at 896, attempt/runHeadSha/status/conclusion at 909-912). This placeholder-then-mutate shape is left over from the old one-entry-per-file code, where the same object also served as the null 'nothing bound' row. The PR now builds that null row as its own literal (line 853), so nothing needs the placeholder any more, and the entry can be built once after the run view, from `chosen` and `view`.",
+      "evidence": "runs[] is read only by the final payload (line 1024: `const payload = { pr, branch, prHead, selector, runs, ... }`). die (arg.mjs makeDie: writes a message to fd 2 and exits 2) and emitRateLimited (lines 117-124: a payload of only pr/verdict/reasons) never serialize runs, so when a runJson failure exits mid-loop, nobody can see whether the entry was already pushed. Key order stays workflowFile, event, runId, attempt, runHeadSha, status, conclusion, so the payload JSON is byte-identical. I applied the refactor in my measuring copy (.../simplify/copy): removed lines 874-875 and 896, changed the view call to `String(chosen.databaseId)` and replaced 909-912 with the single literal. Then I ran `node --test $(grep -l ci-state.mjs tests/*.test.mjs)`: tests 1319, pass 1319, fail 0. That includes the 5 new #4609 per-event tests and the prose/source-pin suites.",
+      "suggested_fix": "Drop `const entry = { workflowFile: f.name, event, runId: null, attempt: null, runHeadSha: null, status: null, conclusion: null }; runs.push(entry);` and `entry.runId = chosen.databaseId;`. Pass `String(chosen.databaseId)` to `gh run view`. Replace the four `entry.X = view.X` assignments with `const entry = { workflowFile: f.name, event, runId: chosen.databaseId, attempt: view.attempt, runHeadSha: view.headSha, status: view.status, conclusion: view.conclusion }; runs.push(entry);`. Later reads (entry.attempt, entry.runHeadSha, entry.status, entry.conclusion) stay as they are.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

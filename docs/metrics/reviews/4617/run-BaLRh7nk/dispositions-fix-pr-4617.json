@@ -1,0 +1,162 @@
+{
+ "head": "b1a90bf9f219696df6178778b08aa294d1d7fea4",
+ "run": "run-BaLRh7nk",
+ "entries": [
+  {
+   "bucket": "survived",
+   "index": 0,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "charge": "none",
+   "chargeReason": "defect-outside-acceptance",
+   "remedyFiles": [
+    "plugin/skills/run-team/references/ci-watcher.md",
+    "tests/watcher-degraded-block.test.mjs",
+    "tests/run-team-war-stories-prose.test.mjs",
+    "tests/fixtures/run-team-moved-text/skill-before-shape-rewrite.md"
+   ]
+  },
+  {
+   "bucket": "survived",
+   "index": 1,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "charge": "none",
+   "chargeReason": "not-the-implementers-text",
+   "remedyFiles": [
+    "plugin/skills/run-team/references/ci-watcher.md"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 0,
+   "scope": "in",
+   "claimKind": "behavior",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4617/fix-cKCdXH0g/u0/verdict-u0.json",
+   "disposition": "apply",
+   "remedyFiles": [
+    "plugin/commands/run-merge-bot.md"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 1,
+   "scope": "in",
+   "claimKind": "behavior",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4617/fix-cKCdXH0g/u1-u4-u9/verdict-u1.json",
+   "disposition": "apply",
+   "remedyFiles": [
+    "plugin/scripts/ci-state.mjs"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 2,
+   "scope": "in",
+   "claimKind": "behavior",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4617/fix-cKCdXH0g/u2-u3/verdict-u2.json",
+   "disposition": "defer",
+   "issue": 4618,
+   "reason": "refuter did not let it survive: Finding [2]: Reproduced the behavior in my own copy (probe test appended to a copy of tests/ci-state.test.mjs, run with `env -u FORCE_COLOR node --test --test-name-pattern PROBE tests/probe-u2u3.test.mjs` \u2192 exit 0, tests 1 pass 1): green pull_request run + older failed workflow_dispatch run \u2192 not-gr"
+  },
+  {
+   "bucket": "unverified",
+   "index": 3,
+   "scope": "in",
+   "claimKind": "behavior",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4617/fix-cKCdXH0g/u2-u3/verdict-u3.json",
+   "disposition": "defer",
+   "issue": 4618,
+   "reason": "refuter did not let it survive: Finding [3]: the reviewer itself notes this is a loud over-block and that the docs already say 'per event (push, pull_request, \u2026)'. Reproduced the behavior in my own copy (probe test appended to a copy of tests/ci-state.test.mjs, run with `env -u FORCE_COLOR node --test --test-name-pattern PROBE tes"
+  },
+  {
+   "bucket": "unverified",
+   "index": 4,
+   "scope": "in",
+   "claimKind": "behavior",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4617/fix-cKCdXH0g/u1-u4-u9/verdict-u4.json",
+   "disposition": "apply",
+   "remedyFiles": [
+    "plugin/scripts/ci-state.mjs"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 5,
+   "scope": "in",
+   "claimKind": "behavior",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4617/fix-cKCdXH0g/u5-u10/verdict-u5.json",
+   "disposition": "defer",
+   "issue": 4618,
+   "reason": "refuter did not let it survive: Ran a probe test in my copy (appended to a copy of tests/ci-state.test.mjs, using its bothEvents harness): `env -u FORCE_COLOR node --test --test-name-pattern='PROBE evts' tests/zzprobe.test.mjs` -> exit 0, tests 1, pass 1. Behaviour matches the claim: [push green, event-undefined or null red] -> no"
+  },
+  {
+   "bucket": "unverified",
+   "index": 6,
+   "scope": "in",
+   "claimKind": "behavior",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4617/fix-cKCdXH0g/u6/verdict-u6.json",
+   "disposition": "defer",
+   "issue": 4618,
+   "reason": "refuter did not let it survive: Undecided, so refuted stays true (no abstain). The refuter (fix-pr-4617.RefuteU6) wrote no verdict and was stopped by the fix-applier at its run budget after 4h30m. Its transcript shows: baseline copy with the suggested jobs[].event assertion added, full Test entrypoint run -> exit 0, tests 9459, pa",
+   "remedyFiles": [
+    "tests/ci-state.test.mjs"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 7,
+   "scope": "in",
+   "claimKind": "behavior",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4617/fix-cKCdXH0g/u7/verdict-u7.json",
+   "disposition": "defer",
+   "issue": 4618,
+   "reason": "refuter did not let it survive: Inconclusive, so refuted stays true. Mutation (copy2): ci-state.mjs:871 `of byEvent` -> `of [...byEvent].reverse()` (git diff confirmed). No completed run exists. The narrowed runs `fleet-run suite-slot.mjs 'node --test tests/*.test.mjs' --test-name-pattern='a green push run does not hide a red pull"
+  },
+  {
+   "bucket": "unverified",
+   "index": 8,
+   "scope": "in",
+   "claimKind": "shape",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4617/fix-cKCdXH0g/u8/verdict-u8.json",
+   "disposition": "defer",
+   "issue": 4618,
+   "reason": "refuter did not let it survive: Docs-only claim; no test/mutant applies, so no run was needed beyond reading the pinned tree (git show b1a90bf9:docs/adr/0041-...md; git diff merge-base..b1a90bf9 on ci-state.md and ci-and-staleness.md; git log of the ADR shows a single commit a74d54d0, never edited since). The finding itself conced"
+  },
+  {
+   "bucket": "unverified",
+   "index": 9,
+   "scope": "in",
+   "claimKind": "behavior",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4617/fix-cKCdXH0g/u1-u4-u9/verdict-u9.json",
+   "disposition": "apply",
+   "remedyFiles": [
+    "plugin/scripts/ci-state.mjs",
+    "docs/components/ci-state.md"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 10,
+   "scope": "in",
+   "claimKind": "behavior",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4617/fix-cKCdXH0g/u5-u10/verdict-u10.json",
+   "disposition": "defer",
+   "issue": 4618,
+   "reason": "refuter did not let it survive: Same probe run as u5 (`env -u FORCE_COLOR node --test --test-name-pattern='PROBE evts' tests/zzprobe.test.mjs` in my copy -> exit 0, tests 1, pass 1). Observed: event '' red beside push green -> not-green, reason 'ci.yml (): job check is failure, not success' (cosmetic '()' label); '' and null rende"
+  },
+  {
+   "bucket": "unverified",
+   "index": 11,
+   "scope": "in",
+   "claimKind": "shape",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4617/fix-cKCdXH0g/u11/verdict-u11.json",
+   "disposition": "apply",
+   "remedyFiles": [
+    "plugin/scripts/ci-state.mjs"
+   ]
+  }
+ ]
+}
