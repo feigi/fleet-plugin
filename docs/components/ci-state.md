@@ -25,7 +25,9 @@ reads all call it rather than reading `gh pr checks` directly.
    nothing is cached, since a rerun rewrites a run's conclusions in place
    with no new push. A file is green only when every event's run is, so a
    red `pull_request` run never hides behind a green `push` run. The
-   payload's `runs[]` holds one entry per (file, event).
+   payload's `runs[]` holds one entry per (file, event), and each `jobs[]`
+   entry names its `event`; `missing` and `dropped` name a `file:job` once,
+   however many events' runs lack it.
 3. **Classify:** **green** (every [expected job](../../CONTEXT.md)
    present and passed: the head workflow's jobs, plus any job the head
    dropped that the base branch's rules still require; a drop no rule

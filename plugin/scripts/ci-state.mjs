@@ -947,8 +947,6 @@ if (noCi) {
     for (const [event, group] of byEvent) {
       const where = event === null ? f.name : `${f.name} (${event})`;
       const note = (text) => reasons.push(`${where}: ${text}`);
-      const entry = { workflowFile: f.name, event, runId: null, attempt: null, runHeadSha: null, status: null, conclusion: null };
-      runs.push(entry);
       const chosen = group[0];
       // A tie-break note is NOT pushed into `reasons` — reasons drives the
       // green/not-green verdict below, and disambiguating between otherwise-
@@ -969,12 +967,11 @@ if (noCi) {
           `${NAME}: run selection tie-break — ${where}: ${tiedAtCreatedAt.length} runs share head ${prHead} and createdAt ${bySecond(chosen.createdAt)}; chose #${chosen.databaseId} (${chosen.status}/${chosen.conclusion ?? "null"}) over ${others}\n`,
         );
       }
-      entry.runId = chosen.databaseId;
       // Re-query the run itself. The list's conclusion is a second read from a
       // different moment; the authoritative job list is this one.
       const view = runJson(
         "gh",
-        ["run", "view", String(entry.runId), "--json", "jobs,attempt,status,conclusion,headSha"],
+        ["run", "view", String(chosen.databaseId), "--json", "jobs,attempt,status,conclusion,headSha"],
         (v) => {
           if (!isObject(v)) return "expected an object";
           if (!Array.isArray(v.jobs)) return `jobs is not an array (${saw(v, "jobs")})`;
@@ -982,10 +979,8 @@ if (noCi) {
           return bad === -1 ? null : `job entry ${bad} is not an object`;
         },
       );
-      entry.attempt = view.attempt;
-      entry.runHeadSha = view.headSha;
-      entry.status = view.status;
-      entry.conclusion = view.conclusion;
+      const entry = { workflowFile: f.name, event, runId: chosen.databaseId, attempt: view.attempt, runHeadSha: view.headSha, status: view.status, conclusion: view.conclusion };
+      runs.push(entry);
       const runJobs = view.jobs.map((j) => ({
         workflowFile: f.name,
         event,
@@ -1006,9 +1001,15 @@ if (noCi) {
       const absentDropped = f.droppedByHead.filter((j) => !present.has(j));
       const required = absentDropped.length ? requiredByBase() : new Set();
       const stillRequired = absentDropped.filter((j) => required.has(j));
-      dropped.push(...absentDropped.filter((j) => !required.has(j)).map((j) => `${f.name}:${j}`));
+      // `missing` and `dropped` name a `file:job` once per file, however many
+      // events' runs lack it: every event's run is held to the same expected
+      // jobs, and `reasons` already names each event that lacks one.
+      const addOnce = (list, names) => {
+        for (const j of names) if (!list.includes(`${f.name}:${j}`)) list.push(`${f.name}:${j}`);
+      };
+      addOnce(dropped, absentDropped.filter((j) => !required.has(j)));
       const absent = [...f.headJobs.filter((e) => !present.has(e)), ...stillRequired];
-      missing.push(...absent.map((j) => `${f.name}:${j}`));
+      addOnce(missing, absent);
       // An absent job reads as pending and is invisible in a checks summary. This is
       // the case a force-push creates: the run is cancelled, finished jobs keep their
       // conclusions, and the missing ones simply never appear.

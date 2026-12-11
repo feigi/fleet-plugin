@@ -2325,6 +2325,23 @@ test("only each event's newest run counts: an older red run of an event whose ne
   assert.deepEqual(r.payload.runs.map((x) => x.runId).sort(), [2, 4]);
 });
 
+test("a job both events' runs lack is one `missing` entry, and a drop both lack one `dropped` entry, while `reasons` names each event", () => {
+  const both = [run_(1, { event: "push" }), run_(2, { event: "pull_request" })];
+  const lacking = bothEvents(both, { 1: view_("lint"), 2: view_("lint") });
+  assert.equal(lacking.status, 1, lacking.stdout + lacking.stderr);
+  assert.equal(lacking.payload.verdict, "not-green");
+  assert.deepEqual(lacking.payload.missing, ["ci.yml:check"]);
+  assert.deepEqual(
+    lacking.payload.reasons.filter((x) => x.endsWith("expected jobs absent from the run: check")).sort(),
+    ["ci.yml (pull_request): expected jobs absent from the run: check", "ci.yml (push): expected jobs absent from the run: check"],
+  );
+  const drops = run([], { ...DROPS_INTEGRATION, runLists: { "ci.yml": both }, runViews: { 1: view_("check"), 2: view_("check") } });
+  assert.equal(drops.status, 0, drops.stdout + drops.stderr);
+  assert.equal(drops.payload.verdict, "green");
+  assert.deepEqual(drops.payload.dropped, ["ci.yml:integration"]);
+  assert.deepEqual(drops.payload.missing, []);
+});
+
 test("a selected file the PR's base commit lacks is judged on the other file alone; with both at the base, both are expected", () => {
   const lacking = run([], { repoFiles: TWO_FILES, baseFiles: { ".github/workflows/test.yml": TEST_WORKFLOW }, tipFiles: TWO_FILES, baseTip: "ccc111ccc", ...lists([run_(11)], []) });
   assert.equal(lacking.status, 0, lacking.stdout + lacking.stderr);

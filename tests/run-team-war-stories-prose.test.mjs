@@ -126,14 +126,15 @@ const CORRECTIONS = [
     "While the table's `burn_in` is true every Pull draws, over every cell, the policy cell included.",
     "While the table's `burn_in` is true every Pull draws, over the starting cells (the three models at `high`) the guard has not tripped, the policy cell included; a cell the table lists beyond them is never drawn.",
   ],
-  // The watcher's pass gates reserve per selected workflow file (#4534).
+  // The watcher's pass gates reserve per selected workflow file (#4534), and
+  // per event with a run on the PR's head within each file (#4609).
   [
     "reserves `200 + 4 × count` core REST units — 4 per listed PR on top of the floor,",
-    "reserves `200 + per × count` core REST units — `per` per listed PR on top of the floor, `per` being 4 for each selected workflow file,",
+    "reserves `200 + per × count` core REST units — `per` per listed PR on top of the floor, `per` being 6 for each selected workflow file,",
   ],
   [
     "spends 4 units of it on the common path — one `gh run list` and one `gh run view` cost 2 each (measured the same day) — so it is held to the same `200 + 4 × count` reserve.",
-    "spends 4 units of it on the common path for each selected workflow file — one `gh run list` and one `gh run view` cost 2 each (measured the same day) — so it is held to the same `200 + per × count` reserve.",
+    "spends 2 units of it for each selected workflow file's `gh run list` and 2 more for each `gh run view`, one per event with a run on the PR's head — each costs 2 (measured the same day) — so it is held to the same `200 + per × count` reserve.",
   ],
 ];
 
@@ -201,7 +202,7 @@ const MOVED = [
   ["ci-and-staleness.md", "Mark the beat when there is nothing to do, and end your turn", "**Mark the beat when there is nothing to do, and end your turn.**", "Nothing outside your own process can start a turn in an idle session."],
   ["ci-and-staleness.md", "A conclusion is not stable, even for a fixed run id on an unchanged head", "**A conclusion is not stable, even for a fixed run id on an unchanged head.**", "**Building that key with jq's `//` is the same bug in the opposite direction**:", "Never cache a conclusion, and test any fallback you write against `\"\"`, `null` AND a real conclusion."],
   // A code comment in the watcher block: its measured sentence moved, the code stayed.
-  ["ci-watcher.md", "The pass is budgeted at 4 core REST units per listed PR", WATCHER_COMMENT_CLAUSE, "The 4 is the measured ceiling of one ci-state.mjs call on the counter `gh api rate_limit` reports,"],
+  ["ci-watcher.md", "The pass is budgeted per selected workflow file and listed PR", WATCHER_COMMENT_CLAUSE, "The 4 is the measured ceiling of one ci-state.mjs call on the counter `gh api rate_limit` reports,"],
   ["ci-watcher.md", "One gate, not a gate plus a caveat", "**One gate, not a gate plus a caveat.**", "`jq -e '.verdict and .verdict != \"rate-limited\"'` exits non-zero on unparseable input *and* on a false result,"],
   ["ci-watcher.md", "All pacing in exactly one place — the tick loop's own tail `sleep`", "**All pacing in exactly one place — the tick loop's own tail `sleep`.**", "A sleep inside the per-PR pass multiplies by the number of open PRs"],
   ["ci-watcher.md", "The budget is gated at the floor and again at the pass", "**The budget is gated at the floor and again at the pass, and only the pass gates announce recovery.**", "The 4 is the measured ceiling of one `ci-state.mjs` call's cost on the counter `gh api rate_limit` reports (measured 2026-10-13):"],
