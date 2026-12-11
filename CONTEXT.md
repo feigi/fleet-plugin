@@ -280,8 +280,8 @@ _Avoid_: false green, cosmetic green
 
 **Expected jobs**:
 The CI jobs a PR's bound run must carry for `ci-state.mjs` to read it green:
-**H ∪ (D ∩ required)**, per selected workflow file, where H is the job ids of that file at the PR's
-head commit, B those at its base commit (`baseRefOid`), D = B − H the jobs the
+**H ∪ (D ∩ required)**, per selected workflow file, where H is the reported job names of that file at the PR's
+head commit (a job's key, or its literal `name:`), B those at its base commit (`baseRefOid`), D = B − H the jobs the
 PR drops, and *required* every status-check context the base branch's rulesets
 or classic branch protection still require. Both versions of a file are read at those
 commits, never from the caller's working tree. A PR may drop a job only once no

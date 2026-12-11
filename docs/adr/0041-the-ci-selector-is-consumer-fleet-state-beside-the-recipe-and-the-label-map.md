@@ -1,6 +1,7 @@
 # 0041 — The CI selector is consumer fleet state beside the Recipe and the Label map
 
 **Status:** Accepted. Ruled by the maintainer in the grilling recorded on #4534. Follows ADR 0035's rule that a consumer-repository fact the fleet cannot infer lives in fleet state, confirmed by the maintainer where it is uncertain, and ADR 0015's rule that the fleet keeps no table of the consumer's technology.
+Amended by #4611: the expected-job derivation now reads a job-level `name:` as the job's reported name, and refuses (exit 2) a matrix (`strategy:`) or reusable-workflow (`uses:`) job instead of reading it as absent, so § Consequences' last bullet no longer holds for `name:`; supporting those two job shapes waits for a consumer that has one, and choosing the run per `event` stays with its own ticket. The selector stands.
 
 ## Context
 

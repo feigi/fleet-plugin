@@ -152,8 +152,8 @@ Branch protection: repository ruleset on `main` ([ADR 0007](adr/0007-main-rulese
 ### 2.7 CI shape — HARD if present, SOFT if none
 - One or more workflow files under `.github/workflows/` gate pull requests, under any names. Which ones is the **CI selector** (`.fleet/ci-workflows.json`, fleet state beside the Recipe cache and the Label map, ADR 0041), written by `ci-workflows.mjs ensure`: a repository with exactly one workflow file needs no answer, and with several the maintainer is asked once, shown each file's `name:`, `on:` block and job keys. Nothing is inferred from triggers. Phase 0 runs it next to the Label map step; override per call with `--workflow-file <path>` (repeatable)
 - Each selected file produces a run whose `headSha` = PR head (`pull_request`, or `push` for a file whose `pull_request` trigger skips the base branch)
-- Every job keyed at two-space indent, no job-level `name:` (API won't match display names)
-- Avoid `strategy.matrix` jobs in these workflows
+- Every job keyed at two-space indent as a plain `key:`, its properties at four. A job-level `name:` is read when it is a plain single-line or simply quoted literal; an expression, block scalar, flow value, anchor, alias, tag, empty value or a value continued on a deeper line is refused (exit 2), as is a `name:` set twice, a duplicate reported name within one file, and a job whose first line is not at four spaces
+- No `strategy:` (matrix) or `uses:` (reusable workflow) jobs in these workflows: their runs report as `key (a, b)` or `caller / callee-job`, so `ci-state.mjs` refuses them (exit 2)
 - Full cycle: ~5–6 minutes (wait budgets: 900–1000 s per watch, 15-minute merge-bot grace)
 - A pipeline slower than ~20 min reads as stuck and is reported, not merged
 - **No CI:** `no-ci` means no workflow file at the PR's base commit; it exits 1 unless the caller passes `--declare-no-ci`, and the merge bot then gates on reviewer's suite run
@@ -162,7 +162,7 @@ Branch protection: repository ruleset on `main` ([ADR 0007](adr/0007-main-rulese
 Check:
 ```sh
 ls .github/workflows/*.y*ml
-awk '/^jobs:/{j=1;next} j&&/^[A-Za-z]/{exit} j&&/^    name:/{print "job-level name"}' .github/workflows/*.y*ml
+awk '/^jobs:/{j=1;next} j&&/^[A-Za-z]/{exit} j&&/^    (strategy|uses):/{print "matrix or reusable-workflow job"}' .github/workflows/*.y*ml
 ```
 
 ---

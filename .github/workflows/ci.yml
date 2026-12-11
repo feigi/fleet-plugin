@@ -42,26 +42,28 @@ jobs:
   #     `select(.name == "rebase-check")` lookup keyed on.
   #   - `plugin/scripts/ci-state.mjs`'s `expectedJobs()` derives the set of jobs
   #     a run must contain from the `jobs:` block of the CI workflow it resolves
-  #     — this file, in this repo — taking each job's YAML KEY, then looks for
-  #     those strings among the job names the API reports.
-  # A YAML key and an API-reported display name are different things holding the
-  # same string, and they coincide only while every job's reported name is its
-  # own key: unset by an explicit `name:`, and also unset by a `strategy.matrix`
-  # block, which GitHub appends matrix values to the reported name even when no
-  # `name:` is set. Adding either — here, or on any job, however tempting as a
-  # way to make a load-bearing name explicit — breaks both readers, in opposite
-  # registers. `expectedJobs()` only guards the canonical `    name:` spelling
-  # (unquoted key, no space before the colon): that spelling makes it refuse to
-  # derive at all rather than compare strings it can no longer trust — loud,
-  # and no PR gets a CI-state answer until the `name:` is removed. A
-  # `strategy.matrix` block, or `name:` spelled `name :` or `"name":`, is
-  # YAML-legal, sets the same job-level name, and slips past that guard
-  # silently. The ruleset fails quieter and worse regardless of spelling — the
-  # job publishes its context under the new name, so nothing called
-  # `rebase-check` reports, and a required context that never arrives strands
-  # the PR instead of failing it: the same hazard ADR 0007's
-  # `required_status_checks` row kept `auto-label-bots` out of the required set
-  # for. The other half of this note sits at the `sawNameOverride` refusal in
+  #     — this file, in this repo — reading each job's reported name from its
+  #     YAML key, or from its literal `name:` when it sets one, then looks for
+  #     those names among the job names the API reports.
+  # A job's reported name is its key unless it sets a job-level `name:`, and
+  # `expectedJobs()` reads exactly that, so a plain `name:` on any job is
+  # followed rather than refused. What it cannot decode it refuses (exit 2, no
+  # CI-state answer for any PR until the workflow is fixed): a `name:` that is
+  # an expression, block scalar, flow value, anchor, alias, tag, null or empty,
+  # one opening with a reserved indicator (`%`, `@`, a backtick, `- `, `? `,
+  # `: `) or holding `: ` or ending in `:`, one continued on a deeper line, or
+  # a quoted one holding ` #`, a backslash or `''`; a job that sets `name:`
+  # twice; a job with `strategy:` or `uses:`, whose runs report as one job per
+  # matrix combination or as `caller / callee-job`; two jobs of one file
+  # reporting the same name; a job key or job property line at the two
+  # structural depths that is not a plain `key:`; and a job whose first line
+  # is not at four spaces, or a job property line before any job key. That
+  # refusal is the loud register. The ruleset has no such
+  # guard and fails quieter: a job renamed here publishes its context under the
+  # new name, so nothing called `rebase-check` reports, and a required context
+  # that never arrives strands the PR instead of failing it: the same hazard
+  # ADR 0007's `required_status_checks` row kept `auto-label-bots` out of the
+  # required set for. The other half of this note sits at `expectedJobs()` in
   # ci-state.mjs.
   rebase-check:
     if: github.event_name == 'pull_request'
