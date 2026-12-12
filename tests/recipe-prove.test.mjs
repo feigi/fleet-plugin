@@ -266,10 +266,12 @@ test("a proof with no `--on-demand`, or a malformed one, cannot be attempted —
     [JSON.stringify([{ ...entry, what: "  " }]), /--on-demand entry 1 has no non-empty `what` string/],
     [JSON.stringify([entry, { ...entry, when: undefined }]), /--on-demand entry 2 has no non-empty `when` string/],
     [JSON.stringify([{ ...entry, what: "two\nlines" }]), /--on-demand entry 1's `what` is more than one line/],
+    [JSON.stringify([{ ...entry, what: "two\rlines" }]), /--on-demand entry 1's `what` is more than one line/],
     [JSON.stringify([{ ...entry, when: "two\nlines" }]), /--on-demand entry 1's `when` is more than one line/],
     [JSON.stringify([{ ...entry, needs: "" }]), /--on-demand entry 1 has a `needs` that is not a non-empty string/],
     [JSON.stringify([{ ...entry, needs: null }]), /--on-demand entry 1 has a `needs` that is not a non-empty string/],
     [JSON.stringify([{ ...entry, needs: "a database", ciStep: "no such step" }]), /--on-demand entry 1 has a `ciStep` that names no --uncovered step/],
+    [JSON.stringify([{ ...entry, needs: "a database", ciStep: 5 }]), /--on-demand entry 1 has a `ciStep` that names no --uncovered step/],
     [JSON.stringify([{ ...entry, needs: "a database", ciStep: "" }]), /--on-demand entry 1 has a `ciStep` that names no --uncovered step/],
     [JSON.stringify([{ ...entry, ciStep: "db tests" }]), /--on-demand entry 1 has a `ciStep` but no `needs`/],
   ]) {
@@ -285,8 +287,8 @@ test("a proof with no `--on-demand`, or a malformed one, cannot be attempted —
 test("an on-demand entry that names a ciStep matches it as --covered and --uncovered match steps, and an entry with only the three required keys is accepted (#4610)", () => {
   const { dir } = repo(MAVEN_FILES);
   const entry = { command: "make e2e", what: "e2e suite", when: "a change to routing" };
-  const spaced = [{ ...entry, needs: "a stack", ciStep: "  db   tests " }, entry];
-  const r = prove(dir, [...MAVEN_PROOF, "--uncovered", JSON.stringify([{ step: "db tests", reason: "needs a database" }]), "--on-demand", JSON.stringify(spaced)]);
+  const spaced = [{ ...entry, needs: "a stack", ciStep: "db  tests" }, entry];
+  const r = prove(dir, [...MAVEN_PROOF, "--uncovered", JSON.stringify([{ step: "  db   tests ", reason: "needs a database" }]), "--on-demand", JSON.stringify(spaced)]);
   assert.equal(r.status, 0, r.err);
   assert.deepEqual(JSON.parse(readFileSync(cachePath(dir), "utf8")).onDemand, spaced);
 });

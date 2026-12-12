@@ -45,7 +45,8 @@
 #                         `{ "step": <string>, "reason": <string> }`, both non-empty
 #   onDemand      array   optional and advisory: the checks the repository offers outside
 #                         its CI gate, `[]` when it has none: each entry
-#                         `{ "command", "what", "when" }`, non-empty one-line strings,
+#                         `{ "command", "what", "when" }`, a non-empty `command`
+#                         and non-empty one-line `what` and `when` strings,
 #                         with an optional non-empty `needs` and an optional `ciStep`
 #                         naming an `uncovered` step, which then needs `needs` too
 #
@@ -218,7 +219,7 @@ if [ -n "$propose" ]; then
   errf=$(mktemp) || unrunnable "cannot create a temporary file to check the proposed $field command"
   trap 'rc=$?; rm -f "$errf" "$errf.idx" 2>/dev/null || :; exit $rc' EXIT
 else
-# The cache read, for the three fields a Recipe holds. The checks below the
+# The cache read, for the fields a Recipe holds. The checks below the
 # `fi` that closes it run on the value it leaves in `value`.
 
 # `--path-format=absolute` so the common dir is a real path whatever the
@@ -446,15 +447,15 @@ stale5="so the Recipe is stale, not a finding"
 # `null` with node's reason as a warning, never as a refusal: the field never
 # decides whether the Recipe is usable. `read` rather than `cat`, as for the
 # reason above: nothing here may end the script before it prints the value.
-if [ "$field" = uncovered ] || [ "$field" = onDemand ]; then
-  if [ "$field" = onDemand ]; then
+case $field in
+  uncovered|onDemand)
     warning=
     IFS= read -r warning <"$warnf" || :
     [ -z "$warning" ] || printf '%s: warning: %s — the Recipe stays usable, and onDemand reads as null\n' "$NAME" "$warning" >&2
-  fi
-  printf '%s\n' "$value"
-  exit 0
-fi
+    printf '%s\n' "$value"
+    exit 0
+    ;;
+esac
 fi
 
 # claim-ticket.sh appends the runner's own arguments after this string

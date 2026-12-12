@@ -652,24 +652,26 @@ stall, below.
 **A usable cache with no `onDemand` gets one migration derivation, which never
 stalls the run.** The Recipe also carries an advisory inventory of the checks
 the repository offers outside its CI gate (`derive-testcmd.sh . onDemand`;
-members read it, and nothing waits on it). When the three reads above all exit
-0 and `derive-testcmd.sh . onDemand` prints `null`, the cache predates the
-inventory: dispatch `derive-recipe` exactly as above, and wait for its report.
-For this derivation only:
+members read it, and nothing waits on it). `phase0.mjs`'s `recipe` step reads
+it once the three reads above all exit 0: when `derive-testcmd.sh . onDemand`
+prints `null`, the cache predates the inventory, and the step prints `NEED
+derive-recipe-ondemand <commit>`, `<commit>` the `origin/main` commit. Dispatch
+`derive-recipe` exactly as above, and wait for its report. For this derivation
+only:
 
 - `RECIPE NOT PROVEN` stalls nothing. A failed proof never touches the cache,
   so keep it, go on with no inventory, and report `onDemand inventory not
   derived: <the deriver's reason>` as a note beside the rest of phase 0's
-  report. `RECIPE PROVEN` → read the fields again; the cache now carries the
+  report. `RECIPE PROVEN` → run `phase0.mjs` again; the cache now carries the
   inventory.
 - It is a derivation beside the one at run start and the mid-run re-derivation
   below, and it uses neither of them up.
 - Try it at most once per `origin/main` commit. After a failed attempt, write
-  the commit id `git rev-parse origin/main` prints to
-  `.fleet/recipe-ondemand-attempt` beside the cache, an uncommitted file. Skip
-  the attempt while that file holds the current `origin/main` commit; once
-  `origin/main` has moved, the file no longer matches and the next run tries
-  again.
+  the NEED line's `<commit>` to `.fleet/recipe-ondemand-attempt` beside the
+  cache, an uncommitted file, and run `phase0.mjs` again. The `recipe` step
+  skips the attempt while that file holds the current `origin/main` commit,
+  and says so in its output; once `origin/main` has moved, the file no longer
+  matches and the next run tries again.
 
 A standalone derivation entry point follows the same rule wherever it runs this
 migration derivation: `next-ticket` does, and its `RECIPE NOT PROVEN` there

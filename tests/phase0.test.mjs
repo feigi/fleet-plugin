@@ -300,7 +300,7 @@ test("a clean run passes every step in order, writes one receipt and exits 0", (
   // The scripts ran in the runbook's order. The cockpit is detached, so its
   // own line in the log lands whenever it starts.
   const order = f.order().filter((n) => n !== "board");
-  assert.deepEqual(order, ["instruments", "main-checkout", "label-map", "ci-workflows", "preflight", "ruleset", "tier-roles", "metrics-refresh", "rotate", "reclaim-scratch", "reclaim-scratch", "evict", "derive-testcmd", "derive-testcmd", "derive-testcmd", "gh", "stranded", "shortlist"]);
+  assert.deepEqual(order, ["instruments", "main-checkout", "label-map", "ci-workflows", "preflight", "ruleset", "tier-roles", "metrics-refresh", "rotate", "reclaim-scratch", "reclaim-scratch", "evict", "derive-testcmd", "derive-testcmd", "derive-testcmd", "derive-testcmd", "gh", "stranded", "shortlist"]);
   assert.deepEqual(f.calls("instruments")[0].args, ["--pin"]);
   assert.deepEqual(f.calls("main-checkout")[0].args, ["--record"]);
   assert.deepEqual(f.calls("label-map")[0].args, ["ensure"]);
@@ -313,7 +313,7 @@ test("a clean run passes every step in order, writes one receipt and exits 0", (
   assert.deepEqual(f.calls("reclaim-scratch")[0].args, ["--root", receipt.scratch, "--after-rotate", "--apply"]);
   assert.deepEqual(f.calls("reclaim-scratch")[1].args, ["--siblings", "--root", receipt.scratch, "--apply"]);
   assert.deepEqual(f.calls("evict")[0].args, ["--after-rotate", "--apply"]);
-  assert.deepEqual(f.calls("derive-testcmd").map((c) => c.args), [[".", "install", "--at", "origin/main"], [".", "check", "--at", "origin/main"], [".", "test", "--at", "origin/main"]]);
+  assert.deepEqual(f.calls("derive-testcmd").map((c) => c.args), [[".", "install", "--at", "origin/main"], [".", "check", "--at", "origin/main"], [".", "test", "--at", "origin/main"], [".", "onDemand"]]);
   for (let i = 0; i < 40 && f.calls("board").length === 0; i++) wait(100);
   assert.deepEqual(f.calls("board")[0].args, ["serve", "--open"]);
   assert.equal(f.calls("board")[0].cwd, f.repo);
@@ -1056,6 +1056,44 @@ test("recipe: a valid cache records each read's last line, in read order", () =>
   assert.equal(f.receipt().steps.recipe.output, "Recipe cache valid: npm ci ; npm run lint ; ./agent-test");
 });
 
+test("recipe: a valid cache whose onDemand reads null is pending on NEED derive-recipe-ondemand for origin/main, and a failed attempt's mark at that commit lets the run go on (#4610)", () => {
+  const f = fixture();
+  const sha = git(f.repo, "rev-parse", "origin/main");
+  const warning = "derive-testcmd: warning: onDemand is not a list — the Recipe stays usable, and onDemand reads as null";
+  f.control("derive-testcmd", { by: { ". onDemand": { out: "null\n", err: `${warning}\n` } } });
+  const r = f.run();
+  assert.equal(r.status, 4, r.stdout + r.err);
+  assert.equal(r.out.at(-1), `NEED derive-recipe-ondemand ${sha}`, "the NEED names the commit the mark is written for");
+  assert.equal(f.receipt().steps.recipe.status, "pending");
+  assert.ok(f.receipt().steps.recipe.output.includes(warning), "the reader's warning is carried, so a malformed inventory is told from an absent one");
+  assert.deepEqual(f.order().filter((n) => n === "gh" || n === "stranded" || n === "shortlist"), [], "the fold-in waits for the migration derivation");
+
+  writeFileSync(join(f.repo, ".fleet", "recipe-ondemand-attempt"), `${sha}\n`);
+  const again = f.run();
+  assert.equal(again.status, 0, again.stdout + again.err);
+  assert.deepEqual(statuses(f.receipt()), allOk);
+  assert.match(f.receipt().steps.recipe.output, new RegExp(`onDemand inventory not derived: the migration derivation already failed at origin/main ${sha}`));
+  assert.equal(again.out.some((l) => l.startsWith("NEED ")), false);
+});
+
+test("recipe: a mark left at another commit is no skip, and a failed onDemand read is a note on an ok step (#4610)", () => {
+  const f = fixture();
+  const sha = git(f.repo, "rev-parse", "origin/main");
+  mkdirSync(join(f.repo, ".fleet"), { recursive: true });
+  writeFileSync(join(f.repo, ".fleet", "recipe-ondemand-attempt"), `${"0".repeat(40)}\n`);
+  f.control("derive-testcmd", { by: { ". onDemand": { out: "null\n" } } });
+  const moved = f.run();
+  assert.equal(moved.status, 4, moved.stdout + moved.err);
+  assert.equal(moved.out.at(-1), `NEED derive-recipe-ondemand ${sha}`);
+
+  const g = fixture();
+  g.control("derive-testcmd", { by: { ". onDemand": { exit: 3, err: "derive-testcmd: no node" } } });
+  const r = g.run();
+  assert.equal(r.status, 0, r.stdout + r.err);
+  assert.deepEqual(statuses(g.receipt()), allOk);
+  assert.match(g.receipt().steps.recipe.output, /onDemand inventory not read: derive-testcmd\.sh \. onDemand exit 3 — it is advice, so the run goes on without it\nderive-testcmd: no node/);
+});
+
 // The question payload `label-map.mjs ensure` prints on exit 3 (D6's shape),
 // pretty-printed here so the step's own compaction to one line is visible.
 const PAYLOAD = {
@@ -1412,7 +1450,7 @@ test("a receipt whose run and session both match resumes: its ok steps are skipp
   f.setReceipt(receipt);
   const r = f.run();
   assert.equal(r.status, 0, r.stdout + r.err);
-  assert.deepEqual(f.order().filter((n) => n !== "board"), ["derive-testcmd", "derive-testcmd", "derive-testcmd", "gh", "stranded", "shortlist"]);
+  assert.deepEqual(f.order().filter((n) => n !== "board"), ["derive-testcmd", "derive-testcmd", "derive-testcmd", "derive-testcmd", "gh", "stranded", "shortlist"]);
   assert.deepEqual(statuses(f.receipt()), allOk);
   assert.equal(f.asides().length, 0, "a receipt that resumes is not moved aside");
   assert.equal(f.receipt().steps.pin.output, "from the previous run", "a skipped step keeps what it recorded");

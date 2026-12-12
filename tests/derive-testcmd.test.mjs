@@ -398,7 +398,7 @@ test("`onDemand` prints the compact JSON of its list, `[]` for none, and `null` 
     { command: "pre-commit run --all-files", what: "the pre-commit hooks — # not a comment;", when: "before any commit" },
     { command: "make e2e", what: "end-to-end suite", when: "a change to routing", needs: "a deployed stack", ciStep: "e2e  suite" },
   ];
-  cache(dir, recipe(head, { test: "true", uncovered: [{ step: "e2e suite", reason: "needs a deployed stack" }], onDemand: list }));
+  cache(dir, recipe(head, { test: "true", uncovered: [{ step: "  e2e   suite ", reason: "needs a deployed stack" }], onDemand: list }));
   const r = run([dir, "onDemand"]);
   assert.equal(r.status, 0, r.err);
   assert.equal(r.out, JSON.stringify(list), "the list is not printed as its compact JSON");
@@ -420,8 +420,11 @@ test("a malformed `onDemand` reads as `null` with a warning and exit 0, and neve
     [[{ ...entry, what: 7 }], /entry 1 has no non-empty `what` string/],
     [[entry, { ...entry, when: " " }], /entry 2 has no non-empty `when` string/],
     [[{ ...entry, what: "a\nb" }], /entry 1 has a `what` of more than one line/],
+    [[{ ...entry, what: "a\rb" }], /entry 1 has a `what` of more than one line/],
+    [[{ ...entry, when: "a\nb" }], /entry 1 has a `when` of more than one line/],
     [[{ ...entry, needs: "" }], /entry 1 has a `needs` that is not a non-empty string/],
     [[{ ...entry, needs: "a database", ciStep: "other" }], /entry 1 has a `ciStep` that names no `uncovered` step/],
+    [[{ ...entry, needs: "a database", ciStep: 5 }], /entry 1 has a `ciStep` that names no `uncovered` step/],
     [[{ ...entry, ciStep: "db tests" }], /entry 1 has a `ciStep` but no `needs`/],
   ]) {
     cache(dir, recipe(head, { test: "true", uncovered: steps, onDemand }));

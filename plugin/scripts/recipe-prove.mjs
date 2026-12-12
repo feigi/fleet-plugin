@@ -190,6 +190,7 @@ function parseArgs(argv) {
   if (!("--uncovered" in a)) throw cannot(`--uncovered is required: the merge-gating CI steps neither the Test entrypoint nor the Check step runs, as one JSON array, \`[]\` for none — ${USAGE}`);
   if (!("--covered" in a)) throw cannot(`--covered is required: the merge-gating CI steps the Test entrypoint or the Check step runs, one JSON array of { step, by } with by "test" or "check" — ${USAGE}`);
   const uncovered = parseUncovered(a["--uncovered"]);
+  const listed = new Set(uncovered.map((u) => normStep(u.step)));
   if (("--count-line" in a) !== ("--test-count" in a)) throw cannot("--count-line and --test-count go together");
   if ("--test-count" in a && !isDigits(a["--test-count"])) {
     throw cannot(`--test-count must be a whole number, got '${a["--test-count"]}'`);
@@ -209,9 +210,9 @@ function parseArgs(argv) {
     if (!("--check-mutate" in a) || !a["--check-mutate"].trim()) throw cannot(`a Check step other than \`true\` needs --check-mutate, the command that turns it red — ${USAGE}`);
     if (!a["--check-mutation"].trim()) throw cannot("--check-mutation needs a non-empty description");
   }
-  checkCovered(a["--covered"], uncovered, a["--check"]);
+  checkCovered(a["--covered"], listed, a["--check"]);
   if (!("--on-demand" in a)) throw cannot(`--on-demand is required: the checks the repository offers outside its CI gate, as one JSON array of { command, what, when } entries, \`[]\` for none — ${USAGE}`);
-  const onDemand = parseOnDemand(a["--on-demand"], uncovered);
+  const onDemand = parseOnDemand(a["--on-demand"], listed);
   return {
     repo,
     install: a["--install"],
@@ -254,11 +255,9 @@ function parseUncovered(json) {
 // to as well, checked before any command runs for the same reason. Not proven:
 // a check that needs a service or a credential cannot be run here, and the list
 // only ever advises.
-function parseOnDemand(json, uncovered) {
+function parseOnDemand(json, listed) {
   const list = parseFlagJson("--on-demand", json);
   if (!Array.isArray(list)) throw cannot("--on-demand is not a JSON array of { command, what, when } entries, `[]` for none");
-  const listed = new Set(uncovered.map((u) => normStep(u.step)));
-  const oneLine = (s) => !/[\r\n]/.test(s);
   list.forEach((d, i) => {
     const at = `--on-demand entry ${i + 1}`;
     if (d === null || typeof d !== "object" || Array.isArray(d)) throw cannot(`${at} is not an object`);
@@ -266,7 +265,7 @@ function parseOnDemand(json, uncovered) {
       if (!filled(d[key])) throw cannot(`${at} has no non-empty \`${key}\` string`);
     }
     for (const key of ["what", "when"]) {
-      if (!oneLine(d[key])) throw cannot(`${at}'s \`${key}\` is more than one line`);
+      if (/[\r\n]/.test(d[key])) throw cannot(`${at}'s \`${key}\` is more than one line`);
     }
     if ("needs" in d && !filled(d.needs)) throw cannot(`${at} has a \`needs\` that is not a non-empty string — leave it out when the command needs nothing`);
     if ("ciStep" in d) {
@@ -285,7 +284,7 @@ const normStep = (s) => s.trim().replace(/\s+/g, " ");
 // any command runs, and never written to the cache: nothing can check which
 // steps a command runs, only that the ledger is well-formed and agrees with
 // `uncovered` about what it leaves out.
-function checkCovered(json, uncovered, check) {
+function checkCovered(json, listed, check) {
   const list = parseFlagJson("--covered", json);
   if (!Array.isArray(list)) throw cannot(`--covered is not a JSON array of { step, by } entries — ${USAGE}`);
   list.forEach((c, i) => {
@@ -295,7 +294,6 @@ function checkCovered(json, uncovered, check) {
   });
   if (!list.some((c) => c.by === "test")) throw cannot(`--covered names no step with by "test": the Test entrypoint runs at least one merge-gating CI step, or there is nothing to prove`);
   if (check === "true" && list.some((c) => c.by === "check")) throw cannot(`--covered names a step with by "check", but --check is true, so no Check step runs`);
-  const listed = new Set(uncovered.map((u) => normStep(u.step)));
   const both = list.find((c) => listed.has(normStep(c.step)));
   if (both) throw cannot(`the step '${both.step}' is in both --covered and --uncovered: a step that runs is never listed as uncovered`);
 }

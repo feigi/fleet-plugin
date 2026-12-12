@@ -190,7 +190,7 @@ const needKinds = (script) =>
 
 test("every NEED kind phase0.mjs prints has its paragraph in phase 0 step 0", () => {
   const kinds = needKinds("phase0.mjs");
-  assert.deepEqual(kinds, ["answer-ci-workflows", "answer-label-map", "derive-recipe", "resume"], "phase0.mjs prints a NEED kind this test does not list — give it a paragraph");
+  assert.deepEqual(kinds, ["answer-ci-workflows", "answer-label-map", "derive-recipe", "derive-recipe-ondemand", "resume"], "phase0.mjs prints a NEED kind this test does not list — give it a paragraph");
   const s = step0();
   for (const kind of kinds) assert.ok(s.includes(`\`NEED ${kind}`), `step 0 has no paragraph for \`NEED ${kind}\``);
 });
