@@ -1,0 +1,104 @@
+{
+  "pr": 4624,
+  "head": "1eb0944426b4bbdca5079605ce1b5b0ff2ab41d3",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "tests",
+    "comments"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — untracked docs/metrics/runs/2026-12-12T112149Z/{closeout.json,ledger.md,phase0.json,plugin-version}. These are fleet run metrics, not written by me."
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ?? docs/metrics/runs/2026-12-12T112149Z/closeout.json; ?? docs/metrics/runs/2026-12-12T112149Z/ledger.md; ?? docs/metrics/runs/2026-12-12T112149Z/phase0.json; ?? docs/metrics/runs/2026-12-12T112149Z/plugin-version. All four have mtimes of Dec 12 12:21:49-50 local, from before this review. This agent only ran pwd/wc/cat and read-only gh views there and wrote none of them."
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — untracked docs/metrics/runs/2026-12-12T112149Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I did not create these; they look like the controller's run metrics."
+    }
+  ],
+  "counts": {
+    "survived": 1,
+    "refuted": 0,
+    "unverified": 3,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4624/run-3UdcnJzy/snapshot-1eb09444",
+  "survived": [
+    {
+      "severity": "important",
+      "file": "tests/ci-state.test.mjs",
+      "line": 618,
+      "claim": "The `{a: b}` and `[a]` rows still match their reason with /flow/, which matches the refusal label `.github/workflows/ci.yml` (\"work-flow\") and not the reason text. So the 'a flow value' reason is unpinned. This is the gap class the ticket's remedy asks to close (\"assert each reason on its own wording\"), and the PR fixed four other rows of this class but left this one.",
+      "evidence": "In the copy, I replaced `no(\"a flow value\")` with `no(\"ZZZ\")` in plugin/scripts/ci-state.mjs and ran `node --test --test-reporter=tap --test-name-pattern='^name: \"[\\[{]' tests/ci-state.test.mjs`: tests 2, pass 2, fail 0, so the mutant survives. Stderr under the mutant is `ci-state: .github/workflows/ci.yml at the base commit: job 'check' sets a 'name:' this derivation cannot decode (ZZZ): \"{a: b}\"`. With both rows changed to /\\(a flow value\\)/, the same mutant gave pass 0, fail 2, and the unmutated source gave pass 2, fail 0. In the full reason-swap sweep over all 15 no(...) reasons, this was the only survivor.",
+      "suggested_fix": "Change both rows to `[\"{a: b}\", /\\(a flow value\\)/]` and `[\"[a]\", /\\(a flow value\\)/]`. For consistency, consider the parenthesised form for the other bare reason patterns too. Those (block scalar, anchor, alias, tag, backslash, unterminated, after the closing quote, reserved indicator, empty) were each killed by the reason-swap sweep, so they are pinned today.",
+      "dimension": "correctness",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Confirmed. The test rows at tests/ci-state.test.mjs:618-619 use /flow/. Replacing no(\"a flow value\") with no(\"ZZZ\") (grep confirmed the mutation applied) left both rows green, so the reason text is unpinned. This run was a surviving mutant, not a kill, so no red/baseline evidence line applies. Run: env -u FORCE_COLOR node --test --test-name-pattern='^name: \"[\\[{]' tests/ci-state.test.mjs. Unmutated: tests 2, pass 2, fail 0. Mutant: tests 2, pass 2, fail 0. After checkout restore: pass 2, fail 0. I did not re-run the claim's /\\(a flow value\\)/ variant. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ?? docs/metrics/runs/2026-12-12T112149Z/{closeout.json,ledger.md,phase0.json,plugin-version} (untracked metrics files I did not create; I ran nothing in that directory)."
+        },
+        {
+          "refuted": false,
+          "reason": "Confirmed in my own copy. Line 763 of plugin/scripts/ci-state.mjs is `no(\"a flow value\")`. The narrowed run `node --test --test-name-pattern='^name: \"[\\[{]' tests/ci-state.test.mjs` reported tests 2, pass 2, fail 0 on the unmutated tree. After I replaced the reason with \"ZZZ\" it again reported tests 2, pass 2, fail 0, so the mutant survives. The test rows at lines 617-618 still match `/flow/`, and the refusal label `.github/workflows/ci.yml` contains \"flow\", so the reason text is not pinned. I did not run a positive control showing the \"ZZZ\" mutation reached the child, such as echoing the stderr. The sed edit did hit the line I grepped, and the claim's own stderr evidence shows the same reach. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — untracked docs/metrics/runs/2026-12-12T112149Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I made none of these. I wrote only inside my scratch copy and reverted the mutant there with git checkout."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "tests/ci-state.test.mjs",
+      "line": 629,
+      "claim": "The rows for `null # c`, `a:` and the reworded `${{`, `' #'`, `''` and `': '` patterns do what the ticket asks. Each targeted mutant of decodeJobName now fails the table, including the `''` check, which the PR keeps and pins by its own reason. I found no logic error or scope creep in the diff.",
+      "evidence": "Narrowed runs in the copy, one per mutant: dq_del fail 1 ('it''s'); null_false fail 5; null_noNullNULL fail 2; null_noTilde fail 1; null_nolower fail 2; null_nocomment fail 1 ('null # c'); colon_narrow fail 1 ('a:'); colon_del fail 2; expr_del fail 1; hash_del fail 2; empty_reason fail 7; contentempty_del fail 1. The unmutated baseline gave 30/30 pass.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/ci-state.test.mjs",
+      "line": 627,
+      "claim": "The `# only a comment` and `\"\"` cases still assert the loose /empty/, so they would stay green if their reason text drifted away from the '(empty)' wording the rest of the table now pins.",
+      "evidence": "Mutation reworded the empty-quoted reason from no(\"empty\") to no(\"an empty quoted value\"). red: n/a (no failure); `node --test --test-name-pattern='is refused, naming the job, before the run list' tests/ci-state.test.mjs` → exit 0, fail 0, both `\"\"` and `# only a comment` passed. Baseline: exit 0, 35 pass.",
+      "suggested_fix": "If the exact wording matters, pin those two cases to /\\(empty\\)/ like the neighbouring rows. The loose match is harmless if only 'empty' is intended.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/ci-state.test.mjs",
+      "line": 616,
+      "claim": "The tightened reason regexes discriminate as intended. All six mutants were killed by exactly the named test. Incidental rewording of the unpinned 'block scalar' reason stays green.",
+      "evidence": "red: node --test --test-name-pattern='is refused, naming the job, before the run list' tests/ci-state.test.mjs → exit 1, fail 1 incl `name: \"~\" is refused, naming the job, before the run list`; baseline: same command → exit 0, 35 pass incl that test. The same pattern held for \"Null\", \"null # c\", \"a:\", \"${{ matrix.x }}\" and \"'it''s'\": each failed only its own test (fail 1), with the baseline green.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

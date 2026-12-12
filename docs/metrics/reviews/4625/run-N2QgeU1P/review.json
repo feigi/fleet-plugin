@@ -1,0 +1,312 @@
+{
+  "pr": 4625,
+  "head": "994304749a46620533d2644df2e357beb733ee2b",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "types",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — it printed four untracked files, docs/metrics/runs/2026-12-12T112149Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I did not create them; I only ran read-only commands against this checkout and wrote nothing outside the scratch directory."
+    },
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — printed 4 untracked files, none written by this pass: docs/metrics/runs/2026-12-12T112149Z/{closeout.json,ledger.md,phase0.json,plugin-version}"
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — `?? docs/metrics/runs/2026-12-12T112149Z/closeout.json`, `ledger.md`, `phase0.json`, `plugin-version`. These are run-record files created by the controller's own run, not by me. I wrote nothing outside the silent-failure scratch dir."
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ?? docs/metrics/runs/2026-12-12T112149Z/closeout.json, ?? docs/metrics/runs/2026-12-12T112149Z/ledger.md, ?? docs/metrics/runs/2026-12-12T112149Z/phase0.json, ?? docs/metrics/runs/2026-12-12T112149Z/plugin-version (none written by this review; every command here cd'd into the copy or scratch dir)"
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ?? docs/metrics/runs/2026-12-12T112149Z/closeout.json, ?? docs/metrics/runs/2026-12-12T112149Z/ledger.md, ?? docs/metrics/runs/2026-12-12T112149Z/phase0.json, ?? docs/metrics/runs/2026-12-12T112149Z/plugin-version (I did not create these: every command I ran changed into the snapshot or into my scratch dir first, and none wrote under docs/metrics/runs)"
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv` and untracked docs/metrics/runs/2026-12-12T112149Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I never wrote there; my work was only under the scratch dir. These look like another agent's run records."
+    }
+  ],
+  "counts": {
+    "survived": 2,
+    "refuted": 4,
+    "unverified": 9,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4625/run-N2QgeU1P/snapshot-99430474",
+  "survived": [
+    {
+      "severity": "important",
+      "file": "plugin/scripts/pull.test.mjs",
+      "line": 2123,
+      "claim": "tests/pull.test.mjs:2123 \"a process killed in the middle of a step resumes at that step, with the claim made once\" fails reproducibly on this machine. The cause is the test's hard 2500 ms SIGKILL deadline under heavy load (load avg ~125), not the PR: it fails just the same with the PR's pull.mjs change reverted, and passes once the deadline is raised.",
+      "evidence": "red: node --test tests/*.test.mjs (shared run) → exit 1, fail 1 incl \"a process killed in the middle of a step resumes at that step, with the claim made once\" (AssertionError 'claim' !== 'route' at pull.test.mjs:2130). red: cd copy && node --test --test-name-pattern='a process killed in the middle of a step resumes at that step' tests/pull.test.mjs → exit 1, tests 1, fail 1 incl that test (same assertion, 14553ms). Run in the same narrowed way with `git apply -R` of the pull.mjs hunk only: exit 1, fail 1, twice. Run in the same narrowed way with the PR's pull.mjs and pull.test.mjs:2127 `timeout: 2500`→`9000`: exit 0, tests 1, pass 1 (27616ms). `uptime` during the runs: load averages 127.55 / 125.93 / 122.86.",
+      "suggested_fix": "Rerun it in the worktree on an idle machine before acting. If it still fails, the fix is in the test's timing, not in the PR: wait for the claim to land in the stubbed router's control file instead of a fixed 2.5 s kill.",
+      "dimension": "correctness",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "red: env -u FORCE_COLOR node --test --test-name-pattern='a process killed in the middle of a step resumes at that step' tests/pull.test.mjs → exit 0 from grep only (node status not captured), tests 1, fail 1 incl that test (AssertionError 'the claim is on disk, the route is not'); same command with line 2127 timeout 2500→9000 → tests 1, pass 1, fail 0, cancelled 0. Load avg ~120 during runs. Not checked: the claim's 'fails with the PR's pull.mjs hunk reverted' part. The failure and the pass after raising the deadline both reproduced in the PR's tree. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — untracked docs/metrics/runs/2026-12-12T112149Z/* (closeout.json, ledger.md, phase0.json, plugin-version); these files are not mine, my writes were only in the scratch copy."
+        },
+        {
+          "refuted": false,
+          "reason": "Reproduced. The PR diff touches neither this test body nor its `timeout: 2500` (the pull.test.mjs hunk only changes fixture/submodule support). That matches the claim that the failure comes from the load-sensitive deadline, not the PR. red: env -u FORCE_COLOR node --test --test-name-pattern='a process killed in the middle of a step resumes at that step' tests/pull.test.mjs (in my copy) → exit 1, fail 1 incl a process killed in the middle of a step resumes at that step (AssertionError 'the claim is on disk, the route is not', 14546ms, load ~121); baseline not run by me. I did not rerun the PR-pull.mjs-reverted mutant or the 9000 ms variant. CWD-AUDIT: clean /Users/chris/dev/fleet-plugin"
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/worktree.sh",
+      "line": 643,
+      "claim": "wt_is_main's new second clause (`[ ! -e $1/.git ] && [ -f $1/HEAD ] && git -C $1 rev-parse --show-toplevel`) wrongly marks a linked worktree as the main checkout when that worktree has lost its .git file and has a file named HEAD at its root. `git -C` then walks up to the enclosing repo. As a result worktree-audit.sh no longer reports the worktree as 'no .git linkage': it reports it readable, using the enclosing main checkout's dirty files, which is the exact failure that guard exists to prevent.",
+      "evidence": "Fixture .../correctness/fx1: plain repo whose root has a tracked file `HEAD`, `git worktree add .worktrees/7-x`, then `rm .worktrees/7-x/.git`. `. worktree.sh; wt_is_main <repo>/.worktrees/7-x` → 'main'. `sh plugin/scripts/worktree-audit.sh` (PR) → `.worktrees/7-x branch=implementer/7-x ahead=0 dirty=2` with dirtyFiles [\".worktrees/7-x/HEAD\",\".worktrees/7-x/f\"], readable:true. The same script with line 291 restored to the base's `[ ! -f \"$wt/.git/HEAD\" ]` → `UNREADABLE: …/.worktrees/7-x (no .git linkage — git would answer for the enclosing repo, not this worktree)`, readable:false. [INFERENCE, not run] reap.sh:1502/1969 now applies the same predicate, so this entry would be kept with the false reason 'is the main checkout' instead of reaching the linkage branch. That errs toward keeping it.",
+      "suggested_fix": "Require that `$1` is itself the git dir rather than any directory git can walk up from. For example: `[ ! -e \"$1/.git\" ] && [ \"$(git -C \"$1\" rev-parse --is-inside-git-dir 2>/dev/null)\" = true ] && git -C \"$1\" rev-parse --show-toplevel >/dev/null 2>&1`, or compare `--absolute-git-dir` against `$1` with `-ef`. Apply the same check in wt_main_tree. Add the fixture above as a worktree-audit/reap regression test.",
+      "dimension": "correctness",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Reproduced: in a plain repo with a tracked root file HEAD, a linked worktree whose .git was removed and which has a HEAD file makes `. worktree.sh; wt_is_main <wt>` print MAIN, because git -C walks up to the enclosing repo. I did not re-run worktree-audit.sh or reap.sh; the downstream effects are not independently verified. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — untracked docs/metrics/runs/2026-12-12T112149Z/{closeout.json,ledger.md,phase0.json}, not mine. I only wrote to scratch."
+        },
+        {
+          "refuted": false,
+          "reason": "Reproduced the predicate: plain repo with tracked root file HEAD, linked worktree .worktrees/7-x with its .git removed; sourcing the snapshot's worktree.sh, wt_is_main on it returned 0 (MAIN). Audit line 291 guard is `[ ! -f $wt/.git ] && ! wt_is_main $wt`, so wt_is_main true skips the 'no .git linkage' branch. I did not run worktree-audit.sh itself or reap.sh; no other guard seen in the guard's code. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — untracked docs/metrics/runs/2026-12-12T112149Z/{closeout.json,ledger.md,phase0.json,plugin-version} (not mine; I wrote nothing there)"
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "refuted": [
+    {
+      "severity": "important",
+      "file": "plugin/scripts/main-checkout.mjs",
+      "line": 33,
+      "claim": "requireMainCheckout changes the behaviour of the symlinked-.git layout, which the ticket's acceptance says must 'behave as before'. Phase 0 and the Pull used to refuse it from the checkout, a subdirectory, and the main entry. They now accept it, and their steps run in the folder that holds the link while .fleet/ stays in the link's target. No test covers the new behaviour.",
+      "evidence": "Probe .../correctness/probe-guard.test.mjs.txt run in the copy (node --test, pass 8 fail 0). It compares the base guard (dirname(fleetFile(null)) vs realpath(show-toplevel)) with the PR's requireMainCheckout: `symlinkedGit cwd OLD refuse root=<R>/checkout/.git top=<R>/checkout` / `NEW ok root=<R>/checkout`; same for main and sub. Old and new agree on every other layout tested: ordinary, ordinaryWorktree, dotBare, separateGitDir, submodule, submoduleWorktree, sparseSubmodule. The submodule rows change from refuse to ok as the ticket asks, and the linked worktrees and git dirs still refuse. `grep -ln symlinked tests/phase0.test.mjs tests/pull.test.mjs …` finds only an unrelated .fleet-alarm test in phase0.test.mjs.",
+      "suggested_fix": "Either state the newly supported symlinked-.git run in the PR and pin it with a phase0/pull test using the symlinkedGit() fixture, or keep the old refusal for that layout. Do not leave the change unstated and untested.",
+      "dimension": "correctness",
+      "verdict": "refuted",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Reproduced in my own copy at the reviewed head. I ran the probe as tests/probe-guard.test.mjs with `env -u FORCE_COLOR node --test tests/probe-guard.test.mjs` (exit 0, pass 8 fail 0). For symlinkedGit, cwd, main and sub all give `OLD refuse root=<R>/checkout/.git top=<R>/checkout` and `NEW ok root=<R>/checkout`. The gitDir case still refuses. A grep of tests/ for symlinkedGit outside the probe finds it only in tests/submodule-main-checkout.test.mjs, which exercises mainCheckoutDirFromGitCommonDir, not requireMainCheckout. So the behaviour change is real and the guard has no test for it. I did not check the ticket's acceptance wording. I did not check where `.fleet/` lands for this layout, so that half of the claim is untested. The old refusal looks like it came from a wrong root (the `.git` link itself), so the change may be a fix rather than a regression, but it is still a change. Scope: the layouts in the probe, run on this tree only; I did not run the phase0/pull entry points. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — untracked docs/metrics/runs/2026-12-12T112149Z/{closeout.json,ledger.md,phase0.json}, which I did not write (probably another member's run records)."
+        },
+        {
+          "refuted": true,
+          "reason": "Part of the claim holds: in my own symlinked-.git fixture the PR's requireMainCheckout returns ok with root=checkout (I did not run the base guard, so I did not re-observe that it refused). But two things weaken it. (1) The claim says .fleet/ stays in the link's target. My fixture returned workspace=checkout, the folder holding the link, so root and workspace agree there. (2) The new behaviour looks intentional: the header comment in main-checkout.mjs (line 114) says the work tree is what a symlinked .git does not move, and it rules out --show-toplevel as the answer. I could not find the ticket's 'behave as before' wording, so I could not check the claim's reading of it. The missing-test point is unchecked. Fixture: git init real; checkout/.git -> real/.git; cwd=checkout. Caveat: I ran one layout and one cwd, not the main-entry or subdirectory cases. No test red/green was needed, so there is no evidence line. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — only untracked docs/metrics/runs/2026-12-12T112149Z/{closeout.json,ledger.md,phase0.json} showed in the first 3 lines (output cut by head -3; I did not create them)."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/worktree.sh",
+      "line": 650,
+      "claim": "New `wt_main_tree` swallows a failing `git -C \"$1\" rev-parse --show-toplevel` (stderr to /dev/null, exit status dropped) and falls back to the git dir. `wt_count_pointers` then finds no `.worktrees/` and returns 0, a clean answer, in a function that otherwise fails closed with `wt_why` on every unknown. `release-ticket.sh`'s orphan probe is anchored on the same value.",
+      "evidence": "Fixture: submodule `sub` with `sub/.worktrees/lost/.git` pointing at a missing admin dir. With real git, `wt_count_pointers` returns `rc=1 why=worktree pointer .../sub/.worktrees/lost/.git names admin dir ... which is missing from the worktree registry ...`, and `wt_main_tree` prints `.../super/sub`. With a stub git that fails only `--show-toplevel` (`fatal: simulated git failure`, exit 128), the same call returns `rc=0 why=` and `wt_main_tree` prints `.../super/.git/modules/sub`. A lost worktree pointer is reported as none. A fault that git reports cannot be told apart from the legitimate bare-repo fallback to `$1`.",
+      "suggested_fix": "Tell the bare-repo case apart from a git failure: for example check `git -C \"$1\" rev-parse --is-bare-repository` first, and when `--show-toplevel` fails on a non-bare git dir, return non-zero. Have the callers (`wt_count_pointers`, `release-ticket.sh`) set `wt_why` and refuse, as the rest of the file does.",
+      "dimension": "silent-failure",
+      "verdict": "refuted",
+      "votes": [
+        {
+          "refuted": true,
+          "reason": "I did not run the stub-git fixture, so I did not reproduce the claim. The code does swallow the failure, but I judge the finding not actionable. `wt_main_tree` (worktree.sh:650) only reaches `--show-toplevel` for an entry with no `.git` and a `HEAD` file. The comment above `wt_is_main` documents that a bare repository answers no toplevel and legitimately falls back to `$1`. Real git cannot tell a bare repo from a fault on that call. The finding needs `git rev-parse --show-toplevel` to fail on a path where git is otherwise working, and the report only shows that with a stub git. I read only `wt_main_tree`, `wt_is_main` and the start of `wt_count_pointers`. I did not check how `wt_count_pointers` or `release-ticket.sh` get their paths, or whether `wt_is_main` already ran the same call on that entry. I built no copy, so there is no red or green run. Uncertain, so I default to refuted. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — only untracked docs/metrics/runs/2026-12-12T112149Z/{closeout.json,ledger.md,phase0.json,plugin-version} (output truncated by `head`). I wrote nothing there; these look like the controller's own run artifacts."
+        },
+        {
+          "refuted": false,
+          "inconclusive": true,
+          "reason": "I did not run the stub-git fixture, so this is a source read, not a run. wt_main_tree (worktree.sh:650-656) discards git's exit status and stderr and falls back to $1. wt_count_pointers (line 873) feeds that value to `[ -d \"$wt_cp_dir\" ] || return 0`, so a git failure gives a clean count of 0. Nothing elsewhere tells a git fault from the legitimate bare-repo fallback; the only guard is the earlier wt_is_main, which runs the same command. The practical trigger is narrow: git must fail on `--show-toplevel` right after it listed the repo successfully. I found no handling that refutes the claim, but I also have no valid red or green from a run, so I abstain. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ?? docs/metrics/runs/2026-12-12T112149Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I did not write these; they look like the controller's own metrics output."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 1
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/main-checkout.mjs",
+      "line": 227,
+      "claim": "`requireMainCheckout` discards the failure reason when `git rev-parse --is-inside-work-tree --show-toplevel` fails (`if (!top.ok) return refuse(null)`). A git failure (non-zero exit, timeout, git not runnable) is reported as the wrong-location message 'run this from the main checkout <root>' even when cwd is the main checkout. phase0 and the Pull print that text verbatim.",
+      "evidence": "Ran `requireMainCheckout(cwd)` from the fixture's main checkout. Real git gave `{ok:true,...}`. With a stub git failing `--show-toplevel` (stderr 'fatal: simulated git failure', exit 128) it gave `{\"ok\":false,\"why\":\"run this from the main checkout /…/fx/super\"}`, the directory the process was already in. The `git()` helper had already built `top.why` ('… exited 128: fatal: simulated git failure'), and it was thrown away. Running it from `.git` gave the same bare message.",
+      "suggested_fix": "When `!top.ok`, return `{ok:false, why:`${top.why} — could not tell whether this is the main checkout ${where.root}`}`. Reserve the 'run this from the main checkout' wording for a successful answer that names a different tree.",
+      "dimension": "silent-failure",
+      "verdict": "refuted",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Line 227 `if (!top.ok) return refuse(null)` confirmed in snapshot, which drops top.why. Ran requireMainCheckout from a real repo's .git dir (git fails --show-toplevel): got bare 'run this from the main checkout <root>' with no git reason, matching the claim. A stubbed git failure from the main checkout was not run, so the claim's sharper case (misleading message when cwd already is the main checkout) rests on code reading only. In the .git-dir case the message is reasonable, so the impact is a lost diagnostic in a rare git-failure path. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — untracked docs/metrics/runs/2026-12-12T112149Z/{closeout.json,ledger.md,phase0.json}, which I did not create (the output was cut by head -3, so there may be more)."
+        },
+        {
+          "refuted": true,
+          "reason": "Read main-checkout.mjs:210-228. Line 227 does drop top.why, but it only runs after resolveMainCheckout(cwd) has already succeeded with git, so a failure there means git worked a moment earlier and the claim's mislabelling in the main checkout needs a race or a stub. The claim's own non-stubbed case, cwd inside .git, is a real wrong location, where 'run this from the main checkout <root>' is the correct message. The only failing case shown is a stub that fails just --show-toplevel, which real git does not do from a work tree. The evidence therefore proves a weaker point, a discarded diagnostic in a near-unreachable path. I did not run any code. I judged this from the source read alone, so no red/green evidence line exists. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — untracked docs/metrics/runs/2026-12-12T112149Z/{closeout.json,ledger.md,phase0.json} (the controller's own run artifacts, not mine; I wrote nothing there)."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "claim": "No test discriminates the `git -C \"$1\" rev-parse --show-toplevel` clause in wt_is_main (plugin/scripts/worktree.sh): deleting it, so any directory holding HEAD with no .git counts as the main checkout, leaves reap.test.mjs and worktree-audit.test.mjs fully green. The comment says a bare repository must not be treated as the main checkout, and that behaviour has no test.",
+      "file": "plugin/scripts/worktree.sh",
+      "line": 641,
+      "evidence": "Mutant M2b/M2c: perl removed ` && git -C \"$1\" rev-parse --show-toplevel >/dev/null 2>&1` from wt_is_main. red (none; survived): cd tests/copy && node --test tests/reap.test.mjs → exit 0, tests 251 pass 251 fail 0; node --test tests/worktree-audit.test.mjs → exit 0, tests 44 pass 44 fail 0. Baseline on the unmutated tree: node --test tests/reap.test.mjs → exit 0, tests 251 pass 251 fail 0 cancelled 0; node --test tests/worktree-audit.test.mjs → exit 0, tests 44 pass 44 fail 0 cancelled 0. The other half of wt_is_main (the `[ ! -e .git ] && [ -f HEAD ]` submodule branch) is killed by M2 (reap.test.mjs fail 2).",
+      "suggested_fix": "Add a case in reap.test.mjs and worktree-audit.test.mjs where `git worktree list` has a bare-repo entry. It has HEAD, no .git and no core.worktree, so --show-toplevel fails. Assert that the entry is not treated as the main checkout.",
+      "dimension": "tests",
+      "verdict": "refuted",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Mutant reproduced in my own copy of the reviewed tree: I deleted ` && git -C \"$1\" rev-parse --show-toplevel >/dev/null 2>&1` from wt_is_main in plugin/scripts/worktree.sh, and git diff showed that one line changed. Both named files stayed green. Run: `env -u FORCE_COLOR node --test tests/reap.test.mjs` → tests 251, pass 251, fail 0. Run: `env -u FORCE_COLOR node --test tests/worktree-audit.test.mjs` → tests 44, pass 44, fail 0. Surviving mutant confirmed. I did not re-run the unmutated baseline myself, and I did not run the other test files, so the claim is scoped to these two. CWD-AUDIT: not run; I never wrote in /Users/chris/dev/fleet-plugin, and all edits were in the scratch copy."
+        },
+        {
+          "refuted": true,
+          "reason": "The claim says no test discriminates the rev-parse clause. That holds only for reap.test.mjs and worktree-audit.test.mjs. tests/worktree-probe.test.mjs has a test named \"wt_is_main and wt_main_tree: ... a bare repository and a linked worktree are no main entry\", and it kills the mutant. I applied the same mutation in my own copy of the reviewed head. The full suite (`node --test tests/*.test.mjs`) gave tests 9529, pass 9528, fail 1, cancelled 0, and the one failure was that test. red: node --test tests/worktree-probe.test.mjs → exit 1, fail 1 incl 'wt_is_main and wt_main_tree: ... a bare repository and a linked worktree are no main entry'; baseline (mutant reverted): node --test tests/worktree-probe.test.mjs → exit 0, tests 50 pass 50 fail 0 cancelled 0. The full-suite mutant run's own exit was 1; I did not record the narrowed mutant run's exit code, only its counts (tests 50, pass 49, fail 1). The coverage exists, just in a different file than the two the finding checked. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/tier-outcomes.tsv and untracked docs/metrics/runs/2026-12-12T112149Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I did not write these; they are controller metrics output. I only read the checkout and never wrote to it."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "tests/ambient-git-vars-mjs-prose.test.mjs",
+      "line": 280,
+      "claim": "The PR removes pull.mjs from the COVERED_MJS census because the GIT_CALL_MJS detector no longer finds a git call in it. pull.mjs still runs git eight times through `this.exec(\"collision\", \"git\", \"git\", …)` and scrubs only in spawn() at line 429, so the census no longer guards that scrub.",
+      "evidence": "grep in the snapshot: pull.mjs:754-923 has 8 `this.exec(…, \"git\", \"git\", …)` git calls, and line 429 `env: gitEnv(env)`. Mutant in the copy, pull.mjs:429 `env: gitEnv(env)`→`env: { ...process.env, ...env }`: `node --test tests/ambient-git-vars-mjs-prose.test.mjs` → exit 0, tests 32, pass 32 (mutant survives the census). `node --test --test-name-pattern='an ambient GIT_DIR or GH_REPO naming another repository' tests/pull.test.mjs` → exit 1, fail 1 (killed by the behavioural test). Reverted afterwards.",
+      "suggested_fix": "Keep pull.mjs counted, either by teaching GIT_CALL_MJS the `exec(…, \"git\", \"git\"` spelling or by listing it with its one gitEnv( site, instead of dropping the entry.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/main-checkout.mjs",
+      "line": 19,
+      "claim": "realOr() repeats git-env.mjs's private realpathOr() line for line, a second copy of the same helper.",
+      "evidence": "git-env.mjs:103-106 `function realpathOr(path) { try { return realpathSync(path); } catch { return path; } }` vs main-checkout.mjs:18-21 `function realOr(path) { try { return realpathSync(path); } catch { return path; } }` (read from the snapshot, not executed).",
+      "suggested_fix": "Export realpathOr from git-env.mjs (main-checkout.mjs already imports from it) and drop realOr.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/worktree.sh",
+      "line": 641,
+      "claim": "`wt_is_main` runs `git -C \"$1\" rev-parse --show-toplevel >/dev/null 2>&1` for a submodule git dir, so a git failure reads as 'not the main checkout'. reap.sh and worktree-audit.sh then give the main checkout the wrong reason (no `.git` linkage) instead of 'is the main checkout'.",
+      "evidence": "Fixture: submodule work tree moved away, linked worktree still listing the submodule git dir as the main entry. `git -C .git/modules/sub rev-parse --show-toplevel` printed `fatal: cannot chdir to '../../../sub'` and exited 128, and `wt_is_main <that git dir>` printed `NOT_main`. In reap.sh that falls through to the `[ -x \"$wt\" ] && [ ! -f \"$wt/.git\" ]` guard (line ~1506). I read that path and did not run reap.sh end to end. The entry is still kept, so no deletion risk; only the cause shown is wrong.",
+      "suggested_fix": "Accept the misattribution, or distinguish 'git failed' from 'git answered no work tree' and report the failure in the keep/unknown reason.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/ambient-git-vars-mjs-prose.test.mjs",
+      "line": 219,
+      "claim": "The census comment for \"main-checkout.mjs\": 1 enumerates the file's git calls as resolveMainCheckout()'s rev-parse --git-common-dir plus snapshot()'s status and HEAD reads, but the diff adds a fourth call site, requireMainCheckout()'s `rev-parse --is-inside-work-tree --show-toplevel`, through the same git() primitive. The list is now incomplete and the file's own comment was left untouched.",
+      "evidence": "Snapshot: the comment at tests/ambient-git-vars-mjs-prose.test.mjs lines 217-226 names only resolveMainCheckout() and snapshot(). plugin/scripts/main-checkout.mjs:221-231 now has requireMainCheckout() calling git(\"git rev-parse --show-toplevel\", [\"rev-parse\",\"--is-inside-work-tree\",\"--show-toplevel\"], cwd, env). The count of 1 is still right because it counts the one primitive.",
+      "suggested_fix": "Add requireMainCheckout()'s `rev-parse --is-inside-work-tree --show-toplevel` to the enumerated calls in that comment.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "claim": "PR body: it says the work tree 'comes from resolveMainCheckout(), the one source, in every script that reads or writes tracked files, runs work-tree git commands or uses .worktrees/'. That is wider than what the diff does. It converts ten scripts, and closeout.mjs's workTree() still takes its work tree from `git rev-parse --show-toplevel` (closeout.mjs:497-500) instead of resolveMainCheckout(). The body's own list of converted scripts is accurate.",
+      "evidence": "grep in the snapshot: plugin/scripts/closeout.mjs:498 `run(\"git\", [\"rev-parse\",\"--show-toplevel\"], { cwd: process.cwd() })`. That call answers the current work tree, which is correct from inside a submodule, so it is not a defect. Only the 'every script' wording overstates it.",
+      "suggested_fix": "Reword to 'every script that took the workspace for the work tree', or name the ten scripts the change converts.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/main-checkout.mjs",
+      "line": 221,
+      "claim": "requireMainCheckout returns an untyped `{ok:true, root, workspace}` or `{ok:false, why}` result in plain JS, so the invariant that `root` and `workspace` exist only when `ok` is true is not checked by the compiler.",
+      "evidence": "The diff has no TypeScript or JSDoc type constructs and no casts. The shape is documented in a comment on resolveMainCheckout and mirrored by requireMainCheckout. The call sites I grepped (phase0.mjs:913, pull.mjs:1294, plus resolveMainCheckout in reclaim-scratch.mjs:282 and stranded.mjs:311) check `!main.ok` before reading `main.root`. The rest of the repo uses the same convention, so this is not a regression.",
+      "suggested_fix": "None required. Optionally add a JSDoc @returns discriminated union `{ok:true,root:string,workspace:string}|{ok:false,why:string}` on both functions.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/worktree.sh",
+      "line": 641,
+      "claim": "wt_is_main's second clause and wt_main_tree's `if` condition repeat the same submodule-git-dir predicate (`[ ! -e \"$1/.git\" ] && [ -f \"$1/HEAD\" ] && git -C \"$1\" rev-parse --show-toplevel`). The copies can drift, wt_main_tree leaks a global `wt_mt_top`, and its `[ -n \"$wt_mt_top\" ]` guard adds nothing, since every successful --show-toplevel in the probes printed a path.",
+      "evidence": "Equivalence probe over 7 path shapes: an ordinary checkout, a linked worktree, a submodule git dir, a bare repo, a plain dir, a missing path and a submodule work tree. The original and the factored form sourced in sh printed byte-identical main=/tree= lines (awk compare: IDENTICAL). Applied in my measure-copy and ran worktree-probe, worktree-audit, reap, release-ticket and metrics-refresh tests: tests 570, pass 570, fail 0. That run includes the PR's own test 'wt_is_main and wt_main_tree: …' (✔). `grep -rn wt_mt_top plugin/ tests/` found only worktree.sh:651-652, so no other code reads the global.",
+      "suggested_fix": "Factor the predicate once:\nwt_submodule_tree() {\n  [ ! -e \"$1/.git\" ] && [ -f \"$1/HEAD\" ] && git -C \"$1\" rev-parse --show-toplevel 2>/dev/null\n}\nwt_is_main() {\n  { [ -d \"$1/.git\" ] && [ -f \"$1/.git/HEAD\" ]; } || wt_submodule_tree \"$1\" >/dev/null\n}\nwt_main_tree() { wt_submodule_tree \"$1\" || printf '%s\\n' \"$1\"; }",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/metrics-refresh.mjs",
+      "line": 425,
+      "claim": "The --repo branch of main() calls `resolve(F.arg(\"repo\"))` twice to build `{ workspace, tree }`, which computes the same value two times.",
+      "evidence": "Snapshot metrics-refresh.mjs main(): `dirs = { workspace: resolve(F.arg(\"repo\")), tree: resolve(F.arg(\"repo\")) };`. In my measure-copy I rewrote it to `const repo = resolve(F.arg(\"repo\")); dirs = { workspace: repo, tree: repo };` and ran tests/metrics-refresh.test.mjs together with the four shell-helper test files: 570/570 pass, exit 0.",
+      "suggested_fix": "const repo = resolve(F.arg(\"repo\"));\ndirs = { workspace: repo, tree: repo };",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/reap.sh",
+      "line": 1964,
+      "claim": "The comment above the second main-checkout guard still says 'both operands are false for a path that does not exist', which describes the old two-operand `[ -d \"$wt/.git\" ] && [ -f \"$wt/.git/HEAD\" ]` test. The line now calls `wt_is_main`, which also has a submodule-git-dir path that runs git, so the comment misdescribes what it guards.",
+      "evidence": "`sed -n 1955,1968p plugin/scripts/reap.sh` in the snapshot shows the 'both operands are false…' sentence directly above `if wt_is_main \"$wt\"; then`. The diff hunk at pr.diff:1966 changed only the condition line and left the comment as it was. Comment-only; I ran nothing beyond the read.",
+      "suggested_fix": "Reword it as 'wt_is_main is false for a path that does not exist', or remove the operand sentence and point to wt_is_main's own header comment in worktree.sh.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}
