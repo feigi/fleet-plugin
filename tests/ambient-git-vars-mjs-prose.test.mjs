@@ -70,7 +70,9 @@ const read = (f) => readFileSync(join(DIR, f), "utf8");
 /**
  * A git-invoking primitive in `.mjs` source: `spawnSync`/`execFileSync`
  * called with the literal string `"git"`, or a same-shaped wrapper
- * (`tryRun("git", …)`, `run("git", …)`) called the identical way — the
+ * (`tryRun("git", …)`, `run("git", …)`) called the identical way, or a wrapper
+ * whose first argument is a string literal and whose second is `"git"`
+ * (`pull.mjs`'s `this.exec("collision", "git", …)`) — the
  * spelling every one of plugin/scripts/'s git callers actually uses, measured
  * against all of plugin/scripts/ (see this file's own final test). Comments are
  * stripped first (`stripComments`), the same instrument
@@ -84,7 +86,7 @@ const read = (f) => readFileSync(join(DIR, f), "utf8");
  * The broader match still finds that file, through the definition line, which
  * is all file-level discovery needs.
  */
-const GIT_CALL_MJS = /\b\w+\(\s*(?:"git"|'git')/;
+const GIT_CALL_MJS = /\b\w+\(\s*(?:(?:"[^"]*"|'[^']*')\s*,\s*)?(?:"git"|'git')/;
 
 // Joined back into one string before testing, not tested one physical line
 // at a time: a git-invoking call formatted across physical lines (mirrors
@@ -277,6 +279,18 @@ const COVERED_MJS = {
   // does not change what any step reads or runs". Its other git call is
   // `fleetFile()`'s, counted under fleet-dir.mjs.
   "phase0.mjs": 2,
+  // ONE scrubbed env, in `spawn()`, behind every child the script starts: its
+  // own git calls (the subject read for a close, the collision scan's worktree
+  // and branch listings and branch diffs, each spelled `this.exec(<step>,
+  // "git", "git", …)`), the `gh` reads and writes, and the steps it runs as
+  // scripts of this directory. An ambient GIT_DIR would answer the subject
+  // read and the scan for another repository, and an ambient GH_REPO would
+  // read and relabel another repository's ticket. Measured in pull.test.mjs,
+  // "an ambient GIT_DIR or GH_REPO naming another repository does not change
+  // what any step reads or runs". Its main-checkout probe is
+  // `requireMainCheckout()`'s, counted under main-checkout.mjs, and its other
+  // git call is `fleetFile()`'s, counted under fleet-dir.mjs.
+  "pull.mjs": 1,
   // ONE scrubbed env, in `run()`, behind every child the script starts: its own
   // git calls (the branch probes, the switch, the commit, the push), the `gh pr
   // create`, which also blanks GH_REPO, and the steps it runs as scripts of

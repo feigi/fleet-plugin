@@ -133,11 +133,11 @@
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readFileSync, readlinkSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isCLI } from "./is-cli.mjs";
 import { makeDie, defineFlags } from "./arg.mjs";
-import { WorkspaceProbeFailed, gitEnv, mainCheckoutDirFromGitCommonDir, workspaceDirFromGitCommonDir } from "./git-env.mjs";
+import { WorkspaceProbeFailed, gitEnv, mainCheckoutDirFromGitCommonDir, realpathOr, workspaceDirFromGitCommonDir } from "./git-env.mjs";
 import { isPlainFile, isRunRecord } from "./run-records.mjs";
 
 export const BASELINE_FILE = "main-checkout.sha";
@@ -203,11 +203,6 @@ export function resolveMainCheckout(cwd = process.cwd(), env = process.env) {
 /** The baseline's path: under the `.fleet/` of `workspace`, never of the work tree. */
 export const baselinePath = (workspace) => join(workspace, ".fleet", BASELINE_FILE);
 
-// The realpath of `path`, or `path` itself when it does not resolve.
-function realOr(path) {
-  try { return realpathSync(path); } catch { return path; }
-}
-
 /**
  * The entry guard of a command that runs from the main checkout (phase 0, the
  * Pull): `{ok, root, workspace}` when `cwd` is inside the main checkout's work
@@ -226,7 +221,7 @@ export function requireMainCheckout(cwd = process.cwd(), env = process.env) {
   if (!top.ok) return refuse(null);
   const [inside, toplevel] = top.stdout.trim().split("\n");
   if (inside !== "true") return refuse(`${cwd} (inside a git directory)`);
-  return realOr(toplevel) === realOr(where.root) ? where : refuse(toplevel);
+  return realpathOr(toplevel) === realpathOr(where.root) ? where : refuse(toplevel);
 }
 
 // A content hash of one path porcelain named, relative to `root`. Gone is an

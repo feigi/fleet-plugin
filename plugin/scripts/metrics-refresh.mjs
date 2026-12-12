@@ -417,7 +417,8 @@ function main() {
   F.stray();
   let dirs;
   if (F.arg("repo") !== null) {
-    dirs = { workspace: resolve(F.arg("repo")), tree: resolve(F.arg("repo")) };
+    const repo = resolve(F.arg("repo"));
+    dirs = { workspace: repo, tree: repo };
   } else {
     const main = resolveMainCheckout();
     if (!main.ok) die(`cannot find the main checkout: ${main.why} — pass --repo <dir>`);

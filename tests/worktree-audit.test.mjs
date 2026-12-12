@@ -599,6 +599,22 @@ test("a worktree whose .git file is gone is unknown, never clean", (t) => {
   assert.match(stderr, /UNREADABLE: .*no \.git linkage/);
 });
 
+test("a worktree whose .git file is gone and which holds a file named HEAD is unknown, not taken for the main checkout", (t) => {
+  // A submodule's main entry is a git dir holding HEAD and no .git, so a
+  // HEAD file alone must not pass for one: `git -C` from this worktree walks
+  // up to the enclosing checkout and would answer for it.
+  const w = repo(t);
+  const wt = addWorktree(w, "fix/9-x");
+  writeFileSync(join(wt, "HEAD"), "a tracked file that happens to be named HEAD\n");
+  rmSync(join(wt, ".git"));
+
+  const { code, json, stderr } = runAudit(w);
+  assert.equal(code, 0);
+  const e = entryFor(json, wt);
+  assert.deepEqual(e, { worktree: wt, branch: "fix/9-x", ahead: null, dirty: null, dirtyFiles: [], readable: false });
+  assert.match(stderr, /UNREADABLE: .*no \.git linkage/);
+});
+
 test("a worktree whose .git is an empty directory is unknown, never clean", (t) => {
   // Same leak, different shape: -e is true for a .git DIRECTORY too, so only
   // -f (not -e) tells the two apart.

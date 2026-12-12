@@ -929,12 +929,18 @@ test("in a submodule wt_counts finds a .worktrees pointer whose registration is 
   assert.ok(p.out.includes(`why=worktree pointer ${held}/.git names admin dir ${pointed(held)}, which is missing from the worktree registry ${f.gitDir}/worktrees`), p.out);
 });
 
-test("wt_is_main and wt_main_tree: a submodule's git dir is the main entry and names its work tree; an ordinary checkout is as listed; a bare repository and a linked worktree are no main entry", (t) => {
+test("wt_is_main and wt_main_tree: a submodule's git dir is the main entry and names its work tree; an ordinary checkout is as listed; a bare repository, a linked worktree and a linked worktree that lost its .git but holds a HEAD file are no main entry", (t) => {
   const sub = submodule(t);
   const ordinary = repo(t);
   const linkedWt = linked(ordinary, "side");
   const bare = join(ordinary.root, "bare.git");
   execFileSync("git", ["-c", "init.defaultBranch=main", "init", "-q", "--bare", bare], { env: ENV });
+  // Inside the ordinary checkout's work tree, so `git -C` from it walks up to
+  // that checkout and answers `--show-toplevel` for it.
+  const unlinked = join(ordinary.w, ".worktrees", "7-x");
+  git(ordinary.w, "worktree", "add", "-q", "-b", "7-x", unlinked, "main");
+  rmSync(join(unlinked, ".git"));
+  writeFileSync(join(unlinked, "HEAD"), "a tracked file that happens to be named HEAD\n");
   const body = `if wt_is_main "$1"; then echo "main=yes"; else echo "main=no"; fi
 printf 'tree=%s\\n' "$(wt_main_tree "$1")"`;
   for (const [what, path, main, tree] of [
@@ -942,6 +948,7 @@ printf 'tree=%s\\n' "$(wt_main_tree "$1")"`;
     ["an ordinary checkout", ordinary.w, "yes", ordinary.w],
     ["a linked worktree", linkedWt, "no", linkedWt],
     ["a bare repository", bare, "no", bare],
+    ["a linked worktree that lost its .git but holds a HEAD file", unlinked, "no", unlinked],
   ]) {
     const p = probe(ordinary.w, body, path);
     assert.equal(p.out, `main=${main}\ntree=${tree}\n`, `${what}: ${p.out}${p.err}`);
