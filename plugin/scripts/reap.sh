@@ -1499,7 +1499,7 @@ for b in $gone_branches $nu_branches; do
       # guard printed a false cause,
       # and dropping it entirely leaves the dry run promising a reap that can
       # never happen.
-      if [ -d "$wt/.git" ] && [ -f "$wt/.git/HEAD" ]; then
+      if wt_is_main "$wt"; then
         keep "$b" "worktree $wt is the main checkout — cannot remove it or delete the branch checked out in it"
         continue
       fi
@@ -1966,7 +1966,7 @@ else
     # both operands are false for a path that does not exist. Still ahead of the
     # linkage test for the reason the branch sweep records: that test would
     # otherwise call the main checkout's `.git` DIRECTORY a broken linkage.
-    if [ -d "$wt/.git" ] && [ -f "$wt/.git/HEAD" ]; then
+    if wt_is_main "$wt"; then
       keep "" "worktree $wt is the main checkout — cannot remove it"
       continue
     fi

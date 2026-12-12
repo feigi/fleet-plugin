@@ -17,6 +17,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { IDLE_MS, NOT_ESTABLISHED, REDERIVE, isIdle, liveHolds, rowTickets } from "../plugin/scripts/evict.mjs";
 import { EVICTED, RESTORED, restoreCommand } from "../plugin/scripts/evict-mark.mjs";
+import { submodule } from "./support/git-layouts.mjs";
 
 const SCRIPT = fileURLToPath(new URL("../plugin/scripts/evict.mjs", import.meta.url));
 const CLAIM = fileURLToPath(new URL("../plugin/scripts/claim-ticket.sh", import.meta.url));
@@ -202,6 +203,34 @@ test("dry run: an idle clean claim tree is evicted and nothing on disk changes; 
   assert.equal(reasonOf(kept, otherBranch), "not a claim tree: it is on feature/seventeen, not implementer/17-impl-17");
   assert.equal(reasonOf(kept, otherName), "not a claim tree: its directory is not named <N>-impl-<N>[-x]");
   assert.deepEqual(paths(kept), [fresh, dirty, rebase, cwd, markedBare, bare, otherBranch, otherName, impl, review, fix, finisher, retry].sort());
+});
+
+test("in a submodule the sweep reads .worktrees/ in the work tree and the ledger in the git dir's .fleet/: an idle clean claim tree is evicted, a fresh one kept", (t) => {
+  const layout = submodule(t);
+  writeFileSync(join(layout.main, ".gitignore"), "node_modules/\n.fleet/\n");
+  git(layout.main, ["add", ".gitignore"]);
+  git(layout.main, ["commit", "-q", "-m", "ignore deps"]);
+  const claim = (n, days) => {
+    const wt = join(layout.main, ".worktrees", `${n}-impl-${n}`);
+    git(layout.main, ["worktree", "add", "-q", "-b", `implementer/${n}-impl-${n}`, wt, "main"], { GIT_COMMITTER_DATE: ago(days) });
+    mkdirSync(join(wt, "node_modules", "pkg"), { recursive: true });
+    writeFileSync(join(wt, "node_modules", "pkg", "index.js"), "x");
+    return wt;
+  };
+  const idle = claim(10, 8);
+  const fresh = claim(11, 1);
+  mkdirSync(join(layout.gitDir, ".fleet"));
+  writeFileSync(join(layout.gitDir, ".fleet", "ledger.md"), "# Fleet run ledger\n\n## Rows\n\n## Dispatched\n\n## Filed\n\n## Ruled\n\n");
+
+  for (const cwd of [layout.main, fresh]) {
+    const r = spawnSync(process.execPath, [SCRIPT], { cwd, encoding: "utf8", env: ENV });
+    assert.equal(r.status, 0, r.stderr);
+    const json = JSON.parse(r.stdout);
+    assert.equal(json.ledger, join(layout.gitDir, ".fleet", "ledger.md"));
+    assert.deepEqual(paths(json.evicted), [idle], cwd);
+    assert.deepEqual(json.evicted[0].ignored, ["node_modules/"]);
+    assert.match(reasonOf(json.kept, fresh), /^(HEAD last moved .*, within 7 days|this script's own cwd is inside it)$/, cwd);
+  }
 });
 
 test("a live fix-pr-<M> on a fold-in row closing #N keeps tree N alone", (t) => {

@@ -16,6 +16,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, re
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tempDir } from "./support/temp-dir.mjs";
+import { submodule, submoduleWorktree } from "./support/git-layouts.mjs";
 import { writeExecStub } from "./support/exec-stub.mjs";
 import { ref, prUrl } from "./support/queue-gh.mjs";
 import { IN_FLIGHT_DEFAULT, STEP_NAMES } from "../plugin/scripts/phase0-receipt.mjs";
@@ -81,7 +82,7 @@ export function drive(name, args) {
 // What \`ledger.mjs rotate\` leaves behind that phase 0 reads: the controller
 // record, with the \`at\` the case chose.
 export function rotate() {
-  const fleet = join(process.cwd(), ".fleet");
+  const fleet = process.env.PH0_FLEET ?? join(process.cwd(), ".fleet");
   log("rotate", { args: ["rotate"], sawReceipt: existsSync(join(fleet, "phase0.json")) });
   const c = control("rotate");
   process.stderr.write(c.err ?? "");
@@ -184,22 +185,24 @@ const wait = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0
 
 // A main checkout cloned from a bare origin, a home directory of its own (the
 // scratch root lands under it), a session directory and the control files.
-function fixture({ spec = false } = {}) {
-  const dir = realpathSync(tempDir("phase0-"));
+function fixture({ spec = false, layout = null } = {}) {
+  const dir = layout === null ? realpathSync(tempDir("phase0-")) : layout.root;
   const origin = join(dir, "origin.git");
-  const repo = join(dir, "repo");
+  const repo = layout === null ? join(dir, "repo") : layout.main;
   const home = join(dir, "home");
   const stubs = join(dir, "stubs");
   const bin = join(dir, "bin");
   const session = join(dir, "session");
   for (const d of [home, stubs, bin, session]) mkdirSync(d);
   writeFileSync(`${session}.jsonl`, "");
-  git(dir, "init", "-q", "--bare", "-b", "main", origin);
-  git(dir, "clone", "-q", origin, repo);
-  writeFileSync(join(repo, "README"), "x\n");
-  git(repo, "add", "README");
-  git(repo, "commit", "-q", "-m", "root");
-  git(repo, "push", "-q", "-u", "origin", "main");
+  if (layout === null) {
+    git(dir, "init", "-q", "--bare", "-b", "main", origin);
+    git(dir, "clone", "-q", origin, repo);
+    writeFileSync(join(repo, "README"), "x\n");
+    git(repo, "add", "README");
+    git(repo, "commit", "-q", "-m", "root");
+    git(repo, "push", "-q", "-u", "origin", "main");
+  }
   writeExecStub(join(bin, "gh"), GH_STUB);
   writeExecStub(join(bin, "omp"), OMP_STUB);
   // What `omp config get task.maxRecursionDepth --json` answers: 2, the least the fleet runs at.
@@ -217,10 +220,10 @@ function fixture({ spec = false } = {}) {
   }
   const procTable = join(dir, "proc-table.json");
   writeFileSync(procTable, JSON.stringify(REAL_TABLE));
-  const fleet = join(repo, ".fleet");
+  const fleet = join(layout === null ? repo : layout.gitDir, ".fleet");
   const receiptPath = join(fleet, "phase0.json");
   const f = {
-    dir, repo, home, stubs, session, origin, procTable,
+    dir, repo, fleet, home, stubs, session, origin, procTable,
     control: (name, value) => writeFileSync(join(stubs, `${name}.json`), JSON.stringify(value)),
     // The value the omp stub answers for `task.maxRecursionDepth`; `null` writes no answer, so the read fails.
     recursionDepth: (value) => {
@@ -266,7 +269,7 @@ function fixture({ spec = false } = {}) {
       }
       const r = spawnSync(process.execPath, [script, ...(args ?? ["--session", session])], {
         cwd, encoding: "utf8",
-        env: { ...GIT_ENV, HOME: home, PATH: `${bin}:${process.env.PATH}`, PH0_STUBS: stubs, FLEET_PROC_TABLE: procTable, ...pin, ...env },
+        env: { ...GIT_ENV, HOME: home, PATH: `${bin}:${process.env.PATH}`, PH0_STUBS: stubs, PH0_FLEET: fleet, FLEET_PROC_TABLE: procTable, ...pin, ...env },
       });
       const out = r.stdout.split("\n").filter(Boolean);
       return { status: r.status, out, err: r.stderr, stdout: r.stdout };
@@ -362,6 +365,52 @@ test("catch-up: a run that never closed out has its ledger archive, receipt and 
   assert.ok(ghCalls.some((l) => l.startsWith(`pr create --head ${branch} --title Run records: phase 0 catch-up `)), ghCalls.join("\n"));
   const order = f.order().filter((n) => n !== "board");
   assert.deepEqual(order.slice(order.indexOf("rotate"), order.indexOf("rotate") + 3), ["rotate", "gh", "reclaim-scratch"], "the catch-up opens its PR after the rotation and before the reclaim");
+});
+
+test("a submodule: every step runs in the work tree, the catch-up commits its records there, and the run's files stay in the git dir's .fleet/", (t) => {
+  const layout = submodule(t);
+  const f = fixture({ spec: true, layout });
+  const stamp = "2026-11-01T172207Z";
+  mkdirSync(f.fleet, { recursive: true });
+  writeFileSync(join(f.fleet, `ledger.${stamp}.md`), "# Fleet run ledger\n");
+  writeFileSync(join(f.fleet, `phase0.${stamp}.json`), `${JSON.stringify({ run: null, session: "s", pluginVersion: "3.136.9", steps: {} })}\n`);
+  writeFileSync(join(f.fleet, "instruments.sha"), `${"a".repeat(64)}\nroot=/install\nversion=3.136.10\n`);
+  const r = f.run(null, { env: IDENTITY });
+  assert.equal(r.status, 0, r.err + r.stdout);
+  const receipt = f.receipt();
+  assert.deepEqual(statuses(receipt), allOk);
+  assert.equal(f.receiptPath, join(layout.gitDir, ".fleet", "phase0.json"));
+  assert.equal(readFileSync(f.receiptPath, "utf8").includes('"steps"'), true, "the receipt is in the workspace");
+  for (const call of ["main-checkout", "label-map", "ci-workflows", "preflight", "ruleset", "tier-roles", "metrics-refresh", "reclaim-scratch", "evict", "stranded", "shortlist"]) {
+    assert.equal(f.calls(call)[0].cwd, f.repo, `${call} runs in the work tree`);
+  }
+  assert.equal(receipt.steps.ruleset.output.includes("no ruleset spec"), false, "the ruleset spec is read from the work tree");
+  const branch = /PR \S+ opened on (chore\/run-records-\d{8})$/m.exec(receipt.steps["catch-up"].output)?.[1];
+  assert.ok(branch, receipt.steps["catch-up"].output);
+  assert.deepEqual(git(f.repo, "show", "--name-only", "--format=", branch).split("\n").sort(), [
+    `docs/metrics/runs/${stamp}/ledger.md`,
+    `docs/metrics/runs/${stamp}/phase0.json`,
+    `docs/metrics/runs/${stamp}/plugin-version`,
+  ]);
+  assert.equal(existsSync(join(layout.gitDir, "docs")), false, "no record lands in the git dir");
+  assert.equal(existsSync(join(f.repo, ".fleet")), false, "nothing of the run's lands under the work tree");
+  assert.equal(git(f.repo, "branch", "--show-current"), "main");
+});
+
+test("a submodule: a linked worktree of it, a subdirectory of that and a git dir refuse; a subdirectory of the work tree does not", (t) => {
+  const layout = submoduleWorktree(t);
+  const f = fixture({ layout });
+  mkdirSync(join(layout.cwd, "docs"));
+  for (const [what, cwd] of [["the linked worktree", layout.cwd], ["its subdirectory", join(layout.cwd, "docs")], ["the git dir", layout.gitDir], ["the linked worktree's admin dir", join(layout.gitDir, "worktrees", "sm-wt")]]) {
+    const r = f.run(null, { cwd });
+    assert.equal(r.status, 2, `${what}: ${r.stdout}${r.err}`);
+    assert.ok(r.err.includes(`run this from the main checkout ${f.repo}`), `${what}: ${r.err}`);
+  }
+  assert.deepEqual(f.order(), []);
+  mkdirSync(join(f.repo, "docs"));
+  const inside = f.run(null, { cwd: join(f.repo, "docs") });
+  assert.equal(inside.status, 0, inside.err + inside.stdout);
+  assert.equal(f.calls("main-checkout")[0].cwd, f.repo, "from a subdirectory the steps still run at the work tree's top");
 });
 
 // The identity a committing catch-up needs: a CI runner has none.

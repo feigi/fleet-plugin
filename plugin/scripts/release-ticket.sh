@@ -362,12 +362,15 @@ if [ "$main_branch" = "refs/heads/$branch" ]; then
     *) wt= ;;
   esac
 fi
-# The main checkout's path, and the anchor the orphan probe below reconstructs a
+# The main checkout's work tree, and the anchor the orphan probe below reconstructs a
 # claim's directory from. Off git's own listing rather than $PWD: this script is
 # routinely run from inside a member's worktree, where a cwd-relative
-# ".worktrees/..." names nothing.
+# ".worktrees/..." names nothing. The listing's first record is the work tree's
+# path, except in a submodule, where it is the git dir: `wt_main_tree` names the
+# work tree `.worktrees/` is in.
 main_wt=$(printf '%s\n' "$wt_list" | awk '/^worktree /{print substr($0,10); exit}') ||
   die "could not read the main checkout's path from git's listing for #$issue"
+main_wt=$(wt_main_tree "$main_wt")
 
 # claim-ticket.sh creates the worktree on this branch, but it does not stay
 # there: an interrupted rebase leaves it detached, and a member can switch it.

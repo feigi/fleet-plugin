@@ -21,6 +21,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { submodule } from "./support/git-layouts.mjs";
 
 const LIB = fileURLToPath(new URL("../plugin/scripts/worktree.sh", import.meta.url));
 
@@ -912,4 +913,37 @@ test("wt_occupied answers for anything standing at the path, a dangling symlink 
   assert.equal(probe(r.w, body, dangling).out.trim(), "occupied");
   assert.equal(probe(r.w, body, r.w).out.trim(), "occupied");
   assert.equal(probe(r.w, body, join(r.root, "absent")).out.trim(), "free");
+});
+
+// --- a submodule: git lists its main checkout by its GIT DIR, and `.worktrees/` is in its work tree
+
+test("in a submodule wt_counts finds a .worktrees pointer whose registration is gone, in the work tree, and agrees over a registered one", (t) => {
+  const f = submodule(t);
+  const held = join(f.main, ".worktrees", "1-held");
+  git(f.main, "worktree", "add", "-q", "-b", "1-held", held, "main");
+  const agrees = probe(f.main, COUNTS);
+  assert.match(agrees.out, /^rc=0$/m, `a registered worktree under .worktrees is no refusal: ${agrees.out}`);
+  rmSync(join(f.gitDir, "worktrees"), { recursive: true, force: true });
+  const p = probe(f.main, COUNTS);
+  assert.match(p.out, /^rc=1$/m, p.out);
+  assert.ok(p.out.includes(`why=worktree pointer ${held}/.git names admin dir ${pointed(held)}, which is missing from the worktree registry ${f.gitDir}/worktrees`), p.out);
+});
+
+test("wt_is_main and wt_main_tree: a submodule's git dir is the main entry and names its work tree; an ordinary checkout is as listed; a bare repository and a linked worktree are no main entry", (t) => {
+  const sub = submodule(t);
+  const ordinary = repo(t);
+  const linkedWt = linked(ordinary, "side");
+  const bare = join(ordinary.root, "bare.git");
+  execFileSync("git", ["-c", "init.defaultBranch=main", "init", "-q", "--bare", bare], { env: ENV });
+  const body = `if wt_is_main "$1"; then echo "main=yes"; else echo "main=no"; fi
+printf 'tree=%s\\n' "$(wt_main_tree "$1")"`;
+  for (const [what, path, main, tree] of [
+    ["a submodule's git dir", sub.gitDir, "yes", sub.main],
+    ["an ordinary checkout", ordinary.w, "yes", ordinary.w],
+    ["a linked worktree", linkedWt, "no", linkedWt],
+    ["a bare repository", bare, "no", bare],
+  ]) {
+    const p = probe(ordinary.w, body, path);
+    assert.equal(p.out, `main=${main}\ntree=${tree}\n`, `${what}: ${p.out}${p.err}`);
+  }
 });

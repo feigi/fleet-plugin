@@ -15,11 +15,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeExecStub } from "./support/exec-stub.mjs";
+import { submodule, submoduleWorktree } from "./support/git-layouts.mjs";
 import { seedLabelMap } from "./support/label-map-seed.mjs";
 
 const SCRIPT = fileURLToPath(new URL("../plugin/scripts/stranded.mjs", import.meta.url));
@@ -79,24 +80,28 @@ const commitIn = (f, name) => git(wt(f, name), "-c", "user.name=t", "-c", "user.
 // A main checkout with one commit, a worktree per claim it names under
 // `.worktrees/`, and the heartbeat file holding `controller` (omitted when
 // null, the raw `heartbeat` text when given).
-function fixture(t, { controller = null, heartbeat, worktrees = [], labelMap } = {}) {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "stranded-")));
+function fixture(t, { controller = null, heartbeat, worktrees = [], labelMap, layout = null } = {}) {
+  const dir = layout === null ? realpathSync(mkdtempSync(join(tmpdir(), "stranded-"))) : layout.root;
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const repo = join(dir, "repo");
-  mkdirSync(repo);
-  git(repo, "init", "-q", "-b", "main");
-  git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "root");
-  // release-ticket.sh's dry run measures a claim against origin/main.
-  const origin = join(dir, "origin.git");
-  git(dir, "init", "-q", "--bare", "-b", "main", origin);
-  git(repo, "remote", "add", "origin", origin);
-  git(repo, "push", "-q", "origin", "main");
+  const repo = layout === null ? join(dir, "repo") : layout.main;
+  // The run's files: the checkout's own `.fleet/`, or a submodule's git dir's.
+  const workspace = layout === null ? repo : layout.gitDir;
+  if (layout === null) {
+    mkdirSync(repo);
+    git(repo, "init", "-q", "-b", "main");
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "root");
+    // release-ticket.sh's dry run measures a claim against origin/main.
+    const origin = join(dir, "origin.git");
+    git(dir, "init", "-q", "--bare", "-b", "main", origin);
+    git(repo, "remote", "add", "origin", origin);
+    git(repo, "push", "-q", "origin", "main");
+  }
   for (const name of worktrees) git(repo, "worktree", "add", "-q", "-b", `implementer/${name}`, join(repo, ".worktrees", name));
-  mkdirSync(join(repo, ".fleet"), { recursive: true });
+  mkdirSync(join(workspace, ".fleet"), { recursive: true });
   // stranded.mjs and release-ticket.sh read the in-progress string from the
   // Label map: the identity map unless the case remaps it, none for `null`.
   if (labelMap !== null) seedLabelMap(repo, labelMap);
-  const beatFile = join(repo, ".fleet", "heartbeat.json");
+  const beatFile = join(workspace, ".fleet", "heartbeat.json");
   if (heartbeat !== undefined) writeFileSync(beatFile, heartbeat);
   else if (controller !== null) writeFileSync(beatFile, JSON.stringify({ quiet: 0, digest: "", controller }));
   const bin = join(dir, "bin");
@@ -125,7 +130,7 @@ function fixture(t, { controller = null, heartbeat, worktrees = [], labelMap } =
     r.out = r.status === 0 ? JSON.parse(r.stdout) : null;
     return r;
   };
-  return { dir, repo, run };
+  return { dir, repo, workspace, run };
 }
 
 const wt = (f, name) => join(f.repo, ".worktrees", name);
@@ -143,6 +148,30 @@ test("prior dead + an in-progress issue with no PR + its worktree in this checko
   const inside = f.run({ issues: [issue(12)], cwd: wt(f, "12-impl-12") });
   assert.equal(inside.status, 0, inside.stderr);
   assert.deepEqual(inside.out, r.out);
+});
+
+test("in a submodule a claim's worktree under the work tree's .worktrees/ is found, from the work tree or a linked worktree of it, and no .fleet/ is made there", (t) => {
+  const layout = submoduleWorktree(t);
+  const f = fixture(t, { controller: RECORD("dead"), worktrees: ["12-impl-12"], layout });
+  const expected = {
+    prior: "dead",
+    claims: [{ n: 12, t: "ticket 12", action: "resume", worktree: wt(f, "12-impl-12"), branch: "implementer/12-impl-12", why: "its worktree is in this checkout" }],
+    carried: [],
+  };
+  for (const cwd of [f.repo, layout.cwd, wt(f, "12-impl-12")]) {
+    const r = f.run({ issues: [issue(12)], cwd });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(r.out, expected, cwd);
+  }
+  assert.equal(existsSync(join(f.repo, ".fleet")), false, "the claims' files are the workspace's");
+});
+
+test("in a submodule an unlabelled claim on the disk is reported with its release dry run, which looks under the work tree", (t) => {
+  const f = fixture(t, { controller: RECORD("dead"), worktrees: ["12-impl-12"], layout: submodule(t) });
+  const r = f.run({ issues: [], views: { 12: view(12) } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.out.claims.map((c) => [c.n, c.action, c.worktree]), [[12, "report", wt(f, "12-impl-12")]]);
+  assert.match(r.out.claims[0].why, /release-ticket\.sh finds nothing in the way of releasing the claim/);
 });
 
 test("the classification reads prior, never the record: a record naming a live ancestor with prior dead still resumes", (t) => {

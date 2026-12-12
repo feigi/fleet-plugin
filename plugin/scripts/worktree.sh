@@ -630,6 +630,31 @@ EOF
 # 2.50.1).
 wt_occupied() { [ -e "$1" ] || [ -L "$1" ]; }
 
+# Is `$1`, a path `git worktree list` printed, the MAIN checkout's entry? An
+# ordinary checkout is listed by its work tree, whose `.git` is a DIRECTORY
+# holding `HEAD`. A submodule is listed by its GIT DIR, `<super>/.git/modules/<name>`,
+# which holds `HEAD` itself, has no `.git` inside it, and declares where its work
+# tree is (`core.worktree`), so git answers `--show-toplevel` from inside it; a
+# bare repository holds `HEAD` too and answers none, so it is not the main
+# checkout of a work tree and stays what it was. A linked worktree has a `.git`
+# FILE and is neither.
+wt_is_main() {
+  { [ -d "$1/.git" ] && [ -f "$1/.git/HEAD" ]; } && return 0
+  [ ! -e "$1/.git" ] && [ -f "$1/HEAD" ] && git -C "$1" rev-parse --show-toplevel >/dev/null 2>&1
+}
+
+# The main checkout's WORK TREE, printed, given the path its listing entry
+# spells (`$1`): the work tree git names from inside the entry when it is a
+# submodule's git dir (`wt_is_main`), where `.worktrees/` lives, and `$1`
+# unchanged, spelled as git listed it, for anything else.
+wt_main_tree() {
+  if [ ! -e "$1/.git" ] && [ -f "$1/HEAD" ] && wt_mt_top=$(git -C "$1" rev-parse --show-toplevel 2>/dev/null) && [ -n "$wt_mt_top" ]; then
+    printf '%s\n' "$wt_mt_top"
+  else
+    printf '%s\n' "$1"
+  fi
+}
+
 # Resolve the worktree registry, `<git-common-dir>/worktrees`, into `$wt_root`
 # once per run — the git dir does not move under a running script. 1 with
 # `$wt_why` when git cannot name the common directory.
@@ -845,6 +870,7 @@ wt_count_pointers() {
     wt_why="the main checkout's path carries a newline, so its .worktrees directory cannot be named"
     return 1
   fi
+  wt_cp_main=$(wt_main_tree "$wt_cp_main")
   wt_cp_dir=$wt_cp_main/.worktrees
   [ -d "$wt_cp_dir" ] && [ -r "$wt_cp_dir" ] && [ -x "$wt_cp_dir" ] || return 0
   for wt_cp_wt in "$wt_cp_dir"/*; do

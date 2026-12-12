@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeExecStub } from "./support/exec-stub.mjs";
+import { submodule } from "./support/git-layouts.mjs";
 
 const SCRIPT = fileURLToPath(new URL("../plugin/scripts/worktree-audit.sh", import.meta.url));
 
@@ -131,6 +132,19 @@ test("a clean readable worktree ahead of base is reported with real counts", (t)
   const e = entryFor(json, wt);
   assert.deepEqual(e, { worktree: wt, branch: "fix/9-x", ahead: 1, dirty: 0, dirtyFiles: [], readable: true });
   assert.doesNotMatch(stderr, /UNREADABLE|MISSING/);
+});
+
+test("in a submodule the main entry git lists by its git dir is audited as the main checkout, not called a broken linkage", (t) => {
+  const f = submodule(t);
+  const wt = addWorktree(f.main, "fix/9-x");
+  commit(wt, "work");
+
+  const { code, json, stderr } = runAudit(f.main);
+  assert.equal(code, 0);
+  assert.deepEqual(entryFor(json, wt), { worktree: wt, branch: "fix/9-x", ahead: 1, dirty: 0, dirtyFiles: [], readable: true });
+  const main = entryFor(json, f.gitDir);
+  assert.equal(main.readable, true, JSON.stringify(main));
+  assert.doesNotMatch(stderr, /no \.git linkage/);
 });
 
 // A stopped rebase or bisect DETACHES HEAD, so `git worktree list` gives the
