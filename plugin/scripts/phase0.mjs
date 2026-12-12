@@ -131,8 +131,9 @@
 //                 `<commit>` the one `origin/main` resolves to — unless
 //                 `.fleet/recipe-ondemand-attempt` already holds that commit,
 //                 the mark a failed migration derivation leaves, which is ok
-//                 with a note. Any other answer is ok: a failed read of advice
-//                 is a note, never a refusal.
+//                 with a note, as is a mark that cannot be read. Any other
+//                 answer is ok: a failed read of advice is a note, never a
+//                 refusal.
 //   fold-in       every Owned PR (owned-pr.mjs: open, not a draft, authored by
 //                 the login `gh api user` answers to) that no carried ledger
 //                 row names gets a `#<pr>` row from `ledger.mjs row`, closing an
@@ -581,7 +582,13 @@ function recipe({ cwd, fleetDir }) {
   const at = run("git", ["rev-parse", "--verify", "origin/main^{commit}"], { cwd });
   if (at.status !== 0) return refusal("git rev-parse --verify origin/main^{commit} failed:", at);
   const mark = join(fleetDir, ONDEMAND_ATTEMPT);
-  if (existsSync(mark) && trimmed(readFileSync(mark, "utf8")) === at.stdout) {
+  let tried = null;
+  try {
+    tried = trimmed(readFileSync(mark, "utf8"));
+  } catch (e) {
+    if (e.code !== "ENOENT") return ok(withText(`${output}\nonDemand inventory not derived: cannot read ${mark} (${e.code ?? e.message}) — it is advice, so the run goes on without it`, { text: read.stderr }));
+  }
+  if (tried === at.stdout) {
     return ok(withText(`${output}\nonDemand inventory not derived: the migration derivation already failed at origin/main ${at.stdout} (${mark}); a moved origin/main allows another attempt`, { text: read.stderr }));
   }
   return { status: "pending", output: withText(`${output}\nonDemand reads null: the cache predates the inventory, so it gets one migration derivation for origin/main ${at.stdout}`, { text: read.stderr }) + `\nNEED derive-recipe-ondemand ${at.stdout}` };

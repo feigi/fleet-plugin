@@ -46,6 +46,9 @@ const git = (cwd, ...args) => {
   return r.stdout.trim();
 };
 
+// The real git, for a stub on the fixture's PATH that fails one call and hands every other on.
+const REAL_GIT = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
+
 // What every stub is: log the call, then answer from `<name>.json` in the
 // case's control directory — `{exit, out, err}`, or `by[<args>]` for a script
 // whose answer turns on its arguments, keyed by the whole argv joined, else by
@@ -657,6 +660,10 @@ const REFUSALS = [
   ["metrics", (f) => f.control("metrics-refresh", { exit: 2, err: "metrics-refresh: usage" }), /metrics-refresh: usage/],
   ["rotate", (f) => f.control("rotate", { exit: 2, err: "refusing to rotate: the controller that owns it is alive" }), /the controller that owns it is alive/],
   ["recipe", (f) => f.control("derive-testcmd", { by: { ". install --at origin/main": { exit: 3, err: "derive-testcmd: no node" }, ". test --at origin/main": {} } }), /derive-testcmd: no node/],
+  ["recipe", (f) => {
+    f.control("derive-testcmd", { by: { ". onDemand": { out: "null\n" } } });
+    writeExecStub(join(f.dir, "bin", "git"), `#!/bin/sh\nif [ "$*" = "rev-parse --verify origin/main^{commit}" ]; then echo "fatal: Needed a single revision" >&2; exit 128; fi\nexec "${REAL_GIT}" "$@"\n`);
+  }, /git rev-parse --verify origin\/main\^\{commit\} failed: exit 128\nfatal: Needed a single revision/],
   ["fold-in", (f) => writeFileSync(join(f.stubs, "gh.fail"), ""), /gh pr list failed: exit 1\ngh boom/],
   ["stranded", (f) => f.control("stranded", { exit: 2, err: "stranded: gh issue list failed" }), /stranded: gh issue list failed/],
   ["shortlist", (f) => f.control("shortlist", { exit: 2, err: "shortlist: the scan did not answer" }), /shortlist: the scan did not answer/],
@@ -1092,6 +1099,18 @@ test("recipe: a mark left at another commit is no skip, and a failed onDemand re
   assert.equal(r.status, 0, r.stdout + r.err);
   assert.deepEqual(statuses(g.receipt()), allOk);
   assert.match(g.receipt().steps.recipe.output, /onDemand inventory not read: derive-testcmd\.sh \. onDemand exit 3 — it is advice, so the run goes on without it\nderive-testcmd: no node/);
+});
+
+test("recipe: an attempt mark that cannot be read is a note on an ok step, never a refusal (#4610)", () => {
+  const f = fixture();
+  const mark = join(f.repo, ".fleet", "recipe-ondemand-attempt");
+  mkdirSync(mark, { recursive: true });
+  f.control("derive-testcmd", { by: { ". onDemand": { out: "null\n" } } });
+  const r = f.run();
+  assert.equal(r.status, 0, r.stdout + r.err);
+  assert.deepEqual(statuses(f.receipt()), allOk);
+  assert.ok(f.receipt().steps.recipe.output.includes(`onDemand inventory not derived: cannot read ${mark} (EISDIR) — it is advice, so the run goes on without it`), f.receipt().steps.recipe.output);
+  assert.equal(r.out.some((l) => l.startsWith("NEED ")), false);
 });
 
 // The question payload `label-map.mjs ensure` prints on exit 3 (D6's shape),

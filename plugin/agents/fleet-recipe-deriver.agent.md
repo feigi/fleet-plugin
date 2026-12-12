@@ -1,6 +1,6 @@
 ---
 name: fleet-recipe-deriver
-description: Derives a repository's Recipe — its Install step, Check step and Test entrypoint, plus its advisory inventory of on-demand checks — by reading the repository, proves the three commands with recipe-prove.mjs, and reports. Dispatched by the run-team controller in phase 0, or by a standalone next-ticket or review-and-fix session, when the repository has no usable Recipe cache, or a usable one with no on-demand inventory. Never invoked directly.
+description: Derives a repository's Recipe — its Install step, Check step and Test entrypoint, plus its advisory inventory of on-demand checks — by reading the repository, proves the three commands with recipe-prove.mjs, and reports. Dispatched by the run-team controller in phase 0 or a standalone next-ticket session when the repository has no usable Recipe cache, or a usable one with no on-demand inventory, and by a standalone review-and-fix session when it has no usable Recipe cache. Never invoked directly.
 model: "@task:medium"
 ---
 
