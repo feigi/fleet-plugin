@@ -5,7 +5,7 @@
 // reads: the deriving agent chooses all three commands by reading the repository,
 // and this script is what turns that choice into a cache, or refuses to.
 //
-//   recipe-prove.mjs <repo> --install <cmd> --check <cmd|true> --test <cmd> --covered <json> --uncovered <json>
+//   recipe-prove.mjs <repo> --install <cmd> --check <cmd|true> --test <cmd> --covered <json> --uncovered <json> --on-demand <json>
 //                    [--count-line <literal> --test-count <n>]
 //                    [--mutate <cmd> --mutation <description>]
 //                    [--check-mutate <cmd> --check-mutation <description>]
@@ -16,6 +16,17 @@
 // neither runs, both non-empty. It is not proven — nothing here can run CI — but
 // required, so a cache never stays silent about a CI step left unrun; it is
 // written as given, as the cache's `uncovered`.
+//
+// `--on-demand` is one JSON array, `[]` when the repository offers no check
+// outside its CI gate: one `{ "command", "what", "when" }` per on-demand check,
+// each a non-empty string and `what` and `when` one line, with an optional
+// `needs` (non-empty when present: the prerequisite, absent when the command
+// needs nothing) and an optional `ciStep`, the name of the `--uncovered` step
+// the command runs, matched as `--covered` and `--uncovered` are, after
+// trimming and collapsing whitespace. An entry with a `ciStep` must carry
+// `needs`: only a step left uncovered for a running service is inventoried.
+// It is advisory and not proven — nothing here runs it — only shape-checked
+// before any command runs, and written as given, as the cache's `onDemand`.
 //
 // `--covered` is one JSON array of `{ "step": <string>, "by": "test" | "check" }`,
 // one per merge-gating CI step that the Test entrypoint or the Check step runs:
@@ -73,7 +84,7 @@
 // On proof, the cache is written atomically to <workspace>/.fleet/recipe.json
 // — <workspace> being the directory workspaceDirFromGitCommonDir() names for the repository,
 // the place derive-testcmd.sh reads it from — and then read back through
-// derive-testcmd.sh for every field, `uncovered` byte for byte as the compact
+// derive-testcmd.sh for every field, `uncovered` and `onDemand` byte for byte as the compact
 // JSON of the list given, the Install step, the Check step and the Test
 // entrypoint against `derivedAt`'s tree (`--at`): the tree the proof ran in,
 // and the one a claim probes, so a main checkout still on an older layout
@@ -110,7 +121,7 @@ import { isDigits } from "./arg.mjs";
 
 const NAME = "recipe-prove";
 const USAGE =
-  "usage: recipe-prove.mjs <repo> --install <cmd> --check <cmd|true> --test <cmd> --covered <json> --uncovered <json> [--count-line <literal> --test-count <n>] [--mutate <cmd> --mutation <description>] [--check-mutate <cmd> --check-mutation <description>]";
+  "usage: recipe-prove.mjs <repo> --install <cmd> --check <cmd|true> --test <cmd> --covered <json> --uncovered <json> --on-demand <json> [--count-line <literal> --test-count <n>] [--mutate <cmd> --mutation <description>] [--check-mutate <cmd> --check-mutation <description>]";
 const READER = join(dirname(fileURLToPath(import.meta.url)), "derive-testcmd.sh");
 
 // Scrubbed once, for every child: an ambient GIT_DIR or GIT_WORK_TREE — set
@@ -163,7 +174,7 @@ const READER_COULD_NOT_RUN = 3;
 function parseArgs(argv) {
   const [repo, ...rest] = argv;
   if (!repo || repo.startsWith("--")) throw cannot(USAGE);
-  const flags = new Set(["--install", "--check", "--test", "--covered", "--uncovered", "--count-line", "--test-count", "--mutate", "--mutation", "--check-mutate", "--check-mutation"]);
+  const flags = new Set(["--install", "--check", "--test", "--covered", "--uncovered", "--on-demand", "--count-line", "--test-count", "--mutate", "--mutation", "--check-mutate", "--check-mutation"]);
   const a = {};
   for (let i = 0; i < rest.length; i += 2) {
     const [flag, value] = [rest[i], rest[i + 1]];
@@ -199,6 +210,8 @@ function parseArgs(argv) {
     if (!a["--check-mutation"].trim()) throw cannot("--check-mutation needs a non-empty description");
   }
   checkCovered(a["--covered"], uncovered, a["--check"]);
+  if (!("--on-demand" in a)) throw cannot(`--on-demand is required: the checks the repository offers outside its CI gate, as one JSON array of { command, what, when } entries, \`[]\` for none — ${USAGE}`);
+  const onDemand = parseOnDemand(a["--on-demand"], uncovered);
   return {
     repo,
     install: a["--install"],
@@ -211,6 +224,7 @@ function parseArgs(argv) {
     checkMutate: a["--check-mutate"],
     checkMutation: a["--check-mutation"],
     uncovered,
+    onDemand,
   };
 }
 
@@ -231,6 +245,33 @@ function parseUncovered(json) {
   list.forEach((u, i) => {
     if (u === null || typeof u !== "object" || Array.isArray(u) || !filled(u.step) || !filled(u.reason)) {
       throw cannot(`--uncovered entry ${i + 1} is not an object with a non-empty \`step\` and \`reason\``);
+    }
+  });
+  return list;
+}
+
+// The shape of the on-demand inventory, which derive-testcmd.sh holds the cache
+// to as well, checked before any command runs for the same reason. Not proven:
+// a check that needs a service or a credential cannot be run here, and the list
+// only ever advises.
+function parseOnDemand(json, uncovered) {
+  const list = parseFlagJson("--on-demand", json);
+  if (!Array.isArray(list)) throw cannot("--on-demand is not a JSON array of { command, what, when } entries, `[]` for none");
+  const listed = new Set(uncovered.map((u) => normStep(u.step)));
+  const oneLine = (s) => !/[\r\n]/.test(s);
+  list.forEach((d, i) => {
+    const at = `--on-demand entry ${i + 1}`;
+    if (d === null || typeof d !== "object" || Array.isArray(d)) throw cannot(`${at} is not an object`);
+    for (const key of ["command", "what", "when"]) {
+      if (!filled(d[key])) throw cannot(`${at} has no non-empty \`${key}\` string`);
+    }
+    for (const key of ["what", "when"]) {
+      if (!oneLine(d[key])) throw cannot(`${at}'s \`${key}\` is more than one line`);
+    }
+    if ("needs" in d && !filled(d.needs)) throw cannot(`${at} has a \`needs\` that is not a non-empty string — leave it out when the command needs nothing`);
+    if ("ciStep" in d) {
+      if (typeof d.ciStep !== "string" || !listed.has(normStep(d.ciStep))) throw cannot(`${at} has a \`ciStep\` that names no --uncovered step: '${d.ciStep}'`);
+      if (!("needs" in d)) throw cannot(`${at} has a \`ciStep\` but no \`needs\`: only a step left uncovered for a running service is inventoried`);
     }
   });
   return list;
@@ -497,9 +538,10 @@ function writeCache(cache, recipe, repo) {
     rmSync(tmp, { force: true });
     throw e;
   }
-  for (const field of ["install", "check", "test", "uncovered"]) {
-    const r = spawnSync("sh", [READER, repo, field, ...(field === "uncovered" ? [] : ["--at", recipe.derivedAt])], { env: ENV, encoding: "utf8" });
-    const expected = field === "uncovered" ? JSON.stringify(recipe.uncovered) : String(recipe[field]);
+  for (const field of ["install", "check", "test", "uncovered", "onDemand"]) {
+    const isList = field === "uncovered" || field === "onDemand";
+    const r = spawnSync("sh", [READER, repo, field, ...(isList ? [] : ["--at", recipe.derivedAt])], { env: ENV, encoding: "utf8" });
+    const expected = isList ? JSON.stringify(recipe[field]) : String(recipe[field]);
     const got = r.status === 0 ? r.stdout.replace(/\n$/, "") : null;
     if (got === expected) continue;
     if (prior === null) unlinkSync(cache);
@@ -603,7 +645,7 @@ function main(argv) {
       removeWorktree(wt, o.repo);
     }
 
-    recipe = { install: o.install, check: o.check === "true" ? true : o.check, test: o.test, derivedAt: sha.out, installClean: true, ...proof, uncovered: o.uncovered };
+    recipe = { install: o.install, check: o.check === "true" ? true : o.check, test: o.test, derivedAt: sha.out, installClean: true, ...proof, uncovered: o.uncovered, onDemand: o.onDemand };
     writeCache(cache, recipe, o.repo);
   } catch (e) {
     if (!(e instanceof Refusal && e.message.includes(logs))) removeLogs(logs);

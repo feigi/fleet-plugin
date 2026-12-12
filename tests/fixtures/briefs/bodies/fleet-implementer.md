@@ -214,6 +214,29 @@ undecided case: bail and name the cause, never a heavy row. Selection and
 claiming are already done (`next-ticket` steps 1-5), so you start at
 `next-ticket` **step 6**, which is that sizing run.
 
+**On-demand checks are advice, never a gate.** The repository may offer checks
+outside its CI gate. `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run derive-testcmd.sh . onDemand`,
+run from your worktree, prints its inventory as one line of JSON, `null` when
+none was inventoried: entries of `command`, `what` and `when`, with `needs` and
+`ciStep` where they apply. The list is a hint as of when the Recipe was
+derived, so skim the repository's check-defining files (`Makefile`, the
+scripts in `package.json`, `.pre-commit-config.yaml`) for anything newer. Run a
+check when your judgement
+says it bears on your change, `when` informing that, and always when your brief
+names it; nothing else is required. A check whose prerequisite is missing is
+skipped and recorded in the PR: never stop for it and never claim it passed. A
+failure is yours to fix when your diff evidently causes it, and no baseline run
+is required for that. Call a failure pre-existing only after running the check
+on clean `origin/main`. Record every check you considered in the PR body under
+`### On-demand checks`, one line each, and omit the section when you considered
+none:
+
+- `ran: <command> — pass`
+- `ran: <command> — fail (caused — fixed)`
+- `ran: <command> — fail (pre-existing — red on origin/main)`, only after an actual baseline run
+- `ran: <command> — fail (not shown to be caused by this change)`
+- `not run: <command> — needs <X>`
+
 Then `next-ticket` **step 7**: rebase, re-run tests, push, `gh pr create` with
 `Closes #N` in the body, then `gh pr edit --add-label` as its own command
 carrying exactly one release label — `patch`/`minor`/`major`, the *label*, not

@@ -112,16 +112,18 @@ function withoutTests(files) {
 const cachePath = (dir) => join(dir, ".fleet", "recipe.json");
 
 // Every proof states what its Test entrypoint and Check step leave out of CI, and
-// what they run: a case that is not about `--uncovered` passes `[]`, and one that
+// what they run, and which checks the repository offers outside its CI gate: a
+// case that is not about `--uncovered` or `--on-demand` passes `[]`, and one that
 // is passes its own — or `bare`, to pass none at all. A case not about `--covered`
-// passes one step the Test entrypoint runs, and a case not about `--check` passes
-// `--check true` by default, unless it passes its own `--check`.
+// passes one step the Test entrypoint runs, and a case not about `--check`
+// passes `--check true` by default, unless it passes its own `--check`.
 const COVERED = JSON.stringify([{ step: "unit", by: "test" }]);
 function prove(dir, args, { env = {}, cwd = dir, bare = false } = {}) {
   const tmp = tempDir("recipe-prove-tmp-");
   const checked = bare || args.includes("--check") ? args : [...args, "--check", "true"];
   const listed = bare || args.includes("--uncovered") ? checked : [...checked, "--uncovered", "[]"];
-  const full = bare || args.includes("--covered") ? listed : [...listed, "--covered", COVERED];
+  const covered = bare || args.includes("--covered") ? listed : [...listed, "--covered", COVERED];
+  const full = bare || args.includes("--on-demand") ? covered : [...covered, "--on-demand", "[]"];
   const r = spawnSync(process.execPath, [SCRIPT, dir, ...full], {
     encoding: "utf8",
     cwd,
@@ -160,6 +162,7 @@ test("a Maven-shaped repo gets a proven cache: the count proof, derivedAt, insta
     installClean: true,
     testCount: 1,
     uncovered: [],
+    onDemand: [],
   });
   assert.deepEqual([read(dir, "install").out, read(dir, "test").out, read(dir, "uncovered").out], ["mvn -q dependency:go-offline", "mvn -q test", "[]"]);
 });
@@ -216,6 +219,76 @@ test("a proof with no `--uncovered`, or a malformed one, cannot be attempted —
   }
   assert.equal(worktrees(dir), 1, "a refusal at the argument boundary creates no worktree");
   assert.equal(existsSync(cachePath(dir)), false);
+});
+
+// `--on-demand` is the advisory inventory of checks outside the CI gate. Its
+// shape is checked before any command runs: a refusal here runs nothing,
+// creates no worktree and writes no cache — and a well-formed list, however
+// little it says, is not refused.
+const ON_DEMAND = [
+  { command: "pre-commit run --all-files", what: "the repository's pre-commit hooks", when: "before committing a change to any tracked file" },
+  { command: "make e2e", what: "end-to-end suite against a deployed stack", when: "a change to request handling", needs: "a running stack and its credentials" },
+  { command: "make db-test", what: "the database-backed tests", when: "a change to a query", needs: "a Postgres instance", ciStep: "db  tests" },
+];
+test("the on-demand list given is written into the cache and read back as its compact JSON (#4610)", () => {
+  const { dir } = repo(MAVEN_FILES);
+  const uncovered = JSON.stringify([{ step: "db tests", reason: "needs a running Postgres" }]);
+  const r = prove(dir, [...MAVEN_PROOF, "--uncovered", uncovered, "--on-demand", JSON.stringify(ON_DEMAND, null, 2)]);
+  assert.equal(r.status, 0, r.err);
+  assert.deepEqual(JSON.parse(readFileSync(cachePath(dir), "utf8")).onDemand, ON_DEMAND);
+  assert.equal(read(dir, "onDemand").out, JSON.stringify(ON_DEMAND));
+  assert.equal(read(dir, "install").out, "mvn -q dependency:go-offline", "an on-demand list changes the other reads");
+});
+
+test("a read-back of `onDemand` that differs from the list written is NOT PROVEN, and no cache is left (#4610)", () => {
+  const path = fakeReaderSh(`case "$3" in onDemand) echo 'null'; exit 0 ;; esac`);
+  const { dir } = repo(MAVEN_FILES);
+  const r = prove(dir, [...MAVEN_PROOF, "--on-demand", JSON.stringify(ON_DEMAND.slice(0, 1))], { env: { PATH: path } });
+  assert.equal(r.status, 1, r.err);
+  assert.match(r.err, /^recipe-prove: NOT PROVEN — the Recipe cache reader reads `onDemand` back as "null", not the ".*" written$/m);
+  assert.equal(existsSync(cachePath(dir)), false, "a cache whose read-back differs is left behind");
+});
+
+test("a proof with no `--on-demand`, or a malformed one, cannot be attempted — exit 2, nothing run (#4610)", () => {
+  const { dir } = repo(MAVEN_FILES);
+  const marker = join(tempDir("recipe-prove-marker-"), "ran");
+  const proof = ["--install", `touch ${marker}`, "--test", "mvn -q test", "--check", "true", "--covered", COVERED, "--uncovered", JSON.stringify([{ step: "db tests", reason: "needs a database" }])];
+  const none = prove(dir, proof, { bare: true });
+  assert.equal(none.status, 2, none.err);
+  assert.match(none.err, /^recipe-prove: --on-demand is required: /m);
+  const entry = { command: "make e2e", what: "e2e suite", when: "a change to routing" };
+  for (const [value, why] of [
+    ["{not json", /--on-demand is not JSON/],
+    [JSON.stringify(entry), /--on-demand is not a JSON array/],
+    ['["make e2e"]', /--on-demand entry 1 is not an object/],
+    ["[null]", /--on-demand entry 1 is not an object/],
+    [JSON.stringify([{ ...entry, command: undefined }]), /--on-demand entry 1 has no non-empty `command` string/],
+    [JSON.stringify([{ ...entry, what: "  " }]), /--on-demand entry 1 has no non-empty `what` string/],
+    [JSON.stringify([entry, { ...entry, when: undefined }]), /--on-demand entry 2 has no non-empty `when` string/],
+    [JSON.stringify([{ ...entry, what: "two\nlines" }]), /--on-demand entry 1's `what` is more than one line/],
+    [JSON.stringify([{ ...entry, when: "two\nlines" }]), /--on-demand entry 1's `when` is more than one line/],
+    [JSON.stringify([{ ...entry, needs: "" }]), /--on-demand entry 1 has a `needs` that is not a non-empty string/],
+    [JSON.stringify([{ ...entry, needs: null }]), /--on-demand entry 1 has a `needs` that is not a non-empty string/],
+    [JSON.stringify([{ ...entry, needs: "a database", ciStep: "no such step" }]), /--on-demand entry 1 has a `ciStep` that names no --uncovered step/],
+    [JSON.stringify([{ ...entry, needs: "a database", ciStep: "" }]), /--on-demand entry 1 has a `ciStep` that names no --uncovered step/],
+    [JSON.stringify([{ ...entry, ciStep: "db tests" }]), /--on-demand entry 1 has a `ciStep` but no `needs`/],
+  ]) {
+    const r = prove(dir, [...proof, "--on-demand", value], { bare: true });
+    assert.equal(r.status, 2, `${value}: ${r.err}`);
+    assert.match(r.err, why, value);
+  }
+  assert.equal(existsSync(marker), false, "a command ran before an on-demand refusal");
+  assert.equal(worktrees(dir), 1, "a refusal at the argument boundary creates no worktree");
+  assert.equal(existsSync(cachePath(dir)), false);
+});
+
+test("an on-demand entry that names a ciStep matches it as --covered and --uncovered match steps, and an entry with only the three required keys is accepted (#4610)", () => {
+  const { dir } = repo(MAVEN_FILES);
+  const entry = { command: "make e2e", what: "e2e suite", when: "a change to routing" };
+  const spaced = [{ ...entry, needs: "a stack", ciStep: "  db   tests " }, entry];
+  const r = prove(dir, [...MAVEN_PROOF, "--uncovered", JSON.stringify([{ step: "db tests", reason: "needs a database" }]), "--on-demand", JSON.stringify(spaced)]);
+  assert.equal(r.status, 0, r.err);
+  assert.deepEqual(JSON.parse(readFileSync(cachePath(dir), "utf8")).onDemand, spaced);
 });
 
 // `--covered` is the ledger of CI steps the Test entrypoint or the Check step

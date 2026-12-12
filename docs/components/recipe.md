@@ -46,9 +46,11 @@ The reading side shipped with #2117 and the deriving side with #2118.
    count, or a deliberate mutation turning the run red.
 3. **Cache.** A proven Recipe lives in the **Recipe cache**,
    `<workspace>/.fleet/recipe.json` in the main checkout, carrying the
-   commit it was derived at, the proof, the Check step, and `uncovered` — the
+   commit it was derived at, the proof, the Check step, `uncovered` — the
    merge-gating CI steps neither the Test entrypoint nor the Check step runs, each with its reason, `[]` for
-   none. `recipe-prove.mjs` is its only writer, and writes only once the
+   none — and `onDemand`, the advisory inventory of the repository's
+   on-demand checks, `[]` for none, which only has its shape checked.
+   `recipe-prove.mjs` is its only writer, and writes only once the
    proof holds.
 4. **Read (shipped, #2117).**
    [`derive-testcmd.sh`](../../plugin/scripts/derive-testcmd.sh) is the

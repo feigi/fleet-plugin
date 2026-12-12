@@ -1,8 +1,9 @@
 #!/bin/sh
 # Read one field of a repository's proven Recipe out of its Recipe cache:
 # `install` (the Install step), `check` (the Check step: the merge-gating CI
-# checks that are not tests), `test` (the Test entrypoint) or `uncovered` (the
-# merge-gating CI steps neither the Test entrypoint nor the Check step runs).
+# checks that are not tests), `test` (the Test entrypoint), `uncovered` (the
+# merge-gating CI steps neither the Test entrypoint nor the Check step runs) or
+# `onDemand` (the checks the repository offers outside its CI gate, advisory).
 #
 # The fleet keeps no table of technologies. A Recipe is DERIVED by an agent
 # reasoning over the repository and PROVEN before it is written — the Install
@@ -42,6 +43,11 @@
 #   uncovered     array   every merge-gating CI step neither the Test entrypoint nor the
 #                         Check step runs, `[]` when they run them all: each entry
 #                         `{ "step": <string>, "reason": <string> }`, both non-empty
+#   onDemand      array   optional and advisory: the checks the repository offers outside
+#                         its CI gate, `[]` when it has none: each entry
+#                         `{ "command", "what", "when" }`, non-empty one-line strings,
+#                         with an optional non-empty `needs` and an optional `ciStep`
+#                         naming an `uncovered` step, which then needs `needs` too
 #
 # At least one of testCount/mutation is the proof; a cache carrying neither,
 # `installClean` anything but `true`, no well-formed `check`, or no well-formed
@@ -49,6 +55,11 @@
 # other than `true` needs its `checkMutation`. Written only by
 # recipe-prove.mjs, the derivation step's proof, and only once that proof
 # holds; this script never writes it.
+#
+# `onDemand` is never part of that verdict. A cache without it, or with one that
+# is not well-formed, still reads as usable for every other field; reading
+# `onDemand` itself then prints `null`, the second case with a warning on
+# stderr, and exits 0.
 #
 # INVALID on failure to RUN, never on failing tests: the command this script
 # is asked for must name something that resolves from <repo> (a builtin, a
@@ -73,9 +84,9 @@
 # Its refusals are verdicts on the proposal. On success it prints the command
 # back and exits 0.
 #
-# Exit status: 0 the field is printed, `uncovered` as one line of compact
-# JSON, or a proposal that passes is printed back; 1 a refusal about the cache,
-# the repository, the arguments or a proposal; 3 a
+# Exit status: 0 the field is printed, `uncovered` and `onDemand` as one line of
+# compact JSON, or a proposal that passes is printed back; 1 a refusal about the
+# cache, the repository, the arguments or a proposal; 3 a
 # tool this script needs to read the cache
 # (git, node, mktemp, cat) could not be started, mktemp could not create its
 # temp file, git did not run to an answer, node died mid-read, or node exited
@@ -147,7 +158,7 @@ derive="run the Recipe derivation step (run-team phase 0, before the first claim
 # layout until someone updates it. Without `--at` the probes read <repo>'s own
 # working tree and index, as for a caller that runs the command in <repo>
 # itself. Three arguments is neither shape: a refusal.
-usage="usage: derive-testcmd.sh <repo> <install|check|test|uncovered> [--at <rev>]
+usage="usage: derive-testcmd.sh <repo> <install|check|test|uncovered|onDemand> [--at <rev>]
        derive-testcmd.sh --propose <repo> <install|check|test> <command> [--at <rev>]"
 propose=
 if [ "${1-}" = --propose ]; then
@@ -182,15 +193,15 @@ gitout=$(git -C "$repo" rev-parse --git-dir 2>&1) || {
 
 case $field in
   install|check|test) ;;
-  uncovered) [ -z "$propose" ] || die "--propose takes an install, check or test command, not '$field' — $usage" ;;
-  *) die "unknown Recipe field '$field' — expected install, check, test or uncovered" ;;
+  uncovered|onDemand) [ -z "$propose" ] || die "--propose takes an install, check or test command, not '$field' — $usage" ;;
+  *) die "unknown Recipe field '$field' — expected install, check, test, uncovered or onDemand" ;;
 esac
 
 # A <rev> is consulted by the probes, which only a command field has:
-# `uncovered` is data that nothing runs, so accepting it there would answer a
-# question nothing asked.
+# `uncovered` and `onDemand` are data that nothing runs, so accepting it there
+# would answer a question nothing asked.
 if [ -n "$rev" ]; then
-  [ "$field" != uncovered ] || die "--at applies to the install, check and test fields, not '$field' — $usage"
+  case $field in uncovered|onDemand) die "--at applies to the install, check and test fields, not '$field' — $usage" ;; esac
   revc=$(git -C "$repo" rev-parse --verify "$rev^{commit}") \
     || die "--at '$rev' does not resolve to a commit in $repo"
 fi
@@ -295,16 +306,17 @@ nodeerr=$(node -e 0 </dev/null 2>&1) || unrunnable "node is unusable, refusing t
 #   silently accepted.
 errf=$(mktemp) || unrunnable "cannot create a temporary file to read the Recipe cache"
 lenf=$(mktemp) || unrunnable "cannot create a temporary file to read the Recipe cache"
+warnf=$(mktemp) || unrunnable "cannot create a temporary file to read the Recipe cache"
 # Cleanup decides nothing: an `rm` that cannot be started would otherwise
 # replace the script's own exit status with 127 (and print a line on the
 # success path), so the status the script was leaving with is kept.
-trap 'rc=$?; rm -f "$errf" "$lenf" "$errf.idx" 2>/dev/null || :; exit $rc' EXIT
+trap 'rc=$?; rm -f "$errf" "$lenf" "$warnf" "$errf.idx" 2>/dev/null || :; exit $rc' EXIT
 
 open='recipe<' close='>recipe'
 rc=0
 framed=$(node -e '
 const fs = require("fs");
-const [file, field, open, close, lenFile] = process.argv.slice(1);
+const [file, field, open, close, lenFile, warnFile] = process.argv.slice(1);
 const bad = (why) => { console.error(why.replace(/\0/g, "")); process.exit(2); };
 let r;
 try { r = JSON.parse(fs.readFileSync(file, "utf8")); } catch (e) { bad(`it does not parse: ${e.message}`); }
@@ -329,10 +341,36 @@ r.uncovered.forEach((u, i) => {
   if (u === null || typeof u !== "object" || Array.isArray(u) || !filled(u.step) || !filled(u.reason))
     bad(`\`uncovered\` entry ${i + 1} is not an object with a non-empty \`step\` and \`reason\``);
 });
-const value = field === "uncovered" ? JSON.stringify(r.uncovered) : r[field];
+// `onDemand` is advisory: absent or malformed it reads as null and refuses
+// nothing, the malformed case leaving its reason in warnFile for the caller to
+// print. It is looked at only when asked for, so no other read changes.
+const norm = (s) => s.trim().replace(/\s+/g, " ");
+const onDemandFault = () => {
+  if (!Array.isArray(r.onDemand)) return "`onDemand` is not a list of { command, what, when } entries";
+  const steps = new Set(r.uncovered.map((u) => norm(u.step)));
+  for (const [i, d] of r.onDemand.entries()) {
+    const at = `\`onDemand\` entry ${i + 1}`;
+    if (d === null || typeof d !== "object" || Array.isArray(d)) return `${at} is not an object`;
+    for (const k of ["command", "what", "when"]) if (!filled(d[k])) return `${at} has no non-empty \`${k}\` string`;
+    for (const k of ["what", "when"]) if (/[\r\n]/.test(d[k])) return `${at} has a \`${k}\` of more than one line`;
+    if ("needs" in d && !filled(d.needs)) return `${at} has a \`needs\` that is not a non-empty string`;
+    if ("ciStep" in d) {
+      if (typeof d.ciStep !== "string" || !steps.has(norm(d.ciStep))) return `${at} has a \`ciStep\` that names no \`uncovered\` step`;
+      if (!("needs" in d)) return `${at} has a \`ciStep\` but no \`needs\``;
+    }
+  }
+  return "";
+};
+let onDemand = null;
+if (field === "onDemand" && r.onDemand !== undefined) {
+  const why = onDemandFault();
+  if (why) fs.writeFileSync(warnFile, why.replace(/\0/g, "") + "\n");
+  else onDemand = r.onDemand;
+}
+const value = field === "uncovered" ? JSON.stringify(r.uncovered) : field === "onDemand" ? JSON.stringify(onDemand) : r[field];
 fs.writeFileSync(lenFile, String(Buffer.byteLength(open + value + close)));
 process.stdout.write(open + value + close);
-' "$cache" "$field" "$open" "$close" "$lenf" 2>"$errf") || rc=$?
+' "$cache" "$field" "$open" "$close" "$lenf" "$warnf" 2>"$errf") || rc=$?
 # node's own refusal of the cache is exit 2 (an uncaught fault is exit 1), the
 # reason on stderr either way; a status of 126 or above is the shell failing to
 # run node or the system killing it mid-read, which says nothing about the cache.
@@ -402,10 +440,18 @@ tail=$derive
 stale="a Recipe that cannot run is stale, not a finding"
 stale5="so the Recipe is stale, not a finding"
 
-# `uncovered` is data, not a command: nothing runs it and nothing appends to
-# it, so none of the command checks below apply. JSON.stringify above made it
-# one line.
-if [ "$field" = uncovered ]; then
+# `uncovered` and `onDemand` are data, not commands: nothing runs them and
+# nothing appends to them, so none of the command checks below apply.
+# JSON.stringify above made each one line. A malformed `onDemand` is read as
+# `null` with node's reason as a warning, never as a refusal: the field never
+# decides whether the Recipe is usable. `read` rather than `cat`, as for the
+# reason above: nothing here may end the script before it prints the value.
+if [ "$field" = uncovered ] || [ "$field" = onDemand ]; then
+  if [ "$field" = onDemand ]; then
+    warning=
+    IFS= read -r warning <"$warnf" || :
+    [ -z "$warning" ] || printf '%s: warning: %s — the Recipe stays usable, and onDemand reads as null\n' "$NAME" "$warning" >&2
+  fi
   printf '%s\n' "$value"
   exit 0
 fi

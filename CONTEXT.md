@@ -129,7 +129,8 @@ _Avoid_: worktree check, registry guard, linkage check helper
 **Recipe**:
 The commands the fleet needs about the repository it works on — its Install step,
 its Check step and its Test entrypoint — derived by agent reasoning over that repository, never
-by a table of technologies the plugin knows (ADR 0015).
+by a table of technologies the plugin knows (ADR 0015). It also carries an advisory
+inventory of the repository's On-demand checks, which is no part of the proof.
 _Avoid_: config, manifest, detection, project type
 
 **Install step**:
@@ -158,6 +159,15 @@ The fleet-state record of a proven Recipe, carrying the commit it was derived at
 the proof. Read by scripts, written only by the agent that proved it; absent means
 "derive", never "infer". Invalid when a command fails to run, not when tests fail.
 _Avoid_: declaration file, fleet.json, lockfile
+
+**On-demand check**:
+A check the repository offers outside its CI gate that tests or lints something — one
+`pre-commit run --all-files`, a make or npm target, an end-to-end suite — or a
+merge-gating CI step the Recipe lists as `uncovered` because it needs a running service.
+Inventoried in the Recipe cache's `onDemand` field, derived by reasoning and only
+shape-checked, never proven by a run. Advice to the members who change the repository: it
+never stands in for a CI job and is never required before `ready-to-merge`.
+_Avoid_: optional check, extra test, local CI
 
 **Check-step record**:
 A member's own record, written by `recipe-check.mjs` beside its report, that the Check
