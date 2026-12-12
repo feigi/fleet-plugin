@@ -11,7 +11,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -185,9 +185,21 @@ function fixture({ issue = ISSUE, shortlist = [12], labels = {} } = {}) {
       return JSON.parse(r.stdout).routed;
     },
     env: () => ({ ...GIT_ENV, HOME: home, PATH: `${bin}:${process.env.PATH}`, PULL_STUBS: stubs }),
-    run: (args, { cwd = repo, timeout, env = {} } = {}) => {
-      const r = spawnSync(process.execPath, [SCRIPT, ...args], { cwd, encoding: "utf8", env: { ...f.env(), ...env }, timeout, killSignal: "SIGKILL" });
+    run: (args, { cwd = repo, env = {} } = {}) => {
+      const r = spawnSync(process.execPath, [SCRIPT, ...args], { cwd, encoding: "utf8", env: { ...f.env(), ...env } });
       return { status: r.status, signal: r.signal, out: r.stdout.split("\n").filter(Boolean), err: r.stderr, stdout: r.stdout };
+    },
+    // Runs `pull.mjs` and SIGKILLs it once the named stub has logged its call —
+    // the stub logs before it sleeps, so the process is then inside that step.
+    // Waits on that event, not a clock, so a loaded machine only makes it slower.
+    killOnceCalled: async (args, stub) => {
+      const child = spawn(process.execPath, [SCRIPT, ...args], { cwd: repo, env: f.env(), stdio: "ignore" });
+      const exited = new Promise((resolve) => child.once("exit", (code, signal) => resolve({ status: code, signal })));
+      let ended = null;
+      exited.then((r) => { ended = r; });
+      while (ended === null && f.calls(stub).length === 0) await new Promise((resolve) => setTimeout(resolve, 20));
+      if (ended === null) child.kill("SIGKILL");
+      return exited;
     },
     next: (...args) => f.run(["next", ...args]),
     answer: (n, qid, ...rest) => f.run(["answer", String(n), qid, ...rest]),
@@ -2117,11 +2129,11 @@ test("a process gone between answers resumes at the pending question with every 
   assert.deepEqual(st.answers.slice(0, before.answers.length), before.answers);
 });
 
-test("a process killed in the middle of a step resumes at that step, with the claim made once", () => {
+test("a process killed in the middle of a step resumes at that step, with the claim made once", async () => {
   const f = fixture();
   toCollision(f);
   f.control("ticket-router", { out: ROUTE_OK, sleep: 20_000 });
-  const killed = f.run(["answer", "12", "collision", "clear"], { timeout: 2500 });
+  const killed = await f.killOnceCalled(["answer", "12", "collision", "clear"], "ticket-router");
   assert.equal(killed.signal, "SIGKILL");
   const st = f.state();
   assert.equal(st.stage, "route", "the claim is on disk, the route is not");
