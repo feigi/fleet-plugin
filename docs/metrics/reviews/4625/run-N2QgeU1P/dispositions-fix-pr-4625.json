@@ -1,0 +1,125 @@
+{
+ "head": "994304749a46620533d2644df2e357beb733ee2b",
+ "run": "run-N2QgeU1P",
+ "entries": [
+  {
+   "bucket": "survived",
+   "index": 0,
+   "scope": "out",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "issue": 4628,
+   "charge": "none",
+   "chargeReason": "defect-outside-acceptance",
+   "reason": "out of the ticket's scope: a pre-existing load-sensitive 2500 ms kill deadline in a test the PR does not touch; filed open needs-triage"
+  },
+  {
+   "bucket": "survived",
+   "index": 1,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "charge": "unmet",
+   "remedyFiles": [
+    "plugin/scripts/worktree.sh"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 0,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4625/fix-DTWwXU2D/u0/verdict.json",
+   "remedyFiles": [
+    "tests/ambient-git-vars-mjs-prose.test.mjs"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 1,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4625/fix-DTWwXU2D/u1/verdict.json",
+   "remedyFiles": [
+    "plugin/scripts/git-env.mjs",
+    "plugin/scripts/main-checkout.mjs"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 2,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "issue": 4629,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4625/fix-DTWwXU2D/u2/verdict.json",
+   "reason": "mutual-exclusion",
+   "remedyFiles": [
+    "plugin/scripts/worktree.sh"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 3,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "defer",
+   "issue": 4630,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4625/fix-DTWwXU2D/u3/verdict.json",
+   "reason": "refuted by its refuter: the comment was already a partial list before the PR and the remedy would not complete it"
+  },
+  {
+   "bucket": "unverified",
+   "index": 4,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4625/fix-DTWwXU2D/u4/verdict.json"
+  },
+  {
+   "bucket": "unverified",
+   "index": 5,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "defer",
+   "issue": 4630,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4625/fix-DTWwXU2D/u5/verdict.json",
+   "reason": "refuted by its refuter: no type checker runs over plugin/scripts and every caller checks ok first"
+  },
+  {
+   "bucket": "unverified",
+   "index": 6,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4625/fix-DTWwXU2D/u6/verdict.json",
+   "remedyFiles": [
+    "plugin/scripts/worktree.sh"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 7,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4625/fix-DTWwXU2D/u7/verdict.json",
+   "remedyFiles": [
+    "plugin/scripts/metrics-refresh.mjs"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 8,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4625/fix-DTWwXU2D/u8/verdict.json",
+   "remedyFiles": [
+    "plugin/scripts/reap.sh"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,44 @@
+{
+  "head": "1eb0944426b4bbdca5079605ce1b5b0ff2ab41d3",
+  "run": "run-3UdcnJzy",
+  "entries": [
+    {
+      "bucket": "survived",
+      "index": 0,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "reason": "Applied: the {a: b} and [a] rows now assert /\\(a flow value\\)/. Measured in a copy at the fix commit: mutant no(\"a flow value\")->no(\"ZZZ\") with the full Test entrypoint (appended args do not narrow it) -> exit 1, fail 2, exactly those two rows; direct node narrowed run unmutated 2/2 pass, mutant 0/2, unrelated reason reword 2/2 pass. Charge none: the ticket's acceptance names the echoed value and the message's fixed punctuation; /flow/ is satisfied by the fixed label path .github/workflows/ci.yml, which neither clause names, and the ticket's Change list did not name these rows. The PR body and commit body name only the rows they anchored, so no text the implementer wrote claims otherwise.",
+      "charge": "none",
+      "chargeReason": "defect-outside-acceptance"
+    },
+    {
+      "bucket": "unverified",
+      "index": 0,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4624/fix-0RMVfRdR/u0/verdict.json",
+      "reason": "Affirmative finding (the PR's rows kill each ticket-named mutant); its refuter could not refute it. Nothing to change: applying it keeps the PR's rows as they are."
+    },
+    {
+      "bucket": "unverified",
+      "index": 1,
+      "scope": "in",
+      "claimKind": "shape",
+      "disposition": "defer",
+      "issue": 4627,
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4624/fix-0RMVfRdR/u1/verdict.json",
+      "reason": "Refuter left refuted=true: the claim reproduced in direct node runs, but no Test-entrypoint run decided it. Filed on the suggestion-band record #4627."
+    },
+    {
+      "bucket": "unverified",
+      "index": 2,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4624/fix-0RMVfRdR/u2/verdict.json",
+      "reason": "Affirmative finding (the tightened reason regexes discriminate per row); its refuter could not refute it. Nothing to change. The refuter's one surviving mutant, outside the claim, is recorded below the claim bar on #4627."
+    }
+  ]
+}

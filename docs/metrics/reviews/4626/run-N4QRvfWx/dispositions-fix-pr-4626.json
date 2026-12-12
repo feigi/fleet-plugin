@@ -1,0 +1,131 @@
+{
+  "head": "3518921670c9d1197a82888b6a205b4cab7c7c89",
+  "run": "run-N4QRvfWx",
+  "entries": [
+    {
+      "bucket": "survived",
+      "index": 0,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "charge": "unmet",
+      "remedyFiles": [
+        "plugin/scripts/phase0.mjs",
+        "plugin/scripts/recipe-read.mjs",
+        "plugin/skills/run-team/SKILL.md"
+      ],
+      "reason": "Applied in phase0.mjs's recipe step rather than recipe-read.mjs, whose readRecipe the fleet-event settle wakes share and which must not trigger the migration. New tests killed their mutants: red: env -u FORCE_COLOR node --test --test-timeout=300000 --test-name-pattern='#4610' tests/phase0.test.mjs (mark check -> false) \u2192 exit 1, fail 1 incl 'recipe: a valid cache whose onDemand reads null is pending on NEED derive-recipe-ondemand\u2026'; baseline: same cmd \u2192 exit 0, that test pass. red: same cmd (mark skips on any content) \u2192 exit 1, fail 1 incl 'recipe: a mark left at another commit is no skip\u2026'; baseline: same cmd \u2192 exit 0, that test pass."
+    },
+    {
+      "bucket": "unverified",
+      "index": 0,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "reason": "refuter ran a probe: a multi-line `command` is accepted while `what` is refused; header reworded",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4626/fix-EeVDsmRe/u0/verdict.json"
+    },
+    {
+      "bucket": "unverified",
+      "index": 1,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "reason": "refuted: reproduces only under a stubbed mktemp; the pre-existing lenFile write shares the same handling at base d0ae5ec1",
+      "issue": 4631,
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4626/fix-EeVDsmRe/u1/verdict.json"
+    },
+    {
+      "bucket": "unverified",
+      "index": 2,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "reason": "refuted: the same action is right for an absent and a malformed inventory, and the only writer validates it; phase0.mjs's recipe step now carries the reader's warning anyway",
+      "issue": 4631,
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4626/fix-EeVDsmRe/u2/verdict.json"
+    },
+    {
+      "bucket": "unverified",
+      "index": 3,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "reason": "red: env -u FORCE_COLOR node --test --test-timeout=600000 --test-name-pattern=4610 tests/derive-testcmd.test.mjs (D1: [\"what\",\"when\"]\u2192[\"what\"]) \u2192 exit 1, fail 1 incl 'a malformed `onDemand` reads as `null` with a warning and exit 0, and never refuses the Recipe (#4610)'; baseline: same cmd \u2192 exit 0, that test pass",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4626/fix-EeVDsmRe/u3/verdict.json"
+    },
+    {
+      "bucket": "unverified",
+      "index": 4,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "reason": "red: env -u FORCE_COLOR node --test --test-timeout=600000 --test-name-pattern=4610 tests/derive-testcmd.test.mjs (D6, D8 each) \u2192 exit 1, fail 1 incl 'a malformed `onDemand` reads as `null`\u2026'; (D9) \u2192 exit 1, fail 1 incl '`onDemand` prints the compact JSON of its list\u2026'; same with tests/recipe-prove.test.mjs (P6, P8) \u2192 exit 1, fail 1 incl 'a proof with no `--on-demand`, or a malformed one, cannot be attempted\u2026'; (P9) \u2192 exit 1, fail 1 incl 'an on-demand entry that names a ciStep matches it\u2026'; baseline: both cmds \u2192 exit 0, tests 4 pass 4",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4626/fix-EeVDsmRe/u4/verdict.json"
+    },
+    {
+      "bucket": "unverified",
+      "index": 5,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "reason": "refuted: equivalent mutant, no NUL can reach `why`",
+      "issue": 4631,
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4626/fix-EeVDsmRe/u5/verdict.json"
+    },
+    {
+      "bucket": "unverified",
+      "index": 6,
+      "scope": "in",
+      "claimKind": "shape",
+      "disposition": "apply",
+      "reason": "refuter confirmed onDemand and uncovered reach the commented cache-read branch",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4626/fix-EeVDsmRe/u6/verdict.json"
+    },
+    {
+      "bucket": "unverified",
+      "index": 7,
+      "scope": "out",
+      "claimKind": "shape",
+      "disposition": "defer",
+      "reason": "below the claim bar: duplicated writer/reader validators, the same shape `uncovered` already has; a different piece of work",
+      "issue": 4631
+    },
+    {
+      "bucket": "unverified",
+      "index": 8,
+      "scope": "out",
+      "claimKind": "shape",
+      "disposition": "defer",
+      "reason": "below the claim bar: a design note that proposes no change",
+      "issue": 4631
+    },
+    {
+      "bucket": "unverified",
+      "index": 9,
+      "scope": "in",
+      "claimKind": "shape",
+      "disposition": "apply",
+      "reason": "refuter: derive-testcmd tests 136/136 green with the case block; behavior-preserving",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4626/fix-EeVDsmRe/u9/verdict.json"
+    },
+    {
+      "bucket": "unverified",
+      "index": 10,
+      "scope": "in",
+      "claimKind": "shape",
+      "disposition": "apply",
+      "reason": "refuter: recipe-prove tests 144/144 green with the set built once; behavior-preserving",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4626/fix-EeVDsmRe/u10/verdict.json"
+    },
+    {
+      "bucket": "unverified",
+      "index": 11,
+      "scope": "in",
+      "claimKind": "shape",
+      "disposition": "apply",
+      "reason": "refuter: positive control turned the named test red; the inlined regex stays green",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4626/fix-EeVDsmRe/u11/verdict.json"
+    }
+  ]
+}
