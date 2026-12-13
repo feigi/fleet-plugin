@@ -2,7 +2,7 @@
 
 Measured 2026-12-13 on the record of `origin/main` `b19469e8` (394 features rows, 2026-10-11 to 2026-11-20), the checkout `origin/research/cheap-first-calibration` `a05a58f6`. The Router's own modules and this repository's record. Every figure below is printed by `docs/research/trial-rule-replay-derive.mjs`; the tables are pasted from its stdout, the prose around them is hand-written.
 
-Reproduce, from the repository root: `node docs/research/trial-rule-replay-derive.mjs --histories 2000 --jobs 13` (15 to 28 minutes on 13 cores; `--section sanity|pools|onelook|grid` runs one part, `--W 38` one cadence; seeded, so the output does not depend on `--jobs`). 2000 histories per truth, share and cadence, not #4573's 500: the run is cheap enough, and a share near 10% is then +-1.3 points. Seeds `mulberry32(fnv(truth|s|W|history))`; the look scheme and the cap are not in the seed, so each history is simulated once and read under both look schemes and both caps (paired).
+Reproduce, from the repository root: `node docs/research/trial-rule-replay-derive.mjs --histories 2000 --jobs 13` (15 to 28 minutes on 13 cores for the grid, about 7 more for the designs section; `--section sanity|pools|onelook|grid|designs` runs one part, `--W 38` one cadence of the grid, `--Wd 38,10` the cadences of the designs section; seeded, so the output does not depend on `--jobs`). 2000 histories per truth, share and cadence, not #4573's 500: the run is cheap enough, and a share near 10% is then +-1.3 points. Seeds `mulberry32(fnv(truth|s|W|history))`; the look scheme and the cap are not in the seed, so each history is simulated once and read under both look schemes and both caps (paired).
 
 ## Resolution
 
@@ -219,3 +219,245 @@ At 90 Pulls a week:
 - **The sanity check is the one-look table, not a history.** It shows the pools, `compareCells`, the bootstrap and the seeds agree with #4573; the history engine is new here and agrees with its one-look cousin in the first look (T3's 13% adoption at the first look of the grid against 13% at 20 per arm in the one-look table), not otherwise checked against a published figure.
 - **A trip is not a harm, an adoption of a worse Cell is.** The truth-1 table calls anything but an adoption right; a false trip costs the rest of the trial's draws, not a Cell. The failed-first-review column counts the challenger's failed first reviews before the verdict above the incumbent's rate (27% of `task-high`'s Pulls); it is about 0 where the Cells have the same rate and +7 to +8 on `smol-high` (T3) at 38 a week (+6 to +10 across the three cadences), nearly all of it at its first look.
 - **Sampling error**: 2000 histories per cell, so a share near 50% is +-2.2 points, near 10% +-1.3, near 3% +-0.7. Medians are exact order statistics of the 2000.
+
+## Follow-up: two single-adoption designs (D1, D2)
+
+Same harness, same tests, same 2000 histories as the grid (the draws are the same: a history is one seed, here run on to 100 merged per arm and read at its milestone looks). Only when a test may fire changes. **D1, single look**: no look before C merged per arm; at the first phase 0 at or past C, one look: adopt if the ADOPT test passes, else revoke if the REVOKE test passes, else refuse. **D2, revoke early, adopt once**: REVOKE is checked at the first phase 0 at or past each of 20, 40, 60 and 80 merged per arm (those below C); ADOPT only at C; at C: adopt, else revoke, else refuse. ADOPT and REVOKE are exclusive at one look, so "adopt else revoke" is the one decision the earlier tables used. C in 40, 60, 100; s in 1/2, 1/3; truths T1, T2 (x0.759), T2n, T3, T4, T4b; 38 and 10 Pulls a week. Run: `node docs/research/trial-rule-replay-derive.mjs --section designs` (`--Wd 38,10`; about 7 minutes on 13 cores).
+
+**Which design and which C.** At 38 a week, T1 false adoption and T3 adoption both at or under 5% holds only at s = 1/2, C = 60 and C = 100, under either design (T1 4.7% / 5.0% under D1, 4.5% / 4.7% under D2; T3 2.7% / 0.8% under D1, 1.4% / 0.1% under D2); at C = 40 T1 is 5.1% to 5.3% and T3 4.7% to 6.2%, and at s = 1/3 T1 is 5.1% to 6.5% at every C, so neither passes. At 10 a week nothing passes: T1 false adoption is 6.2% to 9.6% (best: s = 1/2, C = 100, D2 6.2%, D1 6.9%). T1 at 5.0% is on the line, +-0.9 points of sampling error. Among the passing cells s = 1/2, C = 100 keeps the most: T2 adopted in 37.6% (D1) or 34.0% (D2), T4b in 39.0% or 38.5%, T4 revoked in 82.6% or 86.7% (C = 60: 26.4% / 24.6%, 27.9% / 27.7%, 63.5% / 70.0%). Between the two designs at that cell, D1 keeps 3.6 more points of T2 adoption and 0.5 of T4b, D2 revokes `slow-high` 4.1 points more and is far cheaper when the challenger is bad: the T3 failed first reviews above the incumbent's rate before the verdict are +33.0 of 110.8 challenger Pulls under D1 (it waits for 107 per arm) and +9.6 of 32.1 under D2 (revoked at a median 27 per arm by the floor at the first look); D2's price is false trips on an equal arm, 18.3% against 3.3% (T1, usd + floor). The best of the grid against the stated bar is therefore **s = 1/2, C = 100**, D2 if failed first reviews and revoking weigh more than 4 points of T2 adoption, D1 if adopting a cheaper Cell and not ending equal trials weigh more. Even there a Cell is adopted at most 39% of the time when it is 15% cheaper in whole-PR Spend (T4b) and 38% when its implementer is 24% cheaper (T2); only an implementer cheaper by 82% (T2n) is adopted reliably (99.4% D1, 86.9% D2; the rest of D2's are floor trips at its early revoke looks, 13%).
+
+D1 is not cadence-independent in these histories: the stretch structure and the draws at the look differ (T1 adopt 5.0% at 38 a week, 6.9% at 10, s = 1/2, C = 100, D1), so its figures differ between the two cadences.
+
+### Summary at 38 Pulls a week: the figures the choice turns on (percent of histories)
+T4 revoked = revoke by usd + by floor. Meets: T1 adopt and T3 adopt both at or under 5%.
+| s | C | design | T1 adopt | T3 adopt | meets | T2 adopt | T2n adopt | T4b adopt | T4 revoked | T4 refused | T1 trip (usd + floor) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1/2 | 40 | D1 | 5.3% | 6.2% | no | 20.8% | 95.0% | 22.8% | 50.3% | 49.7% | 6.6% |
+| 1/2 | 40 | D2 | 5.1% | 4.7% | no | 19.7% | 87.8% | 22.7% | 55.2% | 44.8% | 14.5% |
+| 1/2 | 60 | D1 | 4.7% | 2.7% | yes | 26.4% | 97.2% | 27.9% | 63.5% | 36.5% | 4.8% |
+| 1/2 | 60 | D2 | 4.5% | 1.4% | yes | 24.6% | 87.3% | 27.7% | 70.0% | 30.0% | 16.2% |
+| 1/2 | 100 | D1 | 5.0% | 0.8% | yes | 37.6% | 99.4% | 39.0% | 82.6% | 17.4% | 3.3% |
+| 1/2 | 100 | D2 | 4.7% | 0.1% | yes | 34.0% | 86.9% | 38.5% | 86.7% | 13.3% | 18.3% |
+| 1/3 | 40 | D1 | 6.5% | 5.2% | no | 27.3% | 95.9% | 27.3% | 55.5% | 44.5% | 6.2% |
+| 1/3 | 40 | D2 | 6.4% | 3.8% | no | 26.3% | 88.9% | 27.1% | 59.8% | 40.2% | 13.4% |
+| 1/3 | 60 | D1 | 6.4% | 2.2% | no | 33.4% | 98.2% | 35.2% | 72.4% | 27.6% | 4.1% |
+| 1/3 | 60 | D2 | 6.3% | 0.8% | no | 31.3% | 88.5% | 34.9% | 76.6% | 23.4% | 14.5% |
+| 1/3 | 100 | D1 | 5.5% | 0.7% | no | 46.2% | 99.5% | 48.2% | 89.6% | 10.4% | 2.6% |
+| 1/3 | 100 | D2 | 5.1% | 0.2% | no | 42.5% | 88.3% | 47.6% | 92.0% | 8.0% | 15.9% |
+
+Monte Carlo error: 2000 histories, so a share near 50% is +-2.2 points, near 10% +-1.3, near 3% +-0.7.
+
+### Summary at 10 Pulls a week: the figures the choice turns on (percent of histories)
+T4 revoked = revoke by usd + by floor. Meets: T1 adopt and T3 adopt both at or under 5%.
+| s | C | design | T1 adopt | T3 adopt | meets | T2 adopt | T2n adopt | T4b adopt | T4 revoked | T4 refused | T1 trip (usd + floor) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1/2 | 40 | D1 | 7.8% | 7.3% | no | 27.2% | 93.3% | 27.2% | 55.5% | 44.5% | 10.4% |
+| 1/2 | 40 | D2 | 7.5% | 4.8% | no | 26.0% | 81.8% | 26.9% | 59.8% | 40.2% | 22.2% |
+| 1/2 | 60 | D1 | 7.4% | 4.3% | no | 31.9% | 97.1% | 33.5% | 69.1% | 30.9% | 7.6% |
+| 1/2 | 60 | D2 | 7.0% | 2.0% | no | 29.1% | 81.4% | 33.1% | 74.6% | 25.4% | 24.1% |
+| 1/2 | 100 | D1 | 6.9% | 1.6% | no | 42.2% | 99.0% | 44.2% | 86.4% | 13.6% | 5.7% |
+| 1/2 | 100 | D2 | 6.2% | 0.4% | no | 37.5% | 81.2% | 43.3% | 90.6% | 9.3% | 26.5% |
+| 1/3 | 40 | D1 | 9.6% | 6.2% | no | 33.1% | 94.5% | 31.0% | 63.0% | 37.0% | 9.3% |
+| 1/3 | 40 | D2 | 9.4% | 4.2% | no | 31.4% | 85.5% | 30.9% | 67.5% | 32.5% | 18.8% |
+| 1/3 | 60 | D1 | 9.3% | 2.8% | no | 40.3% | 97.0% | 39.1% | 76.8% | 23.2% | 6.2% |
+| 1/3 | 60 | D2 | 9.0% | 1.5% | no | 37.5% | 84.7% | 38.7% | 81.7% | 18.4% | 20.5% |
+| 1/3 | 100 | D1 | 8.2% | 1.3% | no | 52.1% | 99.5% | 52.6% | 91.2% | 8.8% | 4.5% |
+| 1/3 | 100 | D2 | 7.8% | 0.4% | no | 46.9% | 84.4% | 51.7% | 94.0% | 6.0% | 23.3% |
+
+Monte Carlo error: 2000 histories, so a share near 50% is +-2.2 points, near 10% +-1.3, near 3% +-0.7.
+
+### Designs D1 and D2 at 38 Pulls a week (2000 histories per truth x s, the same histories as the grid)
+
+#### T1 no difference: both arms `task-high` (right answer: not adopt)
+| s | C | design | adopt (via implementer only, A / whole-PR, B) | revoke by usd | revoke by floor | refused at cap | median merged per arm at verdict (challenger / incumbent) | median Pulls at verdict | failed first reviews above the incumbent's rate, before the verdict |
+|---|---|---|---|---|---|---|---|---|---|
+| 1/2 | 40 | D1 | 5% (1% / 4%) | 2% | 5% | 88% | 46 / 46 | 94 | -0.1 of 48.6 challenger Pulls |
+| 1/2 | 40 | D2 | 5% (1% / 4%) | 3% | 12% | 80% | 45 / 45 | 92 | -0.1 of 46.0 challenger Pulls |
+| 1/2 | 60 | D1 | 5% (1% / 3%) | 3% | 2% | 91% | 66 / 67 | 135 | -0.0 of 69.4 challenger Pulls |
+| 1/2 | 60 | D2 | 5% (1% / 3%) | 4% | 12% | 79% | 64 / 65 | 132 | -0.1 of 63.6 challenger Pulls |
+| 1/2 | 100 | D1 | 5% (2% / 3%) | 3% | 1% | 92% | 107 / 107 | 218 | -0.1 of 110.8 challenger Pulls |
+| 1/2 | 100 | D2 | 5% (2% / 3%) | 6% | 12% | 77% | 104 / 104 | 214 | -0.1 of 98.3 challenger Pulls |
+| 1/3 | 40 | D1 | 7% (3% / 4%) | 2% | 5% | 87% | 42 / 85 | 128 | -0.1 of 43.4 challenger Pulls |
+| 1/3 | 40 | D2 | 6% (3% / 4%) | 3% | 11% | 80% | 41 / 82 | 125 | -0.1 of 41.1 challenger Pulls |
+| 1/3 | 60 | D1 | 6% (2% / 4%) | 2% | 2% | 90% | 62 / 125 | 188 | -0.1 of 63.2 challenger Pulls |
+| 1/3 | 60 | D2 | 6% (2% / 4%) | 4% | 11% | 79% | 61 / 122 | 184 | -0.2 of 58.3 challenger Pulls |
+| 1/3 | 100 | D1 | 6% (2% / 3%) | 2% | 0% | 92% | 102 / 205 | 309 | -0.1 of 103.3 challenger Pulls |
+| 1/3 | 100 | D2 | 5% (2% / 3%) | 5% | 11% | 79% | 101 / 199 | 302 | -0.1 of 92.4 challenger Pulls |
+
+#### T2 cheaper implementer, same downstream: `task-high`'s Pulls, implementer part x0.759 (all-generation `smol-high` ratio) (right answer: adopt)
+| s | C | design | adopt (via implementer only, A / whole-PR, B) | revoke by usd | revoke by floor | refused at cap | median merged per arm at verdict (challenger / incumbent) | median Pulls at verdict | failed first reviews above the incumbent's rate, before the verdict |
+|---|---|---|---|---|---|---|---|---|---|
+| 1/2 | 40 | D1 | 21% (15% / 5%) | 1% | 5% | 73% | 45 / 46 | 92 | +0.0 of 48.4 challenger Pulls |
+| 1/2 | 40 | D2 | 20% (14% / 5%) | 2% | 13% | 65% | 44 / 44 | 91 | +0.0 of 45.5 challenger Pulls |
+| 1/2 | 60 | D1 | 26% (20% / 6%) | 1% | 3% | 70% | 66 / 67 | 135 | +0.1 of 69.2 challenger Pulls |
+| 1/2 | 60 | D2 | 25% (19% / 6%) | 2% | 14% | 60% | 64 / 65 | 132 | +0.0 of 63.3 challenger Pulls |
+| 1/2 | 100 | D1 | 38% (30% / 8%) | 1% | 1% | 61% | 107 / 108 | 218 | +0.0 of 110.4 challenger Pulls |
+| 1/2 | 100 | D2 | 34% (27% / 7%) | 3% | 14% | 50% | 105 / 105 | 215 | -0.0 of 98.0 challenger Pulls |
+| 1/3 | 40 | D1 | 27% (20% / 8%) | 1% | 4% | 67% | 42 / 86 | 128 | +0.0 of 43.4 challenger Pulls |
+| 1/3 | 40 | D2 | 26% (19% / 7%) | 2% | 11% | 61% | 41 / 83 | 126 | +0.0 of 41.3 challenger Pulls |
+| 1/3 | 60 | D1 | 33% (25% / 9%) | 1% | 2% | 64% | 62 / 126 | 189 | +0.0 of 63.4 challenger Pulls |
+| 1/3 | 60 | D2 | 31% (23% / 9%) | 2% | 11% | 56% | 61 / 122 | 185 | -0.0 of 58.8 challenger Pulls |
+| 1/3 | 100 | D1 | 46% (37% / 10%) | 1% | 1% | 52% | 102 / 206 | 309 | +0.1 of 103.5 challenger Pulls |
+| 1/3 | 100 | D2 | 43% (33% / 9%) | 2% | 11% | 44% | 101 / 200 | 303 | +0.0 of 93.5 challenger Pulls |
+
+#### T2n as T2 with the implementer part x0.178 (newest-generation `smol-high` ratio) (right answer: adopt)
+| s | C | design | adopt (via implementer only, A / whole-PR, B) | revoke by usd | revoke by floor | refused at cap | median merged per arm at verdict (challenger / incumbent) | median Pulls at verdict | failed first reviews above the incumbent's rate, before the verdict |
+|---|---|---|---|---|---|---|---|---|---|
+| 1/2 | 40 | D1 | 95% (71% / 24%) | 0% | 5% | 0% | 46 / 46 | 93 | -0.0 of 48.6 challenger Pulls |
+| 1/2 | 40 | D2 | 88% (65% / 23%) | 0% | 12% | 0% | 45 / 45 | 91 | -0.0 of 46.2 challenger Pulls |
+| 1/2 | 60 | D1 | 97% (66% / 31%) | 0% | 3% | 0% | 67 / 67 | 135 | +0.0 of 69.5 challenger Pulls |
+| 1/2 | 60 | D2 | 87% (58% / 30%) | 0% | 12% | 0% | 65 / 65 | 133 | +0.0 of 64.6 challenger Pulls |
+| 1/2 | 100 | D1 | 99% (54% / 45%) | 0% | 1% | 0% | 107 / 107 | 218 | +0.0 of 110.8 challenger Pulls |
+| 1/2 | 100 | D2 | 87% (46% / 41%) | 0% | 13% | 0% | 105 / 105 | 215 | +0.1 of 100.7 challenger Pulls |
+| 1/3 | 40 | D1 | 96% (64% / 32%) | 0% | 4% | 0% | 42 / 85 | 128 | -0.0 of 43.4 challenger Pulls |
+| 1/3 | 40 | D2 | 89% (58% / 31%) | 0% | 11% | 0% | 41 / 83 | 126 | -0.0 of 41.4 challenger Pulls |
+| 1/3 | 60 | D1 | 98% (58% / 40%) | 0% | 2% | 0% | 62 / 126 | 188 | -0.0 of 63.4 challenger Pulls |
+| 1/3 | 60 | D2 | 89% (51% / 38%) | 0% | 11% | 0% | 61 / 122 | 184 | -0.0 of 59.1 challenger Pulls |
+| 1/3 | 100 | D1 | 100% (43% / 56%) | 0% | 1% | 0% | 102 / 204 | 308 | +0.1 of 103.4 challenger Pulls |
+| 1/3 | 100 | D2 | 88% (37% / 52%) | 0% | 12% | 0% | 101 / 200 | 303 | +0.1 of 94.6 challenger Pulls |
+
+#### T3 cheaper implementer, worse downstream: `smol-high` (newest generation) against `task-high` (right answer: not adopt)
+| s | C | design | adopt (via implementer only, A / whole-PR, B) | revoke by usd | revoke by floor | refused at cap | median merged per arm at verdict (challenger / incumbent) | median Pulls at verdict | failed first reviews above the incumbent's rate, before the verdict |
+|---|---|---|---|---|---|---|---|---|---|
+| 1/2 | 40 | D1 | 6% (6% / 0%) | 0% | 94% | 0% | 46 / 46 | 93 | +14.5 of 48.7 challenger Pulls |
+| 1/2 | 40 | D2 | 5% (4% / 0%) | 0% | 95% | 0% | 27 / 27 | 53 | +9.2 of 30.7 challenger Pulls |
+| 1/2 | 60 | D1 | 3% (3% / 0%) | 0% | 97% | 0% | 66 / 66 | 134 | +20.6 of 69.0 challenger Pulls |
+| 1/2 | 60 | D2 | 1% (1% / 0%) | 0% | 99% | 0% | 27 / 27 | 53 | +9.5 of 31.7 challenger Pulls |
+| 1/2 | 100 | D1 | 1% (1% / 0%) | 0% | 99% | 0% | 107 / 108 | 218 | +33.0 of 110.8 challenger Pulls |
+| 1/2 | 100 | D2 | 0% (0% / 0%) | 0% | 100% | 0% | 27 / 27 | 53 | +9.6 of 32.1 challenger Pulls |
+| 1/3 | 40 | D1 | 5% (5% / 1%) | 0% | 95% | 0% | 42 / 85 | 128 | +13.0 of 43.4 challenger Pulls |
+| 1/3 | 40 | D2 | 4% (3% / 0%) | 0% | 96% | 0% | 22 / 48 | 71 | +7.8 of 26.0 challenger Pulls |
+| 1/3 | 60 | D1 | 2% (2% / 1%) | 0% | 98% | 0% | 62 / 126 | 189 | +19.0 of 63.5 challenger Pulls |
+| 1/3 | 60 | D2 | 1% (1% / 0%) | 0% | 99% | 0% | 22 / 48 | 71 | +8.1 of 26.7 challenger Pulls |
+| 1/3 | 100 | D1 | 1% (0% / 0%) | 0% | 99% | 0% | 101 / 205 | 309 | +31.0 of 103.4 challenger Pulls |
+| 1/3 | 100 | D2 | 0% (0% / 0%) | 0% | 100% | 0% | 22 / 48 | 71 | +8.1 of 27.0 challenger Pulls |
+
+#### T4 dearer implementer, as on the record: `slow-high` against `task-high` (right answer: not adopt)
+| s | C | design | adopt (via implementer only, A / whole-PR, B) | revoke by usd | revoke by floor | refused at cap | median merged per arm at verdict (challenger / incumbent) | median Pulls at verdict | failed first reviews above the incumbent's rate, before the verdict |
+|---|---|---|---|---|---|---|---|---|---|
+| 1/2 | 40 | D1 | 0% (0% / 0%) | 50% | 0% | 50% | 46 / 46 | 93 | -4.3 of 48.5 challenger Pulls |
+| 1/2 | 40 | D2 | 0% (0% / 0%) | 54% | 2% | 45% | 42 / 42 | 87 | -3.7 of 41.5 challenger Pulls |
+| 1/2 | 60 | D1 | 0% (0% / 0%) | 63% | 0% | 37% | 67 / 67 | 135 | -6.1 of 69.4 challenger Pulls |
+| 1/2 | 60 | D2 | 0% (0% / 0%) | 68% | 2% | 30% | 56 / 57 | 109 | -4.5 of 51.1 challenger Pulls |
+| 1/2 | 100 | D1 | 0% (0% / 0%) | 83% | 0% | 17% | 107 / 108 | 218 | -9.8 of 110.6 challenger Pulls |
+| 1/2 | 100 | D2 | 0% (0% / 0%) | 85% | 2% | 13% | 56 / 57 | 109 | -5.5 of 62.0 challenger Pulls |
+| 1/3 | 40 | D1 | 0% (0% / 0%) | 56% | 0% | 44% | 42 / 86 | 128 | -3.9 of 43.5 challenger Pulls |
+| 1/3 | 40 | D2 | 0% (0% / 0%) | 59% | 1% | 40% | 40 / 74 | 115 | -3.3 of 36.4 challenger Pulls |
+| 1/3 | 60 | D1 | 0% (0% / 0%) | 72% | 0% | 28% | 61 / 125 | 189 | -5.8 of 63.1 challenger Pulls |
+| 1/3 | 60 | D2 | 0% (0% / 0%) | 76% | 1% | 23% | 43 / 89 | 134 | -4.0 of 44.4 challenger Pulls |
+| 1/3 | 100 | D1 | 0% (0% / 0%) | 90% | 0% | 10% | 102 / 204 | 308 | -9.4 of 103.4 challenger Pulls |
+| 1/3 | 100 | D2 | 0% (0% / 0%) | 91% | 1% | 8% | 43 / 90 | 134 | -4.7 of 52.0 challenger Pulls |
+
+#### T4b dearer implementer that pays back (hypothetical): `slow-high`, downstream part x0.453, whole-PR Spend 15% under `task-high`'s (right answer: adopt)
+| s | C | design | adopt (via implementer only, A / whole-PR, B) | revoke by usd | revoke by floor | refused at cap | median merged per arm at verdict (challenger / incumbent) | median Pulls at verdict | failed first reviews above the incumbent's rate, before the verdict |
+|---|---|---|---|---|---|---|---|---|---|
+| 1/2 | 40 | D1 | 23% (0% / 23%) | 0% | 0% | 77% | 45 / 46 | 93 | -4.5 of 48.6 challenger Pulls |
+| 1/2 | 40 | D2 | 23% (0% / 23%) | 0% | 2% | 75% | 45 / 46 | 93 | -4.4 of 48.1 challenger Pulls |
+| 1/2 | 60 | D1 | 28% (0% / 28%) | 0% | 0% | 72% | 66 / 66 | 135 | -6.3 of 69.4 challenger Pulls |
+| 1/2 | 60 | D2 | 28% (0% / 28%) | 0% | 2% | 70% | 66 / 66 | 135 | -6.2 of 68.4 challenger Pulls |
+| 1/2 | 100 | D1 | 39% (0% / 39%) | 0% | 0% | 61% | 107 / 107 | 218 | -10.0 of 110.6 challenger Pulls |
+| 1/2 | 100 | D2 | 38% (0% / 38%) | 0% | 2% | 59% | 107 / 107 | 217 | -9.8 of 108.7 challenger Pulls |
+| 1/3 | 40 | D1 | 27% (0% / 27%) | 0% | 0% | 73% | 42 / 86 | 128 | -3.9 of 43.4 challenger Pulls |
+| 1/3 | 40 | D2 | 27% (0% / 27%) | 0% | 2% | 71% | 41 / 85 | 128 | -3.8 of 43.0 challenger Pulls |
+| 1/3 | 60 | D1 | 35% (0% / 35%) | 0% | 0% | 65% | 62 / 126 | 188 | -5.7 of 63.4 challenger Pulls |
+| 1/3 | 60 | D2 | 35% (0% / 35%) | 0% | 2% | 63% | 62 / 125 | 188 | -5.6 of 62.6 challenger Pulls |
+| 1/3 | 100 | D1 | 48% (0% / 48%) | 0% | 0% | 52% | 102 / 206 | 309 | -9.3 of 103.5 challenger Pulls |
+| 1/3 | 100 | D2 | 48% (0% / 48%) | 0% | 2% | 51% | 102 / 206 | 309 | -9.1 of 102.1 challenger Pulls |
+
+### Designs D1 and D2 at 10 Pulls a week (2000 histories per truth x s, the same histories as the grid)
+
+#### T1 no difference: both arms `task-high` (right answer: not adopt)
+| s | C | design | adopt (via implementer only, A / whole-PR, B) | revoke by usd | revoke by floor | refused at cap | median merged per arm at verdict (challenger / incumbent) | median Pulls at verdict | failed first reviews above the incumbent's rate, before the verdict |
+|---|---|---|---|---|---|---|---|---|---|
+| 1/2 | 40 | D1 | 8% (2% / 6%) | 4% | 7% | 82% | 43 / 43 | 88 | +0.1 of 45.2 challenger Pulls |
+| 1/2 | 40 | D2 | 8% (2% / 6%) | 5% | 17% | 70% | 42 / 41 | 87 | +0.1 of 41.3 challenger Pulls |
+| 1/2 | 60 | D1 | 7% (2% / 5%) | 4% | 3% | 85% | 63 / 63 | 130 | -0.0 of 66.1 challenger Pulls |
+| 1/2 | 60 | D2 | 7% (2% / 5%) | 7% | 18% | 69% | 62 / 61 | 128 | +0.0 of 57.6 challenger Pulls |
+| 1/2 | 100 | D1 | 7% (2% / 5%) | 5% | 1% | 87% | 104 / 103 | 213 | +0.0 of 107.2 challenger Pulls |
+| 1/2 | 100 | D2 | 6% (2% / 4%) | 9% | 18% | 67% | 101 / 101 | 208 | +0.0 of 88.5 challenger Pulls |
+| 1/3 | 40 | D1 | 10% (4% / 6%) | 4% | 5% | 81% | 40 / 79 | 122 | -0.0 of 40.9 challenger Pulls |
+| 1/3 | 40 | D2 | 9% (3% / 6%) | 5% | 13% | 72% | 40 / 76 | 118 | -0.0 of 37.9 challenger Pulls |
+| 1/3 | 60 | D1 | 9% (3% / 6%) | 4% | 2% | 84% | 60 / 118 | 183 | +0.0 of 60.9 challenger Pulls |
+| 1/3 | 60 | D2 | 9% (3% / 6%) | 7% | 14% | 71% | 60 / 114 | 177 | +0.0 of 54.2 challenger Pulls |
+| 1/3 | 100 | D1 | 8% (3% / 6%) | 4% | 1% | 87% | 100 / 195 | 302 | +0.1 of 100.8 challenger Pulls |
+| 1/3 | 100 | D2 | 8% (3% / 5%) | 10% | 14% | 69% | 100 / 187 | 293 | +0.1 of 85.6 challenger Pulls |
+
+#### T2 cheaper implementer, same downstream: `task-high`'s Pulls, implementer part x0.759 (all-generation `smol-high` ratio) (right answer: adopt)
+| s | C | design | adopt (via implementer only, A / whole-PR, B) | revoke by usd | revoke by floor | refused at cap | median merged per arm at verdict (challenger / incumbent) | median Pulls at verdict | failed first reviews above the incumbent's rate, before the verdict |
+|---|---|---|---|---|---|---|---|---|---|
+| 1/2 | 40 | D1 | 27% (18% / 10%) | 1% | 6% | 66% | 43 / 43 | 89 | -0.1 of 44.9 challenger Pulls |
+| 1/2 | 40 | D2 | 26% (17% / 9%) | 2% | 14% | 57% | 42 / 42 | 87 | -0.0 of 41.9 challenger Pulls |
+| 1/2 | 60 | D1 | 32% (22% / 9%) | 2% | 3% | 64% | 63 / 63 | 130 | -0.1 of 65.5 challenger Pulls |
+| 1/2 | 60 | D2 | 29% (20% / 9%) | 3% | 15% | 53% | 62 / 62 | 128 | -0.1 of 59.1 challenger Pulls |
+| 1/2 | 100 | D1 | 42% (32% / 11%) | 2% | 1% | 55% | 103 / 104 | 213 | -0.2 of 107.0 challenger Pulls |
+| 1/2 | 100 | D2 | 38% (28% / 10%) | 4% | 15% | 43% | 102 / 102 | 210 | -0.1 of 93.0 challenger Pulls |
+| 1/3 | 40 | D1 | 33% (22% / 11%) | 2% | 5% | 60% | 40 / 79 | 123 | -0.0 of 40.9 challenger Pulls |
+| 1/3 | 40 | D2 | 31% (21% / 10%) | 3% | 13% | 52% | 40 / 76 | 120 | -0.0 of 38.1 challenger Pulls |
+| 1/3 | 60 | D1 | 40% (27% / 13%) | 2% | 2% | 56% | 60 / 118 | 183 | -0.1 of 60.8 challenger Pulls |
+| 1/3 | 60 | D2 | 38% (25% / 12%) | 4% | 14% | 45% | 60 / 114 | 178 | -0.1 of 54.8 challenger Pulls |
+| 1/3 | 100 | D1 | 52% (38% / 14%) | 2% | 0% | 46% | 100 / 197 | 303 | -0.0 of 100.8 challenger Pulls |
+| 1/3 | 100 | D2 | 47% (33% / 13%) | 4% | 14% | 35% | 100 / 190 | 296 | -0.0 of 87.9 challenger Pulls |
+
+#### T2n as T2 with the implementer part x0.178 (newest-generation `smol-high` ratio) (right answer: adopt)
+| s | C | design | adopt (via implementer only, A / whole-PR, B) | revoke by usd | revoke by floor | refused at cap | median merged per arm at verdict (challenger / incumbent) | median Pulls at verdict | failed first reviews above the incumbent's rate, before the verdict |
+|---|---|---|---|---|---|---|---|---|---|
+| 1/2 | 40 | D1 | 93% (64% / 29%) | 0% | 7% | 0% | 43 / 43 | 89 | +0.0 of 45.2 challenger Pulls |
+| 1/2 | 40 | D2 | 82% (54% / 27%) | 1% | 17% | 0% | 42 / 42 | 87 | +0.0 of 41.9 challenger Pulls |
+| 1/2 | 60 | D1 | 97% (60% / 38%) | 0% | 3% | 0% | 63 / 63 | 130 | +0.0 of 65.8 challenger Pulls |
+| 1/2 | 60 | D2 | 81% (48% / 34%) | 1% | 18% | 0% | 62 / 62 | 128 | +0.0 of 58.8 challenger Pulls |
+| 1/2 | 100 | D1 | 99% (48% / 51%) | 0% | 1% | 0% | 103 / 103 | 213 | -0.1 of 107.2 challenger Pulls |
+| 1/2 | 100 | D2 | 81% (37% / 44%) | 1% | 18% | 0% | 102 / 102 | 210 | -0.1 of 92.5 challenger Pulls |
+| 1/3 | 40 | D1 | 95% (60% / 35%) | 0% | 5% | 0% | 40 / 79 | 122 | +0.1 of 40.8 challenger Pulls |
+| 1/3 | 40 | D2 | 86% (52% / 33%) | 1% | 14% | 0% | 40 / 77 | 119 | +0.1 of 38.4 challenger Pulls |
+| 1/3 | 60 | D1 | 97% (51% / 46%) | 0% | 3% | 0% | 60 / 118 | 182 | +0.1 of 60.9 challenger Pulls |
+| 1/3 | 60 | D2 | 85% (42% / 42%) | 1% | 15% | 0% | 60 / 115 | 179 | +0.1 of 55.5 challenger Pulls |
+| 1/3 | 100 | D1 | 99% (38% / 61%) | 0% | 1% | 0% | 100 / 196 | 303 | +0.0 of 100.8 challenger Pulls |
+| 1/3 | 100 | D2 | 84% (30% / 54%) | 1% | 15% | 0% | 100 / 191 | 297 | +0.1 of 89.3 challenger Pulls |
+
+#### T3 cheaper implementer, worse downstream: `smol-high` (newest generation) against `task-high` (right answer: not adopt)
+| s | C | design | adopt (via implementer only, A / whole-PR, B) | revoke by usd | revoke by floor | refused at cap | median merged per arm at verdict (challenger / incumbent) | median Pulls at verdict | failed first reviews above the incumbent's rate, before the verdict |
+|---|---|---|---|---|---|---|---|---|---|
+| 1/2 | 40 | D1 | 7% (6% / 1%) | 0% | 93% | 0% | 43 / 43 | 89 | +13.3 of 45.2 challenger Pulls |
+| 1/2 | 40 | D2 | 5% (4% / 1%) | 0% | 95% | 0% | 23 / 23 | 48 | +8.1 of 27.2 challenger Pulls |
+| 1/2 | 60 | D1 | 4% (4% / 0%) | 0% | 96% | 0% | 63 / 63 | 130 | +19.5 of 66.1 challenger Pulls |
+| 1/2 | 60 | D2 | 2% (2% / 0%) | 0% | 98% | 0% | 23 / 23 | 48 | +8.4 of 28.2 challenger Pulls |
+| 1/2 | 100 | D1 | 2% (1% / 0%) | 0% | 98% | 0% | 104 / 103 | 214 | +31.9 of 107.6 challenger Pulls |
+| 1/2 | 100 | D2 | 0% (0% / 0%) | 0% | 100% | 0% | 23 / 23 | 48 | +8.5 of 28.7 challenger Pulls |
+| 1/3 | 40 | D1 | 6% (5% / 1%) | 0% | 94% | 0% | 40 / 79 | 122 | +12.2 of 40.9 challenger Pulls |
+| 1/3 | 40 | D2 | 4% (3% / 1%) | 0% | 96% | 0% | 20 / 42 | 64 | +7.1 of 23.9 challenger Pulls |
+| 1/3 | 60 | D1 | 3% (2% / 1%) | 0% | 97% | 0% | 60 / 117 | 182 | +18.1 of 60.9 challenger Pulls |
+| 1/3 | 60 | D2 | 1% (1% / 0%) | 0% | 99% | 0% | 20 / 42 | 64 | +7.4 of 24.7 challenger Pulls |
+| 1/3 | 100 | D1 | 1% (1% / 0%) | 0% | 99% | 0% | 100 / 196 | 302 | +30.0 of 100.9 challenger Pulls |
+| 1/3 | 100 | D2 | 0% (0% / 0%) | 0% | 100% | 0% | 20 / 42 | 64 | +7.5 of 25.2 challenger Pulls |
+
+#### T4 dearer implementer, as on the record: `slow-high` against `task-high` (right answer: not adopt)
+| s | C | design | adopt (via implementer only, A / whole-PR, B) | revoke by usd | revoke by floor | refused at cap | median merged per arm at verdict (challenger / incumbent) | median Pulls at verdict | failed first reviews above the incumbent's rate, before the verdict |
+|---|---|---|---|---|---|---|---|---|---|
+| 1/2 | 40 | D1 | 0% (0% / 0%) | 55% | 1% | 45% | 43 / 43 | 89 | -4.0 of 44.9 challenger Pulls |
+| 1/2 | 40 | D2 | 0% (0% / 0%) | 57% | 3% | 40% | 40 / 40 | 84 | -3.4 of 37.4 challenger Pulls |
+| 1/2 | 60 | D1 | 0% (0% / 0%) | 69% | 0% | 31% | 63 / 63 | 130 | -5.9 of 65.7 challenger Pulls |
+| 1/2 | 60 | D2 | 0% (0% / 0%) | 72% | 3% | 25% | 44 / 45 | 90 | -4.1 of 45.8 challenger Pulls |
+| 1/2 | 100 | D1 | 0% (0% / 0%) | 86% | 0% | 14% | 103 / 104 | 213 | -9.6 of 106.9 challenger Pulls |
+| 1/2 | 100 | D2 | 0% (0% / 0%) | 88% | 3% | 9% | 44 / 45 | 90 | -4.9 of 54.1 challenger Pulls |
+| 1/3 | 40 | D1 | 0% (0% / 0%) | 63% | 0% | 37% | 40 / 79 | 123 | -3.6 of 40.9 challenger Pulls |
+| 1/3 | 40 | D2 | 0% (0% / 0%) | 65% | 2% | 32% | 40 / 63 | 104 | -2.9 of 32.4 challenger Pulls |
+| 1/3 | 60 | D1 | 0% (0% / 0%) | 77% | 0% | 23% | 60 / 117 | 182 | -5.5 of 60.9 challenger Pulls |
+| 1/3 | 60 | D2 | 0% (0% / 0%) | 80% | 2% | 18% | 40 / 72 | 114 | -3.5 of 38.9 challenger Pulls |
+| 1/3 | 100 | D1 | 0% (0% / 0%) | 91% | 0% | 9% | 100 / 195 | 301 | -9.1 of 100.8 challenger Pulls |
+| 1/3 | 100 | D2 | 0% (0% / 0%) | 92% | 2% | 6% | 40 / 72 | 114 | -4.0 of 44.7 challenger Pulls |
+
+#### T4b dearer implementer that pays back (hypothetical): `slow-high`, downstream part x0.453, whole-PR Spend 15% under `task-high`'s (right answer: adopt)
+| s | C | design | adopt (via implementer only, A / whole-PR, B) | revoke by usd | revoke by floor | refused at cap | median merged per arm at verdict (challenger / incumbent) | median Pulls at verdict | failed first reviews above the incumbent's rate, before the verdict |
+|---|---|---|---|---|---|---|---|---|---|
+| 1/2 | 40 | D1 | 27% (0% / 27%) | 0% | 1% | 72% | 43 / 43 | 88 | -4.0 of 44.7 challenger Pulls |
+| 1/2 | 40 | D2 | 27% (0% / 27%) | 1% | 3% | 70% | 42 / 43 | 88 | -3.9 of 44.1 challenger Pulls |
+| 1/2 | 60 | D1 | 34% (0% / 34%) | 0% | 0% | 66% | 63 / 63 | 130 | -5.8 of 65.4 challenger Pulls |
+| 1/2 | 60 | D2 | 33% (0% / 33%) | 1% | 3% | 63% | 63 / 63 | 130 | -5.7 of 64.0 challenger Pulls |
+| 1/2 | 100 | D1 | 44% (0% / 44%) | 0% | 0% | 56% | 103 / 104 | 213 | -9.5 of 106.7 challenger Pulls |
+| 1/2 | 100 | D2 | 43% (0% / 43%) | 1% | 3% | 53% | 103 / 103 | 212 | -9.2 of 103.8 challenger Pulls |
+| 1/3 | 40 | D1 | 31% (0% / 31%) | 0% | 0% | 68% | 40 / 78 | 121 | -3.6 of 40.9 challenger Pulls |
+| 1/3 | 40 | D2 | 31% (0% / 31%) | 1% | 2% | 66% | 40 / 78 | 120 | -3.5 of 40.3 challenger Pulls |
+| 1/3 | 60 | D1 | 39% (0% / 39%) | 0% | 0% | 61% | 60 / 117 | 181 | -5.3 of 60.8 challenger Pulls |
+| 1/3 | 60 | D2 | 39% (0% / 39%) | 1% | 2% | 58% | 60 / 116 | 180 | -5.2 of 59.6 challenger Pulls |
+| 1/3 | 100 | D1 | 53% (0% / 53%) | 0% | 0% | 47% | 100 / 194 | 300 | -8.9 of 100.9 challenger Pulls |
+| 1/3 | 100 | D2 | 52% (0% / 52%) | 1% | 2% | 45% | 100 / 193 | 299 | -8.7 of 98.3 challenger Pulls |

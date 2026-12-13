@@ -1,5 +1,5 @@
 // What are the error rates of the one-challenger trial rule? — derive script for trial-rule-replay.md (issue #4577).
-// Usage, from the repository root:  node docs/research/trial-rule-replay-derive.mjs [--histories 2000] [--jobs 13] [--W 38,10,90] [--section sanity|pools|grid|onelook|all]
+// Usage, from the repository root:  node docs/research/trial-rule-replay-derive.mjs [--histories 2000] [--jobs 13] [--W 38,10,90] [--Wd 38,10] [--section sanity|pools|grid|onelook|designs|all]
 // Reads docs/metrics/*.tsv of the checkout it sits in, through the Router's own modules (pull-attribution.mjs `compareCells`,
 // `bootstrapDiffCI`, `bootUnit`, `TRIP_POINTS`; member-outcomes.mjs; tier-outcomes.mjs; ticket-router.mjs `MIN_N`), the same way
 // cheap-first-calibration-derive.mjs (#4573) does, whose record reading, truths' resampling and run-start model this file copies.
@@ -30,6 +30,7 @@ const HIST = Number(opt("histories", 2000));
 const JOBS = Number(opt("jobs", 13));
 const WS = String(opt("W", "38,10,90")).split(",").map(Number); // Pulls a week; the first is the headline.
 const SECTION = opt("section", "all");
+const WD = String(opt("Wd", "38,10")).split(",").map(Number); // cadences of the designs section
 const ONELOOK_REPS = 1000;
 
 const f1 = (x) => (Number.isFinite(x) ? x.toFixed(1) : "-");
@@ -180,6 +181,58 @@ function history(world, s, W, h) {
     if (arm === "cha") { chaPulls++; if (u.falseClaims > 0) chaFail++; }
   }
   return Object.fromEntries(SCHEMES.map((id) => [id, { ev: st[id].ev, caps: st[id].caps }]));
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Designs D1 and D2: the same ADOPT and REVOKE tests, fired at different looks. One history per (truth, s, W, h), the same draws as
+// `history` (same seed), run on until the thinner arm holds 100 merged, recording the decision at each milestone look (the first phase 0
+// at or past 20, 40, 60, 80, 100 merged per arm; one look serves several milestones when the count jumps).
+//   D1 single look: no look before C; at the first phase 0 with n >= C one look: adopt if the ADOPT test passes, else revoke if the
+//      REVOKE test passes, else refuse.
+//   D2 revoke early, adopt once: REVOKE only at the milestone looks below C; ADOPT only at C; at C: adopt, else revoke, else refuse.
+// (ADOPT and REVOKE are exclusive at one look, so "adopt else revoke" is the single decision `decide` returns.)
+// ---------------------------------------------------------------------------------------------------------------
+const DESIGN_CAPS = [40, 60, 100];
+const DESIGNS = ["D1", "D2"];
+function history2(world, s, W, h) {
+  const rand = mulberry32(fnv(`${world.key}|${s}|${W}|${h}`));
+  const randRun = mulberry32(fnv(`run|${world.key}|${s}|${W}|${h}`));
+  const dt = 168 / W;
+  const cha = newArm(), inc = newArm();
+  let chaFail = 0, chaPulls = 0, ptr = 0, done = false, lastLook = 0;
+  const looks = [];
+  let tNext = randRun() * RUN_GAPS[Math.floor(randRun() * RUN_GAPS.length)];
+  const doLook = (pulls) => {
+    const r = look(cha, inc);
+    if (!r.ready || r.n < MILESTONES[ptr]) return;
+    while (ptr < MILESTONES.length && MILESTONES[ptr] <= r.n) ptr++;
+    decide(r, cha, inc);
+    looks.push({ n: r.n, nC: r.nC, nB: r.nB, pulls, chaPulls, chaFail, kind: r.kind, via: r.via, both: r.both });
+    if (r.n >= MILESTONES.at(-1)) done = true;
+  };
+  for (let k = 1; ; k++) {
+    const tau = (k - 0.5) * dt;
+    while (tNext <= tau) {
+      if (k - 1 > lastLook) { lastLook = k - 1; doLook(k - 1); }
+      tNext += RUN_GAPS[Math.floor(randRun() * RUN_GAPS.length)];
+    }
+    if (done) break;
+    if (k > 5000) throw new Error(`history2 ${world.key}|${s}|${W}|${h} did not finish in 5000 Pulls`);
+    const arm = rand() < s ? "cha" : "inc";
+    const pool = arm === "cha" ? world.X : INC;
+    const u = { ...pool[Math.floor(rand() * pool.length)], stretch: Math.floor((k - 1) / W) };
+    unitsOf(arm === "cha" ? cha : inc, u);
+    if (arm === "cha") { chaPulls++; if (u.falseClaims > 0) chaFail++; }
+  }
+  return looks;
+}
+/** The outcome of a design at cap C from a history's milestone looks: a look { kind: adopt | revoke-usd | revoke-floor | refused, ... }. */
+function designOutcome(looks, design, C) {
+  for (const L of looks) {
+    if (L.n >= C) return L.kind === "none" ? { ...L, kind: "refused" } : L;
+    if (design === "D2" && L.kind.startsWith("revoke")) return L;
+  }
+  throw new Error("history ended before the cap look");
 }
 
 /** The outcome of one history's scheme under cap C: { kind, via, both, n, nC, nB, pulls, chaPulls, chaFail } with kind adopt | revoke-usd | revoke-floor | refused. */
@@ -354,11 +407,50 @@ async function sectionGrid(W) {
   console.log(`\nMonte Carlo error: ${HIST} histories, so a share near 50% is +-${(196 * Math.sqrt(0.25 / HIST)).toFixed(1)} points, near 10% +-${(196 * Math.sqrt(0.09 / HIST)).toFixed(1)}, near 3% +-${(196 * Math.sqrt(0.0291 / HIST)).toFixed(1)}.`);
 }
 
+async function sectionDesigns(W) {
+  console.log(`## Designs D1 and D2 at ${W} Pulls a week (${HIST} histories per truth x s, the same histories as the grid)`);
+  const jobs = [];
+  for (const w of WORLDS) for (const s of [1 / 2, 1 / 3]) for (let a = 0; a < HIST; a += CHUNK) jobs.push({ kind: "hist2", key: w.key, s, W, from: a, to: Math.min(HIST, a + CHUNK), group: `${w.key}|${s}` });
+  const by = merge(jobs, await pool(jobs, JOBS));
+  const sName = (s) => (s === 1 / 2 ? "1/2" : "1/3");
+  const cellOf = (key, s, design, C) => {
+    const os = by.get(`${key}|${s}`).map((looks) => designOutcome(looks, design, C));
+    const share = (f) => os.filter(f).length / os.length;
+    return {
+      adopt: share((o) => o.kind === "adopt"), viaA: share((o) => o.kind === "adopt" && o.via === "A"), viaB: share((o) => o.kind === "adopt" && o.via === "B"),
+      usd: share((o) => o.kind === "revoke-usd"), floor: share((o) => o.kind === "revoke-floor"), refused: share((o) => o.kind === "refused"),
+      nC: quantile(os.map((o) => o.nC), 0.5), nB: quantile(os.map((o) => o.nB), 0.5), pulls: quantile(os.map((o) => o.pulls), 0.5),
+      exc: mean(os.map((o) => o.chaFail - o.chaPulls * incFail)), chaPulls: mean(os.map((o) => o.chaPulls)),
+    };
+  };
+  for (const w of WORLDS) {
+    console.log(`\n### ${w.key} ${w.label} (right answer: ${w.right})`);
+    console.log("| s | C | design | adopt (via implementer only, A / whole-PR, B) | revoke by usd | revoke by floor | refused at cap | median merged per arm at verdict (challenger / incumbent) | median Pulls at verdict | failed first reviews above the incumbent's rate, before the verdict |");
+    console.log("|---|---|---|---|---|---|---|---|---|---|");
+    for (const s of [1 / 2, 1 / 3]) for (const C of DESIGN_CAPS) for (const d of DESIGNS) {
+      const c = cellOf(w.key, s, d, C);
+      console.log(`| ${sName(s)} | ${C} | ${d} | ${pct(c.adopt)} (${pct(c.viaA)} / ${pct(c.viaB)}) | ${pct(c.usd)} | ${pct(c.floor)} | ${pct(c.refused)} | ${c.nC} / ${c.nB} | ${c.pulls} | ${c.exc >= 0 ? "+" : ""}${f1(c.exc)} of ${f1(c.chaPulls)} challenger Pulls |`);
+    }
+  }
+  console.log(`\n### Summary at ${W} Pulls a week: the figures the choice turns on (percent of histories)`);
+  console.log("T4 revoked = revoke by usd + by floor. Meets: T1 adopt and T3 adopt both at or under 5%.");
+  console.log("| s | C | design | T1 adopt | T3 adopt | meets | T2 adopt | T2n adopt | T4b adopt | T4 revoked | T4 refused | T1 trip (usd + floor) |");
+  console.log("|---|---|---|---|---|---|---|---|---|---|---|---|");
+  for (const s of [1 / 2, 1 / 3]) for (const C of DESIGN_CAPS) for (const d of DESIGNS) {
+    const g = (k) => cellOf(k, s, d, C);
+    const t1 = g("T1"), t3 = g("T3"), t4 = g("T4");
+    const meets = t1.adopt <= 0.05 && t3.adopt <= 0.05;
+    console.log(`| ${sName(s)} | ${C} | ${d} | ${pct1(t1.adopt)} | ${pct1(t3.adopt)} | ${meets ? "yes" : "no"} | ${pct1(g("T2").adopt)} | ${pct1(g("T2n").adopt)} | ${pct1(g("T4b").adopt)} | ${pct1(t4.usd + t4.floor)} | ${pct1(t4.refused)} | ${pct1(t1.usd + t1.floor)} |`);
+  }
+  console.log(`\nMonte Carlo error: ${HIST} histories, so a share near 50% is +-${(196 * Math.sqrt(0.25 / HIST)).toFixed(1)} points, near 10% +-${(196 * Math.sqrt(0.09 / HIST)).toFixed(1)}, near 3% +-${(196 * Math.sqrt(0.0291 / HIST)).toFixed(1)}.`);
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 if (argv.includes("--worker")) {
   const job = JSON.parse(opt("worker"));
   let out;
-  if (job.kind === "hist") { out = []; for (let h = job.from; h < job.to; h++) out.push(history(worldOf(job.key), job.s, job.W, h)); }
+  if (job.kind === "hist2") { out = []; for (let h = job.from; h < job.to; h++) out.push(history2(worldOf(job.key), job.s, job.W, h)); }
+  else if (job.kind === "hist") { out = []; for (let h = job.from; h < job.to; h++) out.push(history(worldOf(job.key), job.s, job.W, h)); }
   else if (job.kind === "onelook") out = oneLookJob(job.key, job.n, job.from, job.to);
   else if (job.kind === "sanity") out = sanityJob(job.key, job.n, job.from, job.to);
   process.stdout.write(JSON.stringify(out));
@@ -368,5 +460,6 @@ if (argv.includes("--worker")) {
   if (["sanity", "all"].includes(SECTION)) { await sectionSanity(); console.log(""); }
   if (["onelook", "all"].includes(SECTION)) { await sectionOneLook(); console.log(""); }
   if (["grid", "all"].includes(SECTION)) for (const W of WS) { await sectionGrid(W); console.log(""); }
+  if (["designs", "all"].includes(SECTION)) for (const W of WD) { await sectionDesigns(W); console.log(""); }
   console.error(`wall time ${((Date.now() - t0) / 60000).toFixed(1)} min`);
 }
