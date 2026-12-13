@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   parseModelRoute, parseFrontmatter, stripLevel, resolveRole, expectedOmpModel,
-  modelsEqual, checkRoutes, catalogEntry, semaphoreNotice, implementerCell, recursionDepthVerdict,
+  modelsEqual, checkRoutes, catalogEntry, semaphoreNotice, implementerCell, recursionDepthVerdict, resolveRoleLevel,
 } from "../plugin/scripts/tier-roles.mjs";
 
 const SCRIPT = fileURLToPath(new URL("../plugin/scripts/tier-roles.mjs", import.meta.url));
@@ -128,6 +128,23 @@ test("resolveRole: unset/empty/non-string all return null", () => {
   assert.equal(resolveRole("slow", {}), null);
   assert.equal(resolveRole("slow", { slow: "" }), null);
   assert.equal(resolveRole("slow", { slow: 42 }), null);
+});
+
+test("resolveRoleLevel: a role's own suffix is its level, as written", () => {
+  assert.equal(resolveRoleLevel("task", { task: "anthropic/claude-sonnet-5-5:medium" }), "medium");
+  assert.equal(resolveRoleLevel("task", { task: "anthropic/claude-sonnet-5-5:auto" }), "auto");
+});
+
+test("resolveRoleLevel: an alias's explicit level wins over its target's; one with none carries the target's", () => {
+  const roles = { task: "@slow:xhigh", bare: "@slow", slow: "anthropic/claude-opus-5-5:low" };
+  assert.equal(resolveRoleLevel("task", roles), "xhigh");
+  assert.equal(resolveRoleLevel("bare", roles), "low");
+});
+
+test("resolveRoleLevel: no suffix, a provider-only model, an unset role and a cycle are null", () => {
+  assert.equal(resolveRoleLevel("task", { task: "anthropic/claude-sonnet-5-5" }), null);
+  assert.equal(resolveRoleLevel("task", {}), null);
+  assert.equal(resolveRoleLevel("a", { a: "@b", b: "@a" }), null);
 });
 
 // ---------------------------------------------------------------------------

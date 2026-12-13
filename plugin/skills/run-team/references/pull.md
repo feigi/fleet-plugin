@@ -672,7 +672,7 @@ pooled across cells, and stop until
 there are at least ten of them across five or more distinct `run_date`s; below
 that, a comparison count is a number, not evidence. SKILL.md's **Report**
 reports the count `cell-readout.mjs` prints, which holds a cell below that
-floor to a count on stderr. The readout compares each cell with the Baseline Cell (`slow-high` until the repository names its own).
+floor to a count on stderr. The readout compares each cell with the Baseline Cell (`task` at the operator's `task` role level until the repository names its own).
 
 ## A Pull's entry and exits, in full
 

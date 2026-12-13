@@ -121,6 +121,23 @@ export function resolveRole(role, modelRoles, depth = 0) {
   return stripLevel(raw);
 }
 
+// One role's `modelRoles` entry -> the level suffix it carries (`:high` ->
+// `high`), the suffix as written: omp's own `auto` is returned as `auto`, and
+// whether it is a level a Cell can name is the caller's to say. An `@other-role`
+// alias with no suffix of its own carries the level its target does; one with
+// an explicit suffix (`@slow:xhigh`) keeps it over the target's, as the alias
+// rule resolveRole follows has the referring alias's level win. `null` when the
+// role is unset, empty or non-string, no entry on the chain carries a suffix,
+// or the chain is longer than 8 hops.
+export function resolveRoleLevel(role, modelRoles, depth = 0) {
+  if (depth > 8) return null;
+  const raw = modelRoles?.[role];
+  if (typeof raw !== "string" || raw === "") return null;
+  const own = /:([^:/]+)$/.exec(raw)?.[1] ?? null;
+  if (own !== null || !raw.startsWith("@")) return own;
+  return resolveRoleLevel(stripLevel(raw.slice(1)), modelRoles, depth + 1);
+}
+
 // A declared route (`@slow:xhigh`/…) -> the role/level it carries and the
 // model that role currently resolves to. `role`/`level` are `null` when the
 // value is not a route at all; `model` is `null` when the role is unset (or
@@ -350,7 +367,7 @@ export function readSetting(readValue) {
 
 // A read failure's `why` on one line: it can be omp's raw stderr, which ends
 // in a newline and may span lines.
-const oneLine = (s) => s.replace(/\s+/g, " ").trim();
+export const oneLine = (s) => s.replace(/\s+/g, " ").trim();
 // A read value as a gate quotes it back.
 const shown = (v) => (v === undefined ? "no value" : JSON.stringify(v));
 
