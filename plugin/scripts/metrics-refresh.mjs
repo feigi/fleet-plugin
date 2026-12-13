@@ -111,13 +111,26 @@
 // stays on stdout: the cockpit reads it off the receipts' `metrics` step, and
 // close-out's receipt keeps only stdout from a run that exits 0.
 //
+// COST REPORT. Last, once no duty has failed, at phase 0 and at close-out alike
+// (`--no-fit` leaves it on): a failed duty ends the run before it, and the old
+// file stays. `cost-report.mjs`'s report is built in-process from
+// `docs/metrics/member-outcomes.tsv` and `tier-outcomes.tsv` and GitHub's
+// merged state, and written to `.fleet/cost-report.json` with its
+// `computed_at`, through a temp file and a rename. It reads none of the guard,
+// the Fit or `ticket-features.tsv`, so a skipped guard or no Fit does not skip
+// it. A checkout whose `docs/metrics/` lacks either TSV skips it with a line
+// naming the file. Like the Fit it is not one of the duties: it never sets the
+// exit status, and blocks neither the guard nor the Fit. An error prints
+// `metrics-refresh: cost report: failed — <why>` and leaves the old file in
+// place.
+//
 // One `metrics-refresh: <duty>: …` line per duty on stdout. Exit 0 when no
 // duty failed; 1 when one failed — named on stderr, and the duties after
-// it did not run (each is safe to run again); 2 on a usage error. The
-// Fit is not one of those duties: it never sets the exit status.
+// it did not run (each is safe to run again); 2 on a usage error. Neither the
+// Fit nor the cost report is one of those duties: they never set the exit status.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeDie, defineFlags } from "./arg.mjs";
@@ -125,6 +138,7 @@ import { gitEnv } from "./git-env.mjs";
 import { resolveMainCheckout } from "./main-checkout.mjs";
 import { isCLI } from "./is-cli.mjs";
 import { COLUMNS as MEMBER_COLUMNS, ENDINGS, isImplementer, parseTsv as parseMemberTsv } from "./member-outcomes.mjs";
+import { COST_REPORT_FILE, buildCostReport, writeCostReport } from "./cost-report.mjs";
 import { DEFAULT_BASELINE_CELL } from "./ledger-grammar.mjs";
 import { baselineIn } from "./phase0-receipt.mjs";
 import { blobId } from "./pr-cost.mjs";
@@ -143,6 +157,7 @@ const TIERS = join("docs", "metrics", "tier-outcomes.tsv");
 const CORPUS = [MEMBERS, TIERS, FEATURES];
 const GUARD = join(".fleet", "cost-guard.json");
 const FIT = join(".fleet", FIT_FILE);
+const COST_REPORT = join(".fleet", COST_REPORT_FILE);
 // pr-cost.mjs --guard: 0 no cell tripped, 3 a cell tripped, 4 no verdict yet —
 // all three are verdicts its readers consume; anything else is a failure.
 const GUARD_VERDICT_EXITS = new Set([0, 3, 4]);
@@ -412,6 +427,31 @@ function fit({ workspace, tree }, written, sources, baseline) {
   say(`fit: fitted ${p.table.n_rows} Pull${p.table.n_rows === 1 ? "" : "s"}${p.table.burn_in ? ", in burn-in" : ""}; ${FIT} computed ${p.computed_at}`);
 }
 
+// Whether `path` exists: false only when it is not there, any other failure to look (EACCES) thrown.
+function present(path) {
+  try {
+    statSync(path);
+    return true;
+  } catch (e) {
+    if (e.code === "ENOENT") return false;
+    throw e;
+  }
+}
+
+// The cost report as the run calls it: never a failure of the run — its error is a line, and the exit stays as it
+// was, the old file in place.
+function costReport({ workspace, tree }) {
+  try {
+    const missing = [MEMBERS, TIERS].filter((f) => !present(join(tree, f)));
+    if (missing.length) return say(`cost report: skipped, ${missing.join(", ")} not found — ${COST_REPORT} left as it is`);
+    const r = writeCostReport(workspace, buildCostReport(tree));
+    const merged = r.cells.reduce((s, c) => s + c.generations.reduce((t, g) => t + g.merged_prs, 0), 0);
+    say(`cost report: ${merged} merged PR${merged === 1 ? "" : "s"}; ${COST_REPORT} computed ${r.computed_at}`);
+  } catch (e) {
+    say(`cost report: failed — ${String(e.message).split("\n")[0]}`);
+  }
+}
+
 function main() {
   const die = makeDie(NAME);
   const F = defineFlags(die, { flags: { repo: "value", "no-fit": "bool", "model-roles": "value", catalog: "value" } });
@@ -440,6 +480,7 @@ function main() {
     }
   }
   if (!F.has("no-fit")) fit(dirs, written, { modelRoles: F.arg("model-roles"), catalog: F.arg("catalog") }, baseline);
+  costReport(dirs);
 }
 
 if (isCLI(import.meta.url)) main();
