@@ -36,6 +36,7 @@ import { assessBeat, isStalled, isReported, stallReport, NO_OWNER } from "./flee
 import { parseToken, rowPr, premisesOf, HALT_CAUSES, REVIEW, CELL, BARE_ROW_CELL, parseRoutedEntry, tierValues, cellValues, isRulePath } from "./ledger-grammar.mjs";
 import { latestFinisherAttempts, foldLedger, reviewOwed as reviewOwedState } from "./fleet-tick.mjs";
 import { computeCellEvidence, routingTable } from "./compute-cell-evidence.mjs";
+import { computeCostTab } from "./compute-cost-tab.mjs";
 import { admissibleRow, lastSegment } from "./pull-attribution.mjs";
 import { dispatchModel } from "./member-outcomes.mjs";
 import { implementerCell, modelsEqual } from "./tier-roles.mjs";
@@ -892,6 +893,10 @@ export function computeBoard(inputs) {
       baselineCell: inputs.baselineCell,
       pulls: tickets.filter((t) => t.cellLine).map((t) => ({ issue: t.issue, cell: t.cellLine.cell, mark: t.cellLine.mark, targets: t.cellLine.targets })),
     }),
+    // The Cost tab's model (compute-cost-tab.mjs), off gather()'s read of
+    // `.fleet/cost-report.json` and the run's Baseline Cell. A caller that read
+    // no report gets the tab's missing state.
+    cost: computeCostTab({ read: inputs.costReport ?? null, baselineCell: inputs.baselineCell ?? null }),
     // The `omp config get modelRoles` read, carried tick to tick the way `ci`
     // and `repo` are: `{ value, readAt, error }`, read at most once a minute.
     modelRoles: inputs.modelRoles ?? null,
