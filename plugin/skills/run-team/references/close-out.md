@@ -120,8 +120,8 @@ newest columns, as at phase 0 — a file already at the current width is left
 as it is — and then runs `pr-cost.mjs --guard`, which rewrites
 `.fleet/cost-guard.json` from all three files. `--no-fit` computes no Fit:
 one Fit per run, at phase 0, so the rows this close-out commits route the
-next run, and `.fleet/router-fit.json` is left as it is. Exit 0: every duty ran. The guard's
-own exit 3 (a cell tripped) and 4 (no verdict yet, baseline too thin) are
+next run, and `.fleet/router-fit.json` is left as it is; the cost report,
+`.fleet/cost-report.json`, is rewritten as at phase 0, never failing the run. Exit 0: every duty ran. The guard's own exit 3 (a cell tripped) and 4 (no verdict yet, baseline too thin) are
 verdicts the router and `fleet-tick.mjs` read, never failures; the script
 absorbs them. Exit 1 names the duty that failed on stderr and the duties after it
 did not run; exit 2 is a usage error. At close-out a failure fails the

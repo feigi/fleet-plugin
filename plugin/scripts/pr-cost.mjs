@@ -177,6 +177,31 @@ export function readPrs(listSlice, { windowStart = WINDOW_START, today = new Dat
   return [...byNumber.values()];
 }
 
+/**
+ * One slice of the window as `gh pr list` answers it: `{ number, state, mergedAt }` rows of the PRs created in
+ * `created`, `>=A` or `A..B`, whole days, both ends in. Throws an `Error` naming why when `gh` fails, is killed
+ * by its timeout, or answers rows of another shape: never an empty slice. The one reader of GitHub's merged
+ * state, which `readPrs` slices over and which the cost report (cost-report.mjs) reads through as well.
+ */
+export function listPrSlice(created) {
+  let out;
+  try {
+    out = execFileSync("gh", ["pr", "list", "--state", "all", "--search", `created:${created}`,
+      "--limit", String(GH_PR_LIMIT), "--json", "number,state,mergedAt"], {
+      encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024, env: gitEnv(), timeout: GH_TIMEOUT_MS,
+    });
+  } catch (e) {
+    throw new Error(`gh pr list failed: ${e.code ?? (e.signal ? `killed by ${e.signal}` : `exit ${e.status}`)}`);
+  }
+  let rows;
+  try { rows = JSON.parse(out); }
+  catch (e) { throw new Error(`gh pr list: ${e.message}`); }
+  if (!Array.isArray(rows) || rows.some((p) => !p || typeof p.number !== "number" || typeof p.state !== "string")) {
+    throw new Error("gh pr list did not return {number,state} rows");
+  }
+  return rows;
+}
+
 const routerUsd = (pull) => (pull.router_usd === "" ? 0 : Number(pull.router_usd));
 const round = (x, d = 4) => (x === null || !Number.isFinite(x) ? null : Number(x.toFixed(d)));
 
@@ -474,22 +499,9 @@ function main() {
   const tablePath = join(SCRIPT_DIR, "router-table.json");
   const routerTable = existsSync(tablePath) ? parse(tablePath, () => JSON.parse(read(tablePath))) : null;
 
-  // One slice of the window: `created:` takes `>=A` or `A..B`, whole days, both ends in.
   const listSlice = (created) => {
-    let out;
-    try {
-      out = execFileSync("gh", ["pr", "list", "--state", "all", "--search", `created:${created}`,
-        "--limit", String(GH_PR_LIMIT), "--json", "number,state,mergedAt"], {
-        encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024, env: gitEnv(), timeout: GH_TIMEOUT_MS,
-      });
-    } catch (e) {
-      die(`gh pr list failed: ${e.code ?? (e.signal ? `killed by ${e.signal}` : `exit ${e.status}`)}`);
-    }
-    const rows = parse("gh pr list", () => JSON.parse(out));
-    if (!Array.isArray(rows) || rows.some((p) => !p || typeof p.number !== "number" || typeof p.state !== "string")) {
-      die("gh pr list did not return {number,state} rows");
-    }
-    return rows;
+    try { return listPrSlice(created); }
+    catch (e) { die(e.message); }
   };
   let prs;
   try { prs = readPrs(listSlice); }

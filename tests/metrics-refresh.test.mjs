@@ -30,6 +30,7 @@ const SESSION = "2026-10-03T10-00-00-000Z_01a00000-0000-7000-8000-000000000000";
 const PENDING = join(".fleet", "ticket-features.pending.tsv");
 const FEATURES = join("docs", "metrics", "ticket-features.tsv");
 const GUARD = join(".fleet", "cost-guard.json");
+const COST_REPORT = join(".fleet", "cost-report.json");
 const MODEL_OF = { slow: "claude-opus-5", task: "claude-sonnet-5", smol: "claude-haiku-4-5" };
 
 // Pinned identity, no developer config, no inherited repo pointers.
@@ -146,7 +147,7 @@ test("drains the pending TSV into ticket-features.tsv, deduped on session + agen
   assert.ok(Date.parse(guard.computed_at) >= started - 1000, `a fresh guard, not the stale one: ${guard.computed_at}`);
   assert.equal(guard.verdict, "none");
   assert.match(r.stdout, /cost guard: verdict none, pr-cost\.mjs exit 4/, "no verdict yet is a verdict, not a failure");
-  assert.deepEqual(f.ghCalls().map((c) => c.slice(0, 2).join(" ")), ["pr list"], "nothing is written to GitHub");
+  assert.ok(f.ghCalls().length > 0 && f.ghCalls().every((c) => c.slice(0, 2).join(" ") === "pr list"), "GitHub is only read");
 });
 
 test("with no --repo it works on the main checkout of the cwd's repository; a second run finds nothing pending and changes nothing", () => {
@@ -738,4 +739,48 @@ test("usage: only the declared flag and no positional, else exit 2", () => {
     const r = f.run({ args });
     assert.equal(r.status, 2, `${args.join(" ")}: ${r.stderr}`);
   }
+});
+
+test("the cost report is computed and written where there is no ticket-features.tsv, router-fit.json or cost-guard.json, with its computed_at", () => {
+  const rows = corpus();
+  ruled(rows, { ticket: 1 });
+  ruled(rows, { ticket: 2, cell: "task-high", fail: true });
+  const f = fixture({ rows, prs: [{ number: 5001, state: "MERGED", mergedAt: `${DAY}T12:00:00Z` }, { number: 5002, state: "MERGED", mergedAt: `${DAY}T12:00:00Z` }] });
+  rmSync(join(f.repo, FEATURES));
+  const r = f.run({ args: ["--repo", f.repo, "--no-fit"] });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /metrics-refresh: cost guard: skipped, docs\/metrics\/ticket-features\.tsv not found/);
+  assert.match(r.stdout, /metrics-refresh: cost report: 2 merged PRs; \.fleet\/cost-report\.json computed /);
+  assert.equal(existsSync(join(f.repo, GUARD)), false);
+  assert.equal(existsSync(join(f.repo, FIT)), false);
+  const report = JSON.parse(readFileSync(join(f.repo, COST_REPORT), "utf8"));
+  assert.ok(Number.isFinite(Date.parse(report.computed_at)));
+  assert.equal(report.window_start, DAY);
+  assert.deepEqual(report.cells.map((c) => [c.cell, c.generations[0].merged_prs, c.generations[0].fail_rate.failed]), [["slow-high", 1, 0], ["task-high", 1, 1]]);
+  assert.equal(existsSync(join(f.repo, `${COST_REPORT}.tmp`)), false, "written through a rename");
+});
+
+test("a cost report that cannot be computed is a line and leaves the old file, the guard, the Fit and the exit status as they were", () => {
+  const rows = corpus();
+  ruled(rows, { ticket: 1 });
+  // No Pull holds it, so the guard never books this row; the report reads every row joined to a PR.
+  rows.members.push(member({ agent: "impl-9", ticket: "9", pr: "9999", subagentType: "fleet-implementer-slow-high", workS: "abc" }));
+  const f = fixture({ rows, prs: [5001, 9999].map((number) => ({ number, state: "MERGED", mergedAt: `${DAY}T12:00:00Z` })) });
+  write(f.repo, COST_REPORT, "{\"computed_at\":\"2000-01-01T00:00:00.000Z\"}\n");
+  const r = f.run();
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /metrics-refresh: cost report: failed — member-outcomes row session \S+ agent impl-9: work_s 'abc' is not a number/);
+  assert.match(r.stdout, /cost guard: verdict none/);
+  assert.match(r.stdout, /fit: fitted 1 Pull/);
+  assert.equal(JSON.parse(readFileSync(join(f.repo, COST_REPORT), "utf8")).computed_at, "2000-01-01T00:00:00.000Z");
+});
+
+test("a workspace with no member-outcomes or tier-outcomes yet skips the cost report with a line naming the file and reads no PRs", () => {
+  const f = fixture();
+  rmSync(join(f.repo, "docs", "metrics", "tier-outcomes.tsv"));
+  const r = f.run();
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /metrics-refresh: cost report: skipped, docs\/metrics\/tier-outcomes\.tsv not found — \.fleet\/cost-report\.json left as it is/);
+  assert.equal(existsSync(join(f.repo, COST_REPORT)), false);
+  assert.deepEqual(f.ghCalls(), []);
 });
