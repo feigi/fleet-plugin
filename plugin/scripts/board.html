@@ -544,11 +544,7 @@ function cellsTabLabel(ce) {
 }
 
 // One labelled figure of the Cost tab, in the model's words.
-function costFigure(f) {
-  const row = el("div", "ce-fig");
-  row.append(el("span", "ce-lbl", f.label), el("span", null, f.text));
-  return row;
-}
+function costFigure(f) { return ceFigure(f.label, f.text); }
 
 // The Cost tab. The model is `m.cost` (compute-cost-tab.mjs); this only lays it
 // out: the source line, the model's notes, then each Cell with its mark, one

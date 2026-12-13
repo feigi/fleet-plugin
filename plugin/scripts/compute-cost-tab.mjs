@@ -8,7 +8,6 @@ import { CATEGORIES } from "./cost-report.mjs";
 import { DEFAULT_BASELINE_CELL } from "./ledger-grammar.mjs";
 
 const FILE = ".fleet/cost-report.json";
-const LABELS = Object.freeze({ implementer: "implementer", review: "review", fix_applier: "fix-applier", finisher: "finisher", other: "other" });
 
 const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 const isCount = (v) => Number.isInteger(v) && v >= 0;
@@ -60,7 +59,7 @@ function generationEntry(cell, g) {
   const name = g.generation ?? "generation not on record";
   const spend = g.usd.n === 0 || g.usd.mean === null
     ? "no priced merged PR"
-    : `${usd(g.usd.mean)} over ${g.usd.n} priced: ${CATEGORIES.map((c) => `${LABELS[c]} ${g.usd[c] === null ? "–" : usd(g.usd[c])}`).join(" · ")}`;
+    : `${usd(g.usd.mean)} over ${g.usd.n} priced: ${CATEGORIES.map((c) => `${c.replaceAll("_", "-")} ${g.usd[c] === null ? "–" : usd(g.usd[c])}`).join(" · ")}`;
   const f = g.fail_rate;
   const failed = f.ruled === 0 || f.rate === null
     ? `no Ruling yet, ruled 0 of ${f.merged}`

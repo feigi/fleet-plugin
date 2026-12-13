@@ -10,6 +10,7 @@ import {
   readHeldImplementers, readFitFile, readRouterTable, receiptSpendDir, repoIdentity,
 } from "../plugin/scripts/board-gather.mjs";
 import { writeFit } from "../plugin/scripts/metrics-refresh.mjs";
+import { costReport, writeCostReport } from "../plugin/scripts/cost-report.mjs";
 import { readFitBeside } from "../plugin/scripts/ticket-router.mjs";
 import { FEATURE_COLUMNS } from "../plugin/scripts/pull-attribution.mjs";
 import { COLUMNS as MEMBER_COLUMNS } from "../plugin/scripts/member-outcomes.mjs";
@@ -367,6 +368,21 @@ test("gather: reads the Fit in the state directory every tick, and the board lay
   assert.equal(p.burnIn.heading, "burn-in: 0 of 3 starting Cells have the 20 merged PRs each needs");
   const { stateDir, ...rest } = w.opts;
   assert.deepEqual((await quiet(() => gather(rest))).fit, { status: "missing" }, "no state directory, no workspace's records read");
+});
+
+test("gather: reads the cost report in the state directory every tick, and the board draws the Cost tab from it", async (t) => {
+  const w = workspace(t);
+  const before = await quiet(() => gather(w.opts));
+  assert.deepEqual(before.costReport, { status: "missing" });
+  assert.equal(computeBoard(before).cost.state, "missing");
+  writeCostReport(w.root, costReport({ members: [], tiers: [], prs: [] }), new Date("2026-12-01T08:00:00.000Z"));
+  const r = await quiet(() => gather(w.opts));
+  assert.equal(r.costReport.status, "ok", r.costReport.why);
+  const cost = computeBoard(r).cost;
+  assert.equal(cost.state, "ok");
+  assert.equal(cost.source, ".fleet/cost-report.json, computed 2026-12-01T08:00:00.000Z · window from no implementer row naming a Cell");
+  const { stateDir, ...rest } = w.opts;
+  assert.deepEqual((await quiet(() => gather(rest))).costReport, { status: "missing" }, "no state directory, no workspace's report read");
 });
 
 test("gather: modelRoles and the catalog are read once each, then carried tick to tick through board.json, not read again within the minute", async (t) => {

@@ -896,7 +896,7 @@ export function computeBoard(inputs) {
     // The Cost tab's model (compute-cost-tab.mjs), off gather()'s read of
     // `.fleet/cost-report.json` and the run's Baseline Cell. A caller that read
     // no report gets the tab's missing state.
-    cost: computeCostTab({ read: inputs.costReport ?? null, baselineCell: inputs.baselineCell ?? null }),
+    cost: computeCostTab({ read: inputs.costReport, baselineCell: inputs.baselineCell }),
     // The `omp config get modelRoles` read, carried tick to tick the way `ci`
     // and `repo` are: `{ value, readAt, error }`, read at most once a minute.
     modelRoles: inputs.modelRoles ?? null,
