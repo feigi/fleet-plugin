@@ -1,5 +1,5 @@
 // What are the error rates of the one-challenger trial rule? — derive script for trial-rule-replay.md (issue #4577).
-// Usage, from the repository root:  node docs/research/trial-rule-replay-derive.mjs [--histories 2000] [--jobs 13] [--W 38,10,90] [--Wd 38,10] [--section sanity|pools|grid|onelook|designs|all]
+// Usage, from the repository root:  node docs/research/trial-rule-replay-derive.mjs [--histories 2000] [--jobs 13] [--W 38,10,90] [--Wd 38,10] [--Wf 38,10] [--section sanity|pools|grid|onelook|designs|floorbar|all]
 // Reads docs/metrics/*.tsv of the checkout it sits in, through the Router's own modules (pull-attribution.mjs `compareCells`,
 // `bootstrapDiffCI`, `bootUnit`, `TRIP_POINTS`; member-outcomes.mjs; tier-outcomes.mjs; ticket-router.mjs `MIN_N`), the same way
 // cheap-first-calibration-derive.mjs (#4573) does, whose record reading, truths' resampling and run-start model this file copies.
@@ -31,6 +31,7 @@ const JOBS = Number(opt("jobs", 13));
 const WS = String(opt("W", "38,10,90")).split(",").map(Number); // Pulls a week; the first is the headline.
 const SECTION = opt("section", "all");
 const WD = String(opt("Wd", "38,10")).split(",").map(Number); // cadences of the designs section
+const WF = String(opt("Wf", "38,10")).split(",").map(Number); // cadences of the floor-bar section
 const ONELOOK_REPS = 1000;
 
 const f1 = (x) => (Number.isFinite(x) ? x.toFixed(1) : "-");
@@ -118,6 +119,49 @@ function decide(r, cha, inc) {
   if (impl !== null && impl[1] < 0) { r.kind = "adopt"; r.via = "A"; return r; }
   return r;
 }
+// ---------------------------------------------------------------------------------------------------------------
+// The floor with a margin B instead of TRIP_POINTS. `floorTrip` is pull-attribution.mjs `reachesMargin` (not exported) with B in place
+// of TRIP_POINTS: the shared stretches, each adding its cross-product gap and weight in integers, and `>=` so that a gap of exactly the
+// margin reads as a trip. B = 15 is asserted equal to compareCells' `underFloor` at every look. At B = 0 that `>=` also trips on a gap
+// of exactly 0 (equal rates, with a claim on both sides); `strict` is the variant that trips on a gap above 0 only.
+// ---------------------------------------------------------------------------------------------------------------
+function floorTrip(cha, inc, B, strict = false) {
+  const by = new Map();
+  for (const [side, arm] of [["cell", cha], ["base", inc]]) for (const u of arm.units) {
+    const e = by.get(u.stretch) ?? by.set(u.stretch, { cell: [0, 0, 0], base: [0, 0, 0] }).get(u.stretch); // units, claims, failed
+    const a = e[side]; a[0]++; a[1] += u.claims; a[2] += u.falseClaims;
+  }
+  let gap = [0n, 1n], weight = [0n, 1n];
+  for (const e of by.values()) {
+    if (e.cell[0] === 0 || e.base[0] === 0) continue; // a stretch is shared when both sides have a Pull in it
+    const [c, b] = [{ claims: e.cell[1], failed: e.cell[2] }, { claims: e.base[1], failed: e.base[2] }];
+    if (c.claims === 0 || b.claims === 0) continue;
+    const n = BigInt(c.claims + b.claims);
+    gap = [gap[0] * n + BigInt(c.failed * b.claims - b.failed * c.claims) * gap[1], gap[1] * n];
+    weight = [weight[0] * n + BigInt(c.claims * b.claims) * weight[1], weight[1] * n];
+  }
+  if (!(weight[0] > 0n)) return false;
+  const lhs = 100n * gap[0] * weight[1], rhs = BigInt(B) * weight[0] * gap[1];
+  return strict ? lhs > rhs : lhs >= rhs;
+}
+// Floor variants: the margin B in points, `>=` unless marked strict (">").
+const FLOOR_BARS = [{ id: "15", B: 15 }, { id: "10", B: 10 }, { id: "5", B: 5 }, { id: "4", B: 4 }, { id: "3", B: 3 }, { id: "2", B: 2 }, { id: "1", B: 1 }, { id: "0", B: 0 }, { id: "0>", B: 0, strict: true }];
+/** The decision of every floor variant at one look (the ADOPT test's floor condition and the REVOKE floor test use the same B). */
+function decideBars(r, cha, inc) {
+  const whole = ci(cha.wu, inc.wu);
+  const usdUp = whole !== null && whole[0] > 0;
+  let implLow = null;
+  const out = {};
+  for (const f of FLOOR_BARS) {
+    const floor = floorTrip(cha, inc, f.B, f.strict);
+    if (f.id === "15" && floor !== r.m.underFloor) throw new Error("floorTrip(15) disagrees with compareCells underFloor");
+    if (floor || usdUp) { out[f.id] = { kind: floor ? "revoke-floor" : "revoke-usd", via: null, both: floor && usdUp }; continue; }
+    if (whole !== null && whole[1] < 0) { out[f.id] = { kind: "adopt", via: "B", both: false }; continue; }
+    implLow ??= (() => { const x = ci(cha.iu, inc.iu); return x !== null && x[1] < 0; })();
+    out[f.id] = implLow ? { kind: "adopt", via: "A", both: false } : { kind: "none", via: null, both: false };
+  }
+  return out;
+}
 const unitsOf = (arm, u) => { arm.units.push(u); arm.wu.push(bootUnit(u, "usd")); arm.iu.push({ value: u.impl, per: 1, weigh: 1, stretch: u.stretch }); };
 const newArm = () => ({ units: [], wu: [], iu: [] });
 
@@ -194,7 +238,7 @@ function history(world, s, W, h) {
 // ---------------------------------------------------------------------------------------------------------------
 const DESIGN_CAPS = [40, 60, 100];
 const DESIGNS = ["D1", "D2"];
-function history2(world, s, W, h) {
+function history2(world, s, W, h, bars = false) {
   const rand = mulberry32(fnv(`${world.key}|${s}|${W}|${h}`));
   const randRun = mulberry32(fnv(`run|${world.key}|${s}|${W}|${h}`));
   const dt = 168 / W;
@@ -206,8 +250,8 @@ function history2(world, s, W, h) {
     const r = look(cha, inc);
     if (!r.ready || r.n < MILESTONES[ptr]) return;
     while (ptr < MILESTONES.length && MILESTONES[ptr] <= r.n) ptr++;
-    decide(r, cha, inc);
-    looks.push({ n: r.n, nC: r.nC, nB: r.nB, pulls, chaPulls, chaFail, kind: r.kind, via: r.via, both: r.both });
+    if (bars) { const dec = decideBars(r, cha, inc); looks.push({ n: r.n, nC: r.nC, nB: r.nB, pulls, chaPulls, chaFail, dec }); }
+    else { decide(r, cha, inc); looks.push({ n: r.n, nC: r.nC, nB: r.nB, pulls, chaPulls, chaFail, kind: r.kind, via: r.via, both: r.both }); }
     if (r.n >= MILESTONES.at(-1)) done = true;
   };
   for (let k = 1; ; k++) {
@@ -227,8 +271,9 @@ function history2(world, s, W, h) {
   return looks;
 }
 /** The outcome of a design at cap C from a history's milestone looks: a look { kind: adopt | revoke-usd | revoke-floor | refused, ... }. */
-function designOutcome(looks, design, C) {
-  for (const L of looks) {
+function designOutcome(looks, design, C, bar = null) {
+  for (let L of looks) {
+    if (bar !== null) L = { ...L, ...L.dec[bar] };
     if (L.n >= C) return L.kind === "none" ? { ...L, kind: "refused" } : L;
     if (design === "D2" && L.kind.startsWith("revoke")) return L;
   }
@@ -446,10 +491,61 @@ async function sectionDesigns(W) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// The floor bar: the REVOKE floor test and the floor condition inside ADOPT at a fail-rate gap of B points instead of 15.
+// ---------------------------------------------------------------------------------------------------------------
+const BAR_DESIGNS = [{ d: "D2", C: 60 }, { d: "D2", C: 100 }, { d: "D1", C: 60 }];
+const BAR_TABLE = ["15", "10", "5", "0", "0>"];
+const barName = (id) => (id === "0>" ? "0 (strict, gap > 0)" : id === "0" ? "0 (gap >= 0)" : id);
+async function sectionFloorBar(W) {
+  console.log(`## The floor bar at ${W} Pulls a week (s = 1/2, ${HIST} histories per truth; the same histories as the grid)`);
+  const jobs = [];
+  const truths = ["T1", "T2n", "T4b", "T3"];
+  for (const key of truths) for (let a = 0; a < HIST; a += CHUNK) jobs.push({ kind: "hist3", key, s: 1 / 2, W, from: a, to: Math.min(HIST, a + CHUNK), group: key });
+  const by = merge(jobs, await pool(jobs, JOBS));
+  const cellOf = (key, design, C, bar) => {
+    const os = by.get(key).map((looks) => designOutcome(looks, design, C, bar));
+    const share = (f) => os.filter(f).length / os.length;
+    return {
+      adopt: share((o) => o.kind === "adopt"), viaA: share((o) => o.kind === "adopt" && o.via === "A"), viaB: share((o) => o.kind === "adopt" && o.via === "B"),
+      usd: share((o) => o.kind === "revoke-usd"), floor: share((o) => o.kind === "revoke-floor"), refused: share((o) => o.kind === "refused"),
+      nC: quantile(os.map((o) => o.nC), 0.5), nB: quantile(os.map((o) => o.nB), 0.5),
+    };
+  };
+  for (const key of truths) {
+    const w = worldOf(key);
+    console.log(`\n### ${w.key} ${w.label} (right answer: ${w.right})`);
+    console.log("| design | C | floor bar B | adopt (via implementer only, A / whole-PR, B) | revoke by usd | revoke by floor | refused at cap | median merged per arm at verdict (challenger / incumbent) |");
+    console.log("|---|---|---|---|---|---|---|---|");
+    for (const { d, C } of BAR_DESIGNS) for (const b of BAR_TABLE) {
+      const c = cellOf(key, d, C, b);
+      console.log(`| ${d} | ${C} | ${barName(b)} | ${pct(c.adopt)} (${pct(c.viaA)} / ${pct(c.viaB)}) | ${pct(c.usd)} | ${pct(c.floor)} | ${pct(c.refused)} | ${c.nC} / ${c.nB} |`);
+    }
+  }
+  console.log(`\n### Floor share and adoption by bar at ${W} Pulls a week (percent of histories)`);
+  console.log("floor = revoked by the floor test, any look of the design. T1 is an equal Cell, T2n and T4b are good Cells.");
+  console.log("| design | C | B | T1 floor | T1 adopt | T2n floor | T2n adopt | T4b floor | T4b adopt | T3 floor | T3 adopt |");
+  console.log("|---|---|---|---|---|---|---|---|---|---|---|");
+  for (const { d, C } of BAR_DESIGNS) for (const b of BAR_TABLE) {
+    const g = (k) => cellOf(k, d, C, b);
+    const [t1, t2, t4, t3] = [g("T1"), g("T2n"), g("T4b"), g("T3")];
+    console.log(`| ${d} | ${C} | ${barName(b)} | ${pct1(t1.floor)} | ${pct1(t1.adopt)} | ${pct1(t2.floor)} | ${pct1(t2.adopt)} | ${pct1(t4.floor)} | ${pct1(t4.adopt)} | ${pct1(t3.floor)} | ${pct1(t3.adopt)} |`);
+  }
+  console.log(`\n### D2 at C = 60, every integer bar, at ${W} Pulls a week (percent of histories)`);
+  console.log("| B | T2n adopt | T2n floor | T1 floor | T1 adopt | T4b adopt | T3 adopt |");
+  console.log("|---|---|---|---|---|---|---|");
+  for (const f of FLOOR_BARS) {
+    const g = (k) => cellOf(k, "D2", 60, f.id);
+    console.log(`| ${barName(f.id)} | ${pct1(g("T2n").adopt)} | ${pct1(g("T2n").floor)} | ${pct1(g("T1").floor)} | ${pct1(g("T1").adopt)} | ${pct1(g("T4b").adopt)} | ${pct1(g("T3").adopt)} |`);
+  }
+  console.log(`\nMonte Carlo error: ${HIST} histories, so a share near 50% is +-${(196 * Math.sqrt(0.25 / HIST)).toFixed(1)} points, near 10% +-${(196 * Math.sqrt(0.09 / HIST)).toFixed(1)}.`);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 if (argv.includes("--worker")) {
   const job = JSON.parse(opt("worker"));
   let out;
-  if (job.kind === "hist2") { out = []; for (let h = job.from; h < job.to; h++) out.push(history2(worldOf(job.key), job.s, job.W, h)); }
+  if (job.kind === "hist3") { out = []; for (let h = job.from; h < job.to; h++) out.push(history2(worldOf(job.key), job.s, job.W, h, true)); }
+  else if (job.kind === "hist2") { out = []; for (let h = job.from; h < job.to; h++) out.push(history2(worldOf(job.key), job.s, job.W, h)); }
   else if (job.kind === "hist") { out = []; for (let h = job.from; h < job.to; h++) out.push(history(worldOf(job.key), job.s, job.W, h)); }
   else if (job.kind === "onelook") out = oneLookJob(job.key, job.n, job.from, job.to);
   else if (job.kind === "sanity") out = sanityJob(job.key, job.n, job.from, job.to);
@@ -461,5 +557,6 @@ if (argv.includes("--worker")) {
   if (["onelook", "all"].includes(SECTION)) { await sectionOneLook(); console.log(""); }
   if (["grid", "all"].includes(SECTION)) for (const W of WS) { await sectionGrid(W); console.log(""); }
   if (["designs", "all"].includes(SECTION)) for (const W of WD) { await sectionDesigns(W); console.log(""); }
+  if (["floorbar", "all"].includes(SECTION)) for (const W of WF) { await sectionFloorBar(W); console.log(""); }
   console.error(`wall time ${((Date.now() - t0) / 60000).toFixed(1)} min`);
 }

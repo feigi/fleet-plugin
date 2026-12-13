@@ -2,7 +2,7 @@
 
 Measured 2026-12-13 on the record of `origin/main` `b19469e8` (394 features rows, 2026-10-11 to 2026-11-20), the checkout `origin/research/cheap-first-calibration` `a05a58f6`. The Router's own modules and this repository's record. Every figure below is printed by `docs/research/trial-rule-replay-derive.mjs`; the tables are pasted from its stdout, the prose around them is hand-written.
 
-Reproduce, from the repository root: `node docs/research/trial-rule-replay-derive.mjs --histories 2000 --jobs 13` (15 to 28 minutes on 13 cores for the grid, about 7 more for the designs section; `--section sanity|pools|onelook|grid|designs` runs one part, `--W 38` one cadence of the grid, `--Wd 38,10` the cadences of the designs section; seeded, so the output does not depend on `--jobs`). 2000 histories per truth, share and cadence, not #4573's 500: the run is cheap enough, and a share near 10% is then +-1.3 points. Seeds `mulberry32(fnv(truth|s|W|history))`; the look scheme and the cap are not in the seed, so each history is simulated once and read under both look schemes and both caps (paired).
+Reproduce, from the repository root: `node docs/research/trial-rule-replay-derive.mjs --histories 2000 --jobs 13` (15 to 28 minutes on 13 cores for the grid, about 7 more for the designs section; `--section sanity|pools|onelook|grid|designs|floorbar` runs one part, `--W 38` one cadence of the grid, `--Wd 38,10` and `--Wf 38,10` the cadences of the designs and floor-bar sections; seeded, so the output does not depend on `--jobs`). 2000 histories per truth, share and cadence, not #4573's 500: the run is cheap enough, and a share near 10% is then +-1.3 points. Seeds `mulberry32(fnv(truth|s|W|history))`; the look scheme and the cap are not in the seed, so each history is simulated once and read under both look schemes and both caps (paired).
 
 ## Resolution
 
@@ -461,3 +461,246 @@ Monte Carlo error: 2000 histories, so a share near 50% is +-2.2 points, near 10%
 | 1/3 | 60 | D2 | 39% (0% / 39%) | 1% | 2% | 58% | 60 / 116 | 180 | -5.2 of 59.6 challenger Pulls |
 | 1/3 | 100 | D1 | 53% (0% / 53%) | 0% | 0% | 47% | 100 / 194 | 300 | -8.9 of 100.9 challenger Pulls |
 | 1/3 | 100 | D2 | 52% (0% / 52%) | 1% | 2% | 45% | 100 / 193 | 299 | -8.7 of 98.3 challenger Pulls |
+
+## Follow-up: the floor bar after the budget is partly spent
+
+Same harness, same 2000 histories, s = 1/2, 38 and 10 Pulls a week. The REVOKE floor test trips at a fail-rate gap of **B** points or more instead of `TRIP_POINTS` = 15, and the floor condition inside ADOPT uses the same B. `floorTrip` in the script is `pull-attribution.mjs` `reachesMargin` (not exported) with B in place of `TRIP_POINTS`: integer cross-products over the shared stretches, and **`>=`**, so a gap of exactly B reads as a trip, as pull-attribution's does for 15; the script asserts that B = 15 equals `compareCells`' `underFloor` at every look. At B = 0 that `>=` also trips on a gap of exactly 0 (equal rates, a claim on both sides); the row "0 (strict, gap > 0)" is the variant that trips on a worsening only, and the two differ by at most 2 points. B = 15 reproduces the designs section (D2, C = 60: T1 adopt 4.5%, T2n 87.3%, T4b 27.7%, T3 1.4%). Designs: D2 at C = 60, D2 at C = 100, D1 at C = 60. Truths T1, T2n, T4b, T3. Run: `node docs/research/trial-rule-replay-derive.mjs --section floorbar` (`--Wf 38,10`; about 2 minutes).
+
+**What the floor revokes, by B.** D2 at C = 60, "floor" being any floor trip at its looks (20, 40, 60), at 38 a week (10 a week in brackets):
+
+| B | equal Cells revoked (T1) | good Cells revoked: T2n | good Cells revoked: T4b | T2n adopted | T1 adopted | T3 adopted |
+|---|---|---|---|---|---|---|
+| 15 | 12.3% (17.6%) | 12.4% (17.8%) | 1.9% (2.8%) | 87.3% (81.4%) | 4.5% (7.0%) | 1.4% (2.0%) |
+| 10 | 25.4% (31.8%) | 27.3% (31.4%) | 5.1% (7.2%) | 72.6% (68.2%) | 4.5% (6.0%) | 0.4% (0.5%) |
+| 5 | 42.4% (48.7%) | 45.1% (49.9%) | 12.6% (16.2%) | 54.9% (50.0%) | 3.7% (5.3%) | 0.0% (0.1%) |
+| 0 (gap >= 0) | 63.9% (68.5%) | 67.3% (69.5%) | 26.7% (31.2%) | 32.6% (30.3%) | 3.0% (4.0%) | 0.0% (0.0%) |
+
+The floor does not tell an equal Cell from a good one: T2n has T1's fail rate by construction, and at every B it revokes the two in nearly the same share (B = 5: 42.4% and 45.1%); it revokes a T4b Cell (`slow-high`'s 18% fail rate against the incumbent's 27%) less, 12.6%. What each step down buys is only T3 and T1 adoption (T3 adopted 1.4% at 15 and 0.0% at 5; T1 4.5% and 3.7%), at the price of adopting good Cells less. **The smallest B at which D2 at C = 60 still adopts T2n in at least 50% of histories is 5 among {15, 10, 5, 0}**: 54.9% at 38 a week, **50.0%** at 10, i.e. on the line (+-2.2 points); on every integer B it is 4 at 38 a week (50.6%; 3 gives 46.6%) and 5 at 10 a week (4 gives 46.0%). At B = 5 the floor revokes about 42% to 49% of equal Cells and 45% to 50% of T2n Cells. D2 at C = 100 is worse at B = 5 (T2n 50.8%, 46.4% at 10 a week) and loses at 0 (25.9%); D1 at C = 60, which has one floor look instead of three, keeps T2n at 75.0% (72.9%) at B = 5 and 49.6% (49.5%) at B = 0 (`>=`), revoking 24.7% (27.3%) of equal Cells at B = 5.
+
+### Summary and tables
+
+### The floor bar at 38 Pulls a week (s = 1/2, 2000 histories per truth; the same histories as the grid)
+
+#### T1 no difference: both arms `task-high` (right answer: not adopt)
+| design | C | floor bar B | adopt (via implementer only, A / whole-PR, B) | revoke by usd | revoke by floor | refused at cap | median merged per arm at verdict (challenger / incumbent) |
+|---|---|---|---|---|---|---|---|
+| D2 | 60 | 15 | 5% (1% / 3%) | 4% | 12% | 79% | 64 / 65 |
+| D2 | 60 | 10 | 5% (1% / 3%) | 2% | 25% | 68% | 63 / 63 |
+| D2 | 60 | 5 | 4% (1% / 3%) | 2% | 42% | 52% | 61 / 61 |
+| D2 | 60 | 0 (gap >= 0) | 3% (1% / 2%) | 1% | 64% | 32% | 43 / 43 |
+| D2 | 60 | 0 (strict, gap > 0) | 3% (1% / 2%) | 1% | 64% | 33% | 44 / 44 |
+| D2 | 100 | 15 | 5% (2% / 3%) | 6% | 12% | 77% | 104 / 104 |
+| D2 | 100 | 10 | 4% (1% / 3%) | 4% | 26% | 65% | 103 / 103 |
+| D2 | 100 | 5 | 4% (1% / 2%) | 2% | 46% | 48% | 100 / 100 |
+| D2 | 100 | 0 (gap >= 0) | 3% (1% / 2%) | 1% | 70% | 26% | 43 / 43 |
+| D2 | 100 | 0 (strict, gap > 0) | 3% (1% / 2%) | 1% | 70% | 26% | 44 / 44 |
+| D1 | 60 | 15 | 5% (1% / 3%) | 3% | 2% | 91% | 66 / 67 |
+| D1 | 60 | 10 | 5% (1% / 3%) | 2% | 9% | 84% | 66 / 67 |
+| D1 | 60 | 5 | 5% (1% / 3%) | 1% | 25% | 70% | 66 / 67 |
+| D1 | 60 | 0 (gap >= 0) | 4% (1% / 3%) | 0% | 49% | 47% | 66 / 67 |
+| D1 | 60 | 0 (strict, gap > 0) | 4% (1% / 3%) | 0% | 48% | 47% | 66 / 67 |
+
+#### T2n as T2 with the implementer part x0.178 (newest-generation `smol-high` ratio) (right answer: adopt)
+| design | C | floor bar B | adopt (via implementer only, A / whole-PR, B) | revoke by usd | revoke by floor | refused at cap | median merged per arm at verdict (challenger / incumbent) |
+|---|---|---|---|---|---|---|---|
+| D2 | 60 | 15 | 87% (58% / 30%) | 0% | 12% | 0% | 65 / 65 |
+| D2 | 60 | 10 | 73% (47% / 26%) | 0% | 27% | 0% | 63 / 63 |
+| D2 | 60 | 5 | 55% (33% / 22%) | 0% | 45% | 0% | 61 / 61 |
+| D2 | 60 | 0 (gap >= 0) | 33% (17% / 15%) | 0% | 67% | 0% | 42 / 42 |
+| D2 | 60 | 0 (strict, gap > 0) | 33% (17% / 16%) | 0% | 67% | 0% | 42 / 43 |
+| D2 | 100 | 15 | 87% (46% / 41%) | 0% | 13% | 0% | 105 / 105 |
+| D2 | 100 | 10 | 71% (36% / 35%) | 0% | 28% | 0% | 103 / 103 |
+| D2 | 100 | 5 | 51% (23% / 28%) | 0% | 49% | 0% | 100 / 100 |
+| D2 | 100 | 0 (gap >= 0) | 26% (10% / 16%) | 0% | 74% | 0% | 42 / 42 |
+| D2 | 100 | 0 (strict, gap > 0) | 26% (10% / 17%) | 0% | 74% | 0% | 42 / 43 |
+| D1 | 60 | 15 | 97% (66% / 31%) | 0% | 3% | 0% | 67 / 67 |
+| D1 | 60 | 10 | 90% (60% / 31%) | 0% | 10% | 0% | 67 / 67 |
+| D1 | 60 | 5 | 75% (47% / 28%) | 0% | 25% | 0% | 67 / 67 |
+| D1 | 60 | 0 (gap >= 0) | 50% (28% / 22%) | 0% | 50% | 0% | 67 / 67 |
+| D1 | 60 | 0 (strict, gap > 0) | 50% (28% / 22%) | 0% | 50% | 0% | 67 / 67 |
+
+#### T4b dearer implementer that pays back (hypothetical): `slow-high`, downstream part x0.453, whole-PR Spend 15% under `task-high`'s (right answer: adopt)
+| design | C | floor bar B | adopt (via implementer only, A / whole-PR, B) | revoke by usd | revoke by floor | refused at cap | median merged per arm at verdict (challenger / incumbent) |
+|---|---|---|---|---|---|---|---|
+| D2 | 60 | 15 | 28% (0% / 28%) | 0% | 2% | 70% | 66 / 66 |
+| D2 | 60 | 10 | 27% (0% / 27%) | 0% | 5% | 67% | 66 / 66 |
+| D2 | 60 | 5 | 26% (0% / 26%) | 0% | 13% | 61% | 65 / 65 |
+| D2 | 60 | 0 (gap >= 0) | 24% (0% / 24%) | 0% | 27% | 50% | 63 / 63 |
+| D2 | 60 | 0 (strict, gap > 0) | 24% (0% / 24%) | 0% | 26% | 50% | 64 / 63 |
+| D2 | 100 | 15 | 38% (0% / 38%) | 0% | 2% | 59% | 107 / 107 |
+| D2 | 100 | 10 | 38% (0% / 38%) | 0% | 5% | 57% | 106 / 107 |
+| D2 | 100 | 5 | 36% (0% / 36%) | 0% | 13% | 51% | 105 / 105 |
+| D2 | 100 | 0 (gap >= 0) | 32% (0% / 32%) | 0% | 28% | 40% | 103 / 103 |
+| D2 | 100 | 0 (strict, gap > 0) | 32% (0% / 32%) | 0% | 27% | 41% | 103 / 103 |
+| D1 | 60 | 15 | 28% (0% / 28%) | 0% | 0% | 72% | 66 / 66 |
+| D1 | 60 | 10 | 28% (0% / 28%) | 0% | 0% | 72% | 66 / 66 |
+| D1 | 60 | 5 | 28% (0% / 28%) | 0% | 2% | 71% | 66 / 66 |
+| D1 | 60 | 0 (gap >= 0) | 27% (0% / 27%) | 0% | 9% | 64% | 66 / 66 |
+| D1 | 60 | 0 (strict, gap > 0) | 27% (0% / 27%) | 0% | 9% | 64% | 66 / 66 |
+
+#### T3 cheaper implementer, worse downstream: `smol-high` (newest generation) against `task-high` (right answer: not adopt)
+| design | C | floor bar B | adopt (via implementer only, A / whole-PR, B) | revoke by usd | revoke by floor | refused at cap | median merged per arm at verdict (challenger / incumbent) |
+|---|---|---|---|---|---|---|---|
+| D2 | 60 | 15 | 1% (1% / 0%) | 0% | 99% | 0% | 27 / 27 |
+| D2 | 60 | 10 | 0% (0% / 0%) | 0% | 100% | 0% | 26 / 26 |
+| D2 | 60 | 5 | 0% (0% / 0%) | 0% | 100% | 0% | 26 / 26 |
+| D2 | 60 | 0 (gap >= 0) | 0% (0% / 0%) | 0% | 100% | 0% | 25 / 25 |
+| D2 | 60 | 0 (strict, gap > 0) | 0% (0% / 0%) | 0% | 100% | 0% | 25 / 25 |
+| D2 | 100 | 15 | 0% (0% / 0%) | 0% | 100% | 0% | 27 / 27 |
+| D2 | 100 | 10 | 0% (0% / 0%) | 0% | 100% | 0% | 26 / 26 |
+| D2 | 100 | 5 | 0% (0% / 0%) | 0% | 100% | 0% | 26 / 26 |
+| D2 | 100 | 0 (gap >= 0) | 0% (0% / 0%) | 0% | 100% | 0% | 25 / 25 |
+| D2 | 100 | 0 (strict, gap > 0) | 0% (0% / 0%) | 0% | 100% | 0% | 25 / 25 |
+| D1 | 60 | 15 | 3% (3% / 0%) | 0% | 97% | 0% | 66 / 66 |
+| D1 | 60 | 10 | 1% (1% / 0%) | 0% | 99% | 0% | 66 / 66 |
+| D1 | 60 | 5 | 0% (0% / 0%) | 0% | 100% | 0% | 66 / 66 |
+| D1 | 60 | 0 (gap >= 0) | 0% (0% / 0%) | 0% | 100% | 0% | 66 / 66 |
+| D1 | 60 | 0 (strict, gap > 0) | 0% (0% / 0%) | 0% | 100% | 0% | 66 / 66 |
+
+#### Floor share and adoption by bar at 38 Pulls a week (percent of histories)
+floor = revoked by the floor test, any look of the design. T1 is an equal Cell, T2n and T4b are good Cells.
+| design | C | B | T1 floor | T1 adopt | T2n floor | T2n adopt | T4b floor | T4b adopt | T3 floor | T3 adopt |
+|---|---|---|---|---|---|---|---|---|---|---|
+| D2 | 60 | 15 | 12.3% | 4.5% | 12.4% | 87.3% | 1.9% | 27.7% | 98.5% | 1.4% |
+| D2 | 60 | 10 | 25.4% | 4.5% | 27.3% | 72.6% | 5.1% | 27.4% | 99.6% | 0.4% |
+| D2 | 60 | 5 | 42.4% | 3.7% | 45.1% | 54.9% | 12.6% | 26.2% | 100.0% | 0.0% |
+| D2 | 60 | 0 (gap >= 0) | 63.9% | 3.0% | 67.3% | 32.6% | 26.7% | 23.6% | 100.0% | 0.0% |
+| D2 | 60 | 0 (strict, gap > 0) | 63.6% | 3.0% | 67.0% | 33.0% | 26.0% | 23.8% | 100.0% | 0.0% |
+| D2 | 100 | 15 | 12.4% | 4.7% | 12.8% | 86.9% | 1.9% | 38.5% | 99.8% | 0.1% |
+| D2 | 100 | 10 | 26.3% | 4.5% | 28.4% | 71.5% | 5.1% | 38.0% | 100.0% | 0.0% |
+| D2 | 100 | 5 | 45.8% | 3.5% | 49.1% | 50.8% | 12.8% | 36.4% | 100.0% | 0.0% |
+| D2 | 100 | 0 (gap >= 0) | 70.1% | 2.9% | 74.1% | 25.9% | 28.0% | 31.9% | 100.0% | 0.0% |
+| D2 | 100 | 0 (strict, gap > 0) | 69.9% | 2.9% | 73.7% | 26.4% | 27.3% | 32.1% | 100.0% | 0.0% |
+| D1 | 60 | 15 | 2.3% | 4.7% | 2.8% | 97.2% | 0.0% | 27.9% | 97.3% | 2.7% |
+| D1 | 60 | 10 | 9.0% | 4.7% | 10.0% | 90.0% | 0.3% | 27.9% | 99.2% | 0.9% |
+| D1 | 60 | 5 | 24.7% | 4.5% | 24.9% | 75.0% | 1.6% | 27.9% | 99.9% | 0.1% |
+| D1 | 60 | 0 (gap >= 0) | 48.5% | 4.0% | 50.3% | 49.6% | 8.8% | 27.3% | 100.0% | 0.0% |
+| D1 | 60 | 0 (strict, gap > 0) | 48.4% | 4.0% | 50.2% | 49.8% | 8.8% | 27.3% | 100.0% | 0.0% |
+
+#### D2 at C = 60, every integer bar, at 38 Pulls a week (percent of histories)
+| B | T2n adopt | T2n floor | T1 floor | T1 adopt | T4b adopt | T3 adopt |
+|---|---|---|---|---|---|---|
+| 15 | 87.3% | 12.4% | 12.3% | 4.5% | 27.7% | 1.4% |
+| 10 | 72.6% | 27.3% | 25.4% | 4.5% | 27.4% | 0.4% |
+| 5 | 54.9% | 45.1% | 42.4% | 3.7% | 26.2% | 0.0% |
+| 4 | 50.6% | 49.4% | 46.4% | 3.5% | 25.7% | 0.0% |
+| 3 | 46.6% | 53.4% | 51.1% | 3.5% | 25.1% | 0.0% |
+| 2 | 41.3% | 58.6% | 55.9% | 3.5% | 24.9% | 0.0% |
+| 1 | 36.6% | 63.3% | 60.0% | 3.2% | 24.3% | 0.0% |
+| 0 (gap >= 0) | 32.6% | 67.3% | 63.9% | 3.0% | 23.6% | 0.0% |
+| 0 (strict, gap > 0) | 33.0% | 67.0% | 63.6% | 3.0% | 23.8% | 0.0% |
+
+Monte Carlo error: 2000 histories, so a share near 50% is +-2.2 points, near 10% +-1.3.
+
+### The floor bar at 10 Pulls a week (s = 1/2, 2000 histories per truth; the same histories as the grid)
+
+#### T1 no difference: both arms `task-high` (right answer: not adopt)
+| design | C | floor bar B | adopt (via implementer only, A / whole-PR, B) | revoke by usd | revoke by floor | refused at cap | median merged per arm at verdict (challenger / incumbent) |
+|---|---|---|---|---|---|---|---|
+| D2 | 60 | 15 | 7% (2% / 5%) | 7% | 18% | 69% | 62 / 61 |
+| D2 | 60 | 10 | 6% (2% / 4%) | 5% | 32% | 58% | 60 / 60 |
+| D2 | 60 | 5 | 5% (2% / 4%) | 3% | 49% | 43% | 60 / 60 |
+| D2 | 60 | 0 (gap >= 0) | 4% (1% / 3%) | 2% | 69% | 26% | 34 / 35 |
+| D2 | 60 | 0 (strict, gap > 0) | 4% (1% / 3%) | 2% | 67% | 27% | 40 / 40 |
+| D2 | 100 | 15 | 6% (2% / 4%) | 9% | 18% | 67% | 101 / 101 |
+| D2 | 100 | 10 | 6% (2% / 4%) | 6% | 33% | 55% | 100 / 100 |
+| D2 | 100 | 5 | 5% (1% / 3%) | 4% | 52% | 39% | 65 / 63 |
+| D2 | 100 | 0 (gap >= 0) | 3% (1% / 2%) | 2% | 75% | 20% | 34 / 35 |
+| D2 | 100 | 0 (strict, gap > 0) | 3% (1% / 2%) | 2% | 74% | 21% | 40 / 40 |
+| D1 | 60 | 15 | 7% (2% / 5%) | 4% | 3% | 85% | 63 / 63 |
+| D1 | 60 | 10 | 7% (2% / 5%) | 3% | 10% | 79% | 63 / 63 |
+| D1 | 60 | 5 | 7% (2% / 5%) | 2% | 27% | 64% | 63 / 63 |
+| D1 | 60 | 0 (gap >= 0) | 6% (2% / 4%) | 1% | 51% | 43% | 63 / 63 |
+| D1 | 60 | 0 (strict, gap > 0) | 6% (2% / 4%) | 1% | 50% | 44% | 63 / 63 |
+
+#### T2n as T2 with the implementer part x0.178 (newest-generation `smol-high` ratio) (right answer: adopt)
+| design | C | floor bar B | adopt (via implementer only, A / whole-PR, B) | revoke by usd | revoke by floor | refused at cap | median merged per arm at verdict (challenger / incumbent) |
+|---|---|---|---|---|---|---|---|
+| D2 | 60 | 15 | 81% (48% / 34%) | 1% | 18% | 0% | 62 / 62 |
+| D2 | 60 | 10 | 68% (38% / 30%) | 0% | 31% | 0% | 60 / 61 |
+| D2 | 60 | 5 | 50% (26% / 24%) | 0% | 50% | 0% | 60 / 60 |
+| D2 | 60 | 0 (gap >= 0) | 30% (14% / 17%) | 0% | 70% | 0% | 34 / 33 |
+| D2 | 60 | 0 (strict, gap > 0) | 32% (14% / 17%) | 0% | 68% | 0% | 40 / 40 |
+| D2 | 100 | 15 | 81% (37% / 44%) | 1% | 18% | 0% | 102 / 102 |
+| D2 | 100 | 10 | 67% (28% / 38%) | 0% | 33% | 0% | 100 / 100 |
+| D2 | 100 | 5 | 46% (18% / 28%) | 0% | 53% | 0% | 80 / 80 |
+| D2 | 100 | 0 (gap >= 0) | 25% (8% / 17%) | 0% | 75% | 0% | 34 / 33 |
+| D2 | 100 | 0 (strict, gap > 0) | 26% (8% / 17%) | 0% | 74% | 0% | 40 / 40 |
+| D1 | 60 | 15 | 97% (60% / 38%) | 0% | 3% | 0% | 63 / 63 |
+| D1 | 60 | 10 | 89% (52% / 37%) | 0% | 11% | 0% | 63 / 63 |
+| D1 | 60 | 5 | 73% (40% / 33%) | 0% | 27% | 0% | 63 / 63 |
+| D1 | 60 | 0 (gap >= 0) | 50% (24% / 26%) | 0% | 51% | 0% | 63 / 63 |
+| D1 | 60 | 0 (strict, gap > 0) | 50% (24% / 26%) | 0% | 50% | 0% | 63 / 63 |
+
+#### T4b dearer implementer that pays back (hypothetical): `slow-high`, downstream part x0.453, whole-PR Spend 15% under `task-high`'s (right answer: adopt)
+| design | C | floor bar B | adopt (via implementer only, A / whole-PR, B) | revoke by usd | revoke by floor | refused at cap | median merged per arm at verdict (challenger / incumbent) |
+|---|---|---|---|---|---|---|---|
+| D2 | 60 | 15 | 33% (0% / 33%) | 1% | 3% | 63% | 63 / 63 |
+| D2 | 60 | 10 | 33% (0% / 33%) | 1% | 7% | 60% | 62 / 63 |
+| D2 | 60 | 5 | 31% (0% / 31%) | 1% | 16% | 53% | 62 / 62 |
+| D2 | 60 | 0 (gap >= 0) | 28% (0% / 28%) | 0% | 31% | 41% | 61 / 61 |
+| D2 | 60 | 0 (strict, gap > 0) | 28% (0% / 28%) | 0% | 29% | 42% | 61 / 61 |
+| D2 | 100 | 15 | 43% (0% / 43%) | 1% | 3% | 53% | 103 / 103 |
+| D2 | 100 | 10 | 42% (0% / 42%) | 1% | 7% | 50% | 102 / 103 |
+| D2 | 100 | 5 | 40% (0% / 40%) | 1% | 17% | 43% | 102 / 102 |
+| D2 | 100 | 0 (gap >= 0) | 34% (0% / 34%) | 0% | 32% | 33% | 100 / 101 |
+| D2 | 100 | 0 (strict, gap > 0) | 35% (0% / 35%) | 0% | 31% | 34% | 101 / 101 |
+| D1 | 60 | 15 | 34% (0% / 34%) | 0% | 0% | 66% | 63 / 63 |
+| D1 | 60 | 10 | 34% (0% / 34%) | 0% | 1% | 66% | 63 / 63 |
+| D1 | 60 | 5 | 33% (0% / 33%) | 0% | 3% | 63% | 63 / 63 |
+| D1 | 60 | 0 (gap >= 0) | 33% (0% / 33%) | 0% | 12% | 55% | 63 / 63 |
+| D1 | 60 | 0 (strict, gap > 0) | 33% (0% / 33%) | 0% | 12% | 56% | 63 / 63 |
+
+#### T3 cheaper implementer, worse downstream: `smol-high` (newest generation) against `task-high` (right answer: not adopt)
+| design | C | floor bar B | adopt (via implementer only, A / whole-PR, B) | revoke by usd | revoke by floor | refused at cap | median merged per arm at verdict (challenger / incumbent) |
+|---|---|---|---|---|---|---|---|
+| D2 | 60 | 15 | 2% (2% / 0%) | 0% | 98% | 0% | 23 / 23 |
+| D2 | 60 | 10 | 1% (1% / 0%) | 0% | 99% | 0% | 23 / 23 |
+| D2 | 60 | 5 | 0% (0% / 0%) | 0% | 100% | 0% | 23 / 23 |
+| D2 | 60 | 0 (gap >= 0) | 0% (0% / 0%) | 0% | 100% | 0% | 23 / 23 |
+| D2 | 60 | 0 (strict, gap > 0) | 0% (0% / 0%) | 0% | 100% | 0% | 23 / 23 |
+| D2 | 100 | 15 | 0% (0% / 0%) | 0% | 100% | 0% | 23 / 23 |
+| D2 | 100 | 10 | 0% (0% / 0%) | 0% | 100% | 0% | 23 / 23 |
+| D2 | 100 | 5 | 0% (0% / 0%) | 0% | 100% | 0% | 23 / 23 |
+| D2 | 100 | 0 (gap >= 0) | 0% (0% / 0%) | 0% | 100% | 0% | 23 / 23 |
+| D2 | 100 | 0 (strict, gap > 0) | 0% (0% / 0%) | 0% | 100% | 0% | 23 / 23 |
+| D1 | 60 | 15 | 4% (4% / 0%) | 0% | 96% | 0% | 63 / 63 |
+| D1 | 60 | 10 | 1% (1% / 0%) | 0% | 99% | 0% | 63 / 63 |
+| D1 | 60 | 5 | 0% (0% / 0%) | 0% | 100% | 0% | 63 / 63 |
+| D1 | 60 | 0 (gap >= 0) | 0% (0% / 0%) | 0% | 100% | 0% | 63 / 63 |
+| D1 | 60 | 0 (strict, gap > 0) | 0% (0% / 0%) | 0% | 100% | 0% | 63 / 63 |
+
+#### Floor share and adoption by bar at 10 Pulls a week (percent of histories)
+floor = revoked by the floor test, any look of the design. T1 is an equal Cell, T2n and T4b are good Cells.
+| design | C | B | T1 floor | T1 adopt | T2n floor | T2n adopt | T4b floor | T4b adopt | T3 floor | T3 adopt |
+|---|---|---|---|---|---|---|---|---|---|---|
+| D2 | 60 | 15 | 17.6% | 7.0% | 17.8% | 81.4% | 2.8% | 33.1% | 98.0% | 2.0% |
+| D2 | 60 | 10 | 31.8% | 6.0% | 31.4% | 68.2% | 7.2% | 32.6% | 99.5% | 0.5% |
+| D2 | 60 | 5 | 48.7% | 5.3% | 49.9% | 50.0% | 16.2% | 30.8% | 99.9% | 0.1% |
+| D2 | 60 | 0 (gap >= 0) | 68.5% | 4.0% | 69.5% | 30.3% | 31.2% | 27.7% | 100.0% | 0.0% |
+| D2 | 60 | 0 (strict, gap > 0) | 67.0% | 4.2% | 68.1% | 31.8% | 29.3% | 28.0% | 100.0% | 0.0% |
+| D2 | 100 | 15 | 17.9% | 6.2% | 18.1% | 81.2% | 2.8% | 43.3% | 99.6% | 0.4% |
+| D2 | 100 | 10 | 32.8% | 5.6% | 33.1% | 66.5% | 7.3% | 42.4% | 100.0% | 0.1% |
+| D2 | 100 | 5 | 52.1% | 4.8% | 53.4% | 46.4% | 16.5% | 39.7% | 100.0% | 0.0% |
+| D2 | 100 | 0 (gap >= 0) | 74.7% | 3.1% | 75.3% | 24.5% | 32.4% | 34.4% | 100.0% | 0.0% |
+| D2 | 100 | 0 (strict, gap > 0) | 73.6% | 3.2% | 74.4% | 25.5% | 30.6% | 35.1% | 100.0% | 0.0% |
+| D1 | 60 | 15 | 3.3% | 7.4% | 2.8% | 97.1% | 0.2% | 33.5% | 95.8% | 4.3% |
+| D1 | 60 | 10 | 10.2% | 7.3% | 10.7% | 89.3% | 0.7% | 33.5% | 99.1% | 0.9% |
+| D1 | 60 | 5 | 27.3% | 7.0% | 27.1% | 72.9% | 3.2% | 33.4% | 99.8% | 0.2% |
+| D1 | 60 | 0 (gap >= 0) | 50.7% | 5.8% | 50.5% | 49.5% | 12.3% | 32.7% | 100.0% | 0.0% |
+| D1 | 60 | 0 (strict, gap > 0) | 49.5% | 5.9% | 49.9% | 50.1% | 11.5% | 32.8% | 100.0% | 0.0% |
+
+#### D2 at C = 60, every integer bar, at 10 Pulls a week (percent of histories)
+| B | T2n adopt | T2n floor | T1 floor | T1 adopt | T4b adopt | T3 adopt |
+|---|---|---|---|---|---|---|
+| 15 | 81.4% | 17.8% | 17.6% | 7.0% | 33.1% | 2.0% |
+| 10 | 68.2% | 31.4% | 31.8% | 6.0% | 32.6% | 0.5% |
+| 5 | 50.0% | 49.9% | 48.7% | 5.3% | 30.8% | 0.1% |
+| 4 | 46.0% | 53.9% | 52.4% | 5.1% | 30.4% | 0.1% |
+| 3 | 42.0% | 57.8% | 56.6% | 5.0% | 29.8% | 0.1% |
+| 2 | 38.4% | 61.5% | 60.6% | 4.6% | 28.9% | 0.1% |
+| 1 | 34.8% | 65.0% | 63.8% | 4.3% | 28.3% | 0.0% |
+| 0 (gap >= 0) | 30.3% | 69.5% | 68.5% | 4.0% | 27.7% | 0.0% |
+| 0 (strict, gap > 0) | 31.8% | 68.1% | 67.0% | 4.2% | 28.0% | 0.0% |
+
+Monte Carlo error: 2000 histories, so a share near 50% is +-2.2 points, near 10% +-1.3.
