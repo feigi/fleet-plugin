@@ -21,7 +21,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { submodule } from "./support/git-layouts.mjs";
+import { sparseSubmodule, submodule } from "./support/git-layouts.mjs";
 
 const LIB = fileURLToPath(new URL("../plugin/scripts/worktree.sh", import.meta.url));
 
@@ -952,5 +952,49 @@ printf 'tree=%s\\n' "$(wt_main_tree "$1")"`;
   ]) {
     const p = probe(ordinary.w, body, path);
     assert.equal(p.out, `main=${main}\ntree=${tree}\n`, `${what}: ${p.out}${p.err}`);
+  }
+});
+
+// A submodule whose work tree has moved away: every `git -C <git dir>` dies with `fatal: cannot chdir to '<core.worktree>'`, so the git dir has to be told from its files. It is still the main entry, and its work tree is the one it declares, resolved against the git dir by spelling.
+test("wt_is_main and wt_main_tree: a submodule's git dir is the main entry after its work tree moved away — in config or, after a sparse-checkout, in config.worktree — and names the work tree it declares", (t) => {
+  const ordinary = repo(t);
+  const body = `if wt_is_main "$1"; then echo "main=yes"; else echo "main=no"; fi
+printf 'tree=%s\\n' "$(wt_main_tree "$1")"`;
+  for (const [what, build] of [["core.worktree in config", submodule], ["core.worktree in config.worktree", sparseSubmodule]]) {
+    const sub = build(t);
+    renameSync(sub.main, `${sub.main}.moved`);
+    const p = probe(ordinary.w, body, sub.gitDir);
+    assert.equal(p.out, `main=yes\ntree=${sub.main}\n`, `${what}: ${p.out}${p.err}`);
+  }
+});
+
+// git reads `config.worktree` only once `config` turns `extensions.worktreeConfig` on, and a bare repository has no main work tree whatever `core.worktree` says.
+test("wt_is_main: a bare repository is no main entry whatever work tree its config names, config.worktree names none while extensions.worktreeConfig is off, and a git dir holding a .git entry is none", (t) => {
+  const ordinary = repo(t);
+  const bare = (name) => {
+    const dir = join(ordinary.root, name);
+    execFileSync("git", ["-c", "init.defaultBranch=main", "init", "-q", "--bare", dir], { env: ENV });
+    return dir;
+  };
+  const declared = bare("declared.git");
+  git(declared, "config", "core.worktree", ordinary.w);
+  const stray = bare("stray.git");
+  writeFileSync(join(stray, "config.worktree"), `[core]\n\tworktree = ${ordinary.w}\n`);
+  const sub = submodule(t);
+  const value = git(sub.gitDir, "config", "--get", "core.worktree").trim();
+  git(sub.gitDir, "config", "--unset", "core.worktree");
+  writeFileSync(join(sub.gitDir, "config.worktree"), `[core]\n\tworktree = ${value}\n`);
+  // Everything a submodule's git dir holds, plus a `.git` entry: a work tree, never a git dir.
+  const dotted = submodule(t);
+  writeFileSync(join(dotted.gitDir, ".git"), `gitdir: ${sub.gitDir}\n`);
+  const body = `if wt_is_main "$1"; then echo yes; else echo no; fi`;
+  for (const [what, path] of [
+    ["a bare repository declaring core.worktree in config", declared],
+    ["a bare repository with core.worktree in a config.worktree git does not read", stray],
+    ["a submodule's git dir whose core.worktree sits only in a config.worktree git does not read", sub.gitDir],
+    ["a submodule's git dir that also holds a .git entry", dotted.gitDir],
+  ]) {
+    const p = probe(ordinary.w, body, path);
+    assert.equal(p.out, "no\n", `${what}: ${p.out}${p.err}`);
   }
 });
