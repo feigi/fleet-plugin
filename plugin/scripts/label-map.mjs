@@ -588,6 +588,15 @@ export function deriveLabelMap({ table, live, cache, answers = new Map() }) {
 // is derived again) and the live label list. A local fault is named before the
 // network is asked, so a `gh` failure cannot hide it and its refusal never
 // waits on `gh`.
+//
+// No lock spans this read and the caller's write: a cache another session
+// writes while this one waits on `gh` (the label list here, `set --create`'s
+// label creates after it) is overwritten, and the last writer wins. Accepted:
+// it needs two sessions in one clone, one of them recording a maintainer
+// answer, and none has been lost. A lock held across `gh` would wait up to
+// GH_TIMEOUT_MS per call; the remedy, if one ever is, is a lock around the
+// write alone that re-reads the cache under it and, when it changed, starts
+// over from here, `gh` included.
 function readDerivationInputs(cwd) {
   const { top, table } = readTriageTable({ cwd });
   let cache = null;
