@@ -1,0 +1,74 @@
+{
+  "pr": 4632,
+  "head": "16b427911829aa93bb122dd16d13723dc2ea28c2",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/ticket-features.tsv, M docs/metrics/tier-outcomes.tsv. I made no writes there. These changes were present when I ran the audit, and they are probably another agent's work."
+    },
+    {
+      "dimension": "types",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv`. I ran only read-only commands from that directory, so I did not cause these changes and cannot account for them. They are probably another agent's or the controller's."
+    },
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/ticket-features.tsv, M docs/metrics/tier-outcomes.tsv (I did not edit these; I ran only read-only commands in this checkout, and the two files look like another agent's run-metrics output)"
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (this agent wrote nothing in that tree; its only commands there were `pwd` and the `git status` audit, so the changes come from another process)."
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (I ran only read-only commands against the snapshot and wrote nothing in that checkout; these two modifications are not mine — they look like the controller's own metrics refresh output)."
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv,  M docs/metrics/tier-outcomes.tsv (not written by this reviewer; present before any write of mine — I made no writes there)"
+    }
+  ],
+  "counts": {
+    "survived": 0,
+    "refuted": 0,
+    "unverified": 1,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4632/run-VeuODFRv/snapshot-16b42791",
+  "survived": [],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "claim": "The closeout.json 'scrape' step in docs/metrics/runs/2026-12-12T112149Z is recorded status 'ok' although 8 sessions reported dropped members (1,1,14,2,3,3,1,1 dropped); the drops are visible only in the free-text output, not in the status.",
+      "evidence": "`jq -r '.steps.scrape.output' closeout.json | grep -vE '\\(0 dropped\\)'` printed 8 lines such as '2026-10-11T09-42-25-401Z_...: scraped 972 of 986 members (14 dropped)'; `jq` of the same step shows status \"ok\". The text is preserved in the record, so nothing is hidden from a reader; it is a pre-existing tooling property of the record format, not introduced by this diff's code.",
+      "file": "docs/metrics/runs/2026-12-12T112149Z/closeout.json",
+      "suggested_fix": "None required for this PR (data-only). If drops should be actionable, the scrape step could set a distinct status when dropped>0 — a separate ticket against the closeout tooling.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+ "head": "b9b353caebe278c6a4131fb40d824c2a09fff5ce",
+ "run": "run-4Stry9x1",
+ "entries": [
+  {
+   "bucket": "survived",
+   "index": 0,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "remedyFiles": [
+    "tests/pull.test.mjs"
+   ],
+   "charge": "false-claim"
+  },
+  {
+   "bucket": "unverified",
+   "index": 0,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4634/fix-Oa89Ezr7/u0/verdict.json",
+   "remedyFiles": [
+    "tests/pull.test.mjs"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 1,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "reason": "refuted: its refuter measured the wrong-stub mutant (waiting on claim-ticket) green in 2 of 10 direct narrowed runs, so the claim that every listed mutant turns the test red does not hold; filed on the suggestion-band record",
+   "issue": 4635,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4634/fix-Oa89Ezr7/u1/verdict.json"
+  }
+ ]
+}

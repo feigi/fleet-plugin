@@ -1,0 +1,144 @@
+{
+  "head": "a454df22c1f9e7cddbdc60e2987e83c5516f4d5f",
+  "run": "run-QKCNVplJ",
+  "entries": [
+    {
+      "bucket": "survived",
+      "index": 0,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "remedyFiles": [
+        "tests/phase0.test.mjs"
+      ],
+      "charge": "none",
+      "chargeReason": "defect-outside-acceptance",
+      "reason": "Added a REFUSALS row with a git stub that fails rev-parse --verify origin/main^{commit}. red: node --test --test-name-pattern='git rev-parse --verify origi|an attempt mark that cannot be read' tests/phase0.test.mjs with the refusal mutated to if(false) \u2192 exit 1, fail 1 incl the rev-parse REFUSALS row; baseline: same cmd unmutated \u2192 exit 0, tests 2, pass 2, cancelled 0."
+    },
+    {
+      "bucket": "unverified",
+      "index": 0,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4626/fix-mQjmICCB/u0/verdict.json",
+      "reason": "Refuter u0 measured it true (refuted=false); the U0/U6 conflict went to one joint refuter (u0u6/verdict.json, refuted=false): the mark read is now a note on an ok step.",
+      "remedyFiles": [
+        "plugin/scripts/phase0.mjs",
+        "tests/phase0.test.mjs"
+      ]
+    },
+    {
+      "bucket": "unverified",
+      "index": 1,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4626/fix-mQjmICCB/u1/verdict.json",
+      "issue": 4631,
+      "reason": "Refuted: U+2028 stays on one \\n-delimited line through JSON.stringify; every consumer splits on \\n/\\r only; cosmetic."
+    },
+    {
+      "bucket": "unverified",
+      "index": 2,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4626/fix-mQjmICCB/u2/verdict.json",
+      "reason": "Refuter u2 confirmed (refuted=false): review-and-fix dispatches the deriver only for a cache with nothing valid in it; description reworded.",
+      "remedyFiles": [
+        "plugin/agents/fleet-recipe-deriver.agent.md"
+      ]
+    },
+    {
+      "bucket": "unverified",
+      "index": 3,
+      "scope": "in",
+      "claimKind": "shape",
+      "disposition": "defer",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4626/fix-mQjmICCB/u3/verdict.json",
+      "issue": 4631,
+      "reason": "Refuted: the PR body already says the opening line was trimmed to keep SKILL.md under its byte ceiling."
+    },
+    {
+      "bucket": "unverified",
+      "index": 4,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4626/fix-mQjmICCB/u4/verdict.json",
+      "issue": 4631,
+      "reason": "Refuted: unreachable while the two validators agree; a 300000-input differential fuzz found no writer-accepted input read back as null."
+    },
+    {
+      "bucket": "unverified",
+      "index": 5,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4626/fix-mQjmICCB/u5/verdict.json",
+      "issue": 4631,
+      "reason": "Refuted: derive-testcmd.sh . onDemand prints one non-empty line whenever it exits 0 (measured); advice-never-blocks is the documented design."
+    },
+    {
+      "bucket": "unverified",
+      "index": 6,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4626/fix-mQjmICCB/u6/verdict.json",
+      "issue": 4631,
+      "reason": "Refuted: a bounded negative result with no remedy; superseded by U0, applied on the same line after a joint refuter ruled the pair."
+    },
+    {
+      "bucket": "unverified",
+      "index": 7,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4626/fix-mQjmICCB/u7/verdict.json",
+      "issue": 4631,
+      "reason": "Refuted: the once-rules are run-team's, so next-ticket has none to count toward; phase-0.md states next-ticket follows the same rule."
+    },
+    {
+      "bucket": "unverified",
+      "index": 8,
+      "scope": "in",
+      "claimKind": "shape",
+      "disposition": "defer",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4626/fix-mQjmICCB/u8/verdict.json",
+      "issue": 4631,
+      "reason": "Refuted: recipe-prove.mjs reads onDemand back through the real reader on every proof; a reader-stricter mutant reddened an existing recipe-prove test."
+    },
+    {
+      "bucket": "unverified",
+      "index": 9,
+      "scope": "in",
+      "claimKind": "shape",
+      "disposition": "defer",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4626/fix-mQjmICCB/u9/verdict.json",
+      "issue": 4631,
+      "reason": "Refuted: recipe() never parses or forwards the stdout; the reader prints only JSON.stringify output or null at exit 0."
+    },
+    {
+      "bucket": "unverified",
+      "index": 10,
+      "scope": "in",
+      "claimKind": "shape",
+      "disposition": "defer",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4626/fix-mQjmICCB/u10/verdict.json",
+      "issue": 4631,
+      "reason": "Refuted: premise holds but the NUL guard mirrors the one in bad and guards a future message that quotes the cache; not worth removing."
+    },
+    {
+      "bucket": "unverified",
+      "index": 11,
+      "scope": "in",
+      "claimKind": "shape",
+      "disposition": "defer",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4626/fix-mQjmICCB/u11/verdict.json",
+      "issue": 4631,
+      "reason": "Refuted: single-use module constants are phase0.mjs's convention (RULESET_SPEC, RULESET_CHECK)."
+    }
+  ]
+}
