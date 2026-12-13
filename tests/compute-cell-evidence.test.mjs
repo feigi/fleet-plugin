@@ -154,6 +154,15 @@ test("the heading gives the verdict: trips nothing, trips <cells>, holds nothing
   assert.equal(missing.source, null);
 });
 
+test("the heading: a saved guard whose only reason for a Cell is the retired minutes trips nothing, and a Cell beside it names only the reasons that trip", () => {
+  const only = build({ guard: guardOk(TODAY().guard.cells, { verdict: "tripped", tripped: [{ cell: "task-high", on: ["minutes"] }] }) }).guard;
+  assert.equal(only.state, "trips-nothing");
+  assert.equal(only.heading, "trips nothing");
+  const mixed = build({ guard: guardOk(TODAY().guard.cells, { verdict: "tripped", tripped: [{ cell: "task-high", on: ["minutes"] }, { cell: "smol-high", on: ["minutes", "usd"] }] }) }).guard;
+  assert.equal(mixed.state, "trips");
+  assert.equal(mixed.heading, "trips smol-high (usd)");
+});
+
 test("holds nothing back: each Cell reads 'n of 20', and a Cell past 20 is not judged until the baseline is", () => {
   const ce = build({
     guard: guardOk([entry("slow-high", { n: 7, n_merged: 7 }), entry("task-high", { n: 25, n_merged: 25 }), entry("smol-high", { n: 3, n_merged: 3 })],
