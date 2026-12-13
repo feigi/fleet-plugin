@@ -46,8 +46,8 @@ export const tripEntry = (raw) => (typeof raw === "string" ? { cell: raw, on: nu
  * reasons are retired trips nothing.
  */
 export const trips = (entries) => entries.map(tripEntry)
-  .filter((e) => e.on === null || e.on.some((r) => TRIP_REASONS.includes(r)))
-  .map((e) => (e.on === null ? e : { cell: e.cell, on: e.on.filter((r) => TRIP_REASONS.includes(r)) }));
+  .map((e) => (e.on === null ? e : { cell: e.cell, on: e.on.filter((r) => TRIP_REASONS.includes(r)) }))
+  .filter((e) => e.on === null || e.on.length > 0);
 
 /** The Cells of `entries` (tripEntry's, or any entry tripFault accepts) the guard has tripped, sorted, each once. */
 export const excludedCells = (entries) => [...new Set(trips(entries).map((e) => e.cell))].sort();

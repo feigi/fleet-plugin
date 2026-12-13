@@ -119,7 +119,7 @@ import { parseTsv as parseMemberTsv } from "./member-outcomes.mjs";
 import { AttributionError, TRIP_POINTS, attribute, compareCells, parseFeatures, tally } from "./pull-attribution.mjs";
 import { CELL, DEFAULT_BASELINE_CELL, startingSetOf } from "./ledger-grammar.mjs";
 import { baselineIn } from "./phase0-receipt.mjs";
-import { excludedCells, tripWords } from "./trip-reasons.mjs";
+import { tripWords } from "./trip-reasons.mjs";
 import { RulingError, parseTierOutcomes } from "./tier-outcomes.mjs";
 
 const NAME = "pr-cost";
@@ -290,7 +290,7 @@ export function computeReport({ members, tiers, features, prs, routerTable = nul
   const verdict = baseline.n < MIN_N ? "none" : tripped.length ? "tripped" : "ok";
   // Retire: every starting Cell but the Baseline Cell tripped before any row of the table adopted a Cell other than it.
   const adopted = Object.values(routerTable?.rows ?? {}).some((c) => c !== null && c !== baselineCell);
-  const out = excludedCells(tripped);
+  const out = tripped.map((t) => t.cell);
   const retire = !adopted && startingSetOf(baselineCell).filter((c) => c !== baselineCell).every((c) => out.includes(c));
 
   return {

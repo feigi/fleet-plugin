@@ -362,10 +362,11 @@ function guardEntry(cell, g, byCell, modelRoles, notes) {
 
 // The verdict state's words and the source line under them.
 function guardHeading(g) {
-  const state = g.verdict === "none" ? "holds-nothing-back" : g.verdict === "tripped" && trips(g.tripped).length > 0 ? "trips" : "trips-nothing";
+  const held = g.verdict === "tripped" ? trips(g.tripped) : [];
+  const state = g.verdict === "none" ? "holds-nothing-back" : held.length > 0 ? "trips" : "trips-nothing";
   const heading = state === "holds-nothing-back"
     ? `holds no Cell back until ${g.baseline.cell} has ${g.min_n} merged PRs: it has ${g.baseline.n}`
-    : state === "trips" ? `trips ${trips(g.tripped).map(tripWords).join(", ")}` : "trips nothing";
+    : state === "trips" ? `trips ${held.map(tripWords).join(", ")}` : "trips nothing";
   const trip = count(g.trip_points);
   const source = [
     "this repository's runs",

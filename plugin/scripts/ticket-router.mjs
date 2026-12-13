@@ -340,8 +340,9 @@ const oneSet = (field) => (isObject(field?.cost) ? field.cost : field);
 export function validateTable(raw) {
   const bad = (why) => new Error(`router table: ${why}`);
   if (!isObject(raw)) return bad("not a JSON object");
-  const keyed = oneSet(raw.rows) !== raw.rows || oneSet(raw.reasons) !== raw.reasons;
-  const t = keyed ? { ...raw, rows: oneSet(raw.rows), reasons: oneSet(raw.reasons) } : raw;
+  const rows = oneSet(raw.rows);
+  const reasons = oneSet(raw.reasons);
+  const t = rows === raw.rows && reasons === raw.reasons ? raw : { ...raw, rows, reasons };
   if (!Array.isArray(t.cells) || t.cells.length === 0) return bad("`cells` is not a non-empty array");
   for (const c of t.cells) if (typeof c !== "string" || !CELL.test(c)) return bad(`\`cells\` holds ${JSON.stringify(c)}, not a cell token`);
   if (new Set(t.cells).size !== t.cells.length) return bad("`cells` repeats a cell");
@@ -539,11 +540,12 @@ function dispatchRow({ table, guard, stratum, install, baseline }) {
   const unrunnable = (cell) => !isRunnable(install, cell);
   const adjust = (cell) => (out.has(cell) || unrunnable(cell) ? fallback : cell);
   const row = rowFor(table.rows, stratum);
-  const pool = drawPool(table, adjust(row), install, baseline);
+  const policy = adjust(row);
+  const pool = drawPool(table, policy, install, baseline);
   const cells = pool.filter((c) => !out.has(c) && !unrunnable(c));
   return {
     dispatch: {
-      policy: adjust(row),
+      policy,
       reason: unrunnable(row) ? "table-cell-unrunnable" : out.has(row) ? "table-cell-tripped" : "ok",
       draw: cells.length > 0 ? { by: table.burn_in ? "burn-in" : "every-5th", cells } : null,
     },

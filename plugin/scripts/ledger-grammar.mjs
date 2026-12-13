@@ -1110,10 +1110,9 @@ export const ROUTING_REASONS = Object.freeze([
   "ok", "no-issue-json", "no-sizing", "guard-missing", "guard-tripped", "table-cell-tripped", "table-cell-unrunnable", "fit-missing", "fit-unreadable", "fit-invalid",
 ]);
 const SIZINGS = Object.freeze(["light", "heavy"]);
-const ROUTING_KEYS = Object.freeze(["POLICY", "CELL", "DRAW", "BY", "STRATUM", "BRIEF", "CRITERIA", "PARENT", "SIZED", "TRIPPED", "UNRUNNABLE", "REASON"]);
-// Keys a line may lack because an older plugin wrote it without them, or a later one no longer writes them, in the
-// order a line carries every key it has: the retired `OBJECTIVE` sits between SIZED and TRIPPED.
-const READ_KEYS = Object.freeze([...ROUTING_KEYS.slice(0, ROUTING_KEYS.indexOf("TRIPPED")), "OBJECTIVE", ...ROUTING_KEYS.slice(ROUTING_KEYS.indexOf("TRIPPED"))]);
+// Every key a line may carry, in the order it carries them: the retired `OBJECTIVE` sits between SIZED and TRIPPED.
+// A line may lack a LACKED_OK key, because an older plugin wrote it without one or a later one no longer writes it.
+const READ_KEYS = Object.freeze(["POLICY", "CELL", "DRAW", "BY", "STRATUM", "BRIEF", "CRITERIA", "PARENT", "SIZED", "OBJECTIVE", "TRIPPED", "UNRUNNABLE", "REASON"]);
 const LACKED_OK = new Set(["PARENT", "OBJECTIVE", "UNRUNNABLE"]);
 const RETIRED_WORDS = Object.freeze(["cost", "speed"]);
 const ISSUE = /^[1-9][0-9]*$/;
