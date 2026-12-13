@@ -13,7 +13,7 @@
 // measured", and one view of the Fit that routes this run: the table `route`
 // routes by, which is the Fit beside the guard (`.fleet/router-fit.json`, which
 // metrics-refresh.mjs writes at phase 0), or the starting table while that Fit
-// is missing, unreadable or invalid. For each Objective × group of its tree it
+// is missing, unreadable or invalid. For each group of its tree it
 // lays out the Cell the table plus the workspace's guard route to and why
 // (ticket-router.mjs's rowDispatch, the function `route` itself calls), with
 // every candidate's verdict and range, and for each group the Cells it draws
@@ -35,11 +35,11 @@
 // checked where its figure would show.
 
 import { isDeepStrictEqual } from "node:util";
-import { CELL, DEFAULT_BASELINE_CELL, OBJECTIVES, startingSetOf } from "./ledger-grammar.mjs";
+import { CELL, DEFAULT_BASELINE_CELL, startingSetOf } from "./ledger-grammar.mjs";
 import { costGuardFault } from "./fleet-tick.mjs";
 import { MIN_N, burnInCount, defaultCellOf, fitBaselineOf, installOf, parseGuard, readGuard, rowDispatch, startingCellsOf, unrunnableCells } from "./ticket-router.mjs";
 import { implementerCell, modelsEqual, parseModelRoute, resolveRole } from "./tier-roles.mjs";
-import { tripEntry, tripWords } from "./trip-reasons.mjs";
+import { tripWords, trips } from "./trip-reasons.mjs";
 
 // The implementer Cells, in the order the guard section draws them: one per
 // definition, every role × level from low to max. All of them are drawn in
@@ -362,10 +362,10 @@ function guardEntry(cell, g, byCell, modelRoles, notes) {
 
 // The verdict state's words and the source line under them.
 function guardHeading(g) {
-  const state = g.verdict === "none" ? "holds-nothing-back" : g.verdict === "tripped" ? "trips" : "trips-nothing";
+  const state = g.verdict === "none" ? "holds-nothing-back" : g.verdict === "tripped" && trips(g.tripped).length > 0 ? "trips" : "trips-nothing";
   const heading = state === "holds-nothing-back"
     ? `holds no Cell back until ${g.baseline.cell} has ${g.min_n} merged PRs: it has ${g.baseline.n}`
-    : state === "trips" ? `trips ${g.tripped.map(tripEntry).map(tripWords).join(", ")}` : "trips nothing";
+    : state === "trips" ? `trips ${trips(g.tripped).map(tripWords).join(", ")}` : "trips nothing";
   const trip = count(g.trip_points);
   const source = [
     "this repository's runs",
@@ -599,13 +599,13 @@ function unrunnableView(inst) {
   return { heading, cells };
 }
 
-// The Cells a group draws over under `objective`, in words: rowDispatch's draw, which is centred on
-// the group's `cost` row Cell whichever Objective routes the Pull and leaves out the Cells that Objective
-// excludes. Null with no guard, when nothing is drawn. `baseline` is the run's Baseline Cell.
-function exploringWords(table, guard, stratum, inst, objective, baseline) {
+// The Cells a group draws over, in words: rowDispatch's draw, which is centred on the group's row Cell and
+// leaves out the Cells the guard has tripped. Null with no guard, when nothing is drawn. `baseline` is the run's
+// Baseline Cell.
+function exploringWords(table, guard, stratum, inst, baseline) {
   if (guard === null) return null;
   if (!table.burn_in && inst.install === null) return `exploring: not checked: ${inst.why}`;
-  const rd = rowDispatch({ table, guard, objective, stratum, install: inst.install, baseline });
+  const rd = rowDispatch({ table, guard, stratum, install: inst.install, baseline });
   if (table.burn_in) {
     if (rd.draw !== null) return `drawn over ${list(rd.draw.cells)}`;
     const orUnrunnable = unrunnableCells(inst.install).some((c) => startingSetOf(baseline).includes(c)) ? " or unrunnable" : "";
@@ -629,11 +629,10 @@ function generationCheck(cell, generation, modelRoles) {
   return { state: "differs", generation, text: `judged on ${generation}; ${cell} runs ${model} here` };
 }
 
-// A candidate's 95% interval, of (candidate − base) per merged PR: dollars under
-// `cost`, minutes of work time under `speed`.
-function intervalWords(range, objective) {
+// A candidate's 95% interval, of (candidate − base) per merged PR, in dollars.
+function intervalWords(range) {
   if (!Array.isArray(range) || range.length !== 2 || !range.every(Number.isFinite)) return "no 95% interval";
-  const one = (x) => `${x < 0 ? MINUS : ""}${objective === "cost" ? `$${Math.abs(x).toFixed(2)}` : `${Math.abs(x).toFixed(1)} min`}`;
+  const one = (x) => `${x < 0 ? MINUS : ""}$${Math.abs(x).toFixed(2)}`;
   return `95% interval [${one(range[0])}, ${one(range[1])}]`;
 }
 
@@ -642,10 +641,10 @@ function intervalWords(range, objective) {
 // install does not run it (`install` is installOf's answer, null where the
 // cockpit has not read one), and each candidate's n (null where the table
 // carries no count), verdict and interval.
-function rowEntry(table, guard, modelRoles, objective, stratum, install, baseline) {
-  const rd = rowDispatch({ table, guard, objective, stratum, install, baseline });
-  const row = table.rows[objective][stratum];
-  const record = isRecord(table.reasons?.[objective]?.[stratum]) ? table.reasons[objective][stratum] : null;
+function rowEntry(table, guard, modelRoles, stratum, install, baseline) {
+  const rd = rowDispatch({ table, guard, stratum, install, baseline });
+  const row = table.rows[stratum];
+  const record = isRecord(table.reasons?.[stratum]) ? table.reasons[stratum] : null;
   const estimates = isRecord(table.estimates?.[stratum]) ? table.estimates[stratum] : {};
   const held = rd.reason === "table-cell-unrunnable" ? `${row} unrunnable here`
     : row === rd.policy ? null
@@ -658,7 +657,7 @@ function rowEntry(table, guard, modelRoles, objective, stratum, install, baselin
       cell,
       n: count(estimates[cell]?.merged),
       verdict: typeof x?.verdict === "string" ? x.verdict : "not checked",
-      interval: intervalWords(x?.range, objective),
+      interval: intervalWords(x?.range),
       model: generationCheck(cell, estimates[cell]?.generation, modelRoles),
     })),
   };
@@ -705,13 +704,12 @@ function groupOf(stratum) {
  * a refit; `agents`, `modelRoles` and `catalog` the cockpit's own reads, which
  * say what this install runs: each group's exploration Cells, the Cells it
  * does not run, and the starting Cells burn-in counts while the starting table
- * routes; `objective`
- * the live run's, or null. Each Objective's lines are the table's groups in
+ * routes. The `lines` are the table's groups in
  * the table's order, the tree's root first; every line has an anchor the
- * `#cells/row/<objective>/<stratum>` link lands on. A candidate's generation
+ * `#cells/row/<stratum>` link lands on. A candidate's generation
  * check moves to one model-name line when every candidate named differs.
  */
-function fitView({ fit, starting, guard, routed, modelRoles, catalog, agents, step, objective, baseline }) {
+function fitView({ fit, starting, guard, routed, modelRoles, catalog, agents, step, baseline }) {
   const { fit: p, table, source } = routingTable(fit, starting);
   const raw = guard?.status === "ok" ? guard.guard : null;
   let labels = [];
@@ -725,32 +723,19 @@ function fitView({ fit, starting, guard, routed, modelRoles, catalog, agents, st
   }
   const mark = "¹";
   const inst = installFrom(modelRoles, catalog, agents);
-  const entry = (o, s) => {
-    const e = rowEntry(table, routed, modelRoles, o, s, inst.install, baseline);
+  const entry = (s) => {
+    const e = rowEntry(table, routed, modelRoles, s, inst.install, baseline);
     return { ...e, candidates: e.candidates.map((c) => ({ ...c, nMark: s === "*" && differ.includes(c.cell) ? mark : null })) };
   };
-  // A group's exploration Cells are centred on its `cost` row whichever
-  // Objective routes the Pull, but leave out the Cells the Objective itself excludes, so
-  // each Objective's words are worked out once.
-  const exploring = new Map();
-  const exploringOf = (o, s) => {
-    const key = `${o}\0${s}`;
-    if (!exploring.has(key)) exploring.set(key, exploringWords(table, routed, s, inst, o, baseline));
-    return exploring.get(key);
-  };
-  const line = (o, s, rest) => ({ stratum: s, ...groupOf(s), ...rest, anchor: `cells-row-${o}-${s}`, href: `#cells/row/${o}/${s}` });
-  const objectives = OBJECTIVES.map((o) => ({
-    objective: o,
-    live: o === objective,
-    lines: table === null
-      ? [line(o, "*", { entry: null, exploring: null, unread: "no starting table read: the rows are not known" })]
-      : Object.keys(table.rows[o]).map((s) => line(o, s, { entry: entry(o, s), exploring: exploringOf(o, s), unread: null })),
-  }));
+  const line = (s, rest) => ({ stratum: s, ...groupOf(s), ...rest, anchor: `cells-row-${s}`, href: `#cells/row/${s}` });
+  const lines = table === null
+    ? [line("*", { entry: null, exploring: null, unread: "no starting table read: the rows are not known" })]
+    : Object.keys(table.rows).map((s) => line(s, { entry: entry(s), exploring: exploringWords(table, routed, s, inst, baseline), unread: null }));
 
-  const checks = objectives.flatMap((o) => o.lines.flatMap((l) => (l.entry === null ? [] : l.entry.candidates.map((c) => c.model)))).filter((m) => m !== null);
+  const checks = lines.flatMap((l) => (l.entry === null ? [] : l.entry.candidates.map((c) => c.model))).filter((m) => m !== null);
   const modelLine = checks.length > 0 && checks.every((m) => m.state === "differs") ? [...new Set(checks.map((m) => m.text))].join("; ") : null;
   if (modelLine !== null) {
-    for (const l of objectives.flatMap((o) => o.lines)) {
+    for (const l of lines) {
       if (l.entry !== null) l.entry.candidates = l.entry.candidates.map((c) => (c.model === null ? c : { ...c, model: { ...c.model, text: null } }));
     }
   }
@@ -766,7 +751,7 @@ function fitView({ fit, starting, guard, routed, modelRoles, catalog, agents, st
     unrunnable: unrunnableView(inst),
     modelLine,
     footnotes: differ.length === 0 ? [] : [{ mark, text: `${list(differ)}: the guard counts merges by GitHub's state, the Fit by Rulings, and the Fit admits only drawn or rule-sized Pulls` }],
-    objectives,
+    lines,
   };
 }
 
@@ -930,15 +915,14 @@ function readersAlert(json) {
  * `{ at, message }`, and `pulls` this run's Pulls, one per card with a Cell line:
  * `{ issue, cell, mark, targets: [{ cell, generation }] }` (compute-board.mjs's
  * cellLine). `table` is the starting router table `validateTable` accepted or
- * null, `objective` the live run's Objective or null between runs, and `fit`
- * the Fit as gather read `.fleet/router-fit.json`: `{ status: "ok", fit: {
+ * null, and `fit` the Fit as gather read `.fleet/router-fit.json`: `{ status: "ok", fit: {
  * computed_at, guard_computed_at, tsv_blobs, table } }`, the first three null
  * where the file holds no string or object, `{ status: "missing" }`
  * or `{ status: "unreadable", why }`. An input left out reads as nothing
  * read: a missing guard, no receipt, no definitions, no `modelRoles` or catalog
- * read, no Pull, no table, no Objective, no Fit.
+ * read, no Pull, no table, no Fit.
  */
-export function computeCellEvidence({ guard, receipts, agents, modelRoles = null, catalog = null, pulls = [], table = null, objective = null, fit = null,
+export function computeCellEvidence({ guard, receipts, agents, modelRoles = null, catalog = null, pulls = [], table = null, fit = null,
   guardJson = null, mainMetrics = null, closeoutPr = null, openPrs = null, baselineCell = null }) {
   const routed = guard?.status === "ok" ? readGuard(guard.guard) : null;
   // The run's Baseline Cell: the receipt's, else the cost guard's own record of it, else `slow-high`.
@@ -947,7 +931,7 @@ export function computeCellEvidence({ guard, receipts, agents, modelRoles = null
   const records = recordsAgainstMain({ read: guard, fit, main: mainMetrics, closeoutPr, openPrs });
   return {
     alerts: [records.alert, noRulingAlert(guard), readersAlert(guardJson)].filter((a) => a !== null),
-    policy: fitView({ fit, starting: table, guard, routed, modelRoles, catalog, agents, step: newestRefit(receipts), objective, baseline }),
+    policy: fitView({ fit, starting: table, guard, routed, modelRoles, catalog, agents, step: newestRefit(receipts), baseline }),
     guard: guardSection(guard, receipts, step, modelRoles, pulls, records.note, baseline),
     declared: declaredSection(agents, modelRoles),
   };

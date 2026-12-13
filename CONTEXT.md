@@ -713,7 +713,7 @@ _Avoid_: model (bare), cell version, tier generation
 **Router**:
 The per-repository **Fit** (or the **Starting table**, while there is none)
 plus the script that reads it (`ticket-router.mjs`), mapping a ticket's
-Stratum and the run's Objective to a Cell, with one row set per Objective.
+Stratum to a Cell, with one row set, judged on Spend per merged PR.
 Not a dispatched member — no `fleet-router` agent definition exists; sizing a
 ticket for the table is one `judge()` call in the controller's own eval.
 _Avoid_: fleet-router, sizer
@@ -721,7 +721,7 @@ _Avoid_: fleet-router, sizer
 **Routing**:
 The Router's decision for one Pull at its route step: the policy Cell and the
 Pull's Cell, the draw and what made it (burn-in or every 5th Pull), the Stratum
-and the numbers that set it, a Slice's parent, the Objective, the Cells the
+and the numbers that set it, a Slice's parent, the Cells the
 guard had tripped, the Cells the install did not run, and the reason.
 `ticket-router.mjs route` prints it. The Pull's row step keeps
 it in the run ledger's `## Routed` section, and the Pull's board card shows it
@@ -843,19 +843,6 @@ inside its parent's. Merge-bot, memory and advisor members and the
 controller's own turns are no Pull's. A Pull with one of those members' time
 unrecorded is untimed.
 _Avoid_: wall time, duration, latency, elapsed time, ticket time
-
-**Objective**:
-What a run asks the Router to minimise: `cost`, the default, or `speed`. The
-run chooses it when it starts, and it is fixed for the run.
-Under `cost` the Router's fit chooses each row's Cell for Spend per merged PR;
-under `speed` it starts from the `cost` row's Cell as `speed`'s exclusions leave
-it (the Baseline Cell where `speed` excludes it) and moves only to one reliably
-faster in Work time per merged PR — less working time, not a shorter wait for
-review or merge. The Quality floor binds both. The cost guard records why a Cell
-tripped (`floor`, `usd`, `minutes`) and each Objective excludes only its own
-reasons: `cost` `floor` and `usd`, `speed` `floor` and `minutes`; Exploration
-Pulls draw what the run's Objective does not exclude.
-_Avoid_: mode, profile, priority, goal
 
 **Admissible row**:
 A member-outcomes row whose `subagent_type` is `fleet-implementer-<cell>` for

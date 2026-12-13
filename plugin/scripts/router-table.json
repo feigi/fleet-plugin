@@ -5,12 +5,7 @@
   "burn_in": true,
   "splits": {},
   "rows": {
-    "cost": {
-      "*": null
-    },
-    "speed": {
-      "*": null
-    }
+    "*": null
   },
   "classifier": {
     "b": null,
@@ -18,21 +13,11 @@
   },
   "estimates": {},
   "reasons": {
-    "cost": {
-      "*": {
-        "cell": null,
-        "reason": "unjudged",
-        "cells": {},
-        "pairs": []
-      }
-    },
-    "speed": {
-      "*": {
-        "cell": null,
-        "reason": "unjudged",
-        "cells": {},
-        "pairs": []
-      }
+    "*": {
+      "cell": null,
+      "reason": "unjudged",
+      "cells": {},
+      "pairs": []
     }
   },
   "guard": {

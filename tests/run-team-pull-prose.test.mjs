@@ -71,11 +71,20 @@ const ALREADY_IN_REFERENCES = new Set([
   "Its arguments land after the Test entrypoint, so what one may name — a test file, a test name — is that entrypoint's to say, and nothing in the runner refuses one that selects no test: a run of zero tests is a failed run, not a pass.",
 ]);
 
+// What a later change corrected in the reference file's wording of a removed sentence, as [removed text, as now worded].
+// The fixture is the text as it was removed and is never rewritten, so each correction is owed here.
+const CORRECTED_SINCE = [
+  // The Routing line no longer names an objective.
+  [" SIZED=… OBJECTIVE=… TRIPPED=…", " SIZED=… TRIPPED=…"],
+];
+const asReferencesSayIt = (sentence) => CORRECTED_SINCE.reduce((s, [was, now]) => s.replaceAll(was, now), sentence);
+
 test("every sentence removed from phases 1 and 2 is found across references/ as often as the removed text said it", () => {
   const sentences = removedSentences();
   assert.ok(sentences.length > 100, `the fixture read as ${sentences.length} sentences — the fixture or the splitter is broken`);
+  assert.ok(CORRECTED_SINCE.every(([was]) => sentences.some((s) => s.includes(was))), "a correction owed here names text the fixture no longer holds");
   const owed = new Map();
-  for (const s of sentences) owed.set(s, (owed.get(s) ?? 0) + 1);
+  for (const s of sentences.map(asReferencesSayIt)) owed.set(s, (owed.get(s) ?? 0) + 1);
   for (const s of ALREADY_IN_REFERENCES) {
     assert.ok(owed.has(s), `the fixture no longer says: ${s}`);
     owed.set(s, owed.get(s) + 1);

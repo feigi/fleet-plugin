@@ -19,7 +19,7 @@ const RULE = "brief_chars>4047";
 // A Routing line; every part `route` prints, defaulted to a not-drawn cost Pull in the group above the cut.
 const routing = (o = {}) => formatRouting({
   policy: "slow-high", cell: "slow-high", draw: null, by: null, stratum: RULE, brief: 9658, criteria: 8, parent: null,
-  sized: null, objective: "cost", tripped: [], unrunnable: [], reason: "ok", ...o,
+  sized: null, tripped: [], unrunnable: [], reason: "ok", ...o,
 });
 // An implementer's member record, as gather() keeps it.
 const rec = (cell, { model = "claude-haiku-5-5", thinking = cell.split("-")[1], last = model, definition = `fleet-implementer-${cell}` } = {}) => ({
@@ -67,72 +67,69 @@ const undrawn = (o = {}, table = null, cell = "slow-high") => cellLine({
 });
 
 test("cellLine: not drawn, ok, reads the policy row, linked to it", () => {
-  assert.equal(lines(undrawn())[0], `slow-high<#cells/slow-high@claude-haiku-5-5> · cost row, ${RULE}<#cells/row/cost/${RULE}>`);
-  assert.equal(lines(undrawn({ objective: "speed", stratum: "*", brief: 900, criteria: 2 }))[0],
-    "slow-high<#cells/slow-high@claude-haiku-5-5> · speed row, *<#cells/row/speed/*>");
+  assert.equal(lines(undrawn())[0], `slow-high<#cells/slow-high@claude-haiku-5-5> · policy row, ${RULE}<#cells/row/${RULE}>`);
+  assert.equal(lines(undrawn({ stratum: "*", brief: 900, criteria: 2 }))[0],
+    "slow-high<#cells/slow-high@claude-haiku-5-5> · policy row, *<#cells/row/*>");
 });
 
 test("cellLine: not drawn, ok, follows * only off a table that has no row for the group", () => {
-  const star = { rows: { cost: { "*": "slow-high" }, speed: { "*": "slow-high" } } };
-  const ruled = { rows: { cost: { "*": "slow-high", [RULE]: "slow-high" }, speed: { "*": "slow-high" } } };
-  assert.equal(lines(undrawn({}, star))[0], `slow-high<#cells/slow-high@claude-haiku-5-5> · cost row, ${RULE}<#cells/row/cost/*> · follows *`);
-  assert.equal(lines(undrawn({}, ruled))[0], `slow-high<#cells/slow-high@claude-haiku-5-5> · cost row, ${RULE}<#cells/row/cost/${RULE}>`);
-  assert.equal(lines(undrawn({}, null))[0], `slow-high<#cells/slow-high@claude-haiku-5-5> · cost row, ${RULE}<#cells/row/cost/${RULE}>`, "no table read: nothing guessed");
-  assert.equal(lines(undrawn({ stratum: "*" }, star))[0], "slow-high<#cells/slow-high@claude-haiku-5-5> · cost row, *<#cells/row/cost/*>", "the root has its own row");
+  const star = { rows: { "*": "slow-high" } };
+  const ruled = { rows: { "*": "slow-high", [RULE]: "slow-high" } };
+  assert.equal(lines(undrawn({}, star))[0], `slow-high<#cells/slow-high@claude-haiku-5-5> · policy row, ${RULE}<#cells/row/*> · follows *`);
+  assert.equal(lines(undrawn({}, ruled))[0], `slow-high<#cells/slow-high@claude-haiku-5-5> · policy row, ${RULE}<#cells/row/${RULE}>`);
+  assert.equal(lines(undrawn({}, null))[0], `slow-high<#cells/slow-high@claude-haiku-5-5> · policy row, ${RULE}<#cells/row/${RULE}>`, "no table read: nothing guessed");
+  assert.equal(lines(undrawn({ stratum: "*" }, star))[0], "slow-high<#cells/slow-high@claude-haiku-5-5> · policy row, *<#cells/row/*>", "the root has its own row");
 });
 
 test("cellLine: the policy row's Cell tripped reads the default Cell, naming the tripped Cell", () => {
   assert.equal(lines(undrawn({ reason: "table-cell-tripped", tripped: ["task-high"] }))[0],
-    `slow-high<#cells/slow-high@claude-haiku-5-5> · cost row's task-high tripped: default Cell<#cells/row/cost/${RULE}>`);
+    `slow-high<#cells/slow-high@claude-haiku-5-5> · policy row's task-high tripped: default Cell<#cells/row/${RULE}>`);
   assert.equal(lines(undrawn({ reason: "table-cell-tripped", tripped: ["smol-high", "task-high"] }))[0],
-    `slow-high<#cells/slow-high@claude-haiku-5-5> · cost row's Cell (one of smol-high, task-high) tripped: default Cell<#cells/row/cost/${RULE}>`,
+    `slow-high<#cells/slow-high@claude-haiku-5-5> · policy row's Cell (one of smol-high, task-high) tripped: default Cell<#cells/row/${RULE}>`,
     "two tripped: the row's is not on record, so neither is named as it");
   assert.equal(lines(drawn({ reason: "table-cell-tripped", tripped: ["task-high"] }))[0],
-    `smol-high<#cells/smol-high@claude-haiku-5-5> · drawn 2 of 3: burn-in · cost row's task-high tripped<#cells/row/cost/${RULE}>`,
+    `smol-high<#cells/smol-high@claude-haiku-5-5> · drawn 2 of 3: burn-in · policy row's task-high tripped<#cells/row/${RULE}>`,
     "drawn: the draw, then the reason, and no default Cell");
 });
 
 test("cellLine: the policy row's Cell unrunnable reads the default Cell, naming the Cell its row held when the table says", () => {
-  const table = { rows: { cost: { "*": "slow-high", [RULE]: "task-xhigh" }, speed: { "*": "slow-high" } } };
+  const table = { rows: { "*": "slow-high", [RULE]: "task-xhigh" } };
   assert.equal(lines(undrawn({ reason: "table-cell-unrunnable", unrunnable: ["smol-max", "task-xhigh"] }, table))[0],
-    `slow-high<#cells/slow-high@claude-haiku-5-5> · cost row's task-xhigh unrunnable here: default Cell<#cells/row/cost/${RULE}>`,
+    `slow-high<#cells/slow-high@claude-haiku-5-5> · policy row's task-xhigh unrunnable here: default Cell<#cells/row/${RULE}>`,
     "the installed table's row is one of the Cells the Routing lists");
   assert.equal(lines(undrawn({ reason: "table-cell-unrunnable", unrunnable: ["task-xhigh"] }))[0],
-    `slow-high<#cells/slow-high@claude-haiku-5-5> · cost row's task-xhigh unrunnable here: default Cell<#cells/row/cost/${RULE}>`,
+    `slow-high<#cells/slow-high@claude-haiku-5-5> · policy row's task-xhigh unrunnable here: default Cell<#cells/row/${RULE}>`,
     "one unrunnable Cell, no table read: that one");
   assert.equal(lines(undrawn({ reason: "table-cell-unrunnable", unrunnable: ["smol-max", "task-xhigh"] }))[0],
-    `slow-high<#cells/slow-high@claude-haiku-5-5> · cost row's Cell (one of smol-max, task-xhigh) unrunnable here: default Cell<#cells/row/cost/${RULE}>`,
+    `slow-high<#cells/slow-high@claude-haiku-5-5> · policy row's Cell (one of smol-max, task-xhigh) unrunnable here: default Cell<#cells/row/${RULE}>`,
     "several, and the row's is not on record: none is named as it");
   assert.equal(lines(undrawn({ reason: "table-cell-unrunnable", unrunnable: [] }))[0],
-    `slow-high<#cells/slow-high@claude-haiku-5-5> · cost row's Cell unrunnable here: default Cell<#cells/row/cost/${RULE}>`,
+    `slow-high<#cells/slow-high@claude-haiku-5-5> · policy row's Cell unrunnable here: default Cell<#cells/row/${RULE}>`,
     "a row Cell with no definition is in no list, which is then empty: no list is named");
   assert.equal(lines(drawn({ reason: "table-cell-unrunnable", unrunnable: ["task-xhigh"] }))[0],
-    `smol-high<#cells/smol-high@claude-haiku-5-5> · drawn 2 of 3: burn-in · cost row's task-xhigh unrunnable here<#cells/row/cost/${RULE}>`,
+    `smol-high<#cells/smol-high@claude-haiku-5-5> · drawn 2 of 3: burn-in · policy row's task-xhigh unrunnable here<#cells/row/${RULE}>`,
     "drawn: the draw, then the reason, and no default Cell");
 });
 
 test("cellLine: the policy row's Cell unrunnable is named off the table whether or not the Routing lists it", () => {
-  const table = { rows: { cost: { "*": "task-minimal", [RULE]: "task-minimal" }, speed: { "*": "task-xhigh" } } };
+  const table = { rows: { "*": "task-minimal", [RULE]: "task-minimal" } };
   const first = (o, t, draw = undrawn) => lines(draw({ reason: "table-cell-unrunnable", ...o }, t))[0];
   const undefinedRow = first({ unrunnable: ["smol-max"] }, table);
   assert.equal(undefinedRow,
-    `slow-high<#cells/slow-high@claude-haiku-5-5> · cost row's task-minimal unrunnable here: default Cell<#cells/row/cost/${RULE}>`,
+    `slow-high<#cells/slow-high@claude-haiku-5-5> · policy row's task-minimal unrunnable here: default Cell<#cells/row/${RULE}>`,
     "a one-entry list holding another Cell: the row's own Cell is named, never that entry");
   assert.ok(!undefinedRow.includes("smol-max"));
   assert.equal(first({ unrunnable: [] }, table),
-    `slow-high<#cells/slow-high@claude-haiku-5-5> · cost row's task-minimal unrunnable here: default Cell<#cells/row/cost/${RULE}>`,
+    `slow-high<#cells/slow-high@claude-haiku-5-5> · policy row's task-minimal unrunnable here: default Cell<#cells/row/${RULE}>`,
     "an empty list: the row's Cell is still named");
   assert.equal(first({ unrunnable: ["smol-max", "task-xhigh"] }, table),
-    `slow-high<#cells/slow-high@claude-haiku-5-5> · cost row's task-minimal unrunnable here: default Cell<#cells/row/cost/${RULE}>`,
+    `slow-high<#cells/slow-high@claude-haiku-5-5> · policy row's task-minimal unrunnable here: default Cell<#cells/row/${RULE}>`,
     "a several-entry list holding none of it: the row's Cell is named");
   assert.equal(first({ unrunnable: ["smol-max"], stratum: "*" }, table),
-    `slow-high<#cells/slow-high@claude-haiku-5-5> · cost row's task-minimal unrunnable here: default Cell<#cells/row/cost/*>`,
+    `slow-high<#cells/slow-high@claude-haiku-5-5> · policy row's task-minimal unrunnable here: default Cell<#cells/row/*>`,
     "the root's own row");
-  assert.equal(first({ unrunnable: ["smol-max"], objective: "speed" }, table),
-    `slow-high<#cells/slow-high@claude-haiku-5-5> · speed row's task-xhigh unrunnable here: default Cell<#cells/row/speed/*>`,
-    "the group has no row of its own: the * row's Cell");
   assert.equal(first({ unrunnable: ["smol-max"] }, table, drawn),
-    `smol-high<#cells/smol-high@claude-haiku-5-5> · drawn 2 of 3: burn-in · cost row's task-minimal unrunnable here<#cells/row/cost/${RULE}>`,
+    `smol-high<#cells/smol-high@claude-haiku-5-5> · drawn 2 of 3: burn-in · policy row's task-minimal unrunnable here<#cells/row/${RULE}>`,
     "drawn: no default Cell suffix");
 });
 
@@ -160,7 +157,7 @@ test("cellLine: an issue unread when routed, and no sizing, read the root `*` wi
 });
 
 test("cellLine: a reason the card has no words for, and an entry that is no Routing, read recorded as …", () => {
-  const entry = "POLICY=slow-high CELL=slow-high DRAW=- BY=- STRATUM=heavy BRIEF=1 CRITERIA=1 SIZED=- OBJECTIVE=cost TRIPPED=- REASON=frobbed";
+  const entry = "POLICY=slow-high CELL=slow-high DRAW=- BY=- STRATUM=heavy BRIEF=1 CRITERIA=1 SIZED=- TRIPPED=- REASON=frobbed";
   const l = cellLine({ row: "#9 impl-9 · tier=task-high", issue: 9, routed: [`impl-9 ${entry}`], members: members({ "impl-9": rec("task-high") }) });
   assert.deepEqual(lines(l), [
     `task-high<#cells/task-high@claude-haiku-5-5> · recorded as ${entry}`,
@@ -193,11 +190,11 @@ test("cellLine: a Slice's line names its parent after the Stratum, and arm B's l
 });
 
 test("cellLine: a Routing filed before the tree reads its old word as the Stratum, and that group has no row to link to", () => {
-  const rows = { rows: { cost: { "*": "slow-high" }, speed: { "*": "slow-high" } } };
+  const rows = { rows: { "*": "slow-high" } };
   for (const stratum of ["light", "heavy", "unknown"]) {
     const l = undrawn({ stratum }, rows);
     assert.deepEqual(lines(l), [
-      `slow-high<#cells/slow-high@claude-haiku-5-5> · cost row, ${stratum}<#cells/row/cost/*> · follows *`,
+      `slow-high<#cells/slow-high@claude-haiku-5-5> · policy row, ${stratum}<#cells/row/*> · follows *`,
       `${stratum} · claude-haiku-5-5 · high`,
     ], stratum);
   }
@@ -205,16 +202,16 @@ test("cellLine: a Routing filed before the tree reads its old word as the Stratu
 });
 
 test("cellLine: the policy row's link lands on the `*` row for a group the table has no row for, and for an old word with or without a table", () => {
-  const star = { rows: { cost: { "*": "slow-high" }, speed: { "*": "slow-high" } } };
+  const star = { rows: { "*": "slow-high" } };
   const tripped = { reason: "table-cell-tripped", tripped: ["task-high"] };
-  assert.equal(lines(undrawn(tripped, star))[0], "slow-high<#cells/slow-high@claude-haiku-5-5> · cost row's task-high tripped: default Cell<#cells/row/cost/*>",
+  assert.equal(lines(undrawn(tripped, star))[0], "slow-high<#cells/slow-high@claude-haiku-5-5> · policy row's task-high tripped: default Cell<#cells/row/*>",
     "a group the table has no row for");
   for (const stratum of ["light", "heavy", "unknown"]) {
     for (const table of [star, null]) {
-      assert.equal(lines(undrawn({ ...tripped, stratum }, table))[0], "slow-high<#cells/slow-high@claude-haiku-5-5> · cost row's task-high tripped: default Cell<#cells/row/cost/*>",
+      assert.equal(lines(undrawn({ ...tripped, stratum }, table))[0], "slow-high<#cells/slow-high@claude-haiku-5-5> · policy row's task-high tripped: default Cell<#cells/row/*>",
         `${stratum}, tripped, ${table === null ? "no table" : "a table"}`);
     }
-    assert.equal(lines(undrawn({ stratum }, null))[0], `slow-high<#cells/slow-high@claude-haiku-5-5> · cost row, ${stratum}<#cells/row/cost/*>`, `${stratum}, ok, no table`);
+    assert.equal(lines(undrawn({ stratum }, null))[0], `slow-high<#cells/slow-high@claude-haiku-5-5> · policy row, ${stratum}<#cells/row/*>`, `${stratum}, ok, no table`);
   }
 });
 
@@ -228,7 +225,7 @@ test("cellLine: a last turn on another model adds fell back to it", () => {
 
 test("cellLine: no transcript reads the model not on record, and the link goes to the Cell's entry", () => {
   const l = cellLine({ row: "#9 impl-9", issue: 9, routed: [`impl-9 ${routing()}`] });
-  assert.deepEqual(lines(l), [`slow-high<#cells/slow-high> · cost row, ${RULE}<#cells/row/cost/${RULE}>`, `${RULE} · _not on record_`]);
+  assert.deepEqual(lines(l), [`slow-high<#cells/slow-high> · policy row, ${RULE}<#cells/row/${RULE}>`, `${RULE} · _not on record_`]);
   assert.equal(l.mark, null, "nothing says it ran off its Cell");
   const noLevel = cellLine({ row: "#9 impl-9", issue: 9, routed: [`impl-9 ${routing()}`], members: members({ "impl-9": rec("slow-high", { thinking: "-" }) }) });
   assert.equal(lines(noLevel)[1], `${RULE} · claude-haiku-5-5 · _not on record_`);
@@ -450,7 +447,7 @@ test("computeBoard: each card's Pull is booked As-routed under its Cell's guard 
 
 test("computeBoard: the policy row's Cell unrunnable is named off the Fit read, else the installed table", () => {
   const installed = readRouterTable(join(import.meta.dirname, "..", "plugin", "scripts"));
-  const fitTable = { ...installed, rows: { cost: { "*": "task-minimal" }, speed: { "*": "slow-high" } } };
+  const fitTable = { ...installed, rows: { "*": "task-minimal" } };
   const inputs = (fit) => ({
     ...liveInputs(),
     ledger: {
@@ -466,9 +463,9 @@ test("computeBoard: the policy row's Cell unrunnable is named off the Fit read, 
   });
   const first = (fit) => lines(computeBoard(inputs(fit)).tickets.find((t) => t.issue === 4100).cellLine)[0];
   assert.equal(first({ status: "ok", fit: { computed_at: null, guard_computed_at: null, tsv_blobs: null, table: fitTable } }),
-    "slow-high<#cells/slow-high@claude-haiku-5-5> · cost row's task-minimal unrunnable here: default Cell<#cells/row/cost/*>",
+    "slow-high<#cells/slow-high@claude-haiku-5-5> · policy row's task-minimal unrunnable here: default Cell<#cells/row/*>",
     "a Fit read: the row's Cell is the Fit's, which routed the Pull");
   assert.equal(first({ status: "missing" }),
-    "slow-high<#cells/slow-high@claude-haiku-5-5> · cost row's slow-high unrunnable here: default Cell<#cells/row/cost/*>",
+    "slow-high<#cells/slow-high@claude-haiku-5-5> · policy row's slow-high unrunnable here: default Cell<#cells/row/*>",
     "no Fit: the installed table routes, and its row's Cell is named");
 });

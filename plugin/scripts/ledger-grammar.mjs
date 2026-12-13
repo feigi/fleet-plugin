@@ -1074,17 +1074,20 @@ export function drawCell({ session, ticket, policyCell, cells }) {
 //   DRAW      k/K of the draw              BY        burn-in | every-5th
 //   STRATUM   the group's rule path        BRIEF     the brief's chars
 //   CRITERIA  the criteria count           PARENT    a Slice's parent issue
-//   SIZED     arm B's sizing label         OBJECTIVE cost | speed
-//   TRIPPED   the guard's tripped Cells    UNRUNNABLE the Cells the install does not run
+//   SIZED     arm B's sizing label         TRIPPED   the guard's tripped Cells
+//   UNRUNNABLE the Cells the install does not run
 //   REASON    the first thing that went wrong
 // DRAW and BY are `-` together (no draw); so are BRIEF and CRITERIA (no issue
 // read), and PARENT is `-` with them. UNRUNNABLE lists every Cell with an
 // implementer definition whose level its role's model does not run, sorted and
 // each once — a list out of that order is no Routing — `-` for none; it is
-// worked out when the Pull is routed and is no guard verdict. A
-// line written before PARENT was a part carries none, and reads as `PARENT=-`;
-// one written before UNRUNNABLE was a part carries none, and reads as
-// `UNRUNNABLE=-`.
+// worked out when the Pull is routed and is no guard verdict. A line is read
+// by its keys' names, so a line written before a part existed reads with the
+// key it lacks as `-`: one written before PARENT was a part carries none, and
+// reads as `PARENT=-`; one written before UNRUNNABLE was a part, as
+// `UNRUNNABLE=-`. A line written when the Routing also named the run's
+// objective, between SIZED and TRIPPED as `OBJECTIVE=cost` or `OBJECTIVE=speed`,
+// still reads: the word is checked and then dropped, and no Routing carries it.
 //
 // STRATUM names the group the Pull was routed to — the router table's node the
 // walk ended at — by its rule path. `*` is the root, the group of every ticket
@@ -1102,17 +1105,17 @@ const FILED_STRATA = Object.freeze(["light", "heavy", "unknown"]);
 
 /** Whether `x` is a rule path: `*`, or one or more tests joined by `&`. */
 export const isRulePath = (x) => typeof x === "string" && RULE_PATH.test(x);
-// What a run asks the router to minimise. phase0.mjs records the run's in its
-// receipt, and every Routing names the one it routed by.
-export const OBJECTIVES = Object.freeze(["cost", "speed"]);
 const DRAWN_BY = Object.freeze(["burn-in", "every-5th"]);
 export const ROUTING_REASONS = Object.freeze([
   "ok", "no-issue-json", "no-sizing", "guard-missing", "guard-tripped", "table-cell-tripped", "table-cell-unrunnable", "fit-missing", "fit-unreadable", "fit-invalid",
 ]);
 const SIZINGS = Object.freeze(["light", "heavy"]);
-const ROUTING_KEYS = Object.freeze(["POLICY", "CELL", "DRAW", "BY", "STRATUM", "BRIEF", "CRITERIA", "PARENT", "SIZED", "OBJECTIVE", "TRIPPED", "UNRUNNABLE", "REASON"]);
-const PARENT_AT = ROUTING_KEYS.indexOf("PARENT");
-const UNRUNNABLE_AT = ROUTING_KEYS.indexOf("UNRUNNABLE");
+const ROUTING_KEYS = Object.freeze(["POLICY", "CELL", "DRAW", "BY", "STRATUM", "BRIEF", "CRITERIA", "PARENT", "SIZED", "TRIPPED", "UNRUNNABLE", "REASON"]);
+// Keys a line may lack because an older plugin wrote it without them, or a later one no longer writes them, in the
+// order a line carries every key it has: the retired `OBJECTIVE` sits between SIZED and TRIPPED.
+const READ_KEYS = Object.freeze([...ROUTING_KEYS.slice(0, ROUTING_KEYS.indexOf("TRIPPED")), "OBJECTIVE", ...ROUTING_KEYS.slice(ROUTING_KEYS.indexOf("TRIPPED"))]);
+const LACKED_OK = new Set(["PARENT", "OBJECTIVE", "UNRUNNABLE"]);
+const RETIRED_WORDS = Object.freeze(["cost", "speed"]);
 const ISSUE = /^[1-9][0-9]*$/;
 const COUNT = /^(?:0|[1-9][0-9]*)$/;
 const DRAW = /^([1-9][0-9]*)\/([1-9][0-9]*)$/;
@@ -1121,22 +1124,28 @@ const DRAW = /^([1-9][0-9]*)\/([1-9][0-9]*)$/;
  * A Routing line read into its parts, or null when it is not one.
  * @returns {null | { policy: string, cell: string, draw: null | { k: number, K: number }, by: null | string,
  *   stratum: string, brief: null | number, criteria: null | number, parent: null | number, sized: null | string,
- *   objective: string, tripped: string[], unrunnable: string[], reason: string }}
+ *   tripped: string[], unrunnable: string[], reason: string }}
  */
 export function parseRouting(line) {
   if (typeof line !== "string") return null;
   const words = line.split(" ");
-  // A line written before UNRUNNABLE was a part is one word short of the keys, and one written before PARENT
-  // too is two short; each reads with the key it lacks as `-`. A line that holds PARENT= and lacks another
-  // key instead fails the per-key check.
-  if (words.length === ROUTING_KEYS.length - 2) words.splice(PARENT_AT, 0, "PARENT=-");
-  if (words.length === ROUTING_KEYS.length - 1) words.splice(UNRUNNABLE_AT, 0, "UNRUNNABLE=-");
-  if (words.length !== ROUTING_KEYS.length) return null;
+  // Each key, in order, is the next word or, for a key a line may lack, absent and read `-`. Every word must be a
+  // key in its place: a line with a key out of order, a word that is no key or a key it may not lack is no Routing.
   const v = {};
-  for (const [i, key] of ROUTING_KEYS.entries()) {
-    if (!words[i].startsWith(`${key}=`)) return null;
-    v[key] = words[i].slice(key.length + 1);
+  let at = 0;
+  for (const key of READ_KEYS) {
+    if (words[at]?.startsWith(`${key}=`)) {
+      v[key] = words[at].slice(key.length + 1);
+      at += 1;
+    } else if (LACKED_OK.has(key)) {
+      v[key] = key === "OBJECTIVE" ? null : "-";
+    } else {
+      return null;
+    }
   }
+  if (at !== words.length) return null;
+  // The retired word, where a line carries one, is one of the two the router once routed by.
+  if (v.OBJECTIVE !== null && !RETIRED_WORDS.includes(v.OBJECTIVE)) return null;
   const opt = (x, ok) => (x === "-" ? null : ok(x) ? x : undefined);
   const count = (x) => (x === "-" ? null : COUNT.test(x) ? Number(x) : undefined);
   const cellList = (x) => (x === "-" ? [] : x.split(","));
@@ -1153,7 +1162,6 @@ export function parseRouting(line) {
     criteria: count(v.CRITERIA),
     parent: v.PARENT === "-" ? null : ISSUE.test(v.PARENT) && Number.isSafeInteger(Number(v.PARENT)) ? Number(v.PARENT) : undefined,
     sized: opt(v.SIZED, (x) => SIZINGS.includes(x)),
-    objective: OBJECTIVES.includes(v.OBJECTIVE) ? v.OBJECTIVE : undefined,
     tripped: tripped.every((c) => CELL.test(c)) ? tripped : undefined,
     unrunnable: unrunnable.every((c, i) => CELL.test(c) && (i === 0 || unrunnable[i - 1] < c)) ? unrunnable : undefined,
     reason: ROUTING_REASONS.includes(v.REASON) ? v.REASON : undefined,
@@ -1166,13 +1174,13 @@ export function parseRouting(line) {
 }
 
 /** The Routing line for parsed parts; throws on parts no Routing line can carry, so nothing writes one parseRouting refuses. */
-export function formatRouting({ policy, cell, draw, by, stratum, brief, criteria, parent, sized, objective, tripped, unrunnable, reason }) {
+export function formatRouting({ policy, cell, draw, by, stratum, brief, criteria, parent, sized, tripped, unrunnable, reason }) {
   const none = (x) => (x === null ? "-" : String(x));
   const cells = (xs) => (xs.length === 0 ? "-" : xs.join(","));
   const line = [
     `POLICY=${policy}`, `CELL=${cell}`, `DRAW=${draw === null ? "-" : `${draw.k}/${draw.K}`}`, `BY=${none(by)}`,
     `STRATUM=${stratum}`, `BRIEF=${none(brief)}`, `CRITERIA=${none(criteria)}`, `PARENT=${none(parent)}`, `SIZED=${none(sized)}`,
-    `OBJECTIVE=${objective}`, `TRIPPED=${cells(tripped)}`, `UNRUNNABLE=${cells(unrunnable)}`, `REASON=${reason}`,
+    `TRIPPED=${cells(tripped)}`, `UNRUNNABLE=${cells(unrunnable)}`, `REASON=${reason}`,
   ].join(" ");
   if (parseRouting(line) === null) throw new Error(`not a Routing: ${line}`);
   return line;

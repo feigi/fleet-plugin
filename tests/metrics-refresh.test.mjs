@@ -292,19 +292,18 @@ test("a pending file with a column the corpus lacks fails the drain, leaves the 
 });
 
 // A corpus or pending file from before a column lacks every later column too:
-// `objective`, then `parent`, then the named-path columns, the title and the plugin version, then the assignment
-// probability.
+// `parent`, then the named-path columns, the title and the plugin version, then the assignment probability.
 const NAMED = ["named_paths", "named_lines", "dirs", "title", "plugin_version"];
 const PROB = "assignment_prob";
-const OLDER = [["objective", "parent", ...NAMED, PROB], ["parent", ...NAMED, PROB], [...NAMED, PROB], [PROB]];
+const OLDER = [["parent", ...NAMED, PROB], [...NAMED, PROB], [PROB]];
 
-test("a corpus written before the objective, parent, named-path or assignment columns gains them, blank on the rows it holds, when the pending file carries them", () => {
+test("a corpus written before the parent, named-path or assignment columns gains them, blank on the rows it holds, when the pending file carries them", () => {
   for (const lacks of OLDER) {
     const rows = corpus();
     ruled(rows, { ticket: 1 });
     const older = FEATURE_COLUMNS.filter((c) => !lacks.includes(c));
     const fresh = pull({
-      ticket: "2", agent: "impl-2", objective: "speed", parent: "3177",
+      ticket: "2", agent: "impl-2", parent: "3177",
       named_paths: "plugin/a.mjs docs/gone.md", named_lines: "12 -", dirs: "2", title: "A title", plugin_version: "1.2.3", assignment_prob: "1/15",
     });
     const f = fixture({ rows, pending: featuresTsv([fresh]) });
@@ -317,7 +316,7 @@ test("a corpus written before the objective, parent, named-path or assignment co
   }
 });
 
-test("a pending file written before the objective, parent, named-path or assignment columns drains, its rows blank in them", () => {
+test("a pending file written before the parent, named-path or assignment columns drains, its rows blank in them", () => {
   for (const lacks of OLDER) {
     const older = FEATURE_COLUMNS.filter((c) => !lacks.includes(c));
     const fresh = pull({ ticket: "2", agent: "impl-2", parent: "3177", title: "A title", assignment_prob: "4/5" });
@@ -327,6 +326,36 @@ test("a pending file written before the objective, parent, named-path or assignm
     const last = readFileSync(join(f.repo, FEATURES), "utf8").split("\n").filter(Boolean).at(-1);
     assert.equal(last, FEATURE_COLUMNS.map((c) => (lacks.includes(c) ? "" : fresh[c] ?? "")).join("\t"), lacks.join());
   }
+});
+
+// The retired `objective` column: a pending file written before the retirement still carries it.
+test("a pending file with a retired objective column drains: a corpus that has the column keeps it and each row its word", () => {
+  const rows = corpus();
+  ruled(rows, { ticket: 1 });
+  const withObjective = [...FEATURE_COLUMNS, "objective"];
+  const fresh = pull({ ticket: "2", agent: "impl-2", objective: "speed" });
+  const f = fixture({ rows, pending: featuresTsv([fresh], withObjective) });
+  write(f.repo, FEATURES, featuresTsv([{ ...rows.features[0], objective: "cost" }], withObjective));
+  const r = f.run();
+  assert.equal(r.status, 0, r.stderr);
+  const text = readFileSync(join(f.repo, FEATURES), "utf8").split("\n").filter(Boolean);
+  assert.equal(text[0], withObjective.join("\t"), "the committed header is as it was");
+  const cells = (line) => Object.fromEntries(withObjective.map((c, i) => [c, line.split("\t")[i]]));
+  assert.deepEqual([cells(text[1]).objective, cells(text.at(-1)).ticket, cells(text.at(-1)).objective], ["cost", "2", "speed"], "each row keeps the word it was recorded with");
+});
+
+test("a pending file with a retired objective column drains into a corpus without it, adding no column and dropping the word", () => {
+  const rows = corpus();
+  ruled(rows, { ticket: 1 });
+  const fresh = pull({ ticket: "2", agent: "impl-2", objective: "speed", parent: "3177" });
+  const f = fixture({ rows, pending: featuresTsv([fresh], [...FEATURE_COLUMNS, "objective"]) });
+  const before = readFileSync(join(f.repo, FEATURES), "utf8");
+  const r = f.run();
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /drain: 1 row from/);
+  const after = readFileSync(join(f.repo, FEATURES), "utf8");
+  assert.equal(after, `${before}${FEATURE_COLUMNS.map((c) => fresh[c] ?? "").join("\t")}\n`);
+  assert.equal(after.split("\n")[0].split("\t").includes("objective"), false);
 });
 
 test("an empty or blank-only pending file is removed with its own line, exit 0, and the corpus is untouched", () => {
@@ -371,7 +400,7 @@ function routeIn(f, table = null, labels = ["bug"]) {
   // The fixture's install, so a Pull past burn-in reads no live omp.
   const roles = join(f.root, "model-roles.json");
   const catalog = join(f.root, "catalog.json");
-  const r = spawnSync(process.execPath, [ROUTER, "route", "--session", SESSION, "--objective", "cost", "--ticket", "42", "--arm", "A", "--impl-row", "3",
+  const r = spawnSync(process.execPath, [ROUTER, "route", "--session", SESSION, "--ticket", "42", "--arm", "A", "--impl-row", "3",
     "--issue", issue, "--guard", join(f.repo, GUARD), "--pending", join(f.root, "pending.tsv"), "--model-roles", roles, "--catalog", catalog, ...tableArgs],
   { cwd: f.repo, encoding: "utf8", env: ENV });
   assert.equal(r.status, 0, r.stderr);
@@ -449,9 +478,9 @@ test("the next route call routes by the Fit phase 0 wrote", () => {
   assert.equal(f.run().status, 0);
   const fit = JSON.parse(readFileSync(join(f.repo, FIT), "utf8"));
   // A Fit that routes otherwise than the starting table does, so the line says which one routed.
-  const moved = { ...fit, table: { ...fit.table, burn_in: false, rows: { cost: { "*": "task-high" }, speed: { "*": "task-high" } } } };
+  const moved = { ...fit, table: { ...fit.table, burn_in: false, rows: { "*": "task-high" } } };
   writeFileSync(join(f.repo, FIT), JSON.stringify(moved));
-  assert.equal(routeIn(f), "POLICY=task-high CELL=task-high DRAW=- BY=- STRATUM=* BRIEF=21 CRITERIA=1 PARENT=- SIZED=- OBJECTIVE=cost TRIPPED=- UNRUNNABLE=smol-max REASON=ok\n");
+  assert.equal(routeIn(f), "POLICY=task-high CELL=task-high DRAW=- BY=- STRATUM=* BRIEF=21 CRITERIA=1 PARENT=- SIZED=- TRIPPED=- UNRUNNABLE=smol-max REASON=ok\n");
 });
 
 test("a first run with no records computes a Fit that routes as the starting table does", () => {
@@ -493,7 +522,7 @@ test("a Fit that cannot be written keeps the previous file, exits as the other d
   const f = fixture();
   assert.equal(f.run().status, 0);
   const fit = JSON.parse(readFileSync(join(f.repo, FIT), "utf8"));
-  const previous = `${JSON.stringify({ ...fit, table: { ...fit.table, burn_in: false, rows: { cost: { "*": "task-high" }, speed: { "*": "task-high" } } } })}\n`;
+  const previous = `${JSON.stringify({ ...fit, table: { ...fit.table, burn_in: false, rows: { "*": "task-high" } } })}\n`;
   write(f.repo, FIT, previous);
   mkdirSync(join(f.repo, `${FIT}.tmp`));
   const r = f.run();
@@ -640,7 +669,7 @@ test("a split that passes the gate at one phase 0 stands at the next over more r
   phase0(f);
   const second = fitFile(f);
   assert.deepEqual(second.table.splits, { "*": { input: "kind", cut: "bug" } });
-  assert.deepEqual(second.table.rows.cost, { "*": "task-high", "kind=bug": "slow-high", "kind!=bug": "task-high" });
+  assert.deepEqual(second.table.rows, { "*": "task-high", "kind=bug": "slow-high", "kind!=bug": "task-high" });
   assert.deepEqual(second.gate.passed, ["kind"], "and its next pass is read in turn");
   assert.equal(validateTable(second.table) instanceof Error, false);
   phase0(f);

@@ -250,7 +250,7 @@ terminating in exactly one dispatch or an empty shortlist:
 7. **Route, row, then dispatch** — `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run ticket-router.mjs route
    --session <session> --ticket <N> --arm <A|B> --impl-row <k>[ --chain-head] --issue
    <scratch>/impl-<N>/issue.json --guard .fleet/cost-guard.json` prints the Pull's
-   Routing, `POLICY=… CELL=… DRAW=… BY=… STRATUM=… BRIEF=… CRITERIA=… PARENT=… SIZED=… OBJECTIVE=… TRIPPED=… UNRUNNABLE=… REASON=…`
+   Routing, `POLICY=… CELL=… DRAW=… BY=… STRATUM=… BRIEF=… CRITERIA=… PARENT=… SIZED=… TRIPPED=… UNRUNNABLE=… REASON=…`
    (the router's arguments paragraph below the list says what each argument is);
    then `ledger.mjs row <N> "<member>[ · tier=<CELL>]" --routing "<that line>"`,
    `<member>` the name the Pull printed, `tier=<CELL>` exactly when `DRAW` is not `-`, which writes the row and files
@@ -273,8 +273,8 @@ what rolls it. A `cell=` is no draw: a row carrying one and no `tier=` still
 rolls. `--arm` is `A` for an even ticket number and `B` for an odd
 one; a B Pull routes exactly as an A one until the table opens arm B.
 `--session` is this run's own session directory. The router routes by the
-row set of the run's Objective, `OBJECTIVE`, which it reads off the phase-0
-receipt. The printed line is the
+table's one row set, which it judges on Spend per merged PR; an `--objective`
+it is still given is ignored, with a one-line notice on stderr. The printed line is the
 whole routing decision — never re-derive `CELL` from the table, the guard or
 this paragraph. The table it routes by is the Fit phase 0 wrote,
 `.fleet/router-fit.json` beside `--guard`; a Fit that is absent, unreadable,
@@ -283,17 +283,15 @@ script, and `REASON` says so (`fit-missing`, `fit-unreadable`, `fit-invalid`).
 A missing or unreadable `.fleet/cost-guard.json` routes the
 default cell only (`REASON=guard-missing`), burn-in included, whatever the Fit
 holds. Past burn-in an exploring Pull draws over its group's exploration
-Cells, around the group's `cost` row Cell: its role one effort level up and
+Cells, around the group's row Cell: its role one effort level up and
 one down, the bigger model one level lower, the smaller model one level
 higher — those this install runs (a definition, at a level omp's catalog lists
 for the role's `modelRoles` model, both read by the router) and the guard has
 not tripped. The router writes the Pull's ticket-features row with
 `assignment_prob`, the probability its Cell was assigned with: in burn-in 1
 over the Cells drawn; past it 4/5 at the group's Cell, 1/5 of 1 over the Cells
-drawn on an exploring Pull, the two summed for a group Cell the draw also holds
-(under `speed` the row's Cell can be one of the `cost` row Cell's exploration
-Cells), and 1 where no Cell could be drawn (a chain head, no guard, no
-candidate left). On the ledger the
+drawn on an exploring Pull, and 1 where no Cell could be drawn (a chain head,
+no guard, no candidate left). On the ledger the
 whole line, `REASON` with it, is the Pull's `## Routed` entry; a row carries no
 `route=` (an older row's `route=<REASON>` still reads).
 
@@ -458,8 +456,8 @@ controller's probe could not look.
 rows in `.fleet/ledger.md` at Pull time; the Pull that creates row 5, 10, 15 …
 is an Exploration Pull, and the router draws its cell: `k = 1 +
 (sha256("<session>\t<ticket>")[0:8] mod K)` over the group's exploration Cells
-this install runs and the guard has not tripped, in token order. Under either
-Objective they are the ones around the `cost` row set's Cell, so the draw is the same under both. While the table's `burn_in` is
+this install runs and the guard has not tripped, in token order. They are the
+ones around the group's row Cell. While the table's `burn_in` is
 true every Pull draws, over the starting cells (the three models at `high`) the
 guard has not tripped, the policy cell included; a cell the table lists beyond
 them is never drawn. An

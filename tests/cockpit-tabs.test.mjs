@@ -70,33 +70,33 @@ const GROUPS = ["*", "brief_chars>4047", "brief_chars<=4047", "kind=bug", "kind!
 // A browser hands a fragment back with `<` and `>` percent-encoded, the rest of a rule path as it was.
 const inFragment = (s) => s.replace(/</g, "%3C").replace(/>/g, "%3E");
 
-test("routeHash: #cells/row/<objective>/<stratum> opens Cell evidence at that policy row, the root and each group's rule path, under both Objectives", () => {
-  for (const o of ["cost", "speed"]) {
-    for (const s of GROUPS) {
-      assert.deepEqual(routeHash(`#cells/row/${o}/${s}`), { tab: "cells", target: `row/${o}/${s}` }, `${o}/${s}`);
-      assert.deepEqual(routeHash(`#cells/row/${o}/${inFragment(s)}`), { tab: "cells", target: `row/${o}/${s}` }, `${o}/${s}: as a browser hands it back`);
-      assert.deepEqual(routeHash(`#cells/row/${o}/${encodeURIComponent(s)}`), { tab: "cells", target: `row/${o}/${s}` }, `${o}/${s}: every character encoded`);
-    }
+test("routeHash: #cells/row/<stratum> opens Cell evidence at that policy row, the root and each group's rule path", () => {
+  for (const s of GROUPS) {
+    assert.deepEqual(routeHash(`#cells/row/${s}`), { tab: "cells", target: `row/${s}` }, s);
+    assert.deepEqual(routeHash(`#cells/row/${inFragment(s)}`), { tab: "cells", target: `row/${s}` }, `${s}: as a browser hands it back`);
+    assert.deepEqual(routeHash(`#cells/row/${encodeURIComponent(s)}`), { tab: "cells", target: `row/${s}` }, `${s}: every character encoded`);
   }
+  // A link an older page drew, with an Objective before the Stratum, names no row now.
+  for (const o of ["cost", "speed"]) assert.deepEqual(routeHash(`#cells/row/${o}/*`), { tab: "cells", target: null }, o);
 });
 
 test("routeHash: the groups it opens a policy row for are the rule paths the ledger grammar reads, and no other word", () => {
   const words = [...GROUPS, "light", "heavy", "unknown", "medium", "", "-", "**", "brief_chars", "brief_chars>", "brief_chars>=4047", "kind=Bug", "kind=", "*&kind=bug",
     "brief_chars>4047&", "brief_chars>04047", "brief_chars>4047 kind=bug", "Heavy", "brief_chars>4047%"];
   for (const s of words) {
-    assert.equal(routeHash(`#cells/row/cost/${s}`).target !== null, isRulePath(s), JSON.stringify(s));
+    assert.equal(routeHash(`#cells/row/${s}`).target !== null, isRulePath(s), JSON.stringify(s));
   }
 });
 
 test("routeHash: a Cell evidence target nothing draws lands on the tab's top, and the tab still opens", () => {
   for (const h of ["#cells/", "#cells/nope", "#cells/slow-huge", "#cells/slow-high@", "#cells/slow-high@a@b", "#cells/slow-high@a/b",
     "#cells/guard/x", "#cells/Guard", "#cells/ guard", "#cells//guard", "#cells/rows/x",
-    "#cells/row", "#cells/row/", "#cells/row/cost", "#cells/row/cost/", "#cells/row/cost/brief_chars>4047/x", "#cells/row/size/brief_chars>4047", "#cells/row/cost/huge",
-    "#cells/row/Cost/*", "#cells//row/cost/*", "#cells/row//*", "#cells/row/cost/**", "#cells/row/cost/Heavy",
+    "#cells/row", "#cells/row/", "#cells/row/brief_chars>4047/x", "#cells/row/size/brief_chars>4047", "#cells/row/huge",
+    "#cells//row/*", "#cells/row//*", "#cells/row/**", "#cells/row/Heavy",
     // The words a Routing filed before the tree carries name no row of any table now.
-    "#cells/row/cost/light", "#cells/row/speed/heavy", "#cells/row/cost/unknown",
+    "#cells/row/light", "#cells/row/heavy", "#cells/row/unknown",
     // A rule path half spelled, and a percent escape that decodes to nothing.
-    "#cells/row/cost/brief_chars%3E", "#cells/row/cost/brief_chars%3E4047&", "#cells/row/cost/%E0%A4%A", "#cells/row/cost/brief_chars%3E4047%"]) {
+    "#cells/row/brief_chars%3E", "#cells/row/brief_chars%3E4047&", "#cells/row/%E0%A4%A", "#cells/row/brief_chars%3E4047%"]) {
     assert.deepEqual(routeHash(h), { tab: "cells", target: null }, h);
   }
 });
@@ -537,7 +537,7 @@ const textOf = (n) => [n.textContent ?? n.text ?? "", ...(n.children ?? []).map(
 const idsOf = (n) => [n.id, ...(n.children ?? []).flatMap(idsOf)].filter(Boolean);
 const anchorsOf = (ce) => [
   "cells-rows", "cells-guard", "cells-declared",
-  ...ce.policy.objectives.flatMap((o) => o.lines.map((l) => l.anchor)),
+  ...ce.policy.lines.map((l) => l.anchor),
   ...ce.guard.cells.flatMap((c) => [c.anchor, c.figures?.anchor, c.none?.anchor, ...c.older.map((o) => o.anchor)]),
 ].filter(Boolean);
 
@@ -639,9 +639,9 @@ test("Cell evidence: every anchor the model names is an element the page draws, 
       assert.equal(r.tab, "cells", a);
       assert.equal(r.target, a.slice("cell-".length), a);
     }
-    for (const [o, s] of ce.policy.objectives.flatMap((x) => x.lines.map((l) => [x.objective, l.stratum]))) {
-      const r = routeHash(`#cells/row/${o}/${s}`);
-      assert.equal(`cells-${r.target.replace(/\//g, "-")}`, `cells-row-${o}-${s}`);
+    for (const s of ce.policy.lines.map((l) => l.stratum)) {
+      const r = routeHash(`#cells/row/${s}`);
+      assert.equal(`cells-${r.target.replace(/\//g, "-")}`, `cells-row-${s}`);
     }
   }
 });
@@ -730,7 +730,7 @@ const ABOVE = RULE;
 const BELOW = "brief_chars<=4047";
 const routed = (member, o) => `${member} ${formatRouting({
   policy: "slow-high", cell: "slow-high", draw: null, by: null, stratum: "*", brief: 9658, criteria: 8, parent: null,
-  sized: null, objective: "cost", tripped: [], unrunnable: [], reason: "ok", ...o,
+  sized: null, tripped: [], unrunnable: [], reason: "ok", ...o,
 })}`;
 const implRec = (member, cell, model) => ({ member, model, resolvedModelIdentity: `anthropic/${model}`, thinking: cell.split("-")[1], subagent_type: `fleet-implementer-${cell}` });
 
@@ -837,16 +837,10 @@ const policyEvidence = (o = {}) => evidence({ table: SHIPPED_TABLE, ...o });
 const FITTED_ROWS = {
   ...SHIPPED_TABLE, n_rows: 198, window_start: "2026-10-03",
   splits: { "*": { input: "brief_chars", cut: 4047 } },
-  rows: { cost: { "*": "slow-high", [ABOVE]: "task-high", [BELOW]: "slow-high" }, speed: { "*": "slow-high", [ABOVE]: "task-high", [BELOW]: "slow-high" } },
+  rows: { "*": "slow-high", [ABOVE]: "task-high", [BELOW]: "slow-high" },
   reasons: {
-    cost: {
-      "*": { cell: "slow-high", reason: "no-qualifier", cells: { "task-high": { verdict: "not-reliably-cheaper", range: [-1.25, 0.5] } }, pairs: [] },
-      [ABOVE]: { cell: "task-high", reason: "sole-qualifier", cells: {}, pairs: [] }, [BELOW]: { cell: "slow-high", reason: "unjudged", cells: {}, pairs: [] },
-    },
-    speed: {
-      "*": { cell: "slow-high", reason: "unjudged", cells: {}, pairs: [] },
-      [ABOVE]: { cell: "task-high", reason: "unjudged", cells: {}, pairs: [] }, [BELOW]: { cell: "slow-high", reason: "unjudged", cells: {}, pairs: [] },
-    },
+    "*": { cell: "slow-high", reason: "no-qualifier", cells: { "task-high": { verdict: "not-reliably-cheaper", range: [-1.25, 0.5] } }, pairs: [] },
+    [ABOVE]: { cell: "task-high", reason: "sole-qualifier", cells: {}, pairs: [] }, [BELOW]: { cell: "slow-high", reason: "unjudged", cells: {}, pairs: [] },
   },
   estimates: { "*": { "task-high": { generation: "claude-sonnet-5-5", merged: 60 } } },
 };
@@ -854,7 +848,7 @@ const FITTED_ROWS = {
 test("the view of the Fit comes first on Cell evidence and draws its words and every line", () => {
   const { document, render, model, open } = harness();
   open("#cells");
-  render(model({ cellEvidence: policyEvidence({ objective: "speed" }) }));
+  render(model({ cellEvidence: policyEvidence() }));
   const host = document.getElementById("cells");
   assert.deepEqual(host.children.map((c) => c.id).filter(Boolean), ["cells-rows", "cells-guard", "cells-declared"]);
   const text = textOf(document.getElementById("cells-rows")).replace(/\s+/g, " ");
@@ -864,9 +858,9 @@ test("the view of the Fit comes first on Cell evidence and draws its words and e
     "drawn over slow-high, task-high and smol-high"]) {
     assert.ok(text.includes(words), `the view does not draw ${JSON.stringify(words)}`);
   }
-  assert.equal(text.includes("this run's Objective"), true);
+  assert.equal(/Objective/i.test(text), false, "no Objective is named or marked");
   const ids = idsOf(document.getElementById("cells-rows"));
-  for (const o of ["cost", "speed"]) assert.ok(ids.includes(`cells-row-${o}-*`), `${o}: the root's row`);
+  assert.ok(ids.includes("cells-row-*"), "the root's row");
   assert.deepEqual(ids.filter((id) => id.startsWith("cells-row-") && !id.endsWith("-*")), [], "a one-node tree draws no other row");
 });
 
@@ -874,26 +868,25 @@ test("a two-leaf tree draws a row for each group: the root, the group above the 
   const { document, render, model } = harness();
   render(model({ cellEvidence: policyEvidence({ table: FITTED_ROWS }) }));
   const ids = idsOf(document.getElementById("cells-rows"));
-  for (const o of ["cost", "speed"]) for (const s of ["*", ABOVE, BELOW]) assert.ok(ids.includes(`cells-row-${o}-${s}`), `${o} ${s}`);
-  const above = textOf(document.getElementById(`cells-row-cost-${ABOVE}`)).replace(/\s+/g, " ").trim();
+  for (const s of ["*", ABOVE, BELOW]) assert.ok(ids.includes(`cells-row-${s}`), s);
+  assert.equal(ids.filter((id) => id.startsWith("cells-row-")).length, 3, "one row per group, not one per group and Objective");
+  const above = textOf(document.getElementById(`cells-row-${ABOVE}`)).replace(/\s+/g, " ").trim();
   assert.ok(above.startsWith(ABOVE) && above.includes("task-high") && above.includes("sole-qualifier"), above);
-  const below = textOf(document.getElementById(`cells-row-cost-${BELOW}`)).replace(/\s+/g, " ").trim();
+  const below = textOf(document.getElementById(`cells-row-${BELOW}`)).replace(/\s+/g, " ").trim();
   assert.ok(below.startsWith(BELOW) && below.includes("slow-high") && below.includes("unjudged"), below);
 });
 
-test("only the live run's Objective is marked, and between runs nothing is", () => {
-  const marks = (ce) => {
-    const { document, render, model } = harness();
-    render(model({ cellEvidence: ce }));
-    const objectives = document.getElementById("cells-rows").children.filter((c) => c.className === "ce-hd ce-obj");
-    return objectives.map((hd) => [hd.children[0].textContent, hd.children.length === 2]);
-  };
-  assert.deepEqual(marks(policyEvidence({ objective: "cost" })), [["cost", true], ["speed", false]]);
-  assert.deepEqual(marks(policyEvidence({ objective: "speed" })), [["cost", false], ["speed", true]]);
-  assert.deepEqual(marks(policyEvidence()), [["cost", false], ["speed", false]]);
+test("the view marks no run's Objective: no heading names one, and the model carries neither an Objective nor a live mark", () => {
+  const { document, render, model } = harness();
+  const ce = policyEvidence({ table: FITTED_ROWS });
+  assert.equal("objectives" in ce.policy, false);
+  assert.deepEqual(Object.keys(ce.policy.lines[0]).includes("objective"), false);
+  render(model({ cellEvidence: ce }));
+  assert.deepEqual(document.getElementById("cells-rows").children.filter((c) => /ce-obj/.test(c.className)), []);
+  assert.equal(/Objective/i.test(textOf(document.getElementById("cells-rows"))), false);
 });
 
-test("a reason link #cells/row/<objective>/<stratum> lands on its row, in every state", () => {
+test("a reason link #cells/row/<stratum> lands on its row, in every state", () => {
   const states = {
     "unfitted": [policyEvidence(), ["*"]], "fitted, two leaves": [policyEvidence({ table: FITTED_ROWS }), ["*", ABOVE, BELOW]],
     "no cost guard": [policyEvidence({ guard: { status: "missing" } }), ["*"]], "no table": [policyEvidence({ table: null }), ["*"]],
@@ -901,14 +894,12 @@ test("a reason link #cells/row/<objective>/<stratum> lands on its row, in every 
   for (const [name, [ce, strata]] of Object.entries(states)) {
     const { document, render, model, open, scrolls, tops } = harness();
     render(model({ cellEvidence: ce }));
-    for (const o of ["cost", "speed"]) {
-      for (const s of strata) {
-        // The link as the model spells it, and as a browser hands the open hash back.
-        for (const hash of [`#cells/row/${o}/${s}`, `#cells/row/${o}/${s.replace(/</g, "%3C").replace(/>/g, "%3E")}`]) {
-          open(hash);
-          assert.equal(scrolls().at(-1), `cells-row-${o}-${s}`, `${name}: ${hash}`);
-          assert.ok(document.getElementById(`cells-row-${o}-${s}`).classList.contains("flash"), `${name}: ${hash} flashes once`);
-        }
+    for (const s of strata) {
+      // The link as the model spells it, and as a browser hands the open hash back.
+      for (const hash of [`#cells/row/${s}`, `#cells/row/${s.replace(/</g, "%3C").replace(/>/g, "%3E")}`]) {
+        open(hash);
+        assert.equal(scrolls().at(-1), `cells-row-${s}`, `${name}: ${hash}`);
+        assert.ok(document.getElementById(`cells-row-${s}`).classList.contains("flash"), `${name}: ${hash} flashes once`);
       }
     }
     assert.deepEqual(tops(), [], `${name}: a row link fell to the tab's top`);
@@ -919,19 +910,19 @@ test("a reason link #cells/row/<objective>/<stratum> lands on its row, in every 
 test("after boot(), a click on the link to the open policy row of a rule path routes it again, whichever way the hash is spelled", () => {
   const { document, location, render, model, boot, scrolls } = harness();
   render(model({ cellEvidence: policyEvidence({ table: FITTED_ROWS }) }));
-  location.hash = `#cells/row/cost/${BELOW.replace("<", "%3C")}`;
+  location.hash = `#cells/row/${BELOW.replace("<", "%3C")}`;
   boot();
-  assert.deepEqual(scrolls(), [`cells-row-cost-${BELOW}`]);
+  assert.deepEqual(scrolls(), [`cells-row-${BELOW}`]);
   const click = (href) => {
     const e = { button: 0, defaultPrevented: false, target: { closest: () => ({ getAttribute: () => href }) }, preventDefault() { this.defaultPrevented = true; } };
     for (const fn of document.listeners.click ?? []) fn(e);
     return e.defaultPrevented;
   };
-  assert.equal(click(`#cells/row/cost/${BELOW}`), true);
-  assert.deepEqual(scrolls(), [`cells-row-cost-${BELOW}`, `cells-row-cost-${BELOW}`]);
-  assert.equal(click(`#cells/row/cost/${ABOVE}`), false, "another row's link is the browser's");
-  location.hash = "#cells/row/cost/brief_chars%3E4047%";
-  assert.equal(click("#cells/row/cost/brief_chars>4047"), false, "a hash that does not decode is no link's hash");
+  assert.equal(click(`#cells/row/${BELOW}`), true);
+  assert.deepEqual(scrolls(), [`cells-row-${BELOW}`, `cells-row-${BELOW}`]);
+  assert.equal(click(`#cells/row/${ABOVE}`), false, "another row's link is the browser's");
+  location.hash = "#cells/row/brief_chars%3E4047%";
+  assert.equal(click("#cells/row/brief_chars>4047"), false, "a hash that does not decode is no link's hash");
 });
 
 test("a card's link to its policy row lands on the row of its rule path when the table holds it, and on the root's row when it does not", () => {
@@ -945,9 +936,9 @@ test("a card's link to its policy row lands on the row of its rule path when the
       repoUrl: "https://github.com/feigi/fleet-plugin",
     }));
     const link = linksIn(document.getElementById("card-31")).find((h) => h.startsWith("#cells/row/"));
-    assert.equal(link, `#cells/row/cost/${group}`, why);
+    assert.equal(link, `#cells/row/${group}`, why);
     open(link);
-    assert.equal(scrolls().at(-1), `cells-row-cost-${group}`, why);
+    assert.equal(scrolls().at(-1), `cells-row-${group}`, why);
     assert.deepEqual(tops(), [], why);
   }
 });
@@ -955,13 +946,13 @@ test("a card's link to its policy row lands on the row of its rule path when the
 test("a group's own reason is a link to it, and its line draws its rule, its Cell, reason, each candidate and its draw", () => {
   const { document, render, model } = harness();
   render(model({ cellEvidence: policyEvidence({ table: FITTED_ROWS }) }));
-  const row = document.getElementById("cells-row-cost-*");
+  const row = document.getElementById("cells-row-*");
   const link = linksIn(row);
-  assert.deepEqual(link, ["#cells/row/cost/*"]);
+  assert.deepEqual(link, ["#cells/row/*"]);
   const text = textOf(row).replace(/\s+/g, " ");
   for (const words of ["slow-high", "no-qualifier", "task-high · n 60 · not-reliably-cheaper · 95% interval [−$1.25, $0.50]", "drawn over slow-high, task-high and smol-high"]) assert.ok(text.includes(words), words);
   assert.equal(row.children.length, 2, "the group's rule, then its one entry");
-  const above = document.getElementById(`cells-row-cost-${ABOVE}`);
+  const above = document.getElementById(`cells-row-${ABOVE}`);
   assert.ok(textOf(above).includes("task-high"), "a group with a row of its own keeps it");
   assert.equal(above.children[0].style.paddingLeft, "1em", "a group one split down is indented one level");
 });
@@ -969,7 +960,7 @@ test("a group's own reason is a link to it, and its line draws its rule, its Cel
 test("a candidate whose estimate carries no count reads n not checked on the page, never n 0", () => {
   const { document, render, model } = harness();
   render(model({ cellEvidence: policyEvidence({ table: { ...FITTED_ROWS, estimates: { "*": { "task-high": { generation: "claude-sonnet-5-5", merged: "60" } } } } }) }));
-  const text = textOf(document.getElementById("cells-row-cost-*")).replace(/\s+/g, " ");
+  const text = textOf(document.getElementById("cells-row-*")).replace(/\s+/g, " ");
   assert.ok(text.includes("task-high · n not checked · not-reliably-cheaper"), text);
 });
 
@@ -1001,8 +992,8 @@ const fitRead = (o = {}) => ({
     prior: { version: "3.104.0", cells: SHIPPED_TABLE.cells, classifier: SHIPPED_TABLE.classifier, splits: SHIPPED_TABLE.splits, window_start: null },
     table: {
       ...SHIPPED_TABLE, n_rows: 235, cells: ["slow-high", "task-high", "smol-high", "slow-medium", "task-max"], burn_in: true,
-      rows: { cost: { "*": "task-high" }, speed: { "*": "task-high" } },
-      reasons: { cost: { "*": fitReason }, speed: { "*": fitReason } },
+      rows: { "*": "task-high" },
+      reasons: { "*": fitReason },
       estimates: { "*": { "task-high": { generation: "claude-sonnet-5-5", merged: 67 } } },
       guard: { tripped: [], n: { "slow-high": 69, "task-high": 69, "smol-high": 12 }, shared: { "task-high": { cell: 69, base: 69 }, "smol-high": { cell: 12, base: 69 } } },
     },
@@ -1020,7 +1011,7 @@ test("the Fit that routes is drawn as one view: its source, burn-in progress, ea
     "task-high · n 67¹ · qualifies · 95% interval [−$3.10, −$0.40]", "drawn over slow-high, task-high and smol-high"]) {
     assert.ok(text.includes(words), `the rows do not draw ${JSON.stringify(words)}`);
   }
-  const row = document.getElementById("cells-row-cost-*");
+  const row = document.getElementById("cells-row-*");
   assert.equal(row.children.length, 2, "the group's rule, then its one entry");
   assert.ok(textOf(row.children[1]).includes("task-high"));
   assert.equal(rows.children.at(-1).textContent, "¹ task-high: the guard counts merges by GitHub's state, the Fit by Rulings, and the Fit admits only drawn or rule-sized Pulls");
@@ -1037,7 +1028,7 @@ test("a failed Fit is flagged first in the view's heading, above the last good F
   assert.equal(heading.children[0].children[0].className, "ce-verdict");
   assert.equal(heading.children[0].children[0].textContent, "this run's Fit failed at 2026-10-28 08:00Z: EISDIR; the last good Fit, computed 2026-10-26 19:17Z, routes");
   assert.ok(textOf(heading).includes("fitted beside the guard of 2026-10-25 08:00Z, not this one"));
-  assert.ok(textOf(document.getElementById("cells-row-cost-*")).includes("task-high"), "the last good Fit's row");
+  assert.ok(textOf(document.getElementById("cells-row-*")).includes("task-high"), "the last good Fit's row");
 });
 
 test("a failed Fit with none ever written is flagged above the starting table's rows", () => {
@@ -1045,7 +1036,7 @@ test("a failed Fit with none ever written is flagged above the starting table's 
   render(model({ cellEvidence: policyEvidence({ fit: { status: "missing" }, receipts: failedReceipts }) }));
   const heading = document.getElementById("cells-rows").children[1];
   assert.equal(heading.children[0].children[0].textContent, "this run's Fit failed at 2026-10-28 08:00Z: EISDIR; no Fit is read, so the starting table routes");
-  const row = document.getElementById("cells-row-cost-*");
+  const row = document.getElementById("cells-row-*");
   assert.ok(textOf(row).includes("slow-high") && textOf(row).includes("unjudged"), "the starting table's row");
 });
 

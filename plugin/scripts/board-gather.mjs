@@ -32,7 +32,7 @@ import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { computeSpend, attributeTools, mergeTools } from "./compute-spend.mjs";
 import { ompSessionTranscripts, foldOmpTranscript, ompMemberRecord } from "./member-record.mjs";
 import { baselineIn, readReceipt } from "./phase0-receipt.mjs";
-import { RECEIPT, RECEIPT_HELD, CLOSEOUT_RECEIPT, DEFAULT_BASELINE_CELL, OBJECTIVES, isOmpSessionDirName } from "./ledger-grammar.mjs";
+import { RECEIPT, RECEIPT_HELD, CLOSEOUT_RECEIPT, DEFAULT_BASELINE_CELL, isOmpSessionDirName } from "./ledger-grammar.mjs";
 import { lastSegment } from "./pull-attribution.mjs";
 import { NAME, warnOnce, execRead } from "./board-common.mjs";
 import { ghBudget } from "./arg.mjs";
@@ -922,14 +922,6 @@ export function readAgents(scriptDir) {
   return { list, error: null };
 }
 
-// The live run's Objective, off the phase-0 receipt in the workspace's `.fleet`
-// (the file readReceipt owns), or null: no receipt, as between runs, one that
-// will not read, or one that records none.
-export function readObjective(stateDir) {
-  const read = readReceipt(join(stateDir, RECEIPT));
-  return read.state === "ok" && OBJECTIVES.includes(read.receipt.objective) ? read.receipt.objective : null;
-}
-
 // The `docs/metrics` contents call is read at most once in this many
 // milliseconds, as `modelRoles` is: it is one more child spawn and a network
 // round trip per read.
@@ -1387,7 +1379,6 @@ export async function gather({ ledgerFile, prevFile, stateFile = null, stateDir 
     ? { phase0: null, closeout: null }
     : { phase0: readMetricsStep(join(stateDir, RECEIPT)), closeout: readMetricsStep(join(stateDir, CLOSEOUT_RECEIPT)) };
   const agents = readAgents(scriptDir);
-  const objective = stateDir === null ? null : readObjective(stateDir);
   // Read side by side: each has its own 10 s timeout, and one after the other a
   // tick on which every one hangs would stall once for each.
   const [modelRoles, catalog, mainMetrics] = stateDir === null
@@ -1395,6 +1386,6 @@ export async function gather({ ledgerFile, prevFile, stateFile = null, stateDir 
     : await Promise.all([carryModelRoles(prev?.modelRoles, now), carryCatalog(prev?.catalog, now), carryMainMetrics(prev?.mainMetrics, now, repoUrl)]);
   return { ledger, issues, prs, merged, closed, closedIssues, ci, prev, repo, repoUrl, workspace, port, spend, beat, ticked, acted, controller, stallOwner: stallOwnerOf, poolOk,
     roles, labelMapError,
-    poolCapped, prsOk, prsCapped, guard, guardJson, fit, receipts, closeoutPr, agents, modelRoles, catalog, mainMetrics, objective, baselineCell, implementers: [...implementers.values()], routerTable,
+    poolCapped, prsOk, prsCapped, guard, guardJson, fit, receipts, closeoutPr, agents, modelRoles, catalog, mainMetrics, baselineCell, implementers: [...implementers.values()], routerTable,
     now, interval };
 }

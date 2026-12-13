@@ -26,6 +26,7 @@ The cockpit (`board.mjs serve`) gains a tab strip: **Board · Cell evidence · T
     every candidate's verdict and interval, not the Cell routes now beside the
     Cell the evidence favours
     (`docs/specs/2026-11-01-self-refining-router-design.md` § 2.8).*
+    *Amended (#4576, implemented by #4637): the rows are the Strata of the one row set, with no Objective in front of them.*
   - per Cell: what the cost guard holds it to — merged PRs against `MIN_N`,
     the fail-rate gap against the 15-point Quality floor, $ per merged PR
     against `slow-high`;
@@ -92,6 +93,7 @@ member role.
 3. **Policy rows: Objective × Stratum** (§ 5.2).
    *Amended (#4247): item 3 is one view of the Fit that routes the run
    (`docs/specs/2026-11-01-self-refining-router-design.md` § 2.8).*
+   *Amended (#4576, implemented by #4637): item 3 lists the Strata of the one row set, with no Objective heading and no live-run mark.*
 4. **The guard: what it holds each Cell to** (§ 5.3).
 5. **Declared, not measured** (§ 5.4), collapsed.
 
@@ -123,6 +125,8 @@ so the Routes now, What the evidence favours, Whose runs the installed table
 is and Installed table behind main's rows retire; the Records not on main row
 reads the Fit's `tsv_blobs`
 (`docs/specs/2026-11-01-self-refining-router-design.md` § 2.8).*
+
+*Amended (#4576, implemented by #4637): the live run's Objective row retires: the receipt's `objective` is no longer read, and nothing on the tab is marked as a run's Objective.*
 
 The Cell evidence tab reads no per-Pull record. The pending features rows,
 the ledger's tokens, the scratch `pull.json` and the transcripts are the
@@ -301,9 +305,11 @@ and any trust labels for that side.
 
 **One row-aligned table** for both Objectives, routes now on the left and
 evidence favours on the right.
+*Amended (#4576, implemented by #4637): the table is for the one row set; its rows are Strata, with no Objective in front of them.*
 
 - Rows: each Objective, with `*` and every Stratum (light, heavy, unknown).
   The live run's Objective is marked; between runs nothing is.
+  *Amended (#4576, implemented by #4637): the rows are `*` and the Strata; there is no Objective to mark.*
 - Each side's cell gives the row's Cell and its reason, from its own record.
   Each candidate shows its n, its verdict and its 95% interval (the table's
   `reasons` and `estimates`), with the model-name label (below) where its
@@ -326,6 +332,7 @@ evidence favours on the right.
   under its Objective: "unknown: no row on either side, follows *". A Stratum
   only one side lacks keeps its row, and that side reads "no row of its own:
   follows *".
+  *Amended (#4576, implemented by #4637): there is no Objective to collapse under.*
 - Footnotes under the section: the consumer's source footnote (§ 4.3) and the
   guard-against-Preview-fit n footnote (§ 6.2).
   *Amended (#4247): the table is the Fit's alone: for each Objective the
@@ -336,6 +343,7 @@ evidence favours on the right.
   its own, so none collapses into `*`, there is no `≠ routes now` mark, and
   the guard-against-Fit n footnote is the only one
   (`docs/specs/2026-11-01-self-refining-router-design.md` § 2.8).*
+  *Amended (#4576, implemented by #4637): the table is the groups of the one row set, with no per-Objective heading.*
 
 **Model names when the generations differ.** Each side compares a candidate's
 judged generation with that Cell's Tier route model (`resolveRole` on
@@ -711,6 +719,8 @@ Links are hash routes, a pure function of the hash:
 | a guard entry's Pull | `#board/<issue>` |
 | an attention-strip ticket | `#board/<issue>` |
 
+*Amended (#4576, implemented by #4637): a reason from a policy row routes to `#cells/row/<stratum>`; the Objective segment is gone.*
+
 - The target scrolls into view and flashes once. The browser's Back returns
   to where you were. No hash link opens a new window; the card's PR link,
   which leaves the cockpit for GitHub, still opens in a new tab.
@@ -743,6 +753,7 @@ today's board.
   nearest level of `slow` the install runs and defines, and an unrunnable Cell
   is left out of every draw. The tab's policy rows pass it the cockpit's own
   install read, so they cannot disagree with `route`.*
+  *Amended (#4576, implemented by #4637): `rowDispatch` takes no `objective`: it reads the table's one row set and leaves out every tripped Cell.*
 - **`route` prints everything the Routing holds** (§ 10.2), on one line in the
   existing `KEY=VALUE` form:
   `POLICY=<cell> CELL=<cell> DRAW=<k/K|-> BY=<burn-in|every-5th|-> STRATUM=<light|heavy|unknown> BRIEF=<chars|-> CRITERIA=<n|-> SIZED=<light|heavy|-> OBJECTIVE=<cost|speed> TRIPPED=<cell,…|-> REASON=<reason>`.
@@ -757,6 +768,7 @@ today's board.
   — every Cell with an implementer definition that the install does not run,
   sorted — and `REASON` also takes `table-cell-unrunnable`. A `## Routed` entry
   written before the key carries none and reads as `UNRUNNABLE=-`.*
+  *Amended (#4576, implemented by #4637): the line carries no `OBJECTIVE=`; a `## Routed` entry filed with it still reads.*
 - **The Stratum thresholds are exported** (`HEAVY_BRIEF_CHARS`,
   `HEAVY_CRITERIA`), for the card's "(past 3,483)".
   *Amended (#4247): retired: a group is named by its rule path, so no Stratum
@@ -895,6 +907,8 @@ The board's split holds: gather is impure, compute is pure, the page renders.
 | `routeHash(hash)` | `board.html`, lifted out by the tests as `spendView` is (regex on a column-0 `function`, `new Function`) | hash → tab and target id for every route of § 8; an unknown target lands on the tab's top |
 | `spendView` | `board.html` | unchanged; its heading texts move with the rename |
 
+*Amended (#4576, implemented by #4637): `rowDispatch` is pinned for every Stratum and guard state, with no Objective.*
+
 Words live in the pure functions, not in the page, so the tests pin them
 where they are built.
 
@@ -923,6 +937,7 @@ section and Declared, not measured).
 `route` calls it), `compute-cell-evidence.mjs` (policy rows, routes now side,
 whose-runs words), `board-gather.mjs` (installed table, install
 `package.json`, live Objective), `board.html`.
+*Amended (#4576, implemented by #4637): `board-gather.mjs` reads no live Objective.*
 
 **T5 — the Preview fit:** `metrics-refresh.mjs` (the preview duty),
 `compute-cell-evidence.mjs` (evidence favours side, `≠` marks, its heading

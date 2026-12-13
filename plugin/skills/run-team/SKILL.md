@@ -1,7 +1,7 @@
 ---
 name: run-team
 description: Run an agent fleet — implementers, reviewers, one merge bot — over the ready-for-agent queue. Invoke-only; the fleet writes to a live repo and must never start unasked.
-argument-hint: "[in-flight] [cost|speed] [merge|no-merge]"
+argument-hint: "[in-flight] [merge|no-merge]"
 disable-model-invocation: true
 ---
 
@@ -10,8 +10,8 @@ Label names in this file are roles; the Label map gives the string to type; a me
 Run `next-ticket`, `review-and-fix`, `run-merge-bot` as one fleet. You are the
 **controller**, in the main thread, never a member.
 
-`$ARGUMENTS` = `[in-flight] [cost|speed] [merge|no-merge]`, all optional: the In-flight bound, a positive integer, default 5, the Objective, default `cost`, and Merging, default `merge`.
-Merge bot is at most one, none under `no-merge`.
+`$ARGUMENTS` = `[in-flight] [merge|no-merge]`, all optional: the In-flight bound, a positive integer, default 5, and Merging, default `merge`.
+A `cost` or `speed` word is retired: print "the Objective is retired; every run minimises Spend per merged PR" and go on.
 
 A rule ending `See references/<file>` keeps its war story there, read only for the *why*; a rule without that line carries its reasoning inline.
 
@@ -40,7 +40,7 @@ Nothing in this phase, or in any later one, asks the maintainer which tickets to
    cell in this main checkout, without `--session`:
    `subprocess.run([os.path.expanduser("~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run"),
    "phase0.mjs", …], stderr=subprocess.STDOUT)`. Add `--in-flight <n>`,
-   `--objective <o>`, `--baseline-cell <c>` and `--merge` or `--no-merge` as `$ARGUMENTS` gave them, `--spend-dir <dir>` for the
+   `--baseline-cell <c>` and `--merge` or `--no-merge` as `$ARGUMENTS` gave them, `--spend-dir <dir>` for the
    spend panel. Dispatch nothing before it exits 0. Exit 4 is a
    step that needs you: act on each `NEED` line below, then run it again. Once
    `rotate` has run, a re-run skips every `ok` step but `alarm` and resumes

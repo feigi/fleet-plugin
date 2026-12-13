@@ -541,16 +541,16 @@ export function routerRows(s) {
   const pct = (x) => (x === null ? "n/a" : `${Math.round(x * 100)}%`);
   const usd = (x) => (x === null ? "n/a" : `$${x.toFixed(2)}`);
   const vs = (c) => `${c.cell} ${usd(c.mean_usd)} vs ${usd(b.mean_usd)}, fail ${pct(c.fail_rate)} vs ${pct(b.fail_rate)}, n=${c.n}/${b.n}`;
-  if (verdict === "tripped") {
-    const retired = g.guard.retire ? "; every starting Cell but the baseline tripped under cost — the router retires" : "";
-    // Each tripped Cell with the reasons it tripped on, and for a `minutes` trip its minutes per merged PR beside the baseline's.
-    const minutes = (x) => (typeof x === "number" ? `${x.toFixed(1)} min` : "n/a");
+  // A guard saved before work time stopped gating may name a Cell on that reason alone: it trips nothing.
+  const held = trips(tripped);
+  if (verdict === "tripped" && held.length > 0) {
+    const retired = g.guard.retire ? "; every starting Cell but the baseline tripped — the router retires" : "";
+    // Each tripped Cell with the reasons it tripped on.
     const why = (e) => {
       const c = cells.find((x) => x.cell === e.cell);
-      const words = vs(c).replace(c.cell, tripWords(e));
-      return e.on !== null && e.on.includes("minutes") ? `${words}, ${minutes(c.mean_minutes)} vs ${minutes(b.mean_minutes)} work time per merged PR` : words;
+      return vs(c).replace(c.cell, tripWords(e));
     };
-    return row("DEFAULT-ONLY", `cost guard: ${tripped.map(tripEntry).map(why).join("; ")}${retired}; ${age}`);
+    return row("DEFAULT-ONLY", `cost guard: ${held.map(why).join("; ")}${retired}; ${age}`);
   }
   const others = cells.filter((c) => c.cell !== b.cell);
   return row("OK", `${others.length ? others.map(vs).join("; ") : `baseline ${b.cell} ${usd(b.mean_usd)}, n=${b.n}`}; ${age}`);
@@ -1763,7 +1763,7 @@ import { judgeRecord, ProcUnreadable } from "./proc.mjs";
 import { reportFamily, readReport, reportPath, reportsDir } from "./report-files.mjs";
 import { ownClosingIssues } from "./closing-refs.mjs";
 import { GH_LOGIN_ARGS, isOwnedPr, loginOf, ownershipReadable } from "./owned-pr.mjs";
-import { tripEntry, tripFault, tripWords } from "./trip-reasons.mjs";
+import { tripEntry, tripFault, tripWords, trips } from "./trip-reasons.mjs";
 
 const NAME = "fleet-tick";
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));

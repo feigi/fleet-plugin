@@ -16,7 +16,7 @@ import { COLUMNS as VERDICT_COLUMNS, parseTierOutcomes } from "../plugin/scripts
 import { rendering } from "./support/rendered-brief.mjs";
 import { tempDir } from "./support/temp-dir.mjs";
 import { writeExecStub } from "./support/exec-stub.mjs";
-import { DAY_ONE_TABLE, SHIPPED_TABLE } from "./support/day-one-router-table.mjs";
+import { DAY_ONE_TABLE, KEYED_TABLE, SHIPPED_TABLE } from "./support/day-one-router-table.mjs";
 
 const SCRIPT = fileURLToPath(new URL("../plugin/scripts/ticket-router.mjs", import.meta.url));
 const SESSION = "2026-10-01T10-00-00-000Z_01a0b344-33f6-7640-96a8-05f45bf847a9";
@@ -28,23 +28,21 @@ const NAMED = ["named_paths", "named_lines", "dirs", "title", "plugin_version"];
 const PROB = "assignment_prob";
 const INSTALLED_VERSION = JSON.parse(readFileSync(new URL("../plugin/package.json", import.meta.url), "utf8")).version;
 
-// A table's `rows` or `reasons`: one set per objective, the speed set the cost set's unless named.
-const both = (cost, speed = cost) => ({ cost, speed });
 const UNJUDGED = { cell: "slow-high", reason: "unjudged", cells: {}, pairs: [] };
 const baseTable = (over = {}) => ({
   window_start: null, n_rows: 0, cells: [...STARTING], burn_in: false,
-  splits: {}, rows: both({ "*": "slow-high" }), classifier: { b: null, tau: null }, estimates: {},
-  reasons: both({ "*": UNJUDGED }), guard: { tripped: [], n: {} }, ...over,
+  splits: {}, rows: { "*": "slow-high" }, classifier: { b: null, tau: null }, estimates: {},
+  reasons: { "*": UNJUDGED }, guard: { tripped: [], n: {} }, ...over,
 });
 // A two-leaf tree: the root splits on brief_chars at CUT into a group above it and one at or below it, each named by
-// its rule path. `cost` and `speed` are the two row sets, naming `*`, ABOVE and BELOW; each node's reasons record is
+// its rule path. `rows` is the row set, naming `*`, ABOVE and BELOW; each node's reasons record is
 // unjudged unless `over` says.
 const CUT = 4047;
 const ABOVE = `brief_chars>${CUT}`;
 const BELOW = `brief_chars<=${CUT}`;
 const SPLITS = { "*": { input: "brief_chars", cut: CUT } };
-const twoLeaf = (cost, speed = cost, over = {}) => baseTable({
-  splits: SPLITS, rows: { cost, speed }, reasons: both(Object.fromEntries(Object.keys(cost).map((node) => [node, UNJUDGED]))), ...over,
+const twoLeaf = (rows, over = {}) => baseTable({
+  splits: SPLITS, rows, reasons: Object.fromEntries(Object.keys(rows).map((node) => [node, UNJUDGED])), ...over,
 });
 const guardFile = (over = {}) => ({
   computed_at: "2026-10-01T00:00:00Z", window_start: "2026-09-01",
@@ -89,7 +87,7 @@ const INSTALL_FLAGS = ["--model-roles", join(INSTALL_DIR, "model-roles.json"), "
 // Every `route` run here reads the fixed install, but for any part it names itself.
 const installFlags = (args) => [0, 2, 4].flatMap((i) => (args.includes(INSTALL_FLAGS[i]) ? [] : INSTALL_FLAGS.slice(i, i + 2)));
 const cli = (args) => spawnSync(process.execPath, [SCRIPT, ...args, ...(args[0] === "route" ? installFlags(args) : [])], { encoding: "utf8" });
-function routeCli(p, { ticket = 42, arm = "A", implRow = 3, objective = "cost", extra = [] } = {}) {
+function routeCli(p, { ticket = 42, arm = "A", implRow = 3, objective = null, extra = [] } = {}) {
   return cli(["route", "--session", SESSION, "--ticket", String(ticket), "--arm", arm, "--impl-row", String(implRow),
     ...(objective === null ? [] : ["--objective", objective]),
     "--issue", p.issue, "--guard", p.guard, "--table", p.table, "--pending", p.pending, ...extra]);
@@ -105,10 +103,10 @@ test("route: a clean non-exploration Pull prints the full line, REASON=ok, and r
   const p = world(t);
   const r = routeCli(p);
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.stdout, "POLICY=slow-high CELL=slow-high DRAW=- BY=- STRATUM=* BRIEF=31 CRITERIA=2 PARENT=- SIZED=- OBJECTIVE=cost TRIPPED=- UNRUNNABLE=smol-max REASON=ok\n");
+  assert.equal(r.stdout, "POLICY=slow-high CELL=slow-high DRAW=- BY=- STRATUM=* BRIEF=31 CRITERIA=2 PARENT=- SIZED=- TRIPPED=- UNRUNNABLE=smol-max REASON=ok\n");
   const lines = readFileSync(p.pending, "utf8").replace(/\n$/, "").split("\n");
   assert.equal(lines[0], COLUMNS.join("\t"), "a new pending file starts with the header");
-  assert.equal(COLUMNS.length, 26);
+  assert.equal(COLUMNS.length, 25);
   assert.deepEqual(COLUMNS.slice(-NAMED.length - 1), [...NAMED, PROB], "the new columns come after parent, in order");
   const [row] = parseFeatures(lines.join("\n"));
   assert.equal(row.run_date, "2026-10-01");
@@ -147,7 +145,7 @@ test("route: a 0-byte pending file gets the header before its first row", (t) =>
 
 test("route: with no --pending the features row lands beside the guard, in the run's .fleet/", (t) => {
   const p = world(t);
-  const r = cli(["route", "--session", SESSION, "--objective", "cost", "--ticket", "42", "--arm", "A", "--impl-row", "3",
+  const r = cli(["route", "--session", SESSION, "--ticket", "42", "--arm", "A", "--impl-row", "3",
     "--issue", p.issue, "--guard", p.guard, "--table", p.table]);
   assert.equal(r.status, 0, r.stderr);
   assert.equal(parseFeatures(readFileSync(join(p.dir, "ticket-features.pending.tsv"), "utf8")).length, 1);
@@ -191,7 +189,7 @@ test("a scripted Pull dispatches the router's cell: tier=<cell> on an Exploratio
 
 test("route: a session given as its directory path records the session id, not the path", (t) => {
   const p = world(t);
-  const r = cli(["route", "--session", `/x/sessions/proj/${SESSION}/`, "--objective", "cost", "--ticket", "42", "--arm", "A", "--impl-row", "3",
+  const r = cli(["route", "--session", `/x/sessions/proj/${SESSION}/`, "--ticket", "42", "--arm", "A", "--impl-row", "3",
     "--issue", p.issue, "--guard", p.guard, "--table", p.table, "--pending", p.pending]);
   assert.equal(r.status, 0, r.stderr);
   assert.equal(parseFeatures(readFileSync(p.pending, "utf8"))[0].session, SESSION);
@@ -203,7 +201,7 @@ test("route: no-issue-json — a missing or unparseable issue file blanks the me
     const r = routeCli(p);
     assert.equal(r.status, 0, r.stderr);
     assert.deepEqual(parseLine(r.stdout), {
-      POLICY: "slow-high", CELL: "slow-high", DRAW: "-", BY: "-", STRATUM: "*", BRIEF: "-", CRITERIA: "-", PARENT: "-", SIZED: "-", OBJECTIVE: "cost", TRIPPED: "-", UNRUNNABLE: "smol-max", REASON: "no-issue-json",
+      POLICY: "slow-high", CELL: "slow-high", DRAW: "-", BY: "-", STRATUM: "*", BRIEF: "-", CRITERIA: "-", PARENT: "-", SIZED: "-", TRIPPED: "-", UNRUNNABLE: "smol-max", REASON: "no-issue-json",
     });
     const [row] = parseFeatures(readFileSync(p.pending, "utf8"));
     for (const c of ["brief_chars", "criteria", "comments", "age_days", "paths", "test_paths", "xrefs", "kind", "named_paths", "named_lines", "dirs", "title"]) assert.equal(row[c], "", c);
@@ -212,24 +210,24 @@ test("route: no-issue-json — a missing or unparseable issue file blanks the me
 });
 
 test("route: no-sizing — a live B Pull without a usable sizing file says so and routes by the tree as arm A does, exits 0", (t) => {
-  const table = twoLeaf({ "*": "slow-high", [ABOVE]: "slow-high", [BELOW]: "task-high" }, undefined, { classifier: { b: "haiku", tau: null } });
+  const table = twoLeaf({ "*": "slow-high", [ABOVE]: "slow-high", [BELOW]: "task-high" }, { classifier: { b: "haiku", tau: null } });
   const p = world(t, { table });
   const r = routeCli(p, { arm: "B" });
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(parseLine(r.stdout), {
-    POLICY: "task-high", CELL: "task-high", DRAW: "-", BY: "-", STRATUM: BELOW, BRIEF: "31", CRITERIA: "2", PARENT: "-", SIZED: "-", OBJECTIVE: "cost", TRIPPED: "-", UNRUNNABLE: "smol-max", REASON: "no-sizing",
+    POLICY: "task-high", CELL: "task-high", DRAW: "-", BY: "-", STRATUM: BELOW, BRIEF: "31", CRITERIA: "2", PARENT: "-", SIZED: "-", TRIPPED: "-", UNRUNNABLE: "smol-max", REASON: "no-sizing",
   });
   assert.equal(parseFeatures(readFileSync(p.pending, "utf8"))[0].sizing_src, "", "no verdict: no sizing source");
 });
 
 test("route: a live B Pull WITH a sizing verdict records its label and picks no group — the tree routes it, as it routes arm A", (t) => {
-  const table = twoLeaf({ "*": "slow-high", [ABOVE]: "task-high", [BELOW]: "smol-high" }, undefined, { classifier: { b: "haiku", tau: null } });
+  const table = twoLeaf({ "*": "slow-high", [ABOVE]: "task-high", [BELOW]: "smol-high" }, { classifier: { b: "haiku", tau: null } });
   const p = world(t, { table, sizing: { source: "haiku", model: "m", label: "heavy", confidence: 1, usd: 0.0002 } });
   const r = routeCli(p, { arm: "B", extra: ["--sizing", p.sizing] });
   assert.equal(r.status, 0, r.stderr);
   // The brief is short, so the walk ends below the cut whatever the label says: the label is recorded and moves nothing.
   assert.deepEqual(parseLine(r.stdout), {
-    POLICY: "smol-high", CELL: "smol-high", DRAW: "-", BY: "-", STRATUM: BELOW, BRIEF: "31", CRITERIA: "2", PARENT: "-", SIZED: "heavy", OBJECTIVE: "cost", TRIPPED: "-", UNRUNNABLE: "smol-max", REASON: "ok",
+    POLICY: "smol-high", CELL: "smol-high", DRAW: "-", BY: "-", STRATUM: BELOW, BRIEF: "31", CRITERIA: "2", PARENT: "-", SIZED: "heavy", TRIPPED: "-", UNRUNNABLE: "smol-max", REASON: "ok",
   });
   const [row] = parseFeatures(readFileSync(p.pending, "utf8"));
   assert.equal(row.sizing_src, "haiku");
@@ -241,33 +239,45 @@ test("route: arm B on a table whose B gate is closed routes exactly as arm A and
   const p = world(t);
   const r = routeCli(p, { arm: "B" });
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.stdout, "POLICY=slow-high CELL=slow-high DRAW=- BY=- STRATUM=* BRIEF=31 CRITERIA=2 PARENT=- SIZED=- OBJECTIVE=cost TRIPPED=- UNRUNNABLE=smol-max REASON=ok\n");
+  assert.equal(r.stdout, "POLICY=slow-high CELL=slow-high DRAW=- BY=- STRATUM=* BRIEF=31 CRITERIA=2 PARENT=- SIZED=- TRIPPED=- UNRUNNABLE=smol-max REASON=ok\n");
   assert.equal(parseFeatures(readFileSync(p.pending, "utf8"))[0].sizing_src, "rule");
 });
 
 test("route: guard-missing — no guard (or an unparseable one) dispatches the default cell only, even in burn-in", (t) => {
   for (const guard of [null, "{nope", JSON.stringify({ tripped: "x" })]) {
-    const p = world(t, { table: baseTable({ burn_in: true, rows: both({ "*": "task-high" }) }), guard });
+    const p = world(t, { table: baseTable({ burn_in: true, rows: { "*": "task-high" } }), guard });
     const r = routeCli(p, { implRow: 5 });
     assert.equal(r.status, 0, r.stderr);
     assert.deepEqual(parseLine(r.stdout), {
-      POLICY: "slow-high", CELL: "slow-high", DRAW: "-", BY: "-", STRATUM: "*", BRIEF: "31", CRITERIA: "2", PARENT: "-", SIZED: "-", OBJECTIVE: "cost", TRIPPED: "-", UNRUNNABLE: "smol-max", REASON: "guard-missing",
+      POLICY: "slow-high", CELL: "slow-high", DRAW: "-", BY: "-", STRATUM: "*", BRIEF: "31", CRITERIA: "2", PARENT: "-", SIZED: "-", TRIPPED: "-", UNRUNNABLE: "smol-max", REASON: "guard-missing",
     });
   }
 });
 
 // The route call the run makes: no `--table`, so the table is the Fit beside `--guard`, else the starting table.
-const routeByFit = (p, { implRow = 3 } = {}) => cli(["route", "--session", SESSION, "--objective", "cost", "--ticket", "42", "--arm", "A",
+const routeByFit = (p, { implRow = 3 } = {}) => cli(["route", "--session", SESSION, "--ticket", "42", "--arm", "A",
   "--impl-row", String(implRow), "--issue", p.issue, "--guard", p.guard, "--pending", p.pending]);
 const fitFile = (p) => join(p.dir, "router-fit.json");
 const writeFit = (p, table) => writeFileSync(fitFile(p), JSON.stringify({ computed_at: "2026-10-01T00:00:00.000Z", table }));
 
 test("route: with no --table, the Fit beside --guard routes the Pull", (t) => {
   const p = world(t);
-  writeFit(p, baseTable({ rows: both({ "*": "task-high" }) }));
+  writeFit(p, baseTable({ rows: { "*": "task-high" } }));
   const r = routeByFit(p);
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.stdout, "POLICY=task-high CELL=task-high DRAW=- BY=- STRATUM=* BRIEF=31 CRITERIA=2 PARENT=- SIZED=- OBJECTIVE=cost TRIPPED=- UNRUNNABLE=smol-max REASON=ok\n");
+  assert.equal(r.stdout, "POLICY=task-high CELL=task-high DRAW=- BY=- STRATUM=* BRIEF=31 CRITERIA=2 PARENT=- SIZED=- TRIPPED=- UNRUNNABLE=smol-max REASON=ok\n");
+});
+
+test("route: a Fit in the keyed shape a resumed run's metrics step left in place routes by its `cost` rows, never by fit-invalid", (t) => {
+  const p = world(t);
+  writeFit(p, { ...KEYED_TABLE, burn_in: false, rows: { cost: { "*": "task-high" }, speed: { "*": "smol-high" } }, reasons: { cost: { "*": { ...UNJUDGED, cell: "task-high" } }, speed: { "*": { ...UNJUDGED, cell: "smol-high" } } } });
+  const r = routeByFit(p);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "POLICY=task-high CELL=task-high DRAW=- BY=- STRATUM=* BRIEF=31 CRITERIA=2 PARENT=- SIZED=- TRIPPED=- UNRUNNABLE=smol-max REASON=ok\n");
+  // The same table with no `*` row in its `cost` set is no table, however well its other set is kept.
+  const q = world(t);
+  writeFit(q, { ...KEYED_TABLE, rows: { cost: {}, speed: { "*": "smol-high" } } });
+  assert.equal(parseLine(routeByFit(q).stdout).REASON, "fit-invalid");
 });
 
 test("route: a Fit that is absent, unreadable, unparseable or invalid routes by the starting table, and REASON names which", (t) => {
@@ -306,7 +316,7 @@ test("route: with no Fit and no --table, the Pull routes by the starting table �
 
 test("route: a deleted guard still routes slow-high with no draw, whatever the Fit holds — a valid one, none, or an invalid one", (t) => {
   for (const [fit, make] of [
-    ["valid", (p) => writeFit(p, baseTable({ burn_in: true, rows: both({ "*": "task-high" }) }))],
+    ["valid", (p) => writeFit(p, baseTable({ burn_in: true, rows: { "*": "task-high" } }))],
     ["absent", () => {}],
     ["invalid", (p) => writeFileSync(fitFile(p), "null")],
   ]) {
@@ -316,7 +326,7 @@ test("route: a deleted guard still routes slow-high with no draw, whatever the F
       const r = routeByFit(p, { implRow });
       assert.equal(r.status, 0, `${fit}: ${r.stderr}`);
       assert.deepEqual(parseLine(r.stdout), {
-        POLICY: "slow-high", CELL: "slow-high", DRAW: "-", BY: "-", STRATUM: "*", BRIEF: "31", CRITERIA: "2", PARENT: "-", SIZED: "-", OBJECTIVE: "cost", TRIPPED: "-", UNRUNNABLE: "smol-max", REASON: "guard-missing",
+        POLICY: "slow-high", CELL: "slow-high", DRAW: "-", BY: "-", STRATUM: "*", BRIEF: "31", CRITERIA: "2", PARENT: "-", SIZED: "-", TRIPPED: "-", UNRUNNABLE: "smol-max", REASON: "guard-missing",
       }, `${fit} Fit, impl row ${implRow}`);
     }
   }
@@ -324,7 +334,7 @@ test("route: a deleted guard still routes slow-high with no draw, whatever the F
 
 test("route: an explicit --table routes by that table and never reads the Fit", (t) => {
   const p = world(t);
-  writeFit(p, baseTable({ rows: both({ "*": "task-high" }) }));
+  writeFit(p, baseTable({ rows: { "*": "task-high" } }));
   const r = routeCli(p);
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /^POLICY=slow-high CELL=slow-high .* REASON=ok\n$/);
@@ -348,7 +358,7 @@ test("route: an every-5th draw with a tripped Cell left out prints the draw, BY=
   const r = routeCli(p, { implRow: 5 });
   assert.equal(r.status, 0, r.stderr);
   const d = drawCell({ session: SESSION, ticket: 42, policyCell: null, cells: ["slow-medium", "task-xhigh"] });
-  assert.equal(r.stdout, `POLICY=slow-high CELL=${d.cell} DRAW=${d.k}/2 BY=every-5th STRATUM=* BRIEF=31 CRITERIA=2 PARENT=- SIZED=- OBJECTIVE=cost TRIPPED=slow-xhigh UNRUNNABLE=smol-max REASON=guard-tripped\n`);
+  assert.equal(r.stdout, `POLICY=slow-high CELL=${d.cell} DRAW=${d.k}/2 BY=every-5th STRATUM=* BRIEF=31 CRITERIA=2 PARENT=- SIZED=- TRIPPED=slow-xhigh UNRUNNABLE=smol-max REASON=guard-tripped\n`);
   assert.equal(parseFeatures(readFileSync(p.pending, "utf8"))[0].assignment_prob, "1/10", "1 in 5 explores, then 1 in the 2 Cells left");
 });
 
@@ -357,23 +367,23 @@ test("route: a drawn burn-in Pull prints the whole Routing, BY=burn-in", (t) => 
   const r = routeCli(p);
   assert.equal(r.status, 0, r.stderr);
   const d = drawCell({ session: SESSION, ticket: 42, policyCell: null, cells: STARTING });
-  assert.equal(r.stdout, `POLICY=slow-high CELL=${d.cell} DRAW=${d.k}/3 BY=burn-in STRATUM=* BRIEF=31 CRITERIA=2 PARENT=- SIZED=- OBJECTIVE=cost TRIPPED=- UNRUNNABLE=smol-max REASON=ok\n`);
+  assert.equal(r.stdout, `POLICY=slow-high CELL=${d.cell} DRAW=${d.k}/3 BY=burn-in STRATUM=* BRIEF=31 CRITERIA=2 PARENT=- SIZED=- TRIPPED=- UNRUNNABLE=smol-max REASON=ok\n`);
   assert.equal(parseFeatures(readFileSync(p.pending, "utf8"))[0].assignment_prob, "1/3", "1 over the untripped starting Cells");
 });
 
 test("route: table-cell-tripped — a table row naming a tripped cell is replaced by the default without waiting for a re-fit", (t) => {
-  const p = world(t, { table: baseTable({ rows: both({ "*": "task-high" }) }), guard: guardFile({ tripped: ["task-high"] }) });
+  const p = world(t, { table: baseTable({ rows: { "*": "task-high" } }), guard: guardFile({ tripped: ["task-high"] }) });
   const r = routeCli(p);
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(parseLine(r.stdout), {
-    POLICY: "slow-high", CELL: "slow-high", DRAW: "-", BY: "-", STRATUM: "*", BRIEF: "31", CRITERIA: "2", PARENT: "-", SIZED: "-", OBJECTIVE: "cost", TRIPPED: "task-high", UNRUNNABLE: "smol-max", REASON: "table-cell-tripped",
+    POLICY: "slow-high", CELL: "slow-high", DRAW: "-", BY: "-", STRATUM: "*", BRIEF: "31", CRITERIA: "2", PARENT: "-", SIZED: "-", TRIPPED: "task-high", UNRUNNABLE: "smol-max", REASON: "table-cell-tripped",
   });
 });
 
 test("route: a non-default table row is dispatched when its cell is not tripped", (t) => {
   const p = world(t, { table: twoLeaf({ "*": "slow-high", [ABOVE]: "slow-high", [BELOW]: "task-high" }) });
   const r = routeCli(p);
-  assert.equal(r.stdout, `POLICY=task-high CELL=task-high DRAW=- BY=- STRATUM=${BELOW} BRIEF=31 CRITERIA=2 PARENT=- SIZED=- OBJECTIVE=cost TRIPPED=- UNRUNNABLE=smol-max REASON=ok\n`);
+  assert.equal(r.stdout, `POLICY=task-high CELL=task-high DRAW=- BY=- STRATUM=${BELOW} BRIEF=31 CRITERIA=2 PARENT=- SIZED=- TRIPPED=- UNRUNNABLE=smol-max REASON=ok\n`);
 });
 
 test("route: burn-in draws on EVERY Pull, uniformly over the starting Cells, the default included", (t) => {
@@ -450,14 +460,14 @@ test("route: a group whose every exploration Cell the install cannot run has no 
   writeFileSync(join(agents, "fleet-implementer-slow-high.agent.md"), "");
   const r = routeCli(p, { implRow: 5, extra: ["--agents", agents] });
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.stdout, "POLICY=slow-high CELL=slow-high DRAW=- BY=- STRATUM=* BRIEF=31 CRITERIA=2 PARENT=- SIZED=- OBJECTIVE=cost TRIPPED=- UNRUNNABLE=- REASON=ok\n", "no draw, so no BY");
+  assert.equal(r.stdout, "POLICY=slow-high CELL=slow-high DRAW=- BY=- STRATUM=* BRIEF=31 CRITERIA=2 PARENT=- SIZED=- TRIPPED=- UNRUNNABLE=- REASON=ok\n", "no draw, so no BY");
   const [row] = parseFeatures(readFileSync(p.pending, "utf8"));
   assert.deepEqual([row.exploration_draw, row.assignment_prob], ["", "1"]);
 });
 
 test("route: an install it cannot read warns, draws nothing and still routes, exit 0", (t) => {
   const p = world(t);
-  const r = cli(["route", "--session", SESSION, "--objective", "cost", "--ticket", "42", "--arm", "A", "--impl-row", "5",
+  const r = cli(["route", "--session", SESSION, "--ticket", "42", "--arm", "A", "--impl-row", "5",
     "--issue", p.issue, "--guard", p.guard, "--table", p.table, "--pending", p.pending,
     "--model-roles", join(INSTALL_DIR, "model-roles.json"), "--catalog", join(p.dir, "no-catalog.json"), "--agents", AGENTS]);
   assert.equal(r.status, 0, r.stderr);
@@ -495,7 +505,7 @@ test("route: an omp that does not answer is killed and warns, and the Pull still
   const bin = join(p.dir, "bin");
   mkdirSync(bin);
   writeExecStub(join(bin, "omp"), "#!/bin/sh\nexec sleep 60\n");
-  const r = spawnSync(process.execPath, [SCRIPT, "route", "--session", SESSION, "--objective", "cost", "--ticket", "42", "--arm", "A",
+  const r = spawnSync(process.execPath, [SCRIPT, "route", "--session", SESSION, "--ticket", "42", "--arm", "A",
     "--impl-row", "5", "--issue", p.issue, "--guard", p.guard, "--table", p.table, "--pending", p.pending, "--agents", AGENTS],
   { encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }, timeout: 40_000 });
   assert.equal(r.signal, null, "the router returned on its own, before this test's own deadline");
@@ -545,7 +555,7 @@ test("route: exit 2 only on usage errors and an unreadable or invalid table — 
     assert.match(r.stderr, why);
     assert.equal(r.stdout, "");
   }
-  for (const bad of [{ ...baseTable(), cells: ["slow-high", "alt"] }, { ...baseTable(), rows: both({}) }, { ...baseTable(), burn_in: "yes" }]) {
+  for (const bad of [{ ...baseTable(), cells: ["slow-high", "alt"] }, { ...baseTable(), rows: {} }, { ...baseTable(), burn_in: "yes" }]) {
     const q = world(t, { table: bad });
     const r = routeCli(q);
     assert.equal(r.status, 2, r.stderr);
@@ -563,7 +573,7 @@ function receiptWorld(t, receipt) {
   assert.equal(spawnSync("git", ["init", "-q", p.dir], { encoding: "utf8", env: gitEnv() }).status, 0);
   mkdirSync(join(p.dir, ".fleet"), { recursive: true });
   if (receipt !== undefined) writeFileSync(join(p.dir, ".fleet", "phase0.json"), typeof receipt === "string" ? receipt : JSON.stringify(receipt));
-  const run = (session, { objective = "cost" } = {}) => spawnSync(process.execPath, [SCRIPT, "route", ...(session === undefined ? [] : ["--session", session]),
+  const run = (session, { objective = null } = {}) => spawnSync(process.execPath, [SCRIPT, "route", ...(session === undefined ? [] : ["--session", session]),
     ...(objective === null ? [] : ["--objective", objective]),
     "--ticket", "42", "--arm", "A", "--impl-row", "3", "--issue", p.issue, "--guard", p.guard, "--table", p.table, "--pending", p.pending, ...INSTALL_FLAGS],
   { encoding: "utf8", cwd: p.dir, env: gitEnv() });
@@ -600,28 +610,37 @@ test("route: no --session and no session in the receipt is exit 2 naming the rec
   }
 });
 
-test("route: no --objective is the one the phase-0 receipt records; a receipt that records none is exit 2 naming it, and nothing is recorded", (t) => {
-  const p = receiptWorld(t, receiptFor(`/s/${SESSION2}`, "speed"));
-  const r = p.run(SESSION, { objective: null });
-  assert.equal(r.status, 0, r.stderr);
-  assert.equal(parseLine(r.stdout).OBJECTIVE, "speed");
-  assert.equal(parseFeatures(readFileSync(p.pending, "utf8"))[0].objective, "speed");
-  assert.equal(parseLine(p.run(SESSION, { objective: "cost" }).stdout).OBJECTIVE, "cost", "a given --objective wins over the receipt's");
-  for (const [receipt, why] of [[undefined, "no receipt"], [receiptFor(`/s/${SESSION2}`), "it records no objective"], ["{", "unreadable: not JSON"]]) {
-    const q = receiptWorld(t, receipt);
-    const refused = q.run(SESSION, { objective: null });
-    assert.equal(refused.status, 2, refused.stderr);
-    assert.match(refused.stderr, new RegExp(`no objective given and none in the phase-0 receipt \\S+/\\.fleet/phase0\\.json \\(${why}`));
-    assert.equal(refused.stdout, "");
-    assert.equal(existsSync(q.pending), false, `${why}: a refused route wrote a features row`);
+test("route: --objective is accepted and ignored with a notice on stderr, and no receipt's objective is read, compared or refused", (t) => {
+  const NOTICE = "the Objective is retired; every run minimises Spend per merged PR";
+  const bare = receiptWorld(t, receiptFor(`/s/${SESSION2}`, undefined));
+  const base = bare.run(SESSION);
+  assert.equal(base.status, 0, base.stderr);
+  assert.doesNotMatch(base.stderr, /retired/, "no --objective, no notice");
+  assert.doesNotMatch(base.stdout, /OBJECTIVE=/);
+  // Whatever the receipt records, and whatever is passed, the same line comes out and the notice is on stderr once.
+  for (const recorded of ["speed", "cost", "anything", 5, null, undefined]) {
+    const p = receiptWorld(t, receiptFor(`/s/${SESSION2}`, recorded));
+    for (const given of [null, "speed", "cost", "whatever"]) {
+      const r = p.run(SESSION, { objective: given });
+      assert.equal(r.status, 0, `${recorded} / ${given}: ${r.stderr}`);
+      assert.equal(r.stdout, base.stdout, `${recorded} / ${given}`);
+      assert.equal(r.stderr.split("\n").filter((l) => l.includes(NOTICE)).length, given === null ? 0 : 1, `${recorded} / ${given}: ${r.stderr}`);
+    }
   }
+  // The features row has no objective column, and nothing about the objective is recorded in it.
+  const header = readFileSync(bare.pending, "utf8").split("\n", 1)[0].split("\t");
+  assert.equal(header.includes("objective"), false);
+  // With no receipt at all, `--objective` is still no error: only the session is needed.
+  const none = receiptWorld(t, undefined);
+  const r = none.run(SESSION, { objective: "speed" });
+  assert.equal(r.status, 0, r.stderr);
 });
 
 // What every shipped table must satisfy, whatever a re-fit made of it. It pins no `rows`, `burn_in` or
 // `cells`: the day-one table's contents are tests/support/day-one-router-table.mjs's.
 function assertShippable(table) {
   assert.equal(validateTable(table), table);
-  const rowCells = Object.values(table.rows).flatMap((set) => Object.values(set));
+  const rowCells = Object.values(table.rows);
   for (const c of new Set([...table.cells, ...rowCells])) {
     assert.ok(CELL.test(c));
     assert.ok(existsSync(fileURLToPath(new URL(`../plugin/agents/fleet-implementer-${c}.agent.md`, import.meta.url))), `${c} has no definition`);
@@ -639,43 +658,42 @@ test("route: the shipped table names no Cell, and filled in for a Baseline Cell 
   assert.deepEqual(startingTableOf(shipped, "slow-high"), DAY_ONE_TABLE);
   const medium = startingTableOf(shipped, "task-medium");
   assert.deepEqual(medium.cells, ["slow-medium", "task-medium", "smol-medium"], "the Cells it holds are the Baseline Cell's starting set");
-  assert.deepEqual([medium.rows.cost["*"], medium.rows.speed["*"], medium.reasons.cost["*"].cell, medium.reasons.speed["*"].cell], Array(4).fill("task-medium"),
-    "every Cell it leaves open is the Baseline Cell");
+  assert.deepEqual([medium.rows["*"], medium.reasons["*"].cell], Array(2).fill("task-medium"), "every Cell it leaves open is the Baseline Cell");
   assert.deepEqual(startingTableOf(medium, "slow-high"), medium, "a table that names its Cells is its own, filled in none");
 });
 
 test("route: the shipped-table check passes a fitted table and fails a table validateTable refuses or one naming a cell with no definition", () => {
-  const fitted = twoLeaf({ "*": "smol-high", [ABOVE]: "task-max", [BELOW]: "smol-high" }, { "*": "task-high", [ABOVE]: "task-high", [BELOW]: "task-high" }, {
+  const fitted = twoLeaf({ "*": "smol-high", [ABOVE]: "task-max", [BELOW]: "smol-high" }, {
     n_rows: 12, burn_in: false, cells: [...STARTING, "slow-medium", "task-max"],
   });
   assertShippable(fitted);
   assertShippable(baseTable());
   assert.throws(() => assertShippable({ ...fitted, burn_in: "no" }), /router table: `burn_in` is not a boolean/);
-  assert.throws(() => assertShippable({ ...fitted, rows: both({ [ABOVE]: "slow-high", [BELOW]: "slow-high" }) }), /router table: `rows.cost` has no `\*` row/);
+  assert.throws(() => assertShippable({ ...fitted, rows: { [ABOVE]: "slow-high", [BELOW]: "slow-high" } }), /router table: `rows` has no `\*` row/);
   assert.throws(() => assertShippable({ ...fitted, cells: [...STARTING, "smol-minimal"] }), /smol-minimal has no definition/);
-  assert.throws(() => assertShippable({ ...fitted, rows: both({ "*": "slow-high", [ABOVE]: "slow-high", [BELOW]: "smol-minimal" }) }), /smol-minimal has no definition/);
+  assert.throws(() => assertShippable({ ...fitted, rows: { "*": "slow-high", [ABOVE]: "slow-high", [BELOW]: "smol-minimal" } }), /smol-minimal has no definition/);
 });
 
 test("route: pure — the same inputs give the same line, and the line names every field", () => {
-  const args = { session: SESSION, ticket: 9, arm: "A", implRow: 10, issue: issue(), guard: readGuard(guardFile()), table: baseTable(), objective: "cost" };
+  const args = { session: SESSION, ticket: 9, arm: "A", implRow: 10, issue: issue(), guard: readGuard(guardFile()), table: baseTable() };
   const a = route(args);
   assert.deepEqual(route(args), a);
-  assert.match(a.line, /^POLICY=\S+ CELL=\S+ DRAW=\S+ BY=\S+ STRATUM=\* BRIEF=\S+ CRITERIA=\S+ PARENT=\S+ SIZED=\S+ OBJECTIVE=cost TRIPPED=\S+ UNRUNNABLE=\S+ REASON=\S+$/);
+  assert.match(a.line, /^POLICY=\S+ CELL=\S+ DRAW=\S+ BY=\S+ STRATUM=\* BRIEF=\S+ CRITERIA=\S+ PARENT=\S+ SIZED=\S+ TRIPPED=\S+ UNRUNNABLE=\S+ REASON=\S+$/);
   assert.equal(formatRouting(parseRouting(a.line)), a.line, "the line is one the ledger's grammar reads back whole");
   assert.equal(formatFeatureRow(a.row).split("\t").length, COLUMNS.length);
 });
 
 // route() called directly, so the gate and sizing matrices need no process per case.
-const routeIn = (over) => route({ session: SESSION, ticket: 42, arm: "B", implRow: 3, issue: issue(), guard: readGuard(guardFile()), table: baseTable(), objective: "cost", install: INSTALL, ...over });
+const routeIn = (over) => route({ session: SESSION, ticket: 42, arm: "B", implRow: 3, issue: issue(), guard: readGuard(guardFile()), table: baseTable(), install: INSTALL, ...over });
 // A two-leaf table with the B classifier set and a row that is not the default: the gate is open. The ordinary
 // issue (31 chars) is below the cut and routes to its default row; a long brief routes above the cut, to task-high.
-const liveB = (over = {}) => twoLeaf({ "*": "slow-high", [ABOVE]: "task-high", [BELOW]: "slow-high" }, undefined, { classifier: { b: "haiku", tau: null }, ...over });
+const liveB = (over = {}) => twoLeaf({ "*": "slow-high", [ABOVE]: "task-high", [BELOW]: "slow-high" }, { classifier: { b: "haiku", tau: null }, ...over });
 const haikuSizing = { source: "haiku", model: "m", label: "heavy", confidence: 1, usd: 0.5 };
-const BELOW_LINE = `POLICY=slow-high CELL=slow-high DRAW=- BY=- STRATUM=${BELOW} BRIEF=31 CRITERIA=2 PARENT=- SIZED=- OBJECTIVE=cost TRIPPED=- UNRUNNABLE=smol-max REASON=ok`;
+const BELOW_LINE = `POLICY=slow-high CELL=slow-high DRAW=- BY=- STRATUM=${BELOW} BRIEF=31 CRITERIA=2 PARENT=- SIZED=- TRIPPED=- UNRUNNABLE=smol-max REASON=ok`;
 
 test("route: arm B is live only on arm B, with a classifier set and some row not the default", () => {
   const cases = [
-    ["a classifier but every row the default", liveB({ rows: both({ "*": "slow-high", [ABOVE]: "slow-high", [BELOW]: "slow-high" }) }), "B"],
+    ["a classifier but every row the default", liveB({ rows: { "*": "slow-high", [ABOVE]: "slow-high", [BELOW]: "slow-high" } }), "B"],
     ["a non-default row but no classifier", liveB({ classifier: { b: null, tau: null } }), "B"],
     ["an open gate on arm A", liveB(), "A"],
   ];
@@ -714,7 +732,7 @@ test("route: a live B sizing is read only when its source is the table's classif
   for (const label of ["medium", "Heavy", "", null, undefined, 1, ["heavy"]]) refused(liveB(), { ...haikuSizing, label }, `label ${JSON.stringify(label)}`);
   // The label picks no group: a light label on a brief above the cut is still routed to the group above it.
   const light = routeIn({ table: liveB(), issue: issueOf(5000), sizing: { ...haikuSizing, label: "light" } });
-  assert.equal(light.line, `POLICY=task-high CELL=task-high DRAW=- BY=- STRATUM=${ABOVE} BRIEF=5000 CRITERIA=0 PARENT=- SIZED=light OBJECTIVE=cost TRIPPED=- UNRUNNABLE=smol-max REASON=ok`);
+  assert.equal(light.line, `POLICY=task-high CELL=task-high DRAW=- BY=- STRATUM=${ABOVE} BRIEF=5000 CRITERIA=0 PARENT=- SIZED=light TRIPPED=- UNRUNNABLE=smol-max REASON=ok`);
   assert.equal(light.row.sizing_pre, "light");
 });
 
@@ -743,7 +761,7 @@ test("route: a tripped token that is not a cell makes the guard unreadable — d
     const r = routeCli(p, { implRow: 5 });
     assert.equal(r.status, 0, r.stderr);
     assert.deepEqual(parseLine(r.stdout), {
-      POLICY: "slow-high", CELL: "slow-high", DRAW: "-", BY: "-", STRATUM: "*", BRIEF: "31", CRITERIA: "2", PARENT: "-", SIZED: "-", OBJECTIVE: "cost", TRIPPED: "-", UNRUNNABLE: "smol-max", REASON: "guard-missing",
+      POLICY: "slow-high", CELL: "slow-high", DRAW: "-", BY: "-", STRATUM: "*", BRIEF: "31", CRITERIA: "2", PARENT: "-", SIZED: "-", TRIPPED: "-", UNRUNNABLE: "smol-max", REASON: "guard-missing",
     }, JSON.stringify(tripped));
   }
   const real = world(t, { table, guard: guardFile({ tripped: [{ cell: "smol-high" }], verdict: "tripped" }) });
@@ -796,12 +814,18 @@ test("readGuard: a cost guard missing its tripped list, its cells, or well-forme
       cells: [{ cell: "slow-high", n: 30 }, { cell: "task-high", n: 25, shared_merged: { cell: 22, base: 24 } }, { cell: "smol-high", n: 9, shared_merged: { cell: -1, base: 2 } }],
     })),
     {
-      tripped: [{ cell: "smol-high", on: ["minutes", "floor"] }, { cell: "task-high", on: ["usd", "minutes"] }],
+      tripped: [{ cell: "smol-high", on: ["floor"] }, { cell: "task-high", on: ["usd"] }],
       n: { "slow-high": 30, "task-high": 25, "smol-high": 9 }, shared: { "task-high": { cell: 22, base: 24 } }, window_start: "2026-09-01",
     },
-    "a tripped entry keeps its reasons, a Cell tripped twice has both; a Cell's shared merged PRs ride along when both sides are counts",
+    "a tripped entry keeps its reasons the guard trips on, a Cell tripped twice has both, a retired `minutes` is left off; a Cell's shared merged PRs ride along when both sides are counts",
   );
-  assert.equal(readGuard(guardFile({ tripped: [{ cell: "task-high", on: ["speed"] }] })), null, "a reason that is none of floor, usd and minutes is no entry");
+  // A guard saved when work time still gated: a Cell whose only reason is `minutes` is read, never refused, and trips nothing.
+  assert.deepEqual(
+    readGuard(guardFile({ tripped: [{ cell: "task-high", on: ["minutes"] }, { cell: "smol-high", on: ["minutes", "usd"] }, "slow-medium"], verdict: "tripped" })).tripped,
+    [{ cell: "slow-medium", on: null }, { cell: "smol-high", on: ["usd"] }],
+    "a minutes-only entry is no trip; one that also names a reason the guard trips on, and a bare name, still are",
+  );
+  assert.equal(readGuard(guardFile({ tripped: [{ cell: "task-high", on: ["speed"] }] })), null, "a reason that is none of floor, usd and the retired minutes is no entry");
   assert.equal(readGuard(guardFile({ tripped: [{ cell: "task-high", on: "usd" }] })), null, "`on` is a list");
   assert.deepEqual(readGuard({ tripped: [], cells: [] }), { tripped: [], n: {}, shared: {}, window_start: null });
   assert.equal(readGuard(guardFile({ window_start: 20260901 })).window_start, null, "a window that is not a string is no window");
@@ -822,24 +846,21 @@ test("validateTable: each malformed router table is refused for its own reason, 
     [/`rows` is not an object/, bad({ rows: null })],
     [/`rows` is not an object/, bad({ rows: [] })],
     [/`rows` is not an object/, bad({ rows: "x" })],
-    [/`rows` key "\*" is not an objective/, bad({ rows: { "*": "slow-high" } })],
-    [/`rows` key "fast" is not an objective/, bad({ rows: { ...both({ "*": "slow-high" }), fast: { "*": "slow-high" } } })],
-    [/`rows\.speed` is not an object/, bad({ rows: { cost: { "*": "slow-high" } } })],
-    [/`rows\.cost` is not an object/, bad({ rows: { cost: "slow-high", speed: { "*": "slow-high" } } })],
-    [/`rows\.cost` has no `\*` row/, bad({ rows: both({}) })],
-    [/`rows\.speed` has no `\*` row/, bad({ rows: both({ "*": "slow-high" }, {}) })],
-    [/`rows\.cost` key "medium" is not a node of the tree/, bad({ rows: both({ "*": "slow-high", medium: "task-high" }) })],
-    [/`rows\.speed` key "" is not a node of the tree/, bad({ rows: both({ "*": "slow-high" }, { "*": "slow-high", "": "task-high" }) })],
-    [/`rows\.cost` key "heavy" is not a node of the tree/, bad({ rows: both({ "*": "slow-high", heavy: "task-high" }) })],
-    [/`rows\.speed\.\*` is 5, not a cell token/, bad({ rows: both({ "*": "slow-high" }, { "*": 5 }) })],
-    [/`rows\.cost\.\*` is null, not a cell token/, bad({ rows: both({ "*": null }) })],
-    [/`rows\.cost\.\*` is "alt", not a cell token/, bad({ rows: both({ "*": "alt" }) })],
-    [/`rows\.cost\.\*` is \["slow-high"\]/, bad({ rows: both({ "*": ["slow-high"] }) })],
+    [/`rows` has no `\*` row/, bad({ rows: {} })],
+    [/`rows` key "medium" is not a node of the tree/, bad({ rows: { "*": "slow-high", medium: "task-high" } })],
+    [/`rows` key "" is not a node of the tree/, bad({ rows: { "*": "slow-high", "": "task-high" } })],
+    [/`rows` key "heavy" is not a node of the tree/, bad({ rows: { "*": "slow-high", heavy: "task-high" } })],
+    [/`rows\.\*` is 5, not a cell token/, bad({ rows: { "*": 5 } })],
+    [/`rows\.\*` is null, not a cell token/, bad({ rows: { "*": null } })],
+    [/`rows\.\*` is "alt", not a cell token/, bad({ rows: { "*": "alt" } })],
+    [/`rows\.\*` is \["slow-high"\]/, bad({ rows: { "*": ["slow-high"] } })],
+    // A table in the keyed shape is read as its `cost` set, so that set is the one held to these rules.
+    [/`rows` has no `\*` row/, bad({ rows: { cost: {}, speed: { "*": "slow-high" } } })],
+    [/`rows` key "medium" is not a node of the tree/, bad({ rows: { cost: { "*": "slow-high", medium: "task-high" }, speed: { "*": "slow-high" } } })],
     [/`reasons` is not an object/, bad({ reasons: undefined })],
-    [/`reasons` key "\*" is not an objective/, bad({ reasons: { "*": UNJUDGED } })],
-    [/`reasons\.speed` is not an object/, bad({ reasons: { cost: { "*": UNJUDGED } } })],
-    [/`reasons\.speed` key "medium" is not a node of the tree/, bad({ reasons: both({ "*": UNJUDGED }, { medium: UNJUDGED }) })],
-    [/`reasons\.cost` key "light" is not a node of the tree/, bad({ reasons: both({ "*": UNJUDGED, light: UNJUDGED }) })],
+    [/`reasons` key "medium" is not a node of the tree/, bad({ reasons: { "*": UNJUDGED, medium: UNJUDGED } })],
+    [/`reasons` key "light" is not a node of the tree/, bad({ reasons: { "*": UNJUDGED, light: UNJUDGED } })],
+    [/`reasons` key "medium" is not a node of the tree/, bad({ reasons: { cost: { "*": UNJUDGED, medium: UNJUDGED }, speed: { "*": UNJUDGED } } })],
     [/`estimates` key "heavy" is not a node of the tree/, bad({ estimates: { heavy: {} } })],
     [/`splits` is not an object/, bad({ splits: undefined })],
     [/`splits` is not an object/, bad({ splits: null })],
@@ -883,11 +904,13 @@ test("validateTable: each malformed router table is refused for its own reason, 
   const valid = [
     baseTable(),
     bad({ burn_in: true, cells: [...STARTING, "slow-medium", "task-max"] }),
-    twoLeaf({ "*": "slow-high", [ABOVE]: "task-high", [BELOW]: "smol-high" }, { "*": "task-high", [ABOVE]: "slow-high", [BELOW]: "slow-high" }),
+    twoLeaf({ "*": "slow-high", [ABOVE]: "task-high", [BELOW]: "smol-high" }),
     bad({ classifier: { b: "haiku", tau: null } }),
     bad({ classifier: { b: "jev", tau: 0.8 } }),
     bad({ classifier: { b: null, tau: 0 } }),
     bad({ guard: { tripped: ["task-high"], n: { "slow-high": 3 } } }),
+    // A saved guard's retired `minutes` is a reason it may still name.
+    bad({ guard: { tripped: [{ cell: "task-high", on: ["minutes"] }, { cell: "smol-high", on: ["floor", "minutes"] }], n: {} } }),
     bad({ starting_cells: ["slow-high"] }),
     bad({ starting_cells: [...STARTING] }),
     // Any order and any extra Cells beside the recorded set.
@@ -900,11 +923,23 @@ test("validateTable: each malformed router table is refused for its own reason, 
   for (const table of valid) assert.equal(validateTable(table), table, JSON.stringify(table));
 });
 
+test("validateTable: a table or Fit in the keyed shape is read as its `cost` set, whatever its other set holds", () => {
+  const read = validateTable(KEYED_TABLE);
+  assert.ok(!(read instanceof Error), read.message);
+  assert.deepEqual(read, DAY_ONE_TABLE, "rows and reasons are the one set, the `cost` one: the other set's task-high is dropped");
+  assert.equal(validateTable(DAY_ONE_TABLE), DAY_ONE_TABLE, "a table already in the one-set shape is returned as it is");
+  // One of the two keyed, the other not: each field is read in its own shape.
+  const half = validateTable({ ...DAY_ONE_TABLE, rows: KEYED_TABLE.rows });
+  assert.deepEqual([half.rows, half.reasons], [DAY_ONE_TABLE.rows, DAY_ONE_TABLE.reasons]);
+  // The `cost` set is the one that must hold the `*` row: a `speed` set that has one is no help.
+  assert.match(validateTable({ ...KEYED_TABLE, rows: { cost: {}, speed: { "*": "task-high" } } }).message, /`rows` has no `\*` row/);
+});
+
 // A tree whose nodes are named by the rule paths of its splits, each holding a row of its own: `nodes` is a list of
 // them (each row slow-high), or the Cell each routes to.
 const treeOf = (splits, nodes, over = {}) => {
   const cells = Array.isArray(nodes) ? Object.fromEntries(nodes.map((n) => [n, "slow-high"])) : nodes;
-  return baseTable({ splits, rows: both(cells), reasons: both(Object.fromEntries(Object.keys(cells).map((n) => [n, UNJUDGED]))), ...over });
+  return baseTable({ splits, rows: cells, reasons: Object.fromEntries(Object.keys(cells).map((n) => [n, UNJUDGED])), ...over });
 };
 const KIND_BELOW = `${BELOW}&kind=bug`;
 const NOT_KIND_BELOW = `${BELOW}&kind!=bug`;
@@ -927,27 +962,24 @@ test("validateTable: a well-formed tree is accepted — one node, two leaves, tw
 
 test("validateTable: a malformed tree is refused for its own reason — no root, a node without a row, a row that is no cell, a split on an unknown input", () => {
   const nodes3 = ["*", ABOVE, BELOW];
-  const rowsOf = (cost, speed = cost) => ({ rows: { cost, speed }, reasons: both({ "*": UNJUDGED }) });
   const all = Object.fromEntries(nodes3.map((n) => [n, "slow-high"]));
   const without = (node, rows = all) => Object.fromEntries(Object.entries(rows).filter(([k]) => k !== node));
   const cases = [
-    // A missing root, or a node of the tree with no cost or no speed row.
-    [/`rows\.cost` has no `\*` row/, twoLeaf(without("*"))],
-    [/`rows\.speed` has no `\*` row/, twoLeaf(all, without("*"))],
-    [/`rows\.cost` has no row for "brief_chars>4047"/, twoLeaf(without(ABOVE))],
-    [/`rows\.speed` has no row for "brief_chars<=4047"/, twoLeaf(all, without(BELOW))],
-    [/`rows\.speed` has no row for "brief_chars>4047"/, { ...twoLeaf(all), ...rowsOf(all, { "*": "slow-high", [BELOW]: "slow-high" }) }],
-    // A node whose row is not a Cell token, whichever Objective's.
-    [/`rows\.cost\.brief_chars>4047` is "alt", not a cell token/, twoLeaf({ ...all, [ABOVE]: "alt" })],
-    [/`rows\.speed\.brief_chars<=4047` is 5, not a cell token/, twoLeaf(all, { ...all, [BELOW]: 5 })],
-    [/`rows\.cost\.brief_chars<=4047` is null, not a cell token/, twoLeaf({ ...all, [BELOW]: null })],
-    [/`rows\.cost\.brief_chars>4047` is "slow-ultra", not a cell token/, twoLeaf({ ...all, [ABOVE]: "slow-ultra" })],
+    // A missing root, or a node of the tree with no row.
+    [/`rows` has no `\*` row/, twoLeaf(without("*"))],
+    [/`rows` has no row for "brief_chars>4047"/, twoLeaf(without(ABOVE))],
+    [/`rows` has no row for "brief_chars<=4047"/, twoLeaf(without(BELOW))],
+    // A node whose row is not a Cell token.
+    [/`rows\.brief_chars>4047` is "alt", not a cell token/, twoLeaf({ ...all, [ABOVE]: "alt" })],
+    [/`rows\.brief_chars<=4047` is 5, not a cell token/, twoLeaf({ ...all, [BELOW]: 5 })],
+    [/`rows\.brief_chars<=4047` is null, not a cell token/, twoLeaf({ ...all, [BELOW]: null })],
+    [/`rows\.brief_chars>4047` is "slow-ultra", not a cell token/, twoLeaf({ ...all, [ABOVE]: "slow-ultra" })],
     // A row, a reasons record or an estimate for a group the tree does not hold: the old light/heavy words among them.
-    [/`rows\.cost` key "light" is not a node of the tree/, twoLeaf({ ...all, light: "slow-high" })],
-    [/`rows\.speed` key "unknown" is not a node of the tree/, twoLeaf(all, { ...all, unknown: "slow-high" })],
-    [/`rows\.cost` key "brief_chars>9" is not a node of the tree/, twoLeaf({ ...all, "brief_chars>9": "slow-high" })],
-    [/`reasons\.cost` key "heavy" is not a node of the tree/, twoLeaf(all, all, { reasons: both({ "*": UNJUDGED, heavy: UNJUDGED }) })],
-    [/`estimates` key "light" is not a node of the tree/, twoLeaf(all, all, { estimates: { light: {} } })],
+    [/`rows` key "light" is not a node of the tree/, twoLeaf({ ...all, light: "slow-high" })],
+    [/`rows` key "unknown" is not a node of the tree/, twoLeaf({ ...all, unknown: "slow-high" })],
+    [/`rows` key "brief_chars>9" is not a node of the tree/, twoLeaf({ ...all, "brief_chars>9": "slow-high" })],
+    [/`reasons` key "heavy" is not a node of the tree/, twoLeaf(all, { reasons: { "*": UNJUDGED, heavy: UNJUDGED } })],
+    [/`estimates` key "light" is not a node of the tree/, twoLeaf(all, { estimates: { light: {} } })],
     // A split on an input a split cannot read.
     [/`splits\["\*"\]` reads "bogus", which no split can read/, treeOf({ "*": { input: "bogus", cut: 5 } }, nodes3)],
     [/`splits\["\*"\]` reads "title", which no split can read/, treeOf({ "*": { input: "title", cut: 5 } }, nodes3)],
@@ -970,9 +1002,9 @@ test("validateTable: a malformed tree is refused for its own reason — no root,
     [/`splits\["\*"\]` is not `\{ input, cut \}`/, treeOf({ "*": ["brief_chars", 4047] }, nodes3)],
     // A split that sits at no node: the root has none, or the path is no node a walk reaches.
     [/`splits\["brief_chars>4047"\]` sits at no node of the tree/, treeOf({ [ABOVE]: { input: "kind", cut: "bug" } }, ["*"])],
-    [/`splits\["medium"\]` sits at no node of the tree/, twoLeaf(all, all, { splits: { ...SPLITS, medium: { input: "kind", cut: "bug" } } })],
+    [/`splits\["medium"\]` sits at no node of the tree/, twoLeaf(all, { splits: { ...SPLITS, medium: { input: "kind", cut: "bug" } } })],
     // Rows that do not match the tree: a split whose children have none, a child with no split above it.
-    [/`rows\.cost` has no row for "brief_chars>4047"/, baseTable({ splits: SPLITS })],
+    [/`rows` has no row for "brief_chars>4047"/, baseTable({ splits: SPLITS })],
   ];
   for (const [why, table] of cases) {
     const r = validateTable(table);
@@ -1203,10 +1235,10 @@ test("route: a Slice names its parent on the line and the features row, by eithe
 
 test("route: a table that splits on parent puts a Slice in its own group, any other ticket in the other, and an unread issue at the root", () => {
   const table = treeOf({ "*": { input: "parent", cut: 0 } }, { "*": "slow-high", "parent>0": "task-high", "parent<=0": "smol-high" });
-  const lineOf = (issueJson) => route({ session: SESSION, ticket: 42, arm: "A", implRow: 3, issue: issueJson, guard: readGuard(guardFile()), table, objective: "cost" }).line;
-  assert.equal(lineOf(issue({ body: "Spec: #3177 § D1." })), "POLICY=task-high CELL=task-high DRAW=- BY=- STRATUM=parent>0 BRIEF=17 CRITERIA=0 PARENT=3177 SIZED=- OBJECTIVE=cost TRIPPED=- UNRUNNABLE=- REASON=ok");
-  assert.equal(lineOf(issue()), "POLICY=smol-high CELL=smol-high DRAW=- BY=- STRATUM=parent<=0 BRIEF=31 CRITERIA=2 PARENT=- SIZED=- OBJECTIVE=cost TRIPPED=- UNRUNNABLE=- REASON=ok");
-  assert.equal(lineOf(null), "POLICY=slow-high CELL=slow-high DRAW=- BY=- STRATUM=* BRIEF=- CRITERIA=- PARENT=- SIZED=- OBJECTIVE=cost TRIPPED=- UNRUNNABLE=- REASON=no-issue-json");
+  const lineOf = (issueJson) => route({ session: SESSION, ticket: 42, arm: "A", implRow: 3, issue: issueJson, guard: readGuard(guardFile()), table }).line;
+  assert.equal(lineOf(issue({ body: "Spec: #3177 § D1." })), "POLICY=task-high CELL=task-high DRAW=- BY=- STRATUM=parent>0 BRIEF=17 CRITERIA=0 PARENT=3177 SIZED=- TRIPPED=- UNRUNNABLE=- REASON=ok");
+  assert.equal(lineOf(issue()), "POLICY=smol-high CELL=smol-high DRAW=- BY=- STRATUM=parent<=0 BRIEF=31 CRITERIA=2 PARENT=- SIZED=- TRIPPED=- UNRUNNABLE=- REASON=ok");
+  assert.equal(lineOf(null), "POLICY=slow-high CELL=slow-high DRAW=- BY=- STRATUM=* BRIEF=- CRITERIA=- PARENT=- SIZED=- TRIPPED=- UNRUNNABLE=- REASON=no-issue-json");
 });
 
 test("route: a pending file begun before the parent column, the named-path columns or the assignment column keeps its width", (t) => {
@@ -1221,7 +1253,6 @@ test("route: a pending file begun before the parent column, the named-path colum
     const rows = parseFeatures(lines.join("\n"));
     assert.deepEqual(rows.map((r) => r.ticket), ["42", "43"]);
     for (const row of rows) {
-      assert.equal(row.objective, "cost");
       for (const c of lacks) assert.equal(row[c], "", `${lacks.join()}: the row is written at the file's width, so ${c} reads blank`);
     }
   }
@@ -1236,7 +1267,7 @@ function checkout(t) {
   return { base, root };
 }
 const rowAt = (root, body, over = {}) => route({
-  session: SESSION, ticket: 42, arm: "A", implRow: 3, issue: issue({ body }), guard: readGuard(guardFile()), table: baseTable(), objective: "cost", root, version: "9.9.9", ...over,
+  session: SESSION, ticket: 42, arm: "A", implRow: 3, issue: issue({ body }), guard: readGuard(guardFile()), table: baseTable(), root, version: "9.9.9", ...over,
 }).row;
 
 test("route: the row records the paths the brief names as named, each one's lines aligned, and the directories they span", (t) => {
@@ -1306,7 +1337,7 @@ test("route: run with no root, the CLI looks the brief's paths up under its work
   const p = world(t, { issueJson: issue({ body: "Change `plugin/scripts/a.mjs` and `docs/b.md`." }) });
   mkdirSync(join(p.dir, "plugin", "scripts"), { recursive: true });
   writeFileSync(join(p.dir, "plugin", "scripts", "a.mjs"), "a\nb\nc\nd\n");
-  const r = spawnSync(process.execPath, [SCRIPT, "route", "--session", SESSION, "--objective", "cost", "--ticket", "42", "--arm", "A", "--impl-row", "3",
+  const r = spawnSync(process.execPath, [SCRIPT, "route", "--session", SESSION, "--ticket", "42", "--arm", "A", "--impl-row", "3",
     "--issue", p.issue, "--guard", p.guard, "--table", p.table, "--pending", p.pending, ...INSTALL_FLAGS], { encoding: "utf8", cwd: p.dir });
   assert.equal(r.status, 0, r.stderr);
   const [row] = parseFeatures(readFileSync(p.pending, "utf8"));
@@ -1319,7 +1350,7 @@ test("route: a working directory removed under the CLI warns and reads every nam
   const gone = join(p.dir, "gone");
   mkdirSync(gone);
   const r = spawnSync("sh", ["-c", 'cd "$1" && rmdir "$1" && shift && exec "$@"', "sh", gone, process.execPath, SCRIPT, "route", "--session", SESSION,
-    "--objective", "cost", "--ticket", "42", "--arm", "A", "--impl-row", "3", "--issue", p.issue, "--guard", p.guard, "--table", p.table, "--pending", p.pending, ...INSTALL_FLAGS],
+    "--ticket", "42", "--arm", "A", "--impl-row", "3", "--issue", p.issue, "--guard", p.guard, "--table", p.table, "--pending", p.pending, ...INSTALL_FLAGS],
   { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /^POLICY=.* REASON=ok$/m);
@@ -1332,7 +1363,7 @@ test("route: an install package.json with no readable version warns and leaves p
   const p = world(t);
   const install = join(p.dir, "install");
   cpSync(dirname(SCRIPT), join(install, "scripts"), { recursive: true });
-  const args = ["route", "--session", SESSION, "--objective", "cost", "--ticket", "42", "--arm", "A", "--impl-row", "3",
+  const args = ["route", "--session", SESSION, "--ticket", "42", "--arm", "A", "--impl-row", "3",
     "--issue", p.issue, "--guard", p.guard, "--table", p.table, "--pending", p.pending, ...INSTALL_FLAGS];
   const run = (pkg) => {
     writeFileSync(join(install, "package.json"), pkg);
@@ -1472,9 +1503,9 @@ test("fit: a day-one three-TSV fixture fitted is an estimates-only table over it
     { member: "merge-bot-1", agent: "merge-bot-1", pr: "11", role: "merge-bot", cost: "100" },
   ];
   const verdicts = [{ pr: "11", ticket: "1" }, { pr: "12", ticket: "2+9", minted_false_claim: "yes" }];
-  const p = fitWorld(t, { features, members, verdicts, table: twoLeaf({ "*": "slow-high", [ABOVE]: "slow-high", [BELOW]: "slow-high" }, undefined, { burn_in: true }) });
+  const p = fitWorld(t, { features, members, verdicts, table: twoLeaf({ "*": "slow-high", [ABOVE]: "slow-high", [BELOW]: "slow-high" }, { burn_in: true }) });
   const table = refit(p);
-  assert.deepEqual(table.rows.cost, { "*": "slow-high", [ABOVE]: "slow-high", [BELOW]: "slow-high" }, "no cell has n>=20 yet, so no row is adopted, and every node holds the default");
+  assert.deepEqual(table.rows, { "*": "slow-high", [ABOVE]: "slow-high", [BELOW]: "slow-high" }, "no cell has n>=20 yet, so no row is adopted, and every node holds the default");
   assert.deepEqual(table.splits, SPLITS, "the fit makes no split and takes none away");
   assert.equal(table.burn_in, true);
   assert.deepEqual(table.cells, STARTING);
@@ -1646,9 +1677,9 @@ const sharedAt = (n, cells = ["task-high", "smol-high"]) => Object.fromEntries(c
 const atN = { tripped: [], n: { "slow-high": 20, "task-high": 20, "smol-high": 20 }, shared: sharedAt(20), window_start: null };
 
 test("fit: adopts the cheapest cell at n>=20 under 0.75x the default's $/merged PR, reliably cheaper and above the quality floor", () => {
-  const next = fitTable({ prior: twoLeaf({ "*": "slow-high", [ABOVE]: "slow-high", [BELOW]: "slow-high" }, undefined, { burn_in: true }), ...direct(adoptionInput({ cheapFails: false })), guard: atN });
-  assert.equal(next.rows.cost["*"], "smol-high");
-  assert.equal(next.rows.cost[BELOW], "smol-high", "a node with both sides at n>=20 gets its own row");
+  const next = fitTable({ prior: twoLeaf({ "*": "slow-high", [ABOVE]: "slow-high", [BELOW]: "slow-high" }, { burn_in: true }), ...direct(adoptionInput({ cheapFails: false })), guard: atN });
+  assert.equal(next.rows["*"], "smol-high");
+  assert.equal(next.rows[BELOW], "smol-high", "a node with both sides at n>=20 gets its own row");
   assert.deepEqual(next.cells, STARTING, "an adoption adds no Cell");
   // Burn-in ends once every starting Cell has n>=20 in the guard, adoption or none.
   assert.equal(next.burn_in, false);
@@ -1658,28 +1689,28 @@ test("fit: re-tests the quality floor per row — a cell under it is refused the
   // Every smol-high PR fails the floor, and the guard has tripped nothing.
   const next = fitTable({ prior: baseTable({ burn_in: true }), ...direct(adoptionInput({ cheapFails: true })), guard: atN });
   assert.equal(next.estimates["*"]["smol-high"].fail_rate, 1);
-  assert.deepEqual(next.rows.cost, { "*": "slow-high" });
-  assert.deepEqual(next.reasons.cost["*"].cells["smol-high"], { verdict: "under-floor", under_floor: true, bar: 0.15, range: [-8, -8] });
-  assert.equal(next.reasons.cost["*"].reason, "no-qualifier");
+  assert.deepEqual(next.rows, { "*": "slow-high" });
+  assert.deepEqual(next.reasons["*"].cells["smol-high"], { verdict: "under-floor", under_floor: true, bar: 0.15, range: [-8, -8] });
+  assert.equal(next.reasons["*"].reason, "no-qualifier");
   assert.deepEqual(next.cells, STARTING, "a refusal by the floor adds no Cell");
 });
 
 test("fit: no adoption above the 0.75x margin, for a tripped cell, or below n=20 — the default stays", () => {
   const above = fitTable({ prior: baseTable({ burn_in: true }), ...direct(adoptionInput({ cheapFails: false, cheapUsd: 8 })), guard: atN });
-  assert.deepEqual(above.rows.cost, { "*": "slow-high" });
+  assert.deepEqual(above.rows, { "*": "slow-high" });
   assert.equal(above.burn_in, false, "every starting Cell has pooled n>=20 in the guard");
   const tripped = fitTable({ prior: baseTable(), ...direct(adoptionInput({ cheapFails: false })), guard: { ...atN, tripped: ["smol-high"] } });
-  assert.deepEqual(tripped.rows.cost, { "*": "slow-high" });
+  assert.deepEqual(tripped.rows, { "*": "slow-high" });
   assert.deepEqual([tripped.cells, tripped.burn_in], [STARTING, false], "an eviction adds no Cell, and the tripped Cell at n>=20 holds no burn-in open");
   const small = fitTable({ prior: baseTable(), ...direct(adoptionInput({ cheapFails: false, n: 19 })), guard: atN });
-  assert.deepEqual(small.rows.cost, { "*": "slow-high" });
+  assert.deepEqual(small.rows, { "*": "slow-high" });
   // A booked row with no cost on record makes its Pull unpriced: out of the cell's n, so the cell falls under n=20.
   const input = adoptionInput({ cheapFails: false });
   input.members[30].cost = "";
   const unpriced = fitTable({ prior: baseTable(), ...direct(input), guard: atN });
   const smol = unpriced.estimates["*"]["smol-high"];
   assert.deepEqual([smol.n, smol.unpriced, smol.usd_per_merged], [19, 1, 2]);
-  assert.deepEqual(unpriced.rows.cost, { "*": "slow-high" });
+  assert.deepEqual(unpriced.rows, { "*": "slow-high" });
 });
 
 test("fit: a non-exploration row a live B classifier routed is the A/B's test set, not fit input", () => {
@@ -1711,7 +1742,7 @@ test("fit: a ticket Pulled twice is two units, each in its own row's cell and gr
   const first = exploring({ ticket: "1", run_date: "2026-10-01", chosen_cell: "task-high", brief_chars: "100" });
   const second = exploring({ ticket: "1", run_date: "2026-10-03", chosen_cell: "smol-high", brief_chars: "5000", session: SESSION2 });
   const next = fitTable({
-    prior: twoLeaf({ "*": "slow-high", [ABOVE]: "slow-high", [BELOW]: "slow-high" }, undefined, { burn_in: true }),
+    prior: twoLeaf({ "*": "slow-high", [ABOVE]: "slow-high", [BELOW]: "slow-high" }, { burn_in: true }),
     ...direct({ features: [first, second], members: [implementer(second, { pr: "11", ending: "pr", cost: "3" })], verdicts: [ruled(1, 11, { run_date: "2026-10-03" })] }), guard: atN,
   });
   assert.equal(next.n_rows, 2);
@@ -1756,10 +1787,9 @@ test("fit: a node with no row of its own holds its parent's — the node one tes
     verdicts.push(ruled(ticket, ticket + 1000, { minted_false_claim: "yes" }));
   }
   const next = fitTable({ prior, ...direct({ features, members, verdicts }), guard: atN });
-  assert.deepEqual([next.rows.cost[BELOW], next.rows.cost[KIND_BELOW]], ["slow-high", "smol-high"], "the fixture: the two ancestors hold different rows");
-  assert.equal(next.reasons.cost[PAST].reason, "unjudged", "no Pull went through it");
-  assert.equal(next.rows.cost[PAST], "smol-high", "its parent's cost row, not BELOW's");
-  assert.equal(next.rows.speed[PAST], next.rows.speed[KIND_BELOW], "its parent's speed row");
+  assert.deepEqual([next.rows[BELOW], next.rows[KIND_BELOW]], ["slow-high", "smol-high"], "the fixture: the two ancestors hold different rows");
+  assert.equal(next.reasons[PAST].reason, "unjudged", "no Pull went through it");
+  assert.equal(next.rows[PAST], "smol-high", "its parent's cost row, not BELOW's");
 });
 
 test("fit: a features row whose run_date is blank is no input row", () => {
@@ -1957,36 +1987,36 @@ test("fit: a cell at exactly 0.75x the default's $ per merged PR is adopted", ()
   const next = fitDirect(cellInput([["slow-high", 10], ["smol-high", 7.5]]));
   assert.equal(next.estimates["*"]["smol-high"].usd_per_merged, 7.5);
   assert.equal(next.estimates["*"]["slow-high"].usd_per_merged, 10);
-  assert.equal(next.rows.cost["*"], "smol-high");
+  assert.equal(next.rows["*"], "smol-high");
 });
 
 test("fit: a cell just above 0.75x the default's $ per merged PR is not adopted", () => {
   const next = fitDirect(cellInput([["slow-high", 10], ["smol-high", 7.6]]));
   assert.equal(next.estimates["*"]["smol-high"].usd_per_merged, 7.6);
-  assert.equal(next.rows.cost["*"], "slow-high");
+  assert.equal(next.rows["*"], "slow-high");
 });
 
 test("fit: equally cheap candidates break the tie by cell name, whatever their order in `cells`", () => {
   // `cells` lists task-high before smol-high; the name order is the reverse.
   const next = fitDirect(cellInput([["slow-high", 10], ["task-high", 2], ["smol-high", 2]]));
-  assert.equal(next.rows.cost["*"], "smol-high");
+  assert.equal(next.rows["*"], "smol-high");
 });
 
 test("fit: the cheapest candidate is the one adopted, wherever it sits in `cells`", () => {
   const lastCheapest = fitDirect(cellInput([["slow-high", 10], ["task-high", 5], ["smol-high", 3]]));
-  assert.equal(lastCheapest.rows.cost["*"], "smol-high");
+  assert.equal(lastCheapest.rows["*"], "smol-high");
   const firstCheapest = fitDirect(cellInput([["slow-high", 10], ["task-high", 3], ["smol-high", 5]]));
-  assert.equal(firstCheapest.rows.cost["*"], "task-high");
+  assert.equal(firstCheapest.rows["*"], "task-high");
 });
 
 test("fit: a stratum with no default cell on record adopts nothing", () => {
   const next = fitDirect(cellInput([["smol-high", 2]]));
-  assert.deepEqual(next.rows.cost, { "*": "slow-high" });
+  assert.deepEqual(next.rows, { "*": "slow-high" });
 });
 
 test("fit: a stratum whose default cell is below n=20 adopts nothing", () => {
   const next = fitDirect(cellInput([["slow-high", 10, 19], ["smol-high", 2]]));
-  assert.deepEqual(next.rows.cost, { "*": "slow-high" });
+  assert.deepEqual(next.rows, { "*": "slow-high" });
 });
 
 test("fit: an unpriced default-cell Pull leaves the stratum below n=20, so it adopts nothing, even from a cell that cost nothing", () => {
@@ -1995,12 +2025,12 @@ test("fit: an unpriced default-cell Pull leaves the stratum below n=20, so it ad
   const next = fitDirect(input);
   assert.deepEqual([next.estimates["*"]["slow-high"].n, next.estimates["*"]["slow-high"].unpriced], [19, 1]);
   assert.equal(next.estimates["*"]["smol-high"].usd_per_merged, 0);
-  assert.deepEqual(next.rows.cost, { "*": "slow-high" });
+  assert.deepEqual(next.rows, { "*": "slow-high" });
 });
 
 test("fit: burn-in lasts until every starting Cell is at n>=20, even with an adoption in hand", () => {
   const next = fitDirect(cellInput([["slow-high", 10], ["smol-high", 2]]), { n: { ...startingAtN, "task-high": 19 } });
-  assert.equal(next.rows.cost["*"], "smol-high");
+  assert.equal(next.rows["*"], "smol-high");
   assert.equal(next.burn_in, true);
   assert.deepEqual(next.cells, STARTING);
 });
@@ -2060,7 +2090,7 @@ test("fit: the table's `cells` are the Baseline Cell's starting set whatever Cel
   const input = cellInput([["slow-high", 10], ["smol-high", 2], ["task-high", 10]]);
   const T = fitTable({ prior, ...direct(input), guard: guardOf({ n: startingAtN }) });
   assert.deepEqual([T.cells, T.burn_in], [STARTING, false], "a Cell the prior adds is judged in no row and holds no burn-in");
-  assert.deepEqual(Object.keys(T.reasons.cost["*"].cells).sort(), ["smol-high", "task-high"], "the `cost` record judges every Cell of the starting set but its base");
+  assert.deepEqual(Object.keys(T.reasons["*"].cells).sort(), ["smol-high", "task-high"], "the `cost` record judges every Cell of the starting set but its base");
   const again = fitTable({ prior: T, ...direct(input), guard: { ...T.guard, window_start: T.window_start } });
   assert.deepEqual(again, T);
 });
@@ -2098,14 +2128,14 @@ const TREE = twoLeaf({ "*": "slow-high", [ABOVE]: "slow-high", [BELOW]: "slow-hi
 test("fit: at the bar — 8 of 20 failed against slow-high's 5 of 20 is exactly 15 points, under the floor; 7 of 20 is adopted", () => {
   const at = (failed) => fitRows([{ cell: "slow-high", failed: 5 }, { cell: "task-high", failed, usd: 5 }]);
   const under = at(8);
-  assert.deepEqual(under.reasons.cost["*"].cells["task-high"], { verdict: "under-floor", under_floor: true, bar: 0.4, range: [-5, -5] });
-  assert.deepEqual([under.rows.cost["*"], under.reasons.cost["*"].reason], ["slow-high", "no-qualifier"]);
+  assert.deepEqual(under.reasons["*"].cells["task-high"], { verdict: "under-floor", under_floor: true, bar: 0.4, range: [-5, -5] });
+  assert.deepEqual([under.rows["*"], under.reasons["*"].reason], ["slow-high", "no-qualifier"]);
   const over = at(7);
-  assert.deepEqual(over.reasons.cost["*"].cells["task-high"], { verdict: "qualifies", under_floor: false, bar: 0.4, range: [-5, -5] });
-  assert.deepEqual([over.rows.cost["*"], over.reasons.cost["*"].reason], ["task-high", "sole-qualifier"]);
+  assert.deepEqual(over.reasons["*"].cells["task-high"], { verdict: "qualifies", under_floor: false, bar: 0.4, range: [-5, -5] });
+  assert.deepEqual([over.rows["*"], over.reasons["*"].reason], ["task-high", "sole-qualifier"]);
   // The floor is checked before the price: at $9 against $10 task-high is too dear as well, and reads under the floor.
   const both = fitRows([{ cell: "slow-high", failed: 5 }, { cell: "task-high", failed: 8, usd: 9 }]);
-  assert.deepEqual(both.reasons.cost["*"].cells["task-high"], { verdict: "under-floor", under_floor: true, bar: 0.4, range: [-1, -1] });
+  assert.deepEqual(both.reasons["*"].cells["task-high"], { verdict: "under-floor", under_floor: true, bar: 0.4, range: [-1, -1] });
 });
 
 test("fit: the floor is per row — a cell under it in the group below the cut alone is refused there, which keeps a slow-high row of its own while the group above and `*` adopt the cell", () => {
@@ -2113,8 +2143,8 @@ test("fit: the floor is per row — a cell under it in the group below the cut a
     { cell: "slow-high" }, { cell: "task-high", failed: 3, usd: 5 },
     { cell: "slow-high", heavy: true }, { cell: "task-high", heavy: true, usd: 5 },
   ], {}, TREE);
-  assert.deepEqual(next.rows.cost, { "*": "task-high", [BELOW]: "slow-high", [ABOVE]: "task-high" });
-  assert.deepEqual(Object.fromEntries(Object.entries(next.reasons.cost).map(([s, r]) => [s, [r.cell, r.reason, r.cells["task-high"].verdict]])), {
+  assert.deepEqual(next.rows, { "*": "task-high", [BELOW]: "slow-high", [ABOVE]: "task-high" });
+  assert.deepEqual(Object.fromEntries(Object.entries(next.reasons).map(([s, r]) => [s, [r.cell, r.reason, r.cells["task-high"].verdict]])), {
     "*": ["task-high", "sole-qualifier", "qualifies"],
     [BELOW]: ["slow-high", "no-qualifier", "under-floor"],
     [ABOVE]: ["task-high", "sole-qualifier", "qualifies"],
@@ -2125,12 +2155,12 @@ test("fit: a node with no untripped candidate at 20 merged PRs is unjudged and h
   const heavy = [{ cell: "slow-high", heavy: true }, { cell: "task-high", heavy: true, usd: 5 }];
   const few = fitRows([{ cell: "slow-high" }, { cell: "task-high", merged: 19, hollow: 1, usd: 5 }, ...heavy], {}, TREE);
   assert.deepEqual(few.estimates[BELOW]["task-high"].n, 20, "20 counted Pulls, 19 of them merged");
-  assert.deepEqual(few.rows.cost, { "*": "task-high", [ABOVE]: "task-high", [BELOW]: "task-high" }, "below the cut, the root's row");
-  assert.deepEqual(few.reasons.cost[BELOW], { cell: "task-high", reason: "unjudged", cells: { "task-high": tooFew, "smol-high": tooFew }, pairs: [] });
+  assert.deepEqual(few.rows, { "*": "task-high", [ABOVE]: "task-high", [BELOW]: "task-high" }, "below the cut, the root's row");
+  assert.deepEqual(few.reasons[BELOW], { cell: "task-high", reason: "unjudged", cells: { "task-high": tooFew, "smol-high": tooFew }, pairs: [] });
   const tripped = fitRows([{ cell: "slow-high" }, { cell: "task-high", usd: 5 }, ...heavy], { tripped: ["task-high"] }, TREE);
-  assert.deepEqual(tripped.rows.cost, { "*": "slow-high", [ABOVE]: "slow-high", [BELOW]: "slow-high" });
-  assert.deepEqual(tripped.reasons.cost[BELOW].cells["task-high"], { ...tooFew, verdict: "tripped" });
-  assert.equal(tripped.reasons.cost["*"].reason, "unjudged");
+  assert.deepEqual(tripped.rows, { "*": "slow-high", [ABOVE]: "slow-high", [BELOW]: "slow-high" });
+  assert.deepEqual(tripped.reasons[BELOW].cells["task-high"], { ...tooFew, verdict: "tripped" });
+  assert.equal(tripped.reasons["*"].reason, "unjudged");
 });
 
 test("fit: MIN_N counts merged PRs — slow-high with 20 counted Pulls but 19 merged leaves its node unjudged; at 20 merged it is judged", () => {
@@ -2140,29 +2170,30 @@ test("fit: MIN_N counts merged PRs — slow-high with 20 counted Pulls but 19 me
   ];
   const short = fitRows(spec({ merged: 19, hollow: 1 }), {}, TREE);
   assert.deepEqual([short.estimates[BELOW]["slow-high"].n, short.estimates[BELOW]["slow-high"].merged], [20, 19]);
-  assert.deepEqual(short.reasons.cost[BELOW], { cell: "task-high", reason: "unjudged", cells: {}, pairs: [] }, "no row of its own: the root's");
+  assert.deepEqual(short.reasons[BELOW], { cell: "task-high", reason: "unjudged", cells: {}, pairs: [] }, "no row of its own: the root's");
   const judged = fitRows(spec({ merged: 20, hollow: 1 }), {}, TREE);
-  assert.deepEqual([judged.rows.cost[BELOW], judged.reasons.cost[BELOW].reason], ["task-high", "sole-qualifier"]);
+  assert.deepEqual([judged.rows[BELOW], judged.reasons[BELOW].reason], ["task-high", "sole-qualifier"]);
 });
 
 test("fit: a Cell the starting table lacks is judged and can hold a row — slow-medium at MIN_N merged PRs and reliably cheaper is adopted, at one fewer it is too-few and the row stays", () => {
   const at = (merged, guard = {}) => fitRows([{ cell: "slow-high" }, { cell: "slow-medium", merged, usd: 5, work: 30 }], guard);
   const adopted = at(20);
   assert.deepEqual(adopted.cells, [...STARTING, "slow-medium"]);
-  assert.deepEqual([adopted.reasons.cost["*"].cells["slow-medium"].verdict, adopted.reasons.cost["*"].reason], ["qualifies", "sole-qualifier"]);
-  assert.deepEqual([adopted.rows.cost["*"], adopted.rows.speed["*"]], ["slow-medium", "slow-medium"]);
+  assert.deepEqual([adopted.reasons["*"].cells["slow-medium"].verdict, adopted.reasons["*"].reason], ["qualifies", "sole-qualifier"]);
+  assert.equal(adopted.rows["*"], "slow-medium");
   assert.equal(validateTable(adopted), adopted);
   const short = at(19);
   assert.deepEqual(short.cells, [...STARTING, "slow-medium"], "judged all the same");
-  assert.equal(short.reasons.cost["*"].cells["slow-medium"].verdict, "too-few");
-  assert.deepEqual([short.rows.cost["*"], short.rows.speed["*"]], ["slow-high", "slow-high"]);
+  assert.equal(short.reasons["*"].cells["slow-medium"].verdict, "too-few");
+  assert.equal(short.rows["*"], "slow-high");
   const tripped = at(20, { tripped: [trip("slow-medium", "usd", "minutes")] });
-  assert.equal(tripped.reasons.cost["*"].cells["slow-medium"].verdict, "tripped");
-  assert.deepEqual([tripped.rows.cost["*"], tripped.rows.speed["*"]], ["slow-high", "slow-high"]);
-  // `speed` judges it too: the same price, a third of the time.
+  assert.equal(tripped.reasons["*"].cells["slow-medium"].verdict, "tripped");
+  assert.equal(tripped.rows["*"], "slow-high");
+  // Work time gates nothing: a Cell at the same price in a third of the time is no cheaper, so it is not adopted.
   const faster = fitRows([{ cell: "slow-high", work: 100 }, { cell: "slow-medium", work: 30 }]);
-  assert.equal(faster.reasons.cost["*"].cells["slow-medium"].verdict, "too-dear");
-  assert.deepEqual([faster.rows.cost["*"], faster.rows.speed["*"]], ["slow-high", "slow-medium"]);
+  assert.equal(faster.reasons["*"].cells["slow-medium"].verdict, "too-dear");
+  assert.equal(faster.rows["*"], "slow-high");
+  assert.equal(faster.estimates["*"]["slow-medium"].minutes_per_merged, 0.5, "the minutes are still reported");
 });
 
 test("fit: a Cell exploration drew that the starting table lacks is in the table's `cells` after the starting set, by name, and in the reasons, and is dropped once the records hold none of its counted Pulls", () => {
@@ -2170,8 +2201,8 @@ test("fit: a Cell exploration drew that the starting table lacks is in the table
   const spec = [{ cell: "slow-high" }, { cell: "task-max", merged: 3 }, { cell: "slow-medium", merged: 3, usd: 5 }, { cell: "smol-xhigh", merged: 2, usd: "" }];
   const drawn = fitRows(spec);
   assert.deepEqual(drawn.cells, [...STARTING, "slow-medium", "task-max"], "a Cell none of whose Pulls is counted (here unpriced) is not judged");
-  assert.deepEqual(Object.keys(drawn.reasons.cost["*"].cells).sort(), ["slow-medium", "smol-high", "task-high", "task-max"]);
-  assert.equal(drawn.reasons.cost["*"].cells["task-max"].verdict, "too-few");
+  assert.deepEqual(Object.keys(drawn.reasons["*"].cells).sort(), ["slow-medium", "smol-high", "task-high", "task-max"]);
+  assert.equal(drawn.reasons["*"].cells["task-max"].verdict, "too-few");
   assert.equal(drawn.estimates["*"]["task-max"].n, 3);
   assert.equal(validateTable(drawn), drawn);
   const gone = fitRows(spec.slice(0, 1), {}, drawn);
@@ -2181,18 +2212,18 @@ test("fit: a Cell exploration drew that the starting table lacks is in the table
 test("fit: a candidate at or under 0.75x whose range spans zero, or whose upper end reads 0 or −0, is not adopted — the row is slow-high", () => {
   for (const [usd, range] of [[[0, 14], null], [[1, 13], [-5.4, 0]], [[0, 13.33], [-6, 0]]]) {
     const next = fitRows([{ cell: "slow-high" }, { cell: "task-high", usd }]);
-    const c = next.reasons.cost["*"].cells["task-high"];
+    const c = next.reasons["*"].cells["task-high"];
     assert.ok(next.estimates["*"]["task-high"].usd_per_merged <= 7.5, `${usd} is at or under the ratio`);
     assert.equal(c.verdict, "not-reliably-cheaper", `${usd}: ${c.range}`);
     if (range === null) assert.ok(c.range[0] < 0 && c.range[1] > 0, `${usd} spans zero: ${c.range}`);
     else assert.ok(Object.is(c.range[1], 0) && c.range[0] === range[0], `${usd} ends at 0: ${c.range}`);
-    assert.deepEqual(next.rows.cost, { "*": "slow-high" });
-    assert.equal(next.reasons.cost["*"].reason, "no-qualifier");
+    assert.deepEqual(next.rows, { "*": "slow-high" });
+    assert.equal(next.reasons["*"].reason, "no-qualifier");
   }
 });
 
 test("fit: two qualifiers — the reliably cheaper wins whatever the fail rates; else the lower fail rate, then the lower $, then the name", () => {
-  const two = (task, smol) => fitRows([{ cell: "slow-high" }, { cell: "task-high", ...task }, { cell: "smol-high", ...smol }]).reasons.cost["*"];
+  const two = (task, smol) => fitRows([{ cell: "slow-high" }, { cell: "task-high", ...task }, { cell: "smol-high", ...smol }]).reasons["*"];
   const reliably = two({ usd: 4, failed: 2 }, { usd: 6 });
   assert.deepEqual([reliably.cell, reliably.reason], ["task-high", "reliably-cheaper"]);
   assert.deepEqual(reliably.pairs, [{ cheaper: "task-high", other: "smol-high", range: [-2, -2] }]);
@@ -2211,7 +2242,7 @@ test("fit: two qualifiers — the reliably cheaper wins whatever the fail rates;
 test("fit: two qualifiers — a cell another qualifier is reliably cheaper than never wins, whatever its fail rate", () => {
   const r = fitRows([
     { cell: "slow-high" }, { cell: "smol-high", usd: 3, failed: 2 }, { cell: "task-high", usd: 6 },
-  ]).reasons.cost["*"];
+  ]).reasons["*"];
   assert.deepEqual(Object.values(r.cells).map((c) => c.verdict), ["qualifies", "qualifies"]);
   assert.equal(r.pairs.length, 1);
   assert.deepEqual(r.pairs[0], { cheaper: "smol-high", other: "task-high", range: [-3, -3] });
@@ -2220,15 +2251,15 @@ test("fit: two qualifiers — a cell another qualifier is reliably cheaper than 
 
 test("fit: a prior table that records a cell under the floor has no effect on a fit whose figures put the cell above it", () => {
   const refused = { cell: "slow-high", reason: "no-qualifier", cells: { "task-high": { verdict: "under-floor", under_floor: true, bar: 0.15, range: [-5, -5] } }, pairs: [] };
-  const prior = twoLeaf({ "*": "slow-high", [ABOVE]: "slow-high", [BELOW]: "slow-high" }, undefined, { reasons: both({ "*": refused, [ABOVE]: refused, [BELOW]: refused }) });
+  const prior = twoLeaf({ "*": "slow-high", [ABOVE]: "slow-high", [BELOW]: "slow-high" }, { reasons: { "*": refused, [ABOVE]: refused, [BELOW]: refused } });
   const next = fitRows([{ cell: "slow-high" }, { cell: "task-high", usd: 5 }], {}, prior);
-  assert.deepEqual(next.rows.cost, { "*": "task-high", [ABOVE]: "task-high", [BELOW]: "task-high" });
-  assert.equal(next.reasons.cost[BELOW].cells["task-high"].under_floor, false);
+  assert.deepEqual(next.rows, { "*": "task-high", [ABOVE]: "task-high", [BELOW]: "task-high" });
+  assert.equal(next.reasons[BELOW].cells["task-high"].under_floor, false);
 });
 
 test("route: an exploration Pull in a group the floor refused a cell can still draw it; a tripped cell is never drawn", () => {
   const refused = { cell: "slow-high", reason: "no-qualifier", cells: { "slow-medium": { verdict: "under-floor", under_floor: true, bar: 0.4, range: [-5, -5] } }, pairs: [] };
-  const table = twoLeaf({ "*": "task-high", [ABOVE]: "task-high", [BELOW]: "slow-high" }, undefined, { reasons: both({ "*": { ...refused, cell: "task-high", reason: "sole-qualifier" }, [ABOVE]: UNJUDGED, [BELOW]: refused }) });
+  const table = twoLeaf({ "*": "task-high", [ABOVE]: "task-high", [BELOW]: "slow-high" }, { reasons: { "*": { ...refused, cell: "task-high", reason: "sole-qualifier" }, [ABOVE]: UNJUDGED, [BELOW]: refused } });
   const drawn = (guard) => new Set(Array.from({ length: 40 }, (_, i) => /CELL=(\S+)/.exec(routeIn({ arm: "A", ticket: i + 1, implRow: 5, table, guard }).line)[1]));
   assert.ok(drawn(readGuard(guardFile())).has("slow-medium"), "the floor never takes a cell out of the draw");
   const tripped = drawn(readGuard(guardFile({ tripped: ["slow-medium"] })));
@@ -2238,91 +2269,49 @@ test("route: an exploration Pull in a group the floor refused a cell can still d
 
 test("fit: a range that ends at −0 is written as +0", () => {
   const next = fitRows([{ cell: "slow-high" }, { cell: "task-high", usd: [0, 13.33] }]);
-  assert.deepEqual(next.reasons.cost["*"].cells["task-high"].range, [-6, 0]);
+  assert.deepEqual(next.reasons["*"].cells["task-high"].range, [-6, 0]);
 });
 
 // ---------------------------------------------------------------------------
-// the objective: a `speed` row set beside the `cost` one
+// one row set, judged on $ per merged PR
 // ---------------------------------------------------------------------------
 
-// Work time is in seconds per implementer: 100 s a Pull is 1.67 minutes per merged PR, 70 s is 0.7 of it.
-test("fit: where task-high is the cost row's cell and slow-high takes 0.7 of its minutes, reliably, the speed row is slow-high and the cost row stays task-high", () => {
-  const next = fitRows([{ cell: "slow-high", usd: 10, work: 70 }, { cell: "task-high", usd: 5, work: 100 }], {}, TREE);
-  assert.equal(next.rows.cost["*"], "task-high");
-  assert.equal(next.rows.speed["*"], "slow-high");
-  assert.deepEqual(next.reasons.speed["*"].cells["slow-high"], { verdict: "qualifies", under_floor: false, bar: 0.15, range: [-0.5, -0.5] });
-  assert.deepEqual([next.reasons.speed["*"].cell, next.reasons.speed["*"].reason], ["slow-high", "sole-qualifier"]);
-  assert.deepEqual(next.reasons.speed["*"].cells["smol-high"], tooFew, "a candidate is every other cell of `cells`");
-  assert.deepEqual([next.rows.cost[BELOW], next.rows.speed[BELOW]], ["task-high", "slow-high"], "each node with a cost row of its own is judged");
+test("fit: Work time gates no row — a Cell reliably faster at the same price is not adopted, and its minutes per merged PR are still reported", () => {
+  const next = fitRows([{ cell: "slow-high", usd: 10, work: 100 }, { cell: "task-high", usd: 10, work: 30 }]);
+  assert.equal(next.rows["*"], "slow-high");
+  assert.equal(next.reasons["*"].cells["task-high"].verdict, "too-dear");
+  assert.deepEqual([next.estimates["*"]["slow-high"].minutes_per_merged, next.estimates["*"]["task-high"].minutes_per_merged], [1.6667, 0.5]);
+  assert.deepEqual(Object.keys(next.rows), ["*"], "one set: no row is keyed by anything but a group");
+  assert.deepEqual(Object.keys(next.reasons), ["*"]);
 });
 
-test("fit: a speed row holds the cost row's cell when no candidate qualifies — 0.8 of its minutes, a range across zero, or under the floor", () => {
-  // smol-high is too dear to move the cost row in each case, so task-high is the base.
-  const base = [{ cell: "slow-high", usd: 10, work: 100, failed: 5 }, { cell: "task-high", usd: 5, work: 100, failed: 5 }];
-  const holds = (smol, verdict) => {
-    const next = fitRows([...base, { cell: "smol-high", usd: 9, failed: 5, ...smol }]);
-    assert.equal(next.rows.cost["*"], "task-high");
-    assert.equal(next.rows.speed["*"], "task-high", verdict);
-    assert.equal(next.reasons.speed["*"].reason, "no-qualifier", verdict);
-    const c = next.reasons.speed["*"].cells["smol-high"];
-    assert.equal(c.verdict, verdict);
-    return c;
-  };
-  assert.ok(holds({ work: 80 }, "too-slow").range[1] < 0, "its range lies wholly below zero, and 0.8 still does not qualify");
-  const crossing = holds({ work: [0, 0, 0, 280] }, "not-reliably-faster");
-  assert.ok(crossing.range[0] < 0 && crossing.range[1] > 0, `0.7 of the base's minutes, a range across zero: ${crossing.range}`);
-  const under = holds({ work: 70, failed: 8 }, "under-floor");
-  assert.deepEqual([under.under_floor, under.bar], [true, 0.4], "the floor is slow-high's, not the base's");
-  assert.equal(holds({ work: 100 }, "too-slow").range[1], 0, "the same minutes are no faster");
-});
-
-test("fit: between two speed qualifiers with no reliable difference the lower fail rate wins, then fewer minutes, then the name", () => {
-  // slow-high is the cost row's cell in every case: neither candidate is cheaper.
-  const pick = (task, smol) => fitRows([{ cell: "slow-high", work: 100 }, { cell: "task-high", ...task }, { cell: "smol-high", ...smol }]).reasons.speed["*"];
-  const fails = pick({ work: [40, 60], failed: 2 }, { work: [40, 60], failed: 1 });
-  assert.deepEqual([fails.cell, fails.reason], ["smol-high", "lower-fail-rate"]);
-  assert.ok(fails.pairs.every((p) => p.range[1] >= 0), "no qualifier is reliably faster than the other");
-  const minutes = pick({ work: [40, 60] }, { work: [44, 60] });
-  assert.deepEqual([minutes.cell, minutes.reason], ["task-high", "fewer-minutes"]);
-  assert.deepEqual(minutes.pairs.map((p) => [p.faster, p.other]), [["task-high", "smol-high"]]);
-  const name = pick({ work: 50 }, { work: 50 });
-  assert.deepEqual([name.cell, name.reason], ["smol-high", "name"]);
-  const reliably = pick({ work: 30 }, { work: 50 });
-  assert.deepEqual([reliably.cell, reliably.reason], ["task-high", "reliably-faster"]);
-});
-
-test("fit: a node no Pull went through holds its parent's cost and speed rows, each Objective's own, and an unjudged record naming the cell it holds", () => {
-  const next = fitRows([{ cell: "slow-high", usd: 10, work: 70 }, { cell: "task-high", usd: 5, work: 100 }], {}, TREE);
-  assert.deepEqual([next.rows.cost["*"], next.rows.speed["*"]], ["task-high", "slow-high"], "the root's rows differ between Objectives");
+test("fit: a node no Pull went through holds its parent's row and an unjudged record naming the cell it holds", () => {
+  const next = fitRows([{ cell: "slow-high", usd: 10 }, { cell: "task-high", usd: 5 }], {}, TREE);
+  assert.equal(next.rows["*"], "task-high");
   assert.equal(ABOVE in next.estimates, false, "no Pull went through it: it has no estimates");
-  assert.deepEqual([next.rows.cost[ABOVE], next.rows.speed[ABOVE]], ["task-high", "slow-high"]);
-  assert.deepEqual(next.reasons.cost[ABOVE], { cell: "task-high", reason: "unjudged", cells: {}, pairs: [] });
-  assert.deepEqual(next.reasons.speed[ABOVE], { cell: "slow-high", reason: "unjudged", cells: {}, pairs: [] });
+  assert.equal(next.rows[ABOVE], "task-high");
+  assert.deepEqual(next.reasons[ABOVE], { cell: "task-high", reason: "unjudged", cells: {}, pairs: [] });
   assert.equal(validateTable(next), next, "the table the fit writes is a valid tree");
 });
 
-test("fit: with every starting Cell at MIN_N, burn-in is over whether the speed `*` row has left slow-high or no row has, and the fit adds no Cell", () => {
-  const input = rowInput([{ cell: "slow-high", work: 100 }, { cell: "task-high", work: 30 }, { cell: "smol-high", work: 100 }]);
+test("fit: with every starting Cell at MIN_N, burn-in is over whether the `*` row has left slow-high or no row has, and the fit adds no Cell", () => {
+  const input = rowInput([{ cell: "slow-high", usd: 10 }, { cell: "task-high", usd: 5 }, { cell: "smol-high", usd: 10 }]);
   const next = fitTable({ prior: baseTable({ burn_in: true }), ...direct(input), guard: atN });
-  assert.deepEqual([next.rows.cost["*"], next.rows.speed["*"]], ["slow-high", "task-high"]);
+  assert.equal(next.rows["*"], "task-high");
   assert.deepEqual([next.burn_in, next.cells], [false, STARTING]);
   const neither = fitTable({ prior: baseTable({ burn_in: true }), ...direct(rowInput([{ cell: "slow-high" }, { cell: "task-high" }, { cell: "smol-high" }])), guard: atN });
-  assert.deepEqual([neither.rows.cost["*"], neither.rows.speed["*"], neither.burn_in, neither.cells], ["slow-high", "slow-high", false, STARTING]);
+  assert.deepEqual([neither.rows["*"], neither.burn_in, neither.cells], ["slow-high", false, STARTING]);
 });
 
-test("route: a speed run routes by the speed rows and a cost run by the cost rows; the exploration draw is the same under both", () => {
-  const table = baseTable({ rows: both({ "*": "task-high" }, { "*": "smol-high" }) });
-  assert.equal(routeIn({ arm: "A", table, objective: "cost" }).line, "POLICY=task-high CELL=task-high DRAW=- BY=- STRATUM=* BRIEF=31 CRITERIA=2 PARENT=- SIZED=- OBJECTIVE=cost TRIPPED=- UNRUNNABLE=smol-max REASON=ok");
-  const speed = routeIn({ arm: "A", table, objective: "speed" });
-  assert.equal(speed.line, "POLICY=smol-high CELL=smol-high DRAW=- BY=- STRATUM=* BRIEF=31 CRITERIA=2 PARENT=- SIZED=- OBJECTIVE=speed TRIPPED=- UNRUNNABLE=smol-max REASON=ok");
-  assert.equal(speed.row.objective, "speed");
-  const draws = (objective, over = {}) => Array.from({ length: 30 }, (_, i) => {
-    const { line } = routeIn({ arm: "A", ticket: i + 1, implRow: 5, table: { ...table, ...over }, objective });
+test("route: the row set routes every Pull, and the exploration draw is centred on the row's Cell", () => {
+  const table = baseTable({ rows: { "*": "task-high" } });
+  assert.equal(routeIn({ arm: "A", table }).line, "POLICY=task-high CELL=task-high DRAW=- BY=- STRATUM=* BRIEF=31 CRITERIA=2 PARENT=- SIZED=- TRIPPED=- UNRUNNABLE=smol-max REASON=ok");
+  const draws = (over = {}) => Array.from({ length: 30 }, (_, i) => {
+    const { line } = routeIn({ arm: "A", ticket: i + 1, implRow: 5, table: { ...table, ...over } });
     return /CELL=\S+ DRAW=\S+/.exec(line)[0];
   });
-  assert.deepEqual(draws("speed"), draws("cost"));
-  assert.ok(draws("cost").every((d) => !d.startsWith("CELL=task-high")), "the draw leaves out the cost row's cell");
-  assert.deepEqual(draws("speed", { burn_in: true }), draws("cost", { burn_in: true }));
+  assert.ok(draws().every((d) => !d.startsWith("CELL=task-high")), "the draw leaves out the row's cell");
+  assert.ok(draws({ burn_in: true }).some((d) => d.startsWith("CELL=task-high")), "burn-in draws the starting Cells, the row's included");
 });
 
 // Tickets that differ in everything a split could read, and one whose issue was never read.
@@ -2331,37 +2320,28 @@ const TICKETS = {
   "a Slice": issue({ body: "Spec: #3177\n\nthe design is there" }), "no kind label": issue({ labels: [] }), "an unread issue": null,
 };
 
-test("route: a one-node tree routes every ticket as its `*` row does, under both Objectives — an unread issue and blank metrics included", () => {
-  const table = baseTable({ rows: both({ "*": "task-high" }, { "*": "smol-high" }) });
+test("route: a one-node tree routes every ticket as its `*` row does — an unread issue and blank metrics included", () => {
+  const table = baseTable({ rows: { "*": "task-high" } });
   for (const [what, issueJson] of Object.entries(TICKETS)) {
-    for (const [objective, cell] of [["cost", "task-high"], ["speed", "smol-high"]]) {
-      const { line, row } = routeIn({ arm: "A", table, objective, issue: issueJson });
-      const r = parseRouting(line);
-      assert.deepEqual([r.stratum, r.policy, r.cell, r.reason], ["*", cell, cell, issueJson === null ? "no-issue-json" : "ok"], `${what} · ${objective}`);
-      assert.equal(row.policy_cell, cell, `${what} · ${objective}: the features row names the Cell`);
-      assert.equal(rowDispatch({ table, guard: readGuard(guardFile()), objective, stratum: "*" }).policy, cell, `${what} · ${objective}: rowDispatch agrees`);
-    }
+    const { line, row } = routeIn({ arm: "A", table, issue: issueJson });
+    const r = parseRouting(line);
+    assert.deepEqual([r.stratum, r.policy, r.cell, r.reason], ["*", "task-high", "task-high", issueJson === null ? "no-issue-json" : "ok"], what);
+    assert.equal(row.policy_cell, "task-high", `${what}: the features row names the Cell`);
+    assert.equal(rowDispatch({ table, guard: readGuard(guardFile()), stratum: "*" }).policy, "task-high", `${what}: rowDispatch agrees`);
   }
 });
 
-test("route: a two-leaf tree routes each side by its own row under both Objectives, and the line names the group by its rule path", () => {
-  const table = twoLeaf(
-    { "*": "slow-high", [ABOVE]: "task-high", [BELOW]: "smol-high" },
-    { "*": "slow-high", [ABOVE]: "smol-high", [BELOW]: "task-high" },
-  );
-  const cases = [
-    ["cost", CUT + 1, ABOVE, "task-high"], ["cost", CUT, BELOW, "smol-high"], ["cost", 0, BELOW, "smol-high"],
-    ["speed", CUT + 1, ABOVE, "smol-high"], ["speed", CUT, BELOW, "task-high"], ["speed", 9000, ABOVE, "smol-high"],
-  ];
-  for (const [objective, chars, stratum, cell] of cases) {
-    assert.equal(routeIn({ arm: "A", table, objective, issue: issueOf(chars) }).line,
-      `POLICY=${cell} CELL=${cell} DRAW=- BY=- STRATUM=${stratum} BRIEF=${chars} CRITERIA=0 PARENT=- SIZED=- OBJECTIVE=${objective} TRIPPED=- UNRUNNABLE=smol-max REASON=ok`, `${objective} ${chars}`);
+test("route: a two-leaf tree routes each side by its own row, and the line names the group by its rule path", () => {
+  const table = twoLeaf({ "*": "slow-high", [ABOVE]: "task-high", [BELOW]: "smol-high" });
+  for (const [chars, stratum, cell] of [[CUT + 1, ABOVE, "task-high"], [CUT, BELOW, "smol-high"], [0, BELOW, "smol-high"], [9000, ABOVE, "task-high"]]) {
+    assert.equal(routeIn({ arm: "A", table, issue: issueOf(chars) }).line,
+      `POLICY=${cell} CELL=${cell} DRAW=- BY=- STRATUM=${stratum} BRIEF=${chars} CRITERIA=0 PARENT=- SIZED=- TRIPPED=- UNRUNNABLE=smol-max REASON=ok`, `${chars}`);
   }
 });
 
 test("route: a ticket missing the input a split reads follows the node's own row — an unread issue at the root, a blank column at the split's node", () => {
   const unread = routeIn({ arm: "A", table: twoLeaf({ "*": "slow-high", [ABOVE]: "task-high", [BELOW]: "smol-high" }), issue: null });
-  assert.equal(unread.line, "POLICY=slow-high CELL=slow-high DRAW=- BY=- STRATUM=* BRIEF=- CRITERIA=- PARENT=- SIZED=- OBJECTIVE=cost TRIPPED=- UNRUNNABLE=smol-max REASON=no-issue-json");
+  assert.equal(unread.line, "POLICY=slow-high CELL=slow-high DRAW=- BY=- STRATUM=* BRIEF=- CRITERIA=- PARENT=- SIZED=- TRIPPED=- UNRUNNABLE=smol-max REASON=no-issue-json");
   // A blank column on an issue that was read: its created date is no date, so the split on age_days cannot place it.
   const age = treeOf({ "*": { input: "age_days", cut: 3 } }, { "*": "slow-high", "age_days>3": "task-high", "age_days<=3": "smol-high" });
   const dated = parseRouting(routeIn({ arm: "A", table: age, issue: issue() }).line);
@@ -2388,56 +2368,81 @@ test("route: the CLI prints the rule path of a two-leaf table's group, a line th
   }
 });
 
-test("route: on arm B the exploration draw is the same under both, even when arm B is live for one set only, and a sizing label moves it nowhere", () => {
-  const table = twoLeaf({ "*": "slow-high", [ABOVE]: "task-high", [BELOW]: "slow-high" }, { "*": "slow-high", [ABOVE]: "slow-high", [BELOW]: "slow-high" }, { classifier: { b: "haiku", tau: null } });
-  assert.equal(bArmLive(table, "cost"), true);
-  assert.equal(bArmLive(table, "speed"), false);
-  const draws = (objective, sizing) => Array.from({ length: 30 }, (_, i) => {
-    const { line } = routeIn({ arm: "B", ticket: i + 1, implRow: 5, table, objective, sizing });
+test("route: on arm B the exploration draw is the same whether arm B is live or not, and a sizing label moves it nowhere", () => {
+  const classifier = { b: "haiku", tau: null };
+  const live = twoLeaf({ "*": "slow-high", [ABOVE]: "task-high", [BELOW]: "slow-high" }, { classifier });
+  const dead = twoLeaf({ "*": "slow-high", [ABOVE]: "slow-high", [BELOW]: "slow-high" }, { classifier });
+  assert.equal(bArmLive(live), true);
+  assert.equal(bArmLive(dead), false);
+  const draws = (table, sizing) => Array.from({ length: 30 }, (_, i) => {
+    const { line } = routeIn({ arm: "B", ticket: i + 1, implRow: 5, table, sizing });
     return /CELL=\S+ DRAW=\S+/.exec(line)[0];
   });
   for (const sizing of [haikuSizing, null]) {
-    const cost = draws("cost", sizing);
-    assert.ok(cost.every((d) => /DRAW=\d+\/\d+$/.test(d)), "every Pull draws");
-    assert.deepEqual(draws("speed", sizing), cost, `sizing ${sizing === null ? "missing" : "heavy"}`);
+    const drawn = draws(live, sizing);
+    assert.ok(drawn.every((d) => /DRAW=\d+\/\d+$/.test(d)), "every Pull draws");
+    assert.deepEqual(draws(dead, sizing), drawn, `sizing ${sizing === null ? "missing" : "heavy"}`);
   }
-  assert.deepEqual(draws("cost", haikuSizing), draws("cost", null), "the label moves no draw");
-  assert.ok(draws("cost", haikuSizing).every((d) => !d.startsWith("CELL=slow-high")), "the draw leaves out the cost row's cell for the group, which is slow-high below the cut");
+  assert.deepEqual(draws(live, haikuSizing), draws(live, null), "the label moves no draw");
+  assert.ok(draws(live, haikuSizing).every((d) => !d.startsWith("CELL=slow-high")), "the draw leaves out the row's cell for the group, which is slow-high below the cut");
 });
 
-test("route: arm B reads the run's own row set — not live when that set is all slow-high, whatever the other set holds", () => {
-  const table = twoLeaf({ "*": "slow-high", [ABOVE]: "slow-high", [BELOW]: "slow-high" }, { "*": "slow-high", [ABOVE]: "task-high", [BELOW]: "slow-high" }, { classifier: { b: "haiku", tau: null } });
-  assert.equal(bArmLive(table, "cost"), false);
-  assert.equal(bArmLive(table, "speed"), true);
-  assert.equal(routeIn({ table, objective: "cost", sizing: haikuSizing }).row.sizing_src, "rule");
-  assert.equal(routeIn({ table, objective: "speed", sizing: haikuSizing, issue: issueOf(5000) }).line,
-    `POLICY=task-high CELL=task-high DRAW=- BY=- STRATUM=${ABOVE} BRIEF=5000 CRITERIA=0 PARENT=- SIZED=heavy OBJECTIVE=speed TRIPPED=- UNRUNNABLE=smol-max REASON=ok`);
+test("route: arm B is live only while some row is not the Baseline Cell", () => {
+  const classifier = { b: "haiku", tau: null };
+  const dead = twoLeaf({ "*": "slow-high", [ABOVE]: "slow-high", [BELOW]: "slow-high" }, { classifier });
+  const live = twoLeaf({ "*": "slow-high", [ABOVE]: "task-high", [BELOW]: "slow-high" }, { classifier });
+  assert.equal(bArmLive(dead), false);
+  assert.equal(bArmLive(live), true);
+  assert.equal(bArmLive(live, "task-high"), true, "a row at another Cell than the Baseline Cell is live whichever Cell that is");
+  assert.equal(bArmLive(twoLeaf({ "*": "task-high", [ABOVE]: "task-high", [BELOW]: "task-high" }, { classifier }), "task-high"), false);
+  assert.equal(routeIn({ table: dead, sizing: haikuSizing }).row.sizing_src, "rule");
+  assert.equal(routeIn({ table: live, sizing: haikuSizing, issue: issueOf(5000) }).line,
+    `POLICY=task-high CELL=task-high DRAW=- BY=- STRATUM=${ABOVE} BRIEF=5000 CRITERIA=0 PARENT=- SIZED=heavy TRIPPED=- UNRUNNABLE=smol-max REASON=ok`);
 });
 
-test("route: the features row and the line carry the objective, and a features file written before the column reads it blank", (t) => {
+test("route: --objective takes any word: the notice is on stderr once, and the line, the exit and the features row are what they are without it", (t) => {
+  const NOTICE = "the Objective is retired; every run minimises Spend per merged PR";
+  const plain = routeCli(world(t));
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.equal(plain.stderr.includes(NOTICE), false);
+  for (const objective of ["speed", "cost", "fast"]) {
+    const p = world(t);
+    const r = routeCli(p, { objective });
+    assert.equal(r.status, 0, `${objective}: ${r.stderr}`);
+    assert.equal(r.stdout, plain.stdout, objective);
+    assert.equal(r.stderr.split("\n").filter((l) => l.includes(NOTICE)).length, 1, `${objective}: ${r.stderr}`);
+    assert.equal(parseRouting(r.stdout.trim()) !== null, true, "the line is one the ledger's grammar reads");
+    assert.equal(parseFeatures(readFileSync(p.pending, "utf8")).length, 1, `${objective}: the Pull is recorded`);
+  }
+});
+
+test("route: no row carries an objective — a new features file has no such column, and a line with OBJECTIVE= is no line `route` prints", (t) => {
   const p = world(t);
   const r = routeCli(p, { objective: "speed" });
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(parseLine(r.stdout).OBJECTIVE, "speed");
-  assert.equal(parseFeatures(readFileSync(p.pending, "utf8"))[0].objective, "speed");
-  const older = COLUMNS.filter((c) => c !== "objective");
-  const [row] = parseFeatures(`${older.join("\t")}\n${formatFeatureRow({ ticket: "7", chosen_cell: "slow-high" }).split("\t").slice(0, -1).join("\t")}\n`);
-  assert.deepEqual([row.ticket, row.objective], ["7", ""]);
+  assert.doesNotMatch(r.stdout, /OBJECTIVE/);
+  const [header, rowLine] = readFileSync(p.pending, "utf8").split("\n");
+  assert.equal(header.split("\t").includes("objective"), false);
+  assert.equal(rowLine.split("\t").length, header.split("\t").length);
+  assert.equal("objective" in route({ session: SESSION, ticket: 1, arm: "A", implRow: 3, issue: issue(), guard: readGuard(guardFile()), table: baseTable() }).row, false);
 });
 
-test("route: --objective names cost or speed, else exit 2 and nothing is recorded", (t) => {
+test("route: a pending file an older plugin began, whose header carries `objective`, takes the new row with that column blank, at its own width", (t) => {
   const p = world(t);
-  const bogus = routeCli(p, { objective: "fast" });
-  assert.equal(bogus.status, 2);
-  assert.match(bogus.stderr, /--objective fast is not cost or speed/);
-  assert.equal(existsSync(p.pending), false, "nothing is recorded");
-});
-
-test("fit: a speed row with no judged candidate holds the cost row's cell", () => {
-  const next = fitRows([{ cell: "slow-high", usd: 10, work: 100 }, { cell: "task-high", usd: 5, work: 100 }], { tripped: ["slow-high"] });
-  assert.equal(next.rows.cost["*"], "task-high");
-  assert.equal(next.reasons.speed["*"].reason, "unjudged");
-  assert.equal(next.rows.speed["*"], "task-high");
+  const older = [...COLUMNS.slice(0, COLUMNS.indexOf("parent")), "objective", ...COLUMNS.slice(COLUMNS.indexOf("parent"))];
+  mkdirSync(dirname(p.pending), { recursive: true });
+  const earlier = Object.fromEntries(older.map((c) => [c, ""]));
+  writeFileSync(p.pending, `${older.join("\t")}\n${older.map((c) => ({ ...earlier, ticket: "7", chosen_cell: "slow-high", objective: "speed" })[c]).join("\t")}\n`);
+  for (const ticket of [42, 43]) {
+    const r = routeCli(p, { ticket });
+    assert.equal(r.status, 0, r.stderr);
+    assert.doesNotMatch(r.stderr, /WARNING/, "a retired column name is no unknown one");
+  }
+  const lines = readFileSync(p.pending, "utf8").replace(/\n$/, "").split("\n");
+  assert.equal(lines[0], older.join("\t"), "the header is the file's own");
+  assert.deepEqual(lines.map((l) => l.split("\t").length), [older.length, older.length, older.length, older.length]);
+  const rows = parseFeatures(lines.join("\n"));
+  assert.deepEqual(rows.map((r) => [r.ticket, r.objective]), [["7", "speed"], ["42", ""], ["43", ""]], "the older row keeps its value; the new rows leave it blank");
 });
 
 // ---------------------------------------------------------------------------
@@ -2445,13 +2450,8 @@ test("fit: a speed row with no judged candidate holds the cost row's cell", () =
 // ---------------------------------------------------------------------------
 
 const ROW_CELLS = [...STARTING, "slow-medium"];
-// A two-leaf table whose every row differs: below the cut task-high under cost and speed, above it smol-high under
-// cost and slow-medium under speed, and the root's own rows slow-high and task-high.
-const rowTable = (over = {}) => twoLeaf(
-  { "*": "slow-high", [BELOW]: "task-high", [ABOVE]: "smol-high" },
-  { "*": "task-high", [BELOW]: "task-high", [ABOVE]: "slow-medium" },
-  { cells: ROW_CELLS, ...over },
-);
+// A two-leaf table whose every row differs: below the cut task-high, above it smol-high, and the root's own row slow-high.
+const rowTable = (over = {}) => twoLeaf({ "*": "slow-high", [BELOW]: "task-high", [ABOVE]: "smol-high" }, { cells: ROW_CELLS, ...over });
 // A ticket's group is set by its issue alone: a short brief is below the cut, a long one above it, and an issue never read is the root's.
 const GROUP_ISSUE = { [BELOW]: issue(), [ABOVE]: issueOf(CUT + 1), "*": null };
 const row5 = (guard, over) => ({ tripped: [], n: {}, window_start: null, ...guard, ...over });
@@ -2461,7 +2461,7 @@ const GUARD_STATES = {
   "a tripped row Cell": row5({ tripped: ["task-high"] }),
   "a tripped draw Cell": row5({ tripped: ["smol-high"] }),
   "every Cell but the default tripped": row5({ tripped: ["task-high", "smol-high", "slow-medium"] }),
-  "the speed row's Cell tripped": row5({ tripped: ["slow-medium"] }),
+  "a tripped Cell only a draw holds": row5({ tripped: ["slow-medium"] }),
 };
 
 // n/d in lowest terms, as assignment_prob writes it: `1`, or `<n>/<d>`.
@@ -2470,16 +2470,16 @@ const lowest = (n, d) => {
   return d === 1 ? String(n) : `${n}/${d}`;
 };
 
-test("rowDispatch and route agree for every Objective × Stratum, guard state and phase of the table", () => {
+test("rowDispatch and route agree for every Stratum, guard state and phase of the table", () => {
   for (const burn_in of [true, false]) {
     const table = rowTable({ burn_in });
     for (const [state, guard] of Object.entries(GUARD_STATES)) {
-      for (const objective of ["cost", "speed"]) {
+      {
         for (const stratum of [BELOW, ABOVE, "*"]) {
-          const at = `${burn_in ? "burn-in" : "fitted"} · ${state} · ${objective} · ${stratum}`;
-          const rd = rowDispatch({ table, guard, objective, stratum, install: INSTALL });
+          const at = `${burn_in ? "burn-in" : "fitted"} · ${state} · ${stratum}`;
+          const rd = rowDispatch({ table, guard, stratum, install: INSTALL });
           for (let implRow = 1; implRow <= 10; implRow++) {
-            const { line, row } = route({ session: SESSION, ticket: 40 + implRow, arm: "A", implRow, issue: GROUP_ISSUE[stratum], guard, table, objective, install: INSTALL });
+            const { line, row } = route({ session: SESSION, ticket: 40 + implRow, arm: "A", implRow, issue: GROUP_ISSUE[stratum], guard, table, install: INSTALL });
             const r = parseRouting(line);
             assert.equal(r.stratum, stratum, at);
             assert.equal(r.policy, rd.policy, `${at}: the policy Cell`);
@@ -2491,8 +2491,7 @@ test("rowDispatch and route agree for every Objective × Stratum, guard state an
               if (burn_in) assert.ok(rd.draw.cells.every((c) => STARTING.includes(c)), `${at} row ${implRow}: burn-in draws the starting Cells alone`);
               assert.equal(r.cell, drawCell({ session: SESSION, ticket: 40 + implRow, policyCell: null, cells: rd.draw.cells }).cell, at);
               const K = rd.draw.cells.length;
-              // Past burn-in the group's Cell is 4/5 + 1/(5K) where the draw holds it too: under speed the row's Cell can be
-              // one of the cost row Cell's exploration Cells.
+              // Past burn-in the group's Cell is 4/5 + 1/(5K) where the draw holds it too.
               const past = lowest((r.cell === rd.policy ? 4 * K : 0) + 1, 5 * K);
               assert.equal(row.assignment_prob, burn_in ? lowest(1, K) : past, `${at} row ${implRow}: probability`);
             } else {
@@ -2515,7 +2514,7 @@ test("rowDispatch and route agree for every Objective × Stratum, guard state an
 test("route: burn-in draws only the starting Cells, whatever `cells` the table lists — a tripped starting Cell is left out, and a tripped Cell burn-in never drew costs the draw nothing", () => {
   const table = baseTable({ burn_in: true, cells: [...STARTING, "slow-medium", "task-max"] });
   const drawn = (tripped) => Array.from({ length: 60 }, (_, i) => parseRouting(route({
-    session: SESSION, ticket: i + 1, arm: "A", implRow: i + 1, issue: issue(), guard: readGuard(guardFile({ tripped })), table, objective: "cost",
+    session: SESSION, ticket: i + 1, arm: "A", implRow: i + 1, issue: issue(), guard: readGuard(guardFile({ tripped })), table,
   }).line));
   const cellsOf = (routings) => [...new Set(routings.map((r) => r.cell))].sort();
   const open = drawn([]);
@@ -2540,41 +2539,41 @@ test("the starting set is the Baseline Cell's level on each of the three models,
 
 test("rowDispatch: no guard dispatches the default Cell only, whatever the table says; a guard that holds nothing back is the table", () => {
   const table = rowTable({ burn_in: true });
-  assert.deepEqual(rowDispatch({ table, guard: null, objective: "cost", stratum: BELOW }), { policy: "slow-high", reason: "guard-missing", draw: null });
-  const none = rowDispatch({ table, guard: row5({}), objective: "cost", stratum: BELOW });
+  assert.deepEqual(rowDispatch({ table, guard: null, stratum: BELOW }), { policy: "slow-high", reason: "guard-missing", draw: null });
+  const none = rowDispatch({ table, guard: row5({}), stratum: BELOW });
   // slow-medium is one of the table's Cells, and burn-in draws the starting Cells alone.
   assert.deepEqual(none, { policy: "task-high", reason: "ok", draw: { by: "burn-in", cells: STARTING } });
 });
 
-test("rowDispatch: after burn-in the draw is the cost row's exploration Cells, under either Objective, less the tripped", () => {
+test("rowDispatch: after burn-in the draw is the group's row Cell's exploration Cells, less the tripped", () => {
   const table = rowTable();
-  assert.deepEqual(rowDispatch({ table, guard: row5({}), objective: "speed", stratum: BELOW, install: INSTALL }).draw,
-    { by: "every-5th", cells: ["task-xhigh", "task-medium", "slow-medium", "smol-xhigh"] }, "the group's cost row is task-high, whichever Objective routes");
-  assert.deepEqual(rowDispatch({ table, guard: row5({ tripped: ["task-high", "slow-medium"] }), objective: "cost", stratum: BELOW, install: INSTALL }),
+  assert.deepEqual(rowDispatch({ table, guard: row5({}), stratum: BELOW, install: INSTALL }).draw,
+    { by: "every-5th", cells: ["task-xhigh", "task-medium", "slow-medium", "smol-xhigh"] }, "the group's row is task-high");
+  assert.deepEqual(rowDispatch({ table, guard: row5({ tripped: ["task-high", "slow-medium"] }), stratum: BELOW, install: INSTALL }),
     { policy: "slow-high", reason: "table-cell-tripped", draw: { by: "every-5th", cells: ["slow-xhigh", "task-xhigh"] } },
     "a tripped cost row's Cell is replaced by the default, whose exploration Cells the draw then takes, less the tripped");
-  assert.equal(rowDispatch({ table, guard: row5({}), objective: "cost", stratum: BELOW }).draw, null, "an install not read runs nothing to draw");
+  assert.equal(rowDispatch({ table, guard: row5({}), stratum: BELOW }).draw, null, "an install not read runs nothing to draw");
 });
 
 test("rowDispatch: no Cell left to draw is no draw", () => {
   const table = rowTable();
   const all = row5({ tripped: ["smol-xhigh", "smol-medium", "task-medium"] });
-  assert.equal(rowDispatch({ table, guard: all, objective: "cost", stratum: ABOVE, install: INSTALL }).draw, null, "smol-high's every exploration Cell tripped");
-  assert.equal(rowDispatch({ table: rowTable({ burn_in: true }), guard: row5({ tripped: ROW_CELLS }), objective: "cost", stratum: ABOVE }).draw, null);
+  assert.equal(rowDispatch({ table, guard: all, stratum: ABOVE, install: INSTALL }).draw, null, "smol-high's every exploration Cell tripped");
+  assert.equal(rowDispatch({ table: rowTable({ burn_in: true }), guard: row5({ tripped: ROW_CELLS }), stratum: ABOVE }).draw, null);
   // Burn-in draws the starting Cells and no other: with every one tripped, the table's untripped slow-medium is no fallback.
   const startingTripped = row5({ tripped: STARTING });
-  assert.equal(rowDispatch({ table: rowTable({ burn_in: true }), guard: startingTripped, objective: "cost", stratum: ABOVE, install: INSTALL }).draw, null);
-  assert.deepEqual(rowDispatch({ table: rowTable(), guard: startingTripped, objective: "cost", stratum: ABOVE, install: INSTALL }).draw,
+  assert.equal(rowDispatch({ table: rowTable({ burn_in: true }), guard: startingTripped, stratum: ABOVE, install: INSTALL }).draw, null);
+  assert.deepEqual(rowDispatch({ table: rowTable(), guard: startingTripped, stratum: ABOVE, install: INSTALL }).draw,
     { by: "every-5th", cells: ["slow-xhigh", "slow-medium", "task-xhigh"] }, "after burn-in, the default Cell's exploration Cells are the draw");
 });
 
 test("rowDispatch: a Cell the install cannot run is never drawn", () => {
   const table = rowTable();
   const defined = new Set([...INSTALL.defined].filter((c) => c !== "task-xhigh" && c !== "smol-xhigh"));
-  assert.deepEqual(rowDispatch({ table, guard: row5({}), objective: "cost", stratum: BELOW, install: { ...INSTALL, defined } }).draw,
+  assert.deepEqual(rowDispatch({ table, guard: row5({}), stratum: BELOW, install: { ...INSTALL, defined } }).draw,
     { by: "every-5th", cells: ["task-medium", "slow-medium"] }, "no definition, no candidate");
   const noSmol = { ...INSTALL, ladders: { ...INSTALL.ladders, smol: [] } };
-  assert.deepEqual(rowDispatch({ table, guard: row5({}), objective: "cost", stratum: BELOW, install: noSmol }).draw,
+  assert.deepEqual(rowDispatch({ table, guard: row5({}), stratum: BELOW, install: noSmol }).draw,
     { by: "every-5th", cells: ["task-xhigh", "task-medium", "slow-medium"] }, "a role the catalog runs at no level has no candidate");
 });
 
@@ -2623,7 +2622,7 @@ test("assignmentProb: 1/N in burn-in, 4/5 at the group's Cell after it, 1/5 of 1
 });
 
 test("assignmentProb: a group Cell the draw also holds sums both ways to it, whichever way this Pull came", () => {
-  // Under `speed` the group's Cell can be one of the `cost` row Cell's exploration Cells: 4/5 + 1/(5K).
+  // A group Cell the draw also holds is 4/5 + 1/(5K).
   const around = ["task-xhigh", "task-medium", "slow-medium", "smol-xhigh"];
   const prob = (cell, cells = around) => assignmentProb({ burnIn: false, chainHead: false, cell, policy: "task-xhigh", cells });
   assert.equal(prob("task-xhigh"), "17/20", "drawn or not, the group's Cell is 4/5 + 1/20");
@@ -2632,24 +2631,11 @@ test("assignmentProb: a group Cell the draw also holds sums both ways to it, whi
   assert.equal(prob("task-xhigh", [...around, "slow-high", "task-max"]), "5/6", "25/30 in lowest terms");
 });
 
-test("route: under speed, a group Cell that is one of the cost row Cell's exploration Cells records 4/5 + 1/(5K), drawn or not", () => {
-  const table = baseTable({ rows: { cost: { "*": "task-high" }, speed: { "*": "task-xhigh" } } });
-  const guard = readGuard(guardFile());
-  const seen = new Set();
-  for (let ticket = 1; ticket <= 60; ticket++) {
-    for (const implRow of [3, 5]) {
-      const { row } = routeIn({ ticket, implRow, table, guard, objective: "speed", arm: "A" });
-      assert.equal(row.policy_cell, "task-xhigh");
-      assert.equal(row.assignment_prob, row.chosen_cell === "task-xhigh" ? "17/20" : "1/20", `ticket ${ticket} row ${implRow}: ${row.chosen_cell}`);
-      seen.add(`${implRow} ${row.chosen_cell}`);
-    }
-  }
-  assert.ok(seen.has("3 task-xhigh") && seen.has("5 task-xhigh"), "a Pull that stays and one that draws the group's Cell");
-  assert.ok([...seen].some((s) => s.startsWith("5 ") && s !== "5 task-xhigh"), "an exploring Pull that draws another Cell");
-  // A tripped speed Cell falls back to the default, slow-high, which is one of task-xhigh's exploration Cells (K = 3).
-  const fallback = baseTable({ rows: { cost: { "*": "task-xhigh" }, speed: { "*": "task-medium" } } });
-  const { row } = routeIn({ table: fallback, guard: readGuard(guardFile({ tripped: ["task-medium"] })), objective: "speed", arm: "A" });
-  assert.deepEqual([row.policy_cell, row.chosen_cell, row.assignment_prob], ["slow-high", "slow-high", "13/15"]);
+test("route: a Pull whose row Cell is tripped runs the default Cell, and the probability counts the Cells its draw is over", () => {
+  // task-medium is the row's Cell and tripped, so slow-high runs; the draw is centred on it: slow-xhigh, slow-medium, task-xhigh (K = 3).
+  const table = baseTable({ rows: { "*": "task-medium" } });
+  const { row } = routeIn({ table, guard: readGuard(guardFile({ tripped: ["task-medium"] })), arm: "A" });
+  assert.deepEqual([row.policy_cell, row.chosen_cell, row.assignment_prob], ["slow-high", "slow-high", "4/5"]);
 });
 
 test("route: a Pull with no guard runs the default Cell with probability 1", () => {
@@ -2661,7 +2647,7 @@ test("route: a Pull with no guard runs the default Cell with probability 1", () 
 
 test("burn-in is one set: a Cell holds the fit's burn_in open exactly when burn-in draws it, whatever else the table lists", () => {
   const table = baseTable({ burn_in: true, cells: ROW_CELLS });
-  const drawn = rowDispatch({ table, guard: row5({}), objective: "cost", stratum: "*" }).draw.cells;
+  const drawn = rowDispatch({ table, guard: row5({}), stratum: "*" }).draw.cells;
   assert.deepEqual([...drawn].sort(), [...STARTING].sort());
   for (const cell of ROW_CELLS) {
     // Every Cell at MIN_N but this one, which has none.
@@ -2681,11 +2667,11 @@ test("rowDispatch and route agree on arm B: a sizing label moves neither the pol
   const table = rowTable({ classifier: { b: "haiku", tau: null } });
   const guard = row5({ tripped: ["smol-high"] });
   // A short brief the sizing calls heavy: the walk puts it below the cut, so its row, its Cell and its draw are that group's.
-  const args = { session: SESSION, ticket: 42, implRow: 5, issue: issue(), sizing: haikuSizing, guard, table, objective: "speed", install: INSTALL };
+  const args = { session: SESSION, ticket: 42, implRow: 5, issue: issue(), sizing: haikuSizing, guard, table, install: INSTALL };
   const r = parseRouting(route({ ...args, arm: "B" }).line);
   assert.deepEqual([r.stratum, r.sized], [BELOW, "heavy"]);
-  assert.equal(r.policy, rowDispatch({ table, guard, objective: "speed", stratum: BELOW }).policy);
-  const below = rowDispatch({ table, guard, objective: "cost", stratum: BELOW, install: INSTALL });
+  assert.equal(r.policy, rowDispatch({ table, guard, stratum: BELOW }).policy);
+  const below = rowDispatch({ table, guard, stratum: BELOW, install: INSTALL });
   assert.equal(r.by, below.draw.by);
   assert.ok(below.draw.cells.includes(r.cell), `${r.cell} is drawn from the cost row's pool ${below.draw.cells}`);
   assert.equal(r.draw.K, below.draw.cells.length);
@@ -2716,11 +2702,11 @@ function weeks(specs) {
   return { features, members, verdicts };
 }
 const fitWeeks = (specs, guard = {}) => fitDirect(weeks(specs), guard);
-// What a row's judgement says of each set, `bar` left out: it is the base's own fail rate over the weeks shared, which a shift moves.
-const judged = (table) => Object.fromEntries(["cost", "speed"].map((set) => {
-  const r = table.reasons[set]["*"];
-  return [set, { cell: r.cell, reason: r.reason, pairs: r.pairs, cells: Object.fromEntries(Object.entries(r.cells).map(([c, x]) => [c, [x.verdict, x.under_floor, x.range]])) }];
-}));
+// What the row's judgement says, `bar` left out: it is the base's own fail rate over the weeks shared, which a shift moves.
+const judged = (table) => {
+  const r = table.reasons["*"];
+  return { cell: r.cell, reason: r.reason, pairs: r.pairs, cells: Object.fromEntries(Object.entries(r.cells).map(([c, x]) => [c, [x.verdict, x.under_floor, x.range]])) };
+};
 const TOO_FEW = { verdict: "too-few", under_floor: null, bar: null, range: null };
 
 test("fit: a cell drawn in one week is judged against the base's Pulls of that week alone — the base's other weeks, far cheaper and cleaner, move no verdict", () => {
@@ -2732,17 +2718,17 @@ test("fit: a cell drawn in one week is judged against the base's Pulls of that w
   const alone = fitWeeks(drawn);
   // Over its whole run the base would read $6.44 and 11 false claims in 90: smol-high's $6 is 0.93 of it, past the 0.75 bar.
   const later = fitWeeks([...drawn, { cell: "slow-high", date: MON3, n: 40, usd: 2 }]);
-  assert.equal(alone.rows.cost["*"], "smol-high");
-  assert.deepEqual(alone.reasons.cost["*"].cells["smol-high"], { verdict: "qualifies", under_floor: false, bar: 0.35, range: [-4, -4] });
-  // The default cell is a candidate of the speed set too, held to the floor against itself: the weeks it shares with itself are all its own, so its `bar` is the one thing a later week moves.
-  assert.deepEqual([later.rows, judged(later), later.reasons.cost], [alone.rows, judged(alone), alone.reasons.cost], "Pulls of the base alone in a later week change no verdict");
+  assert.equal(alone.rows["*"], "smol-high");
+  assert.deepEqual(alone.reasons["*"].cells["smol-high"], { verdict: "qualifies", under_floor: false, bar: 0.35, range: [-4, -4] });
+  // Only the `bar` of a candidate moves with a later week of the base alone: it is the base's own fail rate over the weeks shared.
+  assert.deepEqual([later.rows, judged(later), later.reasons], [alone.rows, judged(alone), alone.reasons], "Pulls of the base alone in a later week change no verdict");
   assert.equal(later.estimates["*"]["slow-high"].n, 90, "they are in the base's own figures all the same");
 });
 
 test("fit: a cell with no week in common with the base is not judged, however cheap and clean: too-few, the base kept, the row unjudged", () => {
   const next = fitWeeks([{ cell: "smol-high", date: MON1, n: 25, usd: 1 }, { cell: "slow-high", date: MON2, n: 25, usd: 10, fails: 5 }]);
-  assert.deepEqual(next.rows.cost, { "*": "slow-high" });
-  assert.deepEqual(next.reasons.cost["*"], { cell: "slow-high", reason: "unjudged", cells: { "task-high": TOO_FEW, "smol-high": TOO_FEW }, pairs: [] });
+  assert.deepEqual(next.rows, { "*": "slow-high" });
+  assert.deepEqual(next.reasons["*"], { cell: "slow-high", reason: "unjudged", cells: { "task-high": TOO_FEW, "smol-high": TOO_FEW }, pairs: [] });
 });
 
 test("fit: MIN_N counts the merged PRs of the weeks both cells were drawn in, not the cell's whole run", () => {
@@ -2753,10 +2739,10 @@ test("fit: MIN_N counts the merged PRs of the weeks both cells were drawn in, no
   ];
   const few = fitWeeks(specs(10));
   assert.equal(few.estimates["*"]["smol-high"].merged, 30, "30 merged PRs of its own");
-  assert.deepEqual(few.reasons.cost["*"].cells["smol-high"], TOO_FEW, "10 of them where the base was drawn");
+  assert.deepEqual(few.reasons["*"].cells["smol-high"], TOO_FEW, "10 of them where the base was drawn");
   const enough = fitWeeks(specs(20));
-  assert.equal(enough.reasons.cost["*"].cells["smol-high"].verdict, "qualifies");
-  assert.equal(enough.rows.cost["*"], "smol-high");
+  assert.equal(enough.reasons["*"].cells["smol-high"].verdict, "qualifies");
+  assert.equal(enough.rows["*"], "smol-high");
 });
 
 test("fit: adding the same shift to every cell's Pulls within each week, a different one in each, leaves every verdict, floor decision and range as they were", () => {
@@ -2773,10 +2759,10 @@ test("fit: adding the same shift to every cell's Pulls within each week, a diffe
   const before = fitWeeks(specs(none));
   const after = fitWeeks(specs(shifted));
   assert.deepEqual(judged(after), judged(before));
-  assert.equal(before.reasons.cost["*"].cells["task-high"].verdict, "qualifies", "10 points over the base, within the floor, and a fifth of its cost");
-  assert.equal(before.reasons.cost["*"].cells["smol-high"].verdict, "under-floor");
-  assert.notEqual(after.reasons.cost["*"].cells["task-high"].bar, before.reasons.cost["*"].cells["task-high"].bar, "the shift did move the base's own fail rate");
-  assert.deepEqual([after.rows.cost["*"], after.rows.speed["*"]], ["task-high", "task-high"]);
+  assert.equal(before.reasons["*"].cells["task-high"].verdict, "qualifies", "10 points over the base, within the floor, and a fifth of its cost");
+  assert.equal(before.reasons["*"].cells["smol-high"].verdict, "under-floor");
+  assert.notEqual(after.reasons["*"].cells["task-high"].bar, before.reasons["*"].cells["task-high"].bar, "the shift did move the base's own fail rate");
+  assert.equal(after.rows["*"], "task-high");
 });
 
 test("fit: MIN_N counts the base's merged PRs of the weeks it shares with a candidate too: a base with enough of its own but too few there leaves the candidate too-few", () => {
@@ -2786,8 +2772,8 @@ test("fit: MIN_N counts the base's merged PRs of the weeks it shares with a cand
     { cell: "smol-high", date: MON2, n: 25, usd: 2 },
   ]);
   assert.equal(next.estimates["*"]["slow-high"].merged, 35, "35 merged PRs of its own");
-  assert.deepEqual(next.reasons.cost["*"].cells["smol-high"], TOO_FEW, "10 of them in the week smol-high was drawn");
-  assert.deepEqual(next.rows.cost, { "*": "slow-high" });
+  assert.deepEqual(next.reasons["*"].cells["smol-high"], TOO_FEW, "10 of them in the week smol-high was drawn");
+  assert.deepEqual(next.rows, { "*": "slow-high" });
 });
 
 test("fit: the ADOPT_RATIO test is a ratio, so the one verdict a shift can move: $5 more a PR on both cells takes a candidate from qualifying to too-dear, its range unmoved", () => {
@@ -2796,9 +2782,9 @@ test("fit: the ADOPT_RATIO test is a ratio, so the one verdict a shift can move:
     { cell: "task-high", date: MON1, n: 25, usd: 7 + shift, fails: 5 },
   ];
   const [before, after] = [fitWeeks(specs(0)), fitWeeks(specs(5))];
-  assert.deepEqual(before.reasons.cost["*"].cells["task-high"], { verdict: "qualifies", under_floor: false, bar: 0.35, range: [-3, -3] }, "$7 is 0.7 of $10");
-  assert.deepEqual(after.reasons.cost["*"].cells["task-high"], { verdict: "too-dear", under_floor: false, bar: 0.35, range: [-3, -3] }, "$12 is 0.8 of $15, past 0.75, on the same $3 gap");
-  assert.deepEqual([before.rows.cost["*"], after.rows.cost["*"]], ["task-high", "slow-high"]);
+  assert.deepEqual(before.reasons["*"].cells["task-high"], { verdict: "qualifies", under_floor: false, bar: 0.35, range: [-3, -3] }, "$7 is 0.7 of $10");
+  assert.deepEqual(after.reasons["*"].cells["task-high"], { verdict: "too-dear", under_floor: false, bar: 0.35, range: [-3, -3] }, "$12 is 0.8 of $15, past 0.75, on the same $3 gap");
+  assert.deepEqual([before.rows["*"], after.rows["*"]], ["task-high", "slow-high"]);
 });
 
 test("fit: the cost the row weighs is the matched one: a cell cheaper than the base where both ran is adopted, though the base's whole run is cheaper than it", () => {
@@ -2809,8 +2795,8 @@ test("fit: the cost the row weighs is the matched one: a cell cheaper than the b
     { cell: "smol-high", date: MON1, n: 25, usd: 6 },
   ]);
   assert.equal(next.estimates["*"]["slow-high"].usd_per_merged, 3.6471);
-  assert.equal(next.reasons.cost["*"].cells["smol-high"].verdict, "qualifies");
-  assert.equal(next.rows.cost["*"], "smol-high");
+  assert.equal(next.reasons["*"].cells["smol-high"].verdict, "qualifies");
+  assert.equal(next.rows["*"], "smol-high");
 });
 
 test("fit: qualifiers are ranked by their gap to the base over the weeks they share with it, not by their own whole-run fail rates", () => {
@@ -2821,24 +2807,10 @@ test("fit: qualifiers are ranked by their gap to the base over the weeks they sh
     { cell: "task-high", date: MON1, n: 25, usd: 5, fails: 9 },
     { cell: "smol-high", date: MON2, n: 25, usd: 5, fails: 2 },
   ]);
-  assert.equal(next.reasons.cost["*"].cells["task-high"].verdict, "qualifies");
-  assert.equal(next.reasons.cost["*"].cells["smol-high"].verdict, "qualifies");
-  assert.deepEqual(next.reasons.cost["*"].pairs, [{ cheaper: "smol-high", other: "task-high", range: null }], "the two share no week to be compared in: neither is dropped");
-  assert.deepEqual([next.rows.cost["*"], next.reasons.cost["*"].reason], ["task-high", "lower-fail-rate"], "4 points under the base beats 4 over it, though smol-high's own 8% is the lower rate");
-});
-
-test("fit: the speed row compares a cell with the cost row's cell over the weeks they share", () => {
-  // task-high takes the cost row. smol-high ran only in the second week, in 50 minutes a Pull to task-high's 100 there and 10 in the first.
-  const next = fitWeeks([
-    { cell: "slow-high", date: MON1, n: 25, usd: 10, work: 6000, fails: 5 },
-    { cell: "slow-high", date: MON2, n: 25, usd: 10, work: 6000, fails: 5 },
-    { cell: "task-high", date: MON1, n: 25, usd: 5, work: 600, fails: 5 },
-    { cell: "task-high", date: MON2, n: 25, usd: 5, work: 6000, fails: 5 },
-    { cell: "smol-high", date: MON2, n: 25, usd: 9.5, work: 3000, fails: 5 },
-  ]);
-  assert.deepEqual([next.rows.cost["*"], next.reasons.cost["*"].cells["smol-high"].verdict], ["task-high", "too-dear"]);
-  assert.equal(next.estimates["*"]["task-high"].minutes_per_merged, 55, "task-high's own run reads 55 minutes a PR: smol-high's 50 is 0.91 of it");
-  assert.deepEqual([next.reasons.speed["*"].cells["smol-high"].verdict, next.reasons.speed["*"].cells["smol-high"].range, next.rows.speed["*"]], ["qualifies", [-50, -50], "smol-high"]);
+  assert.equal(next.reasons["*"].cells["task-high"].verdict, "qualifies");
+  assert.equal(next.reasons["*"].cells["smol-high"].verdict, "qualifies");
+  assert.deepEqual(next.reasons["*"].pairs, [{ cheaper: "smol-high", other: "task-high", range: null }], "the two share no week to be compared in: neither is dropped");
+  assert.deepEqual([next.rows["*"], next.reasons["*"].reason], ["task-high", "lower-fail-rate"], "4 points under the base beats 4 over it, though smol-high's own 8% is the lower rate");
 });
 
 test("fit: a cell's older generation is reported beside the newest and is never pooled into the time-matched comparison", () => {
@@ -2852,7 +2824,7 @@ test("fit: a cell's older generation is reported beside the newest and is never 
   assert.equal(both.estimates["*"]["smol-high"].generation, "model-b");
   assert.equal(both.estimates["*"]["smol-high"].older["model-a"].n, 25, "reported beside the newest");
   assert.deepEqual([both.rows, both.reasons], [alone.rows, alone.reasons], "and pooled into nothing");
-  assert.equal(both.rows.cost["*"], "smol-high");
+  assert.equal(both.rows["*"], "smol-high");
 });
 
 // ---------------------------------------------------------------------------
@@ -2868,7 +2840,7 @@ const installWith = (role, thinking, definitions = readdirSync(AGENTS)) => {
 };
 const NO_XHIGH = ["low", "medium", "high", "max"];
 const writeJson = (p, name, value) => { const f = join(p.dir, name); writeFileSync(f, JSON.stringify(value)); return f; };
-const routeOn = (p, extra, { implRow = 3, ticket = 42 } = {}) => cli(["route", "--session", SESSION, "--objective", "cost", "--ticket", String(ticket), "--arm", "A",
+const routeOn = (p, extra, { implRow = 3, ticket = 42 } = {}) => cli(["route", "--session", SESSION, "--ticket", String(ticket), "--arm", "A",
   "--impl-row", String(implRow), "--issue", p.issue, "--guard", p.guard, "--pending", p.pending, ...extra]);
 
 test("installOf: it names the model each role resolves to, and a Cell its role's ladder lacks is unrunnable", () => {
@@ -2919,12 +2891,11 @@ test("startingCellsOf: the starting Cells the install runs, all three when it wa
 
 test("rowDispatch: a row naming an unrunnable Cell routes the default, with its own reason, and the exploration centre moves to the default", () => {
   const { install } = installWith("task", NO_XHIGH);
-  const table = baseTable({ rows: both({ "*": "task-xhigh" }) });
-  const dispatch = (over) => rowDispatch({ table, guard: row5({}), objective: "cost", stratum: "*", install, ...over });
+  const table = baseTable({ rows: { "*": "task-xhigh" } });
+  const dispatch = (over) => rowDispatch({ table, guard: row5({}), stratum: "*", install, ...over });
   // Centred on task-xhigh the draw would hold slow-high and task-max; centred on the default, slow-high's own neighbours.
   const expected = { policy: "slow-high", reason: "table-cell-unrunnable", draw: { by: "every-5th", cells: ["slow-xhigh", "slow-medium", "task-max"] } };
   assert.deepEqual(dispatch({}), expected);
-  assert.deepEqual(dispatch({ objective: "speed" }).policy, "slow-high", "the speed set's row the same");
   assert.deepEqual(dispatch({ guard: row5({ tripped: ["task-xhigh"] }) }), expected, "a Cell both tripped and unrunnable is unrunnable");
   // An install that runs it leaves the row alone.
   assert.deepEqual(dispatch({ install: INSTALL }).policy, "task-xhigh");
@@ -2935,48 +2906,48 @@ test("rowDispatch: a row naming an unrunnable Cell routes the default, with its 
 
 test("rowDispatch: the derived default replaces slow-high for a missing guard, a tripped row, an unrunnable row and the exploration centre", () => {
   const { install } = installWith("slow", ["low", "medium", "xhigh", "max"]);
-  const table = baseTable({ rows: both({ "*": "task-high" }) });
-  const dispatch = (guard, over) => rowDispatch({ table, guard, objective: "cost", stratum: "*", install, ...over });
+  const table = baseTable({ rows: { "*": "task-high" } });
+  const dispatch = (guard, over) => rowDispatch({ table, guard, stratum: "*", install, ...over });
   assert.deepEqual(dispatch(null), { policy: "slow-medium", reason: "guard-missing", draw: null });
   const tripped = dispatch(row5({ tripped: ["task-high"] }));
   assert.deepEqual([tripped.policy, tripped.reason], ["slow-medium", "table-cell-tripped"]);
   assert.deepEqual(tripped.draw.cells, ["slow-xhigh", "slow-low"], "centred on slow-medium, less the tripped task-high");
-  const unrunnable = dispatch(row5({}), { table: baseTable({ rows: both({ "*": "slow-high" }) }) });
+  const unrunnable = dispatch(row5({}), { table: baseTable({ rows: { "*": "slow-high" } }) });
   assert.deepEqual([unrunnable.policy, unrunnable.reason], ["slow-medium", "table-cell-unrunnable"]);
 });
 
 test("rowDispatch: burn-in draws the starting Cells the install runs", () => {
   const { install } = installWith("smol", null);
-  const dispatch = (over) => rowDispatch({ table: baseTable({ burn_in: true }), guard: row5({}), objective: "cost", stratum: "*", install, ...over });
+  const dispatch = (over) => rowDispatch({ table: baseTable({ burn_in: true }), guard: row5({}), stratum: "*", install, ...over });
   assert.deepEqual(dispatch({}).draw, { by: "burn-in", cells: ["slow-high", "task-high"] });
   assert.deepEqual(dispatch({ install: null }).draw.cells, STARTING, "an install that was not read draws all three");
   const drawn = new Set(Array.from({ length: 60 }, (_, i) => parseRouting(route({
-    session: SESSION, ticket: i + 1, arm: "A", implRow: i + 1, issue: issue(), guard: readGuard(guardFile()), table: baseTable({ burn_in: true }), objective: "cost", install,
+    session: SESSION, ticket: i + 1, arm: "A", implRow: i + 1, issue: issue(), guard: readGuard(guardFile()), table: baseTable({ burn_in: true }), install,
   }).line).cell));
   assert.deepEqual([...drawn].sort(), ["slow-high", "task-high"], "a burn-in Pull never draws smol-high");
 });
 
 test("route: the Routing names every defined Cell the install does not run, sorted, and a Cell both tripped and unrunnable reads unrunnable", () => {
   const { install } = installWith("task", NO_XHIGH);
-  const table = baseTable({ rows: both({ "*": "task-xhigh" }) });
-  const r = parseRouting(route({ session: SESSION, ticket: 1, arm: "A", implRow: 3, issue: issue(), guard: readGuard(guardFile({ tripped: ["task-xhigh"], verdict: "tripped" })), table, objective: "cost", install }).line);
+  const table = baseTable({ rows: { "*": "task-xhigh" } });
+  const r = parseRouting(route({ session: SESSION, ticket: 1, arm: "A", implRow: 3, issue: issue(), guard: readGuard(guardFile({ tripped: ["task-xhigh"], verdict: "tripped" })), table, install }).line);
   assert.deepEqual([r.policy, r.cell, r.reason, r.unrunnable, r.tripped], ["slow-high", "slow-high", "table-cell-unrunnable", ["smol-max", "task-xhigh"], ["task-xhigh"]]);
-  const unread = parseRouting(route({ session: SESSION, ticket: 1, arm: "A", implRow: 3, issue: issue(), guard: readGuard(guardFile()), table, objective: "cost", install: null }).line);
+  const unread = parseRouting(route({ session: SESSION, ticket: 1, arm: "A", implRow: 3, issue: issue(), guard: readGuard(guardFile()), table, install: null }).line);
   assert.deepEqual([unread.policy, unread.reason, unread.unrunnable], ["task-xhigh", "ok", []]);
   // A guard-missing Pull runs the derived default, and names what is unrunnable too.
   const slow = installWith("slow", ["low", "medium", "xhigh"]).install;
-  const missing = parseRouting(route({ session: SESSION, ticket: 1, arm: "A", implRow: 3, issue: issue(), guard: null, table: baseTable(), objective: "cost", install: slow }).line);
+  const missing = parseRouting(route({ session: SESSION, ticket: 1, arm: "A", implRow: 3, issue: issue(), guard: null, table: baseTable(), install: slow }).line);
   assert.deepEqual([missing.policy, missing.cell, missing.reason], ["slow-medium", "slow-medium", "guard-missing"]);
   assert.ok(missing.unrunnable.includes("slow-high") && missing.unrunnable.includes("slow-max"));
 });
 
 test("route: a Fit row naming task-xhigh, on an install whose task model lacks xhigh, routes the default Cell and the draw is centred on it", (t) => {
   const p = world(t);
-  writeFit(p, baseTable({ rows: both({ "*": "task-xhigh" }) }));
+  writeFit(p, baseTable({ rows: { "*": "task-xhigh" } }));
   const catalog = writeJson(p, "task-no-xhigh.json", installWith("task", NO_XHIGH).catalog);
   const r = routeOn(p, ["--catalog", catalog]);
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.stdout, "POLICY=slow-high CELL=slow-high DRAW=- BY=- STRATUM=* BRIEF=31 CRITERIA=2 PARENT=- SIZED=- OBJECTIVE=cost TRIPPED=- UNRUNNABLE=smol-max,task-xhigh REASON=table-cell-unrunnable\n");
+  assert.equal(r.stdout, "POLICY=slow-high CELL=slow-high DRAW=- BY=- STRATUM=* BRIEF=31 CRITERIA=2 PARENT=- SIZED=- TRIPPED=- UNRUNNABLE=smol-max,task-xhigh REASON=table-cell-unrunnable\n");
   assert.equal(parseFeatures(readFileSync(p.pending, "utf8"))[0].policy_cell, "slow-high");
   const drawn = parseLine(routeOn(p, ["--catalog", catalog], { implRow: 5 }).stdout);
   assert.deepEqual([drawn.BY, drawn.DRAW.endsWith("/3"), ["slow-xhigh", "slow-medium", "task-max"].includes(drawn.CELL)], ["every-5th", true, true], "the draw is slow-high's neighbours, not task-xhigh's");
@@ -3004,7 +2975,7 @@ test("route: when slow lacks high but runs medium the default is slow-medium, wi
   const withGuard = parseLine(routeOn(p, ["--table", p.table, "--catalog", catalog]).stdout);
   assert.deepEqual([withGuard.POLICY, withGuard.CELL, withGuard.REASON], ["slow-medium", "slow-medium", "table-cell-unrunnable"]);
   const q = world(t, { guard: null });
-  const r = cli(["route", "--session", SESSION, "--objective", "cost", "--ticket", "42", "--arm", "A", "--impl-row", "3", "--issue", q.issue,
+  const r = cli(["route", "--session", SESSION, "--ticket", "42", "--arm", "A", "--impl-row", "3", "--issue", q.issue,
     "--guard", q.guard, "--table", q.table, "--pending", q.pending, "--catalog", catalog]);
   assert.equal(r.status, 0, r.stderr);
   const out = parseLine(r.stdout);
@@ -3050,77 +3021,58 @@ test("fit: burn-in holds until the Baseline Cell has MIN_N merged PRs, even when
 });
 
 // ---------------------------------------------------------------------------
-// The Baseline Cell, and the reasons a Cell tripped that each Objective applies for itself
+// The Baseline Cell, and the reasons a Cell tripped
 // ---------------------------------------------------------------------------
 
 const trip = (cell, ...on) => ({ cell, on });
 const guardTripping = (...entries) => readGuard(guardFile({ tripped: entries }));
-// A table in burn-in whose `*` rows are `cost` and `speed`.
-const burnTable = (cost, speed = cost, over = {}) => baseTable({ burn_in: true, rows: both(cost, speed), ...over });
+// A table in burn-in with these rows.
+const burnTable = (rows, over = {}) => baseTable({ burn_in: true, rows, ...over });
 const routed = (over) => parseRouting(routeIn({ arm: "A", ...over }).line);
 const drawnBy = (over) => new Set(Array.from({ length: 40 }, (_, i) => routed({ ticket: i + 1, ...over }).cell));
 
-test("route: a Cell tripped only on usd is excluded under cost and not under speed — drawn, routed to, and named in no TRIPPED", () => {
+test("route: a Cell tripped on usd is excluded — a row naming it routes the Baseline Cell, it is left out of the draw and named in TRIPPED", () => {
   const table = burnTable({ "*": "task-high" });
   const guard = guardTripping(trip("task-high", "usd"));
-  const speed = routed({ table, guard, objective: "speed" });
-  assert.deepEqual([speed.policy, speed.reason, speed.tripped], ["task-high", "ok", []]);
-  assert.ok(drawnBy({ table, guard, objective: "speed" }).has("task-high"), "a speed run draws it");
-  const cost = routed({ table, guard, objective: "cost" });
-  assert.deepEqual([cost.policy, cost.reason, cost.tripped], ["slow-high", "table-cell-tripped", ["task-high"]], "a cost run routes a row naming it to the Baseline Cell");
-  assert.equal(drawnBy({ table, guard, objective: "cost" }).has("task-high"), false, "a cost run leaves it out of the draw");
+  const r = routed({ table, guard });
+  assert.deepEqual([r.policy, r.reason, r.tripped], ["slow-high", "table-cell-tripped", ["task-high"]]);
+  assert.equal(drawnBy({ table, guard }).has("task-high"), false, "it is out of the draw");
+  const other = routed({ table: burnTable({ "*": "slow-high" }), guard: guardTripping(trip("smol-high", "usd")) });
+  assert.deepEqual([other.reason, other.tripped], ["guard-tripped", ["smol-high"]], "a draw that held it records guard-tripped");
 });
 
-test("route: a Cell tripped only on minutes is excluded under speed and not under cost; one tripped on the floor, or on both legs, under both", () => {
+test("route: a Cell tripped only on the retired `minutes` is no trip; one tripped on the floor or usd, alone or beside it, or by a bare name, is excluded", () => {
   const table = burnTable({ "*": "task-high" });
   const minutes = guardTripping(trip("task-high", "minutes"));
-  for (const [objective, excluded] of [["cost", false], ["speed", true]]) {
-    const r = routed({ table, guard: minutes, objective });
-    assert.deepEqual([r.policy, r.tripped], excluded ? ["slow-high", ["task-high"]] : ["task-high", []], objective);
-    assert.equal(drawnBy({ table, guard: minutes, objective }).has("task-high"), !excluded, objective);
-  }
-  for (const on of [["floor"], ["floor", "usd"], ["usd", "minutes"], ["floor", "usd", "minutes"]]) {
-    for (const objective of ["cost", "speed"]) {
-      const guard = guardTripping(trip("task-high", ...on));
-      assert.deepEqual([routed({ table, guard, objective }).policy, drawnBy({ table, guard, objective }).has("task-high")], ["slow-high", false], `${on.join("+")} · ${objective}`);
-    }
+  const r = routed({ table, guard: minutes });
+  assert.deepEqual([r.policy, r.reason, r.tripped], ["task-high", "ok", []], "a row naming it is routed to it");
+  assert.ok(drawnBy({ table, guard: minutes }).has("task-high"), "and it is drawn");
+  assert.equal(routeIn({ table, guard: minutes, arm: "A" }).line.includes("TRIPPED=-"), true, "and named in no TRIPPED");
+  for (const on of [["floor"], ["usd"], ["floor", "usd"], ["usd", "minutes"], ["floor", "minutes"], ["floor", "usd", "minutes"]]) {
+    const guard = guardTripping(trip("task-high", ...on));
+    assert.deepEqual([routed({ table, guard }).policy, drawnBy({ table, guard }).has("task-high")], ["slow-high", false], on.join("+"));
   }
   const bare = readGuard(guardFile({ tripped: ["task-high"] }));
-  for (const objective of ["cost", "speed"]) assert.equal(routed({ table, guard: bare, objective }).policy, "slow-high", `a bare name (a trip that recorded no reason) holds back under ${objective}`);
+  assert.equal(routed({ table, guard: bare }).policy, "slow-high", "a bare name (a trip that recorded no reason) holds back");
 });
 
-test("route: in a speed run a Cell tripped only on usd is left out of TRIPPED and sets no guard-tripped, which a cost run records", () => {
-  const table = burnTable({ "*": "slow-high" });
-  const guard = guardTripping(trip("smol-high", "usd"));
-  const speed = routed({ table, guard, objective: "speed" });
-  assert.deepEqual([speed.reason, speed.tripped], ["ok", []]);
-  const cost = routed({ table, guard, objective: "cost" });
-  assert.deepEqual([cost.reason, cost.tripped], ["guard-tripped", ["smol-high"]]);
-  assert.equal(routeIn({ table, guard, objective: "speed", arm: "A" }).line.includes("TRIPPED=-"), true);
-  const both2 = guardTripping(trip("smol-high", "usd"), trip("task-high", "minutes"));
-  assert.deepEqual([routed({ table, guard: both2, objective: "speed" }).tripped, routed({ table, guard: both2, objective: "cost" }).tripped], [["task-high"], ["smol-high"]], "each run names the Cells its own Objective excludes");
-});
-
-test("rowDispatch: with the cost row's Cell tripped only on minutes the cost row keeps it, the speed row's Cell is replaced, and the draw is centred on it under both Objectives", () => {
-  const table = baseTable({ rows: both({ "*": "task-high" }), burn_in: false });
+test("rowDispatch: with the row's Cell tripped only on minutes the row keeps it, and the draw is centred on it", () => {
+  const table = baseTable({ rows: { "*": "task-high" }, burn_in: false });
   const guard = guardTripping(trip("task-high", "minutes"));
-  const cost = rowDispatch({ table, guard, objective: "cost", stratum: "*", install: INSTALL });
-  const speed = rowDispatch({ table, guard, objective: "speed", stratum: "*", install: INSTALL });
-  assert.deepEqual([cost.policy, cost.reason], ["task-high", "ok"], "the cost row keeps it");
-  assert.deepEqual([speed.policy, speed.reason], ["slow-high", "table-cell-tripped"], "a speed run replaces a row naming it by the Baseline Cell");
-  assert.deepEqual(cost.draw, { by: "every-5th", cells: ["task-xhigh", "task-medium", "slow-medium", "smol-xhigh"] }, "centred on task-high: its exploration Cells");
-  assert.deepEqual(speed.draw, cost.draw, "the same centre under speed, whose own exclusions leave the pool as it is");
+  const d = rowDispatch({ table, guard, stratum: "*", install: INSTALL });
+  assert.deepEqual([d.policy, d.reason], ["task-high", "ok"]);
+  assert.deepEqual(d.draw, { by: "every-5th", cells: ["task-xhigh", "task-medium", "slow-medium", "smol-xhigh"] }, "centred on task-high: its exploration Cells");
 });
 
 test("route: --baseline-cell routes a Pull beside no guard to it, and burn-in draws its starting set", () => {
   const table = startingTableOf(JSON.parse(readFileSync(DEFAULT_TABLE, "utf8")), "task-medium");
-  const args = { session: SESSION, arm: "A", implRow: 3, issue: issue(), table, objective: "cost", baseline: "task-medium", install: INSTALL };
+  const args = { session: SESSION, arm: "A", implRow: 3, issue: issue(), table, baseline: "task-medium", install: INSTALL };
   const none = parseRouting(route({ ...args, ticket: 42, guard: null }).line);
   assert.deepEqual([none.policy, none.cell, none.reason], ["task-medium", "task-medium", "guard-missing"]);
   const cells = new Set(Array.from({ length: 60 }, (_, i) => parseRouting(route({ ...args, ticket: i + 1, guard: readGuard(guardFile()) }).line).cell));
   assert.deepEqual([...cells].sort(), ["slow-medium", "smol-medium", "task-medium"], "burn-in draws over the Baseline Cell's level on each model, and no `high` Cell");
-  assert.equal(bArmLive(baseTable({ classifier: { b: "haiku", tau: null }, rows: both({ "*": "task-medium" }) }), "cost", "task-medium"), false, "a row at the Baseline Cell is no adoption");
-  assert.equal(bArmLive(baseTable({ classifier: { b: "haiku", tau: null }, rows: both({ "*": "task-medium" }) }), "cost"), true, "and one at another Cell is");
+  assert.equal(bArmLive(baseTable({ classifier: { b: "haiku", tau: null }, rows: { "*": "task-medium" } }), "task-medium"), false, "a row at the Baseline Cell is no adoption");
+  assert.equal(bArmLive(baseTable({ classifier: { b: "haiku", tau: null }, rows: { "*": "task-medium" } })), true, "and one at another Cell is");
 });
 
 test("defaultCellOf and startingCellsOf read the Baseline Cell they are given", () => {
@@ -3134,22 +3086,22 @@ test("defaultCellOf and startingCellsOf read the Baseline Cell they are given", 
   assert.deepEqual(startingCellsOf(null, "task-low"), ["slow-low", "task-low", "smol-low"]);
 });
 
-test("route CLI, a Baseline Cell and a Fit recorded under it: a speed run routes a Cell tripped only on usd and a cost run routes the Baseline Cell", (t) => {
+test("route CLI, a Baseline Cell and a Fit recorded under it: a row naming a Cell tripped on usd routes the Baseline Cell, whatever --objective says", (t) => {
   const fitted = baseTable({
     burn_in: false, baseline_cell: "task-medium", cells: ["slow-medium", "task-medium", "smol-medium"], starting_cells: ["slow-medium", "task-medium", "smol-medium"],
-    rows: both({ "*": "slow-medium" }), reasons: both({ "*": { ...UNJUDGED, cell: "slow-medium" } }),
+    rows: { "*": "slow-medium" }, reasons: { "*": { ...UNJUDGED, cell: "slow-medium" } },
     guard: { tripped: [trip("slow-medium", "usd")], n: {}, shared: {} },
   });
   const p = world(t, { guard: guardFile({ tripped: [trip("slow-medium", "usd")] }) });
   writeFileSync(join(p.dir, "router-fit.json"), JSON.stringify({ table: fitted }));
-  const route2 = (objective, extra = []) => cli(["route", "--session", SESSION, "--objective", objective, "--baseline-cell", "task-medium", "--ticket", "42", "--arm", "A",
+  const route2 = (extra = []) => cli(["route", "--session", SESSION, "--baseline-cell", "task-medium", "--ticket", "42", "--arm", "A",
     "--impl-row", "3", "--issue", p.issue, "--guard", p.guard, "--pending", p.pending, ...extra]);
-  const speed = route2("speed");
-  assert.equal(speed.status, 0, speed.stderr);
-  assert.deepEqual(["CELL", "TRIPPED", "REASON"].map((k) => parseLine(speed.stdout)[k]), ["slow-medium", "-", "ok"]);
-  const cost = route2("cost");
-  assert.deepEqual(["CELL", "TRIPPED", "REASON"].map((k) => parseLine(cost.stdout)[k]), ["task-medium", "slow-medium", "table-cell-tripped"]);
-  const bogus = cli(["route", "--session", SESSION, "--objective", "cost", "--baseline-cell", "not-a-cell", "--ticket", "42", "--arm", "A", "--impl-row", "3", "--issue", p.issue, "--guard", p.guard, "--pending", p.pending]);
+  for (const extra of [[], ["--objective", "speed"], ["--objective", "cost"]]) {
+    const r = route2(extra);
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(["CELL", "TRIPPED", "REASON"].map((k) => parseLine(r.stdout)[k]), ["task-medium", "slow-medium", "table-cell-tripped"], extra.join(" "));
+  }
+  const bogus = cli(["route", "--session", SESSION, "--baseline-cell", "not-a-cell", "--ticket", "42", "--arm", "A", "--impl-row", "3", "--issue", p.issue, "--guard", p.guard, "--pending", p.pending]);
   assert.equal(bogus.status, 2, "a Baseline Cell that is no Cell is a usage error");
   assert.match(bogus.stderr, /--baseline-cell not-a-cell is not a Cell/);
 });
@@ -3170,7 +3122,7 @@ test("a Fit computed under another Baseline Cell than the run's is fit-invalid, 
   assert.equal(read(under("nope"), "slow-high").fallback, "fit-invalid", "a Baseline Cell that is no Cell is no Fit");
   // `route` then routes by the run's starting table: every row the Baseline Cell, and the reason says why.
   writeFileSync(join(p.dir, "router-fit.json"), JSON.stringify(under(undefined)));
-  const r = cli(["route", "--session", SESSION, "--objective", "cost", "--baseline-cell", "task-medium", "--ticket", "42", "--arm", "A", "--impl-row", "3",
+  const r = cli(["route", "--session", SESSION, "--baseline-cell", "task-medium", "--ticket", "42", "--arm", "A", "--impl-row", "3",
     "--issue", p.issue, "--guard", p.guard, "--pending", p.pending]);
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(["POLICY", "REASON"].map((k) => parseLine(r.stdout)[k]), ["task-medium", "fit-invalid"]);
@@ -3182,31 +3134,24 @@ const scoredInput = (spec) => {
   return { ...input, features: input.features.map((f) => ({ ...f, assignment_prob: "1/3" })) };
 };
 
-test("fit: the speed Fit can adopt a Cell tripped only on usd, which the cost Fit refuses; a floor trip refuses both", () => {
+test("fit: a Cell tripped on usd or the floor is refused every row; one tripped only on the retired minutes is judged like any other", () => {
   const spec = [{ cell: "slow-high", usd: 10, work: 100 }, { cell: "task-high", usd: 5, work: 30 }];
   const none = fitRows(spec);
-  assert.deepEqual([none.rows.cost["*"], none.rows.speed["*"]], ["task-high", "task-high"]);
-  const usd = fitRows(spec, { tripped: [trip("task-high", "usd")] });
-  assert.deepEqual([usd.rows.cost["*"], usd.rows.speed["*"]], ["slow-high", "task-high"]);
-  assert.equal(usd.reasons.cost["*"].cells["task-high"].verdict, "tripped", "the cost Fit judges it as tripped");
-  assert.equal(usd.reasons.speed["*"].cells["task-high"].verdict, "qualifies", "the speed Fit judges it");
-  const floor = fitRows(spec, { tripped: [trip("task-high", "floor")] });
-  assert.deepEqual([floor.rows.cost["*"], floor.rows.speed["*"]], ["slow-high", "slow-high"]);
-  assert.deepEqual([floor.reasons.cost["*"].cells["task-high"].verdict, floor.reasons.speed["*"].cells["task-high"].verdict], ["tripped", "tripped"]);
+  assert.equal(none.rows["*"], "task-high");
+  for (const reason of ["usd", "floor"]) {
+    const out = fitRows(spec, { tripped: [trip("task-high", reason)] });
+    assert.equal(out.rows["*"], "slow-high", reason);
+    assert.equal(out.reasons["*"].cells["task-high"].verdict, "tripped", reason);
+  }
+  const minutes = fitRows(spec, { tripped: [trip("task-high", "minutes")] });
+  assert.equal(minutes.rows["*"], "task-high", "a Cell whose only reason is `minutes` is not tripped");
+  assert.equal(minutes.reasons["*"].cells["task-high"].verdict, "qualifies");
+  assert.deepEqual(minutes.guard.tripped, [], "and the Fit records no trip for it");
+  assert.deepEqual(fitRows(spec, { tripped: [trip("task-high", "usd", "minutes")] }).guard.tripped, [trip("task-high", "usd")], "a trip that also names it keeps the reason the guard trips on");
 });
 
-test("fit: with the cost row's Cell tripped only on minutes the cost row keeps it, the speed row is judged from the Baseline Cell and falls back to it, and the split gate still searches it", () => {
-  // task-high is the cheapest by far; smol-high is too dear for the cost row but 25 minutes against 100 and 30.
+test("fit: the split gate searches a Cell tripped only on minutes, and leaves out one tripped on usd or the floor", () => {
   const spec = [{ cell: "slow-high", usd: 10, work: 100 }, { cell: "task-high", usd: 5, work: 30 }, { cell: "smol-high", usd: 9, work: 25 }];
-  const minutes = { tripped: [trip("task-high", "minutes")] };
-  const fitted = fitRows(spec, minutes);
-  assert.equal(fitted.rows.cost["*"], "task-high", "the cost row keeps it");
-  assert.equal(fitted.reasons.speed["*"].cells["task-high"].verdict, "tripped");
-  // Judged from the Baseline Cell: 25 minutes is under 0.75x of slow-high's 100, though over 0.75x of task-high's 30.
-  assert.deepEqual([fitted.rows.speed["*"], fitted.reasons.speed["*"].reason], ["smol-high", "sole-qualifier"]);
-  const alone = fitRows(spec.slice(0, 2), minutes);
-  assert.deepEqual([alone.rows.cost["*"], alone.rows.speed["*"], alone.reasons.speed["*"].reason], ["task-high", "slow-high", "unjudged"], "no qualifier: the speed row falls back to the Baseline Cell");
-  // One tree serves both Objectives and is scored on $: a Cell tripped on minutes alone stays in the gate's search, one tripped on usd leaves it.
   const scored = (tripped) => fitTree({ prior: baseTable(), ...direct(scoredInput(spec.slice(0, 2))), guard: guardOf({ tripped }) }).gate.scored;
   assert.equal(scored([trip("task-high", "minutes")]), scored([]));
   assert.ok(scored([trip("task-high", "usd")]) < scored([]), "a Cell tripped on usd is out of the search");
@@ -3220,10 +3165,10 @@ test("fit: under a Baseline Cell other than slow-high the table records it, hold
   const members = direct({ ...input, members: input.members.map((m) => ({ ...m, effort: m.subagent_type.split("-").at(-1) })) });
   const next = fitTable({ prior, ...members, guard: guardOf({ baseline, n: { "task-medium": 20, "smol-medium": 20, "slow-medium": 20 } }), baseline });
   assert.deepEqual([next.baseline_cell, next.cells, next.starting_cells], [baseline, ["slow-medium", "task-medium", "smol-medium", "slow-high"], ["slow-medium", "task-medium", "smol-medium"]]);
-  assert.deepEqual(Object.keys(next.reasons.cost["*"].cells).sort(), ["slow-high", "slow-medium", "smol-medium"], "the starting set of the Baseline Cell and every Cell a Pull ran is judged");
-  assert.equal(next.reasons.cost["*"].cells["slow-high"].verdict, "too-few");
-  assert.equal(next.reasons.cost["*"].cells["smol-medium"].verdict, "qualifies");
-  assert.equal(next.rows.cost["*"], "smol-medium");
+  assert.deepEqual(Object.keys(next.reasons["*"].cells).sort(), ["slow-high", "slow-medium", "smol-medium"], "the starting set of the Baseline Cell and every Cell a Pull ran is judged");
+  assert.equal(next.reasons["*"].cells["slow-high"].verdict, "too-few");
+  assert.equal(next.reasons["*"].cells["smol-medium"].verdict, "qualifies");
+  assert.equal(next.rows["*"], "smol-medium");
   assert.equal(next.burn_in, false, "the Baseline Cell and each other starting Cell are judged");
   assert.equal(validateTable(next), next);
   assert.equal(validateTable({ ...next, starting_cells: ["slow-high"] }) instanceof Error, true, "a starting Cell of another Baseline Cell is refused");
