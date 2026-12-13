@@ -18,6 +18,7 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeExecStub } from "./support/exec-stub.mjs";
 import { gitIn, makeTree } from "./support/run-tree.mjs";
+import { submodule } from "./support/git-layouts.mjs";
 import { freshUnder } from "../plugin/scripts/reclaim-scratch.mjs";
 import { scratchRoot } from "../plugin/scripts/fleet-dir.mjs";
 
@@ -79,16 +80,20 @@ function unlock(dir) {
   spawnSync("sh", ["-c", 'chmod -R u+rwx "$1" 2>/dev/null; if command -v chflags >/dev/null; then find "$1" -type d -exec chflags nouchg,nouappnd {} ";" -exec chmod u+rwx {} ";" 2>/dev/null; chflags -R nouchg,nouappnd "$1" 2>/dev/null; fi; :', "sh", dir]);
 }
 
-function fixture(t) {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "reclaim-scratch-")));
+function fixture(t, { layout = null } = {}) {
+  const dir = layout === null ? realpathSync(mkdtempSync(join(tmpdir(), "reclaim-scratch-"))) : layout.root;
   t.after(() => {
     unlock(dir);
     rmSync(dir, { recursive: true, force: true });
   });
-  const repo = join(dir, "repo");
-  mkdirSync(join(repo, ".fleet"), { recursive: true });
-  const g = spawnSync("git", ["init", "-q", repo], { env: GIT_ENV, encoding: "utf8" });
-  assert.equal(g.status, 0, g.stderr);
+  const repo = layout === null ? join(dir, "repo") : layout.main;
+  // The run's files: the checkout's own `.fleet/`, or a submodule's git dir's.
+  const workspace = layout === null ? repo : layout.gitDir;
+  mkdirSync(join(workspace, ".fleet"), { recursive: true });
+  if (layout === null) {
+    const g = spawnSync("git", ["init", "-q", repo], { env: GIT_ENV, encoding: "utf8" });
+    assert.equal(g.status, 0, g.stderr);
+  }
   const home = join(dir, "home");
   const root = scratchRoot({ cwd: repo, home });
   mkdirSync(root, { recursive: true });
@@ -99,7 +104,7 @@ function fixture(t) {
   const statesFile = join(dir, "gh-states.json");
   writeFileSync(ghLog, "");
   writeFileSync(statesFile, "{}");
-  const ledgerPath = join(repo, ".fleet", "ledger.md");
+  const ledgerPath = join(workspace, ".fleet", "ledger.md");
 
   const f = {
     base: dir, repo, home, root, ledgerPath,
@@ -360,6 +365,26 @@ test("(3b) OPEN impl-<N>/ idle 8 d is kept while .worktrees/<N>-impl-<N> stands,
   const r = f.run(["--root", f.root, "--apply"]);
 
   assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(paths(r.out.removed), [join(f.root, "impl-23")]);
+  assert.match(reasonOf(r.out.removed, absent), /issue #23 is OPEN, no live impl-23 token, idle past 7 days/);
+  assert.equal(reasonOf(r.out.kept, standing), "claim worktree stands");
+  assert.ok(existsSync(standing) && !existsSync(absent));
+});
+
+test("(3b) in a submodule an OPEN impl-<N>/ idle 8 d is kept while .worktrees/<N>-impl-<N> stands in the work tree, and removed once that directory is gone", (t) => {
+  const f = fixture(t, { layout: submodule(t) });
+  f.ledger();
+  f.states({ 22: ISSUE("OPEN"), 23: ISSUE("OPEN") });
+  worktree(f, "22-impl-22", "implementer/22-impl-22");
+  const gone = worktree(f, "23-impl-23", "implementer/23-impl-23");
+  rmSync(gone, { recursive: true, force: true });
+  const standing = f.dir("impl-22", 8);
+  const absent = f.dir("impl-23", 8);
+
+  const r = f.run(["--root", f.root, "--apply"]);
+
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.out.ledger, f.ledgerPath, "the ledger is the workspace's");
   assert.deepEqual(paths(r.out.removed), [join(f.root, "impl-23")]);
   assert.match(reasonOf(r.out.removed, absent), /issue #23 is OPEN, no live impl-23 token, idle past 7 days/);
   assert.equal(reasonOf(r.out.kept, standing), "claim worktree stands");

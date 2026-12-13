@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import { slowTransport, SSH_URL } from "./support/slow-transport.mjs";
 import { writeExecStub } from "./support/exec-stub.mjs";
 import { hasAttribute, worktreeNames } from "./support/worktree-porcelain.mjs";
+import { submodule } from "./support/git-layouts.mjs";
 
 const SCRIPT = fileURLToPath(new URL("../plugin/scripts/reap.sh", import.meta.url));
 
@@ -3244,6 +3245,47 @@ test("a detached MAIN checkout is kept, with the reason that is true on this pat
   assert.equal(json.kept[0].reason, `worktree ${w} is the main checkout — cannot remove it`);
   assert.doesNotMatch(json.kept[0].reason, /linkage/, "the linkage guard must not get to misdescribe it");
   assert.equal(existsSync(join(w, ".git")), true);
+});
+
+// A submodule: git lists its main checkout by its git dir, `<super>/.git/modules/<name>`, which holds HEAD itself and has no `.git` inside.
+function reapableSubmodule(t) {
+  const f = submodule(t);
+  // The submodule's origin is a plain repository with main checked out: let a push move its ref.
+  git(git(f.main, "remote", "get-url", "origin"), "config", "receive.denyCurrentBranch", "ignore");
+  return f;
+}
+
+test("in a submodule a [gone] branch checked out in the main checkout is kept as the main checkout, never as a broken linkage", (t) => {
+  const f = reapableSubmodule(t);
+  mergedGoneBranch(f.main, "feature/merged", "merged work");
+  git(f.main, "checkout", "-q", "feature/merged");
+
+  const dry = runReap(f.main, []);
+  const applied = runReap(f.main, ["--apply"]);
+
+  for (const { code, json } of [dry, applied]) {
+    assert.equal(code, 0);
+    assert.deepEqual(json.reaped, []);
+    assert.equal(json.kept.length, 1);
+    assert.equal(json.kept[0].branch, "feature/merged");
+    assert.match(json.kept[0].reason, /is the main checkout/);
+    assert.doesNotMatch(json.kept[0].reason, /no \.git linkage/);
+  }
+  assert.equal(branchExists(f.main, "feature/merged"), true);
+});
+
+test("in a submodule a detached main checkout is kept with the reason that is true, and a merged [gone] worktree under .worktrees/ is still reaped", (t) => {
+  const f = reapableSubmodule(t);
+  const wt = mergedGoneBranchWithWorktree(f.main, "feature/merged", "merged work");
+  git(f.main, "checkout", "-q", "--detach", "HEAD");
+
+  const { code, json } = runReap(f.main, ["--apply"]);
+
+  assert.equal(code, 0);
+  assert.deepEqual(json.reaped, ["feature/merged"], "a claim worktree beside the submodule's main entry reaps as in an ordinary checkout");
+  assert.equal(existsSync(wt), false);
+  assert.deepEqual(json.worktreesRemoved, [wt]);
+  assert.deepEqual(json.kept.map((k) => k.reason), [`worktree ${f.gitDir} is the main checkout — cannot remove it`]);
 });
 
 test("a detached worktree whose .git file is gone is kept, never removed as clean (#381, #128)", (t) => {

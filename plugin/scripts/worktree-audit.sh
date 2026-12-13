@@ -288,7 +288,7 @@ while IFS="$(printf '\t')" read -r br wt; do
     # linkage established" — leave it to the git commands below, which fail on
     # their own and land in the existing unreadable branch.
     # shellcheck disable=SC2086 # `$held` below, split on purpose; see there
-    if [ -x "$wt" ] && [ ! -f "$wt/.git" ] && [ ! -f "$wt/.git/HEAD" ]; then
+    if [ -x "$wt" ] && [ ! -f "$wt/.git" ] && ! wt_is_main "$wt"; then
       unknown "no .git linkage — git would answer for the enclosing repo, not this worktree"
     # Below the linkage guard, never above it: `wt_op_state` asks git FROM
     # `$wt`, which without a linkage answers for the enclosing repo.

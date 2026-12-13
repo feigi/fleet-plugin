@@ -13,8 +13,8 @@
 // it names no session (the directory holding every session of a checkout is
 // one): from either source it exits 2 naming the path, writing no receipt.
 //
-// Reached through the Resolver and run from the MAIN checkout (a linked
-// worktree refuses: the checks below judge the checkout the controller reads
+// Reached through the Resolver and run from the MAIN checkout's work tree (a submodule's own folder, not its git
+// dir; a linked worktree refuses: the checks below judge the checkout the controller reads
 // its rules from). The steps, each a named entry in the receipt, run in
 // this order because the order is the point — the pin is recorded after the
 // fast-forward, the rotation comes before the fold-in, the catch-up straight
@@ -260,6 +260,7 @@ import { ownClosingIssues } from "./closing-refs.mjs";
 import { FleetDirUnresolvable, fleetFile } from "./fleet-dir.mjs";
 import { readState, stateFileIn } from "./fleet-state.mjs";
 import { gitEnv } from "./git-env.mjs";
+import { requireMainCheckout } from "./main-checkout.mjs";
 import { isCLI } from "./is-cli.mjs";
 import { GH_LOGIN_ARGS, isOwnedPr, loginOf, ownershipReadable } from "./owned-pr.mjs";
 import { CELL, DEFAULT_BASELINE_CELL, OBJECTIVES, RECEIPT, RECEIPT_HELD, archiveStamp, receiptArchiveName, rowNums } from "./ledger-grammar.mjs";
@@ -935,11 +936,11 @@ function main() {
     if (!(e instanceof FleetDirUnresolvable)) throw e;
     die(e.message);
   }
-  const cwd = dirname(fleetDir);
-  const top = run("git", ["rev-parse", "--show-toplevel"], { cwd: process.cwd() });
-  if (top.status !== 0 || realpathSync(top.stdout) !== realpathSync(cwd)) {
-    die(`run this from the main checkout ${cwd}${top.status === 0 ? `, not ${top.stdout}` : ""}`);
-  }
+  // Every step runs in the main checkout's work tree — a submodule's own folder, not its git dir. The run's files
+  // (`fleetDir`) stay in the workspace, which parts from the work tree for a submodule.
+  const main = requireMainCheckout();
+  if (!main.ok) die(main.why);
+  const cwd = main.root;
   const root = node("scratch-root.mjs", [], { cwd });
   if (root.status !== 0) {
     process.stderr.write(`${NAME}: scratch-root.mjs ${root.how}\n${root.text}\n`);

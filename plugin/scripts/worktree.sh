@@ -630,6 +630,38 @@ EOF
 # 2.50.1).
 wt_occupied() { [ -e "$1" ] || [ -L "$1" ]; }
 
+# The work tree of a submodule's GIT DIR, printed, when `$1` is one: it holds
+# `HEAD` itself, has no `.git` inside it, is the git dir git finds from inside
+# it, and declares where its work tree is (`core.worktree`), so git answers
+# `--show-toplevel` from inside it. 1, printing nothing, for anything else. A
+# bare repository is its own git dir too but answers no `--show-toplevel`. A
+# directory that merely holds a file named `HEAD` — a linked worktree that lost
+# its `.git` — is not the git dir git finds from it: git walks up to the
+# enclosing repository and would answer `--show-toplevel` for THAT.
+wt_submodule_tree() {
+  [ ! -e "$1/.git" ] && [ -f "$1/HEAD" ] || return 1
+  wt_st_gd=$(git -C "$1" rev-parse --absolute-git-dir 2>/dev/null) || return 1
+  # shellcheck disable=SC3013 # -ef as in wt_linkage
+  [ "$wt_st_gd" -ef "$1" ] || return 1
+  git -C "$1" rev-parse --show-toplevel 2>/dev/null
+}
+
+# Is `$1`, a path `git worktree list` printed, the MAIN checkout's entry? An
+# ordinary checkout is listed by its work tree, whose `.git` is a DIRECTORY
+# holding `HEAD`. A submodule is listed by its GIT DIR,
+# `<super>/.git/modules/<name>` (`wt_submodule_tree`). A bare repository is not
+# the main checkout of a work tree and stays what it was. A linked worktree has
+# a `.git` FILE and is neither.
+wt_is_main() {
+  [ -f "$1/.git/HEAD" ] || wt_submodule_tree "$1" >/dev/null
+}
+
+# The main checkout's WORK TREE, printed, given the path its listing entry
+# spells (`$1`): the work tree git names from inside the entry when it is a
+# submodule's git dir (`wt_submodule_tree`), where `.worktrees/` lives, and `$1`
+# unchanged, spelled as git listed it, for anything else.
+wt_main_tree() { wt_submodule_tree "$1" || printf '%s\n' "$1"; }
+
 # Resolve the worktree registry, `<git-common-dir>/worktrees`, into `$wt_root`
 # once per run — the git dir does not move under a running script. 1 with
 # `$wt_why` when git cannot name the common directory.
@@ -845,6 +877,7 @@ wt_count_pointers() {
     wt_why="the main checkout's path carries a newline, so its .worktrees directory cannot be named"
     return 1
   fi
+  wt_cp_main=$(wt_main_tree "$wt_cp_main")
   wt_cp_dir=$wt_cp_main/.worktrees
   [ -d "$wt_cp_dir" ] && [ -r "$wt_cp_dir" ] && [ -x "$wt_cp_dir" ] || return 0
   for wt_cp_wt in "$wt_cp_dir"/*; do

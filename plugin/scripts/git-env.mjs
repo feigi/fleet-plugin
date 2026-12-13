@@ -101,7 +101,7 @@ export class WorkspaceProbeFailed extends Error {
 }
 
 /** The realpath of `path`, or `path` itself when it does not resolve. */
-function realpathOr(path) {
+export function realpathOr(path) {
   try { return realpathSync(path); } catch { return path; }
 }
 

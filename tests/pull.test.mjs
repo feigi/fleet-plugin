@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import { tempDir } from "./support/temp-dir.mjs";
 import { seedLabelMap } from "./support/label-map-seed.mjs";
 import { writeExecStub } from "./support/exec-stub.mjs";
+import { submodule, submoduleWorktree, symlinkedGit } from "./support/git-layouts.mjs";
 import { renderBrief } from "./support/render-brief.mjs";
 import { issueMetrics } from "../plugin/scripts/ticket-router.mjs";
 import { briefPaths, briefText, outOfScope, strandedRuling } from "../plugin/scripts/ticket-text.mjs";
@@ -67,7 +68,7 @@ export function drive(name, args) {
   if (c.sleep) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, c.sleep);
   if (name === "dispatch-prompt" && !c.exit) {
     const member = args[args.indexOf("--member") + 1];
-    const briefs = join(process.cwd(), ".fleet", "briefs");
+    const briefs = join(process.env.PULL_FLEET, "briefs");
     mkdirSync(briefs, { recursive: true });
     const text = args.join("\\n") + "\\n";
     writeFileSync(join(briefs, member + ".md"), text);
@@ -131,26 +132,28 @@ const ISSUE = {
 const ROUTE_OK = "POLICY=slow-high CELL=slow-high DRAW=- BY=- STRATUM=light BRIEF=120 CRITERIA=0 SIZED=- OBJECTIVE=cost TRIPPED=- REASON=ok";
 const NOW = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/;
 
-// A main checkout cloned from a bare origin, a home directory of its own (the
-// scratch root lands under it), a phase-0 receipt naming a session, a shortlist,
-// the Label map (the identity map unless `labels` remaps roles) and the control
-// files.
-function fixture({ issue = ISSUE, shortlist = [12], labels = {} } = {}) {
-  const dir = realpathSync(tempDir("pull-"));
+// A main checkout cloned from a bare origin (or, with `layout`, tests/support/git-layouts.mjs's submodule, whose
+// run files are in its git dir), a home directory of its own (the scratch root lands under it), a phase-0
+// receipt naming a session, a shortlist, the Label map (the identity map unless `labels` remaps roles) and the
+// control files.
+function fixture({ issue = ISSUE, shortlist = [12], labels = {}, layout = null } = {}) {
+  const dir = layout === null ? realpathSync(tempDir("pull-")) : layout.root;
   const origin = join(dir, "origin.git");
-  const repo = join(dir, "repo");
+  const repo = layout === null ? join(dir, "repo") : layout.main;
   const home = join(dir, "home");
   const stubs = join(dir, "stubs");
   const bin = join(dir, "bin");
   for (const d of [home, stubs, bin]) mkdirSync(d);
-  git(dir, "init", "-q", "--bare", "-b", "main", origin);
-  git(dir, "clone", "-q", origin, repo);
-  writeFileSync(join(repo, "README"), "x\n");
-  git(repo, "add", "README");
-  git(repo, "commit", "-q", "-m", "root");
-  git(repo, "push", "-q", "-u", "origin", "main");
+  if (layout === null) {
+    git(dir, "init", "-q", "--bare", "-b", "main", origin);
+    git(dir, "clone", "-q", origin, repo);
+    writeFileSync(join(repo, "README"), "x\n");
+    git(repo, "add", "README");
+    git(repo, "commit", "-q", "-m", "root");
+    git(repo, "push", "-q", "-u", "origin", "main");
+  }
   writeExecStub(join(bin, "gh"), GH_STUB);
-  const fleet = join(repo, ".fleet");
+  const fleet = join(layout === null ? repo : layout.gitDir, ".fleet");
   mkdirSync(fleet);
   seedLabelMap(repo, { roles: labels });
   const session = "2026-10-15T09-00-00-000Z_fixture";
@@ -184,7 +187,7 @@ function fixture({ issue = ISSUE, shortlist = [12], labels = {} } = {}) {
       assert.equal(r.status, 0, r.stderr);
       return JSON.parse(r.stdout).routed;
     },
-    env: () => ({ ...GIT_ENV, HOME: home, PATH: `${bin}:${process.env.PATH}`, PULL_STUBS: stubs }),
+    env: () => ({ ...GIT_ENV, HOME: home, PATH: `${bin}:${process.env.PATH}`, PULL_STUBS: stubs, PULL_FLEET: fleet }),
     run: (args, { cwd = repo, env = {} } = {}) => {
       const r = spawnSync(process.execPath, [SCRIPT, ...args], { cwd, encoding: "utf8", env: { ...f.env(), ...env } });
       return { status: r.status, signal: r.signal, out: r.stdout.split("\n").filter(Boolean), err: r.stderr, stdout: r.stdout };
@@ -2230,6 +2233,45 @@ test("run from a linked worktree it refuses with exit 3: the checks judge the ma
   assert.equal(r.status, 3, r.stdout + r.err);
   assert.match(r.err, /run this from the main checkout/);
   assert.deepEqual(f.order(), []);
+});
+
+test("in a submodule the Pull runs in the work tree, from it or a subdirectory, and keeps its files in the git dir's .fleet/", (t) => {
+  const layout = submodule(t);
+  const f = fixture({ layout });
+  mkdirSync(join(f.repo, "docs"));
+  const first = f.run(["next", "--head", "12"], { cwd: join(f.repo, "docs") });
+  assert.equal(first.status, 10, first.stdout + first.err);
+  assert.equal(f.answer(12, "staleness", "done").status, 10);
+  assert.equal(f.answer(12, "decided", "decided").status, 10);
+  const end = f.answer(12, "collision", "clear");
+  assert.equal(end.status, 0, end.stdout + end.err);
+  const spec = JSON.parse(end.out.find((l) => l.startsWith("DISPATCH ")).slice("DISPATCH ".length));
+  assert.equal(f.calls("claim-ticket")[0].cwd, f.repo, "claim-ticket.sh runs where its cwd-relative .worktrees/ is the work tree's");
+  assert.equal(f.calls("inflight")[0].cwd, f.repo);
+  assert.equal(spec.brief, join(layout.gitDir, ".fleet", "briefs", "impl-12.md"), "the brief is in the workspace");
+  assert.equal(f.scratch().startsWith(join(f.home, ".fleet", "scratch", "sm-")), true, f.scratch());
+  assert.equal(existsSync(join(f.repo, ".fleet")), false, "nothing is written under the work tree");
+});
+
+test("in a submodule the Pull refuses from a linked worktree of it, a subdirectory of that, and a git dir, naming the work tree", (t) => {
+  const layout = submoduleWorktree(t);
+  const f = fixture({ layout });
+  mkdirSync(join(layout.cwd, "docs"));
+  const admin = join(layout.gitDir, "worktrees", "sm-wt");
+  for (const [what, cwd] of [["the linked worktree", layout.cwd], ["its subdirectory", join(layout.cwd, "docs")], ["the git dir", layout.gitDir], ["the linked worktree's admin dir", admin]]) {
+    const r = f.run(["next", "--head", "12"], { cwd });
+    assert.equal(r.status, 3, `${what}: ${r.stdout}${r.err}`);
+    assert.ok(r.err.includes(`run this from the main checkout ${f.repo}`), `${what}: ${r.err}`);
+  }
+  assert.deepEqual(f.order(), []);
+});
+
+test("in a checkout whose .git is a symlink to a git dir elsewhere the Pull passes its guard and runs in the folder holding the link", (t) => {
+  const layout = symlinkedGit(t);
+  const f = fixture({ layout });
+  const r = f.run(["next", "--head", "12"]);
+  assert.equal(r.status, 10, r.stdout + r.err);
+  assert.equal(f.calls("inflight")[0].cwd, f.repo);
 });
 
 test("an ambient GIT_DIR or GH_REPO naming another repository does not change what any step reads or runs", () => {

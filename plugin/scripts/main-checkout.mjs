@@ -137,7 +137,7 @@ import { lstatSync, mkdirSync, readFileSync, readlinkSync, renameSync, writeFile
 import { join } from "node:path";
 import { isCLI } from "./is-cli.mjs";
 import { makeDie, defineFlags } from "./arg.mjs";
-import { WorkspaceProbeFailed, gitEnv, mainCheckoutDirFromGitCommonDir, workspaceDirFromGitCommonDir } from "./git-env.mjs";
+import { WorkspaceProbeFailed, gitEnv, mainCheckoutDirFromGitCommonDir, realpathOr, workspaceDirFromGitCommonDir } from "./git-env.mjs";
 import { isPlainFile, isRunRecord } from "./run-records.mjs";
 
 export const BASELINE_FILE = "main-checkout.sha";
@@ -202,6 +202,27 @@ export function resolveMainCheckout(cwd = process.cwd(), env = process.env) {
 
 /** The baseline's path: under the `.fleet/` of `workspace`, never of the work tree. */
 export const baselinePath = (workspace) => join(workspace, ".fleet", BASELINE_FILE);
+
+/**
+ * The entry guard of a command that runs from the main checkout (phase 0, the
+ * Pull): `{ok, root, workspace}` when `cwd` is inside the main checkout's work
+ * tree, `{ok: false, why}` otherwise — a linked worktree of it, a git dir, or
+ * anything git cannot place. The work tree is `resolveMainCheckout()`'s, so a
+ * submodule's is its own folder, never its git dir, and the comparison is
+ * against what git answers for `cwd`: from a linked worktree that is the
+ * worktree's root, and a git dir that declares `core.worktree` answers its
+ * work tree while `--is-inside-work-tree` says `false`.
+ */
+export function requireMainCheckout(cwd = process.cwd(), env = process.env) {
+  const where = resolveMainCheckout(cwd, env);
+  if (!where.ok) return where;
+  const top = git("git rev-parse --show-toplevel", ["rev-parse", "--is-inside-work-tree", "--show-toplevel"], cwd, env);
+  const refuse = (not) => ({ ok: false, why: `run this from the main checkout ${where.root}${not === null ? "" : `, not ${not}`}` });
+  if (!top.ok) return { ok: false, why: `${refuse(null).why} (${top.why})` };
+  const [inside, toplevel] = top.stdout.trim().split("\n");
+  if (inside !== "true") return refuse(`${cwd} (inside a git directory)`);
+  return realpathOr(toplevel) === realpathOr(where.root) ? where : refuse(toplevel);
+}
 
 // A content hash of one path porcelain named, relative to `root`. Gone is an
 // answer (a deleted tracked file is a ` D` entry); anything else that fails

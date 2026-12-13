@@ -170,6 +170,7 @@ import { fleetFile, FleetDirUnresolvable, SCRATCH_KEY_SHAPE, scratchRoot } from 
 import { gitEnv } from "./git-env.mjs";
 import { ghAliasedRead, how } from "./gh-aliased-read.mjs";
 import { isCLI } from "./is-cli.mjs";
+import { resolveMainCheckout } from "./main-checkout.mjs";
 import { liveOnLedger, parseMember, REVIEW, REVIEWER, rowNums } from "./ledger-grammar.mjs";
 import { REVIEWS_DIR, reviewTargets } from "./run-records.mjs";
 
@@ -265,10 +266,11 @@ function liveTokens(file, fail = die, undone = "reclaimed") {
   return liveOnLedger(rows, dispatched).tokens.map((t) => ({ name: t.name, launchOf: launchPr.get(t.token) ?? null }));
 }
 
-// The checkout the fleet dir sits in, and its ledger file — `file` null when it
-// is absent. Only ENOENT is absence; a workspace that cannot be resolved, or a
-// path that cannot be looked up, refuses through the caller's `die`. `lstat`,
-// so a dangling symlink is a ledger that cannot be read.
+// The main checkout's work tree, and the ledger file in the workspace's `.fleet/` — `file` null when it
+// is absent. The two directories are one in an ordinary checkout and part for a submodule, whose
+// `.fleet/` is in its git dir and whose `.worktrees/` is in its work tree. Only ENOENT is absence; a workspace
+// or a checkout that cannot be resolved, or a path that cannot be looked up, refuses through the caller's
+// `die`. `lstat`, so a dangling symlink is a ledger that cannot be read.
 export function ledgerFile(die) {
   let dir;
   try {
@@ -277,12 +279,14 @@ export function ledgerFile(die) {
     if (!(e instanceof FleetDirUnresolvable)) throw e;
     die(`${e.message} — the ledger cannot be found, so which members are live is unknown`);
   }
+  const main = resolveMainCheckout();
+  if (!main.ok) die(`${main.why} — the main checkout cannot be found, so which claims have a worktree is unknown`);
   const file = join(dir, "ledger.md");
   try {
     lstatSync(file);
-    return { checkout: dirname(dir), file };
+    return { checkout: main.root, file };
   } catch (e) {
-    if (e.code === "ENOENT") return { checkout: dirname(dir), file: null };
+    if (e.code === "ENOENT") return { checkout: main.root, file: null };
     die(`could not look for the ledger ${file}: ${e.message}`);
   }
 }

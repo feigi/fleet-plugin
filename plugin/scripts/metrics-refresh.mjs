@@ -6,9 +6,12 @@
 //
 //   metrics-refresh.mjs [--repo <dir>] [--no-fit] [--model-roles <path>] [--catalog <path>]
 //
-//   --repo   the workspace whose `.fleet/` and `docs/metrics/` the duties read
-//            and write; default the main checkout of the repository the cwd is
-//            in, where the router script appends its pending rows
+//   --repo   the one directory whose `.fleet/` and `docs/metrics/` the duties read
+//            and write; default the repository the cwd is in, split in two: the
+//            workspace's `.fleet/`, where the router script appends its pending
+//            rows, and the main checkout's work tree's `docs/metrics/`. They are
+//            one directory in an ordinary checkout and two for a submodule,
+//            whose `.fleet/` is in its git dir
 //   --no-fit the duties only, no Fit: close-out passes it, so a run computes
 //            one Fit, at its phase 0, and each close-out's rows route the next run
 //   --model-roles, --catalog
@@ -117,7 +120,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeDie, defineFlags } from "./arg.mjs";
 import { gitEnv } from "./git-env.mjs";
-import { FleetDirUnresolvable, fleetFile } from "./fleet-dir.mjs";
+import { resolveMainCheckout } from "./main-checkout.mjs";
 import { isCLI } from "./is-cli.mjs";
 import { COLUMNS as MEMBER_COLUMNS, ENDINGS, isImplementer, parseTsv as parseMemberTsv } from "./member-outcomes.mjs";
 import { DEFAULT_BASELINE_CELL } from "./ledger-grammar.mjs";
@@ -233,8 +236,8 @@ function widenMembers(text) {
   return { text: lines.join("\n"), width, rows: rows.length };
 }
 
-function widenMemberOutcomes(repo) {
-  const file = join(repo, MEMBERS);
+function widenMemberOutcomes({ tree }) {
+  const file = join(tree, MEMBERS);
   if (!existsSync(file)) return say(`member-outcomes: skipped, ${MEMBERS} not found — no corpus to widen yet`);
   let widened;
   try {
@@ -249,8 +252,8 @@ function widenMemberOutcomes(repo) {
   say(`member-outcomes: widened ${widened.rows} row${widened.rows === 1 ? "" : "s"} from ${widened.width} to ${MEMBER_COLUMNS.length} columns`);
 }
 
-function drain(repo) {
-  const pending = join(repo, PENDING);
+function drain({ workspace, tree }) {
+  const pending = join(workspace, PENDING);
   if (!existsSync(pending)) return say(`drain: nothing pending in ${PENDING}`);
   const pendingText = readFileSync(pending, "utf8");
   if (pendingText.trim() === "") {
@@ -263,7 +266,7 @@ function drain(repo) {
   } catch (e) {
     throw new Error(`${PENDING}: ${e.message}`);
   }
-  const target = join(repo, FEATURES);
+  const target = join(tree, FEATURES);
   let text = existsSync(target) ? readFileSync(target, "utf8") : `${FEATURE_COLUMNS.join("\t")}\n`;
   const seen = new Set(parseFeatures(text).map(pullKey));
   const had = headerOf(text);
@@ -289,15 +292,15 @@ function drain(repo) {
 }
 
 // The guard file it wrote, parsed, or null when it skipped and wrote none. `baseline` is the run's Baseline Cell.
-function costGuard(repo, baseline) {
-  const missing = CORPUS.filter((f) => !existsSync(join(repo, f)));
+function costGuard({ workspace, tree }, baseline) {
+  const missing = CORPUS.filter((f) => !existsSync(join(tree, f)));
   if (missing.length) {
     say(`cost guard: skipped, ${missing.join(", ")} not found — no corpus to guard yet; ${GUARD} left as it is`);
     return null;
   }
-  const out = join(repo, GUARD);
+  const out = join(workspace, GUARD);
   const r = spawnSync(process.execPath, [PR_COST, "--guard", "--baseline-cell", baseline, "--out", out], {
-    cwd: repo, encoding: "utf8", env: gitEnv(), maxBuffer: MAX_BUFFER,
+    cwd: tree, encoding: "utf8", env: gitEnv(), maxBuffer: MAX_BUFFER,
   });
   if (!GUARD_VERDICT_EXITS.has(r.status)) {
     throw new Error(`pr-cost.mjs --guard exited ${r.error?.code ?? r.status ?? r.signal}: ${String(r.stderr ?? "").trim()}`);
@@ -313,10 +316,10 @@ function costGuard(repo, baseline) {
 // `baseline`, the run's (a Fit that records none was computed under `slow-high`): a gate over another Cell's
 // records says nothing of this one's. Any other failure to read the file throws, as a Fit that cannot read what it
 // replaces cannot write it either.
-function previousGate(repo, baseline) {
+function previousGate(workspace, baseline) {
   let text;
   try {
-    text = readFileSync(join(repo, FIT), "utf8");
+    text = readFileSync(join(workspace, FIT), "utf8");
   } catch (e) {
     if (e.code === "ENOENT") return null;
     throw e;
@@ -332,16 +335,16 @@ function previousGate(repo, baseline) {
   return fit?.gate ?? null;
 }
 
-// The Fit over `repo`'s working-tree TSVs and `written`, the guard file the
-// guard duty just wrote (parsed), with the router table at `tablePath` as its
+// The Fit over the working-tree TSVs in `tree` (default `workspace`: one directory in an ordinary checkout) and
+// `written`, the guard file the guard duty just wrote (parsed), with the router table at `tablePath` as its
 // prior, filled in for `baseline`, the run's Baseline Cell (`slow-high` when none is named), written to
-// `.fleet/router-fit.json` through a temp file and a rename.
+// `.fleet/router-fit.json` in `workspace` through a temp file and a rename.
 // Burn-in counts `startingCells`, the starting Cells the install runs — the whole starting set of
 // `baseline` when none is named — which the Fit's `table` records. Throws on anything
 // it cannot read, fit or write, before the rename, so the
 // old file stays as it was: a Fit that throws is no look at the split gate,
 // and the next one reads the gate the old file holds.
-export function writeFit(repo, written, { tablePath = DEFAULT_TABLE, packagePath = INSTALL_PACKAGE, now = new Date(), baseline = DEFAULT_BASELINE_CELL, startingCells } = {}) {
+export function writeFit(workspace, written, { tree = workspace, tablePath = DEFAULT_TABLE, packagePath = INSTALL_PACKAGE, now = new Date(), baseline = DEFAULT_BASELINE_CELL, startingCells } = {}) {
   const guard = readGuard(written);
   if (guard === null) throw new Error(`${GUARD} is not a guard the router reads`);
   let prior;
@@ -351,11 +354,11 @@ export function writeFit(repo, written, { tablePath = DEFAULT_TABLE, packagePath
     throw new Error(`cannot read the starting router table ${tablePath}: ${e.code ?? e.message}`);
   }
   if (prior instanceof Error) throw new Error(`${tablePath}: ${prior.message}`);
-  const previous = previousGate(repo, baseline);
-  // Keyed by the path as the guard keys its own (pr-cost.mjs reads these, relative to the workspace).
+  const previous = previousGate(workspace, baseline);
+  // Keyed by the path as the guard keys its own (pr-cost.mjs reads these, relative to the work tree).
   const tsvBlobs = {};
   const read = (rel, parse) => {
-    const bytes = readFileSync(join(repo, rel));
+    const bytes = readFileSync(join(tree, rel));
     tsvBlobs[rel] = blobId(bytes);
     try { return parse(bytes.toString("utf8")); } catch (e) { throw new Error(`${rel}: ${e.message}`); }
   };
@@ -381,7 +384,7 @@ export function writeFit(repo, written, { tablePath = DEFAULT_TABLE, packagePath
     table,
     gate,
   };
-  const file = join(repo, FIT);
+  const file = join(workspace, FIT);
   writeFileSync(`${file}.tmp`, `${JSON.stringify(record, null, 2)}\n`);
   renameSync(`${file}.tmp`, file);
   return record;
@@ -392,7 +395,7 @@ export function writeFit(repo, written, { tablePath = DEFAULT_TABLE, packagePath
 // `sources` name the files the install read takes in place of omp's own (ticket-router.mjs's
 // readInstall): burn-in counts the starting Cells that install runs, the whole starting set of
 // `baseline` when it cannot be read.
-function fit(repo, written, sources, baseline) {
+function fit({ workspace, tree }, written, sources, baseline) {
   if (written === null) return say(`fit: skipped, no guard written — ${FIT} left as it is`);
   const { install, why } = readInstall(sources);
   if (install === null) {
@@ -400,7 +403,7 @@ function fit(repo, written, sources, baseline) {
   }
   let p;
   try {
-    p = writeFit(repo, written, { baseline, startingCells: startingCellsOf(install, baseline) });
+    p = writeFit(workspace, written, { tree, baseline, startingCells: startingCellsOf(install, baseline) });
   } catch (e) {
     return say(`fit: failed — ${e.message}`);
   }
@@ -412,21 +415,21 @@ function main() {
   const F = defineFlags(die, { flags: { repo: "value", "no-fit": "bool", "model-roles": "value", catalog: "value" } });
   F.sweep();
   F.stray();
-  let repo = F.arg("repo") === null ? null : resolve(F.arg("repo"));
-  if (repo === null) {
-    try {
-      repo = dirname(fleetFile(null));
-    } catch (e) {
-      if (!(e instanceof FleetDirUnresolvable)) throw e;
-      die(`${e.message} — pass --repo <dir>`);
-    }
+  let dirs;
+  if (F.arg("repo") !== null) {
+    const repo = resolve(F.arg("repo"));
+    dirs = { workspace: repo, tree: repo };
+  } else {
+    const main = resolveMainCheckout();
+    if (!main.ok) die(`cannot find the main checkout: ${main.why} — pass --repo <dir>`);
+    dirs = { workspace: main.workspace, tree: main.root };
   }
   // The run's Baseline Cell, once: the receipt's, else the saved value, else `slow-high`.
-  const baseline = baselineIn(join(repo, ".fleet")).cell;
+  const baseline = baselineIn(join(dirs.workspace, ".fleet")).cell;
   let written = null;
   for (const [name, duty] of [["drain", drain], ["member-outcomes", widenMemberOutcomes], ["cost guard", costGuard]]) {
     try {
-      const out = duty(repo, baseline);
+      const out = duty(dirs, baseline);
       if (duty === costGuard) written = out;
     } catch (e) {
       process.stderr.write(`${NAME}: ${name} failed: ${e.message}\n`);
@@ -434,7 +437,7 @@ function main() {
       return;
     }
   }
-  if (!F.has("no-fit")) fit(repo, written, { modelRoles: F.arg("model-roles"), catalog: F.arg("catalog") }, baseline);
+  if (!F.has("no-fit")) fit(dirs, written, { modelRoles: F.arg("model-roles"), catalog: F.arg("catalog") }, baseline);
 }
 
 if (isCLI(import.meta.url)) main();

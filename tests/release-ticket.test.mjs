@@ -25,6 +25,7 @@ import { writeExecStub } from "./support/exec-stub.mjs";
 import { hasAttribute } from "./support/worktree-porcelain.mjs";
 import { argvRecords, recordArgv } from "./support/argv-log.mjs";
 import { seedLabelMap } from "./support/label-map-seed.mjs";
+import { submodule } from "./support/git-layouts.mjs";
 
 const SCRIPT = fileURLToPath(new URL("../plugin/scripts/release-ticket.sh", import.meta.url));
 const INFLIGHT = fileURLToPath(new URL("../plugin/scripts/inflight.sh", import.meta.url));
@@ -113,8 +114,8 @@ const commit = (w, msg, content) => {
  * all when null), plus a `gh` stub on PATH. Returns the clone dir, the stub's
  * call log path, and an env builder.
  */
-function repo(t, dir = "w", labelMap = {}) {
-  const root = mkdtempSync(join(tmpdir(), "release-ticket-"));
+function repo(t, dir = "w", labelMap = {}, layout = null) {
+  const root = layout === null ? mkdtempSync(join(tmpdir(), "release-ticket-")) : layout.root;
   // Restore the search bits before deleting, rather than trusting each fixture's
   // own restore to have run. A fixture that chmods a directory unsearchable and
   // then fails BEFORE restoring it -- `release()` throws on `JSON.parse` when a
@@ -132,18 +133,23 @@ function repo(t, dir = "w", labelMap = {}) {
     rmSync(root, { recursive: true, force: true });
   });
   const origin = join(root, "origin.git");
-  const w = join(root, dir);
-  execFileSync("git", ["-c", "init.defaultBranch=main", "init", "-q", "--bare", origin], { env: ENV });
-  execFileSync("git", ["clone", "-q", origin, w], { env: ENV });
-  commit(w, "root", "root\n");
-  git(w, "branch", "-M", "main");
-  git(w, "push", "-q", "-u", "origin", "main");
+  const w = layout === null ? join(root, dir) : layout.main;
+  if (layout === null) {
+    execFileSync("git", ["-c", "init.defaultBranch=main", "init", "-q", "--bare", origin], { env: ENV });
+    execFileSync("git", ["clone", "-q", origin, w], { env: ENV });
+    commit(w, "root", "root\n");
+    git(w, "branch", "-M", "main");
+    git(w, "push", "-q", "-u", "origin", "main");
+  }
   // `.fleet/` is gitignored in a real checkout; excluded here so the seeded
-  // map never reads as an untracked file in the clone's own status.
+  // map never reads as an untracked file in the clone's own status. A submodule keeps
+  // its `.fleet/` in its git dir, outside its status.
   if (labelMap !== null) {
     seedLabelMap(w, labelMap);
-    mkdirSync(join(w, ".git", "info"), { recursive: true });
-    appendFileSync(join(w, ".git", "info", "exclude"), ".fleet/\n");
+    if (layout === null) {
+      mkdirSync(join(w, ".git", "info"), { recursive: true });
+      appendFileSync(join(w, ".git", "info", "exclude"), ".fleet/\n");
+    }
   }
 
   // The stub answers the two calls release-ticket.sh makes and the two
@@ -3636,6 +3642,48 @@ test("an orphaned worktree directory names a manual removal, never a prune that 
     "and nothing is deleted automatically — the contents were never inspected",
   );
   assert.equal(artefacts(r, c).branch, true, "the branch survives a blocked run");
+});
+
+// A submodule: git lists its main checkout by its git dir, `<super>/.git/modules/<name>`, and its `.worktrees/` is in its work tree.
+test("in a submodule a clean claim releases, and a claim's orphaned directory under the work tree's .worktrees/ blocks the release", (t) => {
+  const clean = repo(t, "w", {}, submodule(t));
+  const c = claim(clean.w, 9, "release-ticket");
+  assert.deepEqual(artefacts(clean, c), { dir: true, worktree: true, branch: true }, "fixture");
+  const released = release(clean, c);
+  assert.equal(released.code, 0, released.stderr);
+  assert.equal(released.json.released, true);
+  assert.deepEqual(artefacts(clean, c), { dir: false, worktree: false, branch: false });
+
+  const r = repo(t, "w", {}, submodule(t));
+  const o = claim(r.w, 9, "release-ticket");
+  writeFileSync(join(o.wt, "precious.txt"), "work that exists nowhere else\n");
+  orphan(r, o);
+  for (const apply of [false, true]) {
+    const { code, json } = release(r, o, { apply });
+    assert.equal(code, 1, `apply=${apply}`);
+    assert.equal(json.blockers.length, 1, `nothing is committed or pushed: ${json.blockers}`);
+    assert.match(json.blockers[0], /has no registration/);
+    assert.ok(json.blockers[0].includes(o.wt), `the orphan named is the work tree's: ${json.blockers[0]}`);
+  }
+  assert.equal(readFileSync(join(o.wt, "precious.txt"), "utf8"), "work that exists nowhere else\n");
+  assert.equal(artefacts(r, o).branch, true, "the branch survives a blocked run");
+});
+
+test("in a submodule a live worktree whose registration was removed under it is refused, never released", (t) => {
+  const layout = submodule(t);
+  const r = repo(t, "w", {}, layout);
+  const c = claim(r.w, 9, "release-ticket");
+  writeFileSync(join(c.wt, "untracked.txt"), "work that exists nowhere else\n");
+  rmSync(join(layout.gitDir, "worktrees"), { recursive: true, force: true });
+  for (const apply of [false, true]) {
+    const { code, json, stderr } = release(r, c, { apply });
+    assert.equal(code, 2, `refused, not released: ${stderr}`);
+    assert.equal(json, null);
+    assert.match(stderr, /which is missing from the worktree registry/);
+  }
+  assert.equal(readFileSync(join(c.wt, "untracked.txt"), "utf8"), "work that exists nowhere else\n");
+  assert.equal(artefacts(r, c).branch, true, "the branch survives");
+  assert.deepEqual(r.calls(), [], "and the tracker is never asked");
 });
 
 test("the dry run and --apply report an orphaned directory identically", (t) => {

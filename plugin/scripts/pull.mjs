@@ -138,12 +138,13 @@
 // Zero deps: node builtins and sibling scripts only.
 
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDigits, makeDie } from "./arg.mjs";
 import { FleetDirUnresolvable, fleetFile } from "./fleet-dir.mjs";
 import { gitEnv } from "./git-env.mjs";
+import { requireMainCheckout } from "./main-checkout.mjs";
 import { isCLI } from "./is-cli.mjs";
 import { LabelMapUnreadable, readLabelMap } from "./label-map.mjs";
 import { EXCLUDED_REASON, BARE_ROW_CELL, memberTokens, parseRouting, parseToken, premisesOf, priorUse, pullEnded, readRetired, replacementName, settledMemberTokens, tierValues } from "./ledger-grammar.mjs";
@@ -1288,11 +1289,11 @@ function setup() {
     if (!(e instanceof FleetDirUnresolvable)) throw e;
     throw new Refusal(e.message);
   }
-  const cwd = dirname(fleetDir);
-  const top = spawn("git", ["rev-parse", "--show-toplevel"], { cwd: process.cwd() });
-  if (top.status !== 0 || realpathSync(top.stdout) !== realpathSync(cwd)) {
-    throw new Usage(`run this from the main checkout ${cwd}${top.status === 0 ? `, not ${top.stdout}` : ""}`);
-  }
+  // `cwd` is the main checkout's work tree — a submodule's own folder, not its git dir; the Pull's files stay in
+  // `fleetDir`, the workspace, which parts from it for a submodule.
+  const main = requireMainCheckout();
+  if (!main.ok) throw new Usage(main.why);
+  const cwd = main.root;
   const root = spawn(process.execPath, [join(SCRIPTS, "scratch-root.mjs")], { cwd });
   if (root.status !== 0) throw new Refusal(withText(`scratch-root.mjs ${root.how}`, root));
   // The Label map, read once here: every label the Pull compares, writes or names in a comment is its string. No

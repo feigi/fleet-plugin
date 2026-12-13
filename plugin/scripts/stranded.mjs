@@ -85,6 +85,7 @@ import { fleetFile, FleetDirUnresolvable } from "./fleet-dir.mjs";
 import { LABEL_MAP_FILE, LabelMapUnreadable, readLabelMap } from "./label-map.mjs";
 import { readState, stateFileIn } from "./fleet-state.mjs";
 import { isCLI } from "./is-cli.mjs";
+import { resolveMainCheckout } from "./main-checkout.mjs";
 import { liveOnLedger } from "./ledger-grammar.mjs";
 
 const NAME = "stranded";
@@ -305,7 +306,11 @@ function main() {
     if (!(e instanceof LabelMapUnreadable)) throw e;
     die(e.message);
   }
-  const checkout = dirname(fleetDir);
+  // The main checkout's work tree holds `.worktrees/`; the claims' files stay in `fleetDir`, the workspace, which
+  // parts from it for a submodule.
+  const main = resolveMainCheckout();
+  if (!main.ok) die(`cannot find the main checkout: ${main.why}`);
+  const checkout = main.root;
 
   // readState() announces a file it could not use on stderr and returns no
   // record, which is `none`: unknown, so nothing is resumed.

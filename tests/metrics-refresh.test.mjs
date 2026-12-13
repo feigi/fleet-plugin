@@ -11,6 +11,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tempDir } from "./support/temp-dir.mjs";
 import { writeExecStub } from "./support/exec-stub.mjs";
+import { submoduleWorktree } from "./support/git-layouts.mjs";
 import { COLUMNS as MEMBER_COLUMNS, formatTsv, parseTsv as parseMemberTsv } from "../plugin/scripts/member-outcomes.mjs";
 import { COLUMNS as TIER_COLUMNS, formatRow, parseTierOutcomes } from "../plugin/scripts/tier-outcomes.mjs";
 import { DAY_ONE_TABLE, dayOneScripts } from "./support/day-one-router-table.mjs";
@@ -93,18 +94,21 @@ const installCatalog = (thinking = {}) => {
   return { models: Object.entries(INSTALL_ROLES).map(([role, selector]) => ({ selector, thinking: ladder[role] })) };
 };
 
-function fixture({ rows = corpus(), pending = null, guardBefore = null, prs = [], catalog = installCatalog() } = {}) {
-  const root = tempDir("metrics-refresh-");
-  const repo = join(root, "repo");
-  git(root, ["init", "--quiet", "-b", "main", repo]);
+// With `layout` (tests/support/git-layouts.mjs's submodule) the corpus is committed in the submodule's work tree, `repo`,
+// and `workspace`, the home of `.fleet/`, is its git dir; otherwise they are one directory.
+function fixture({ rows = corpus(), pending = null, guardBefore = null, prs = [], catalog = installCatalog(), layout = null } = {}) {
+  const root = layout === null ? tempDir("metrics-refresh-") : layout.root;
+  const repo = layout === null ? join(root, "repo") : layout.main;
+  const workspace = layout === null ? repo : layout.gitDir;
+  if (layout === null) git(root, ["init", "--quiet", "-b", "main", repo]);
   write(repo, ".gitignore", ".fleet/\n");
   write(repo, FEATURES, featuresTsv(rows.features));
   write(repo, "docs/metrics/member-outcomes.tsv", membersTsv(rows.members));
   write(repo, "docs/metrics/tier-outcomes.tsv", tiersTsv(rows.tiers));
   git(repo, ["add", "-A"]);
   git(repo, ["commit", "--quiet", "-m", "corpus"]);
-  if (pending !== null) write(repo, PENDING, pending);
-  if (guardBefore !== null) write(repo, GUARD, JSON.stringify(guardBefore));
+  if (pending !== null) write(workspace, PENDING, pending);
+  if (guardBefore !== null) write(workspace, GUARD, JSON.stringify(guardBefore));
   mkdirSync(join(root, "bin"));
   writeExecStub(join(root, "bin", "gh"), GH_STUB);
   writeFileSync(join(root, "gh.json"), JSON.stringify({ prs }));
@@ -114,7 +118,7 @@ function fixture({ rows = corpus(), pending = null, guardBefore = null, prs = []
   const installArgs = ["--model-roles", join(root, "model-roles.json"), "--catalog", join(root, "catalog.json")];
   const log = join(root, "gh.log");
   return {
-    root, repo,
+    root, repo, workspace,
     run({ cwd = repo, args = ["--repo", repo] } = {}) {
       return spawnSync(process.execPath, [SCRIPT, ...args, ...installArgs], {
         cwd, encoding: "utf8",
@@ -163,6 +167,30 @@ test("with no --repo it works on the main checkout of the cwd's repository; a se
   assert.equal(again.status, 0, again.stderr);
   assert.match(again.stdout, /drain: nothing pending in \.fleet\/ticket-features\.pending\.tsv/);
   assert.equal(readFileSync(join(f.repo, FEATURES), "utf8"), drained);
+});
+
+test("in a submodule with no --repo, .fleet/ stays in its git dir and docs/metrics/ is the work tree's, from the work tree or a linked worktree of it", (t) => {
+  const rows = corpus();
+  ruled(rows, { ticket: 1 });
+  const fresh = [pull({ ticket: "2", agent: "impl-2" }), pull({ ticket: "3", agent: "impl-3" })];
+  const layout = submoduleWorktree(t);
+  const f = fixture({ rows, pending: featuresTsv([fresh[0]]), layout });
+  const r = f.run({ cwd: layout.main, args: [] });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(readFileSync(join(f.repo, FEATURES), "utf8"), featuresTsv([rows.features[0], fresh[0]]), "the corpus is the work tree's");
+  assert.equal(existsSync(join(f.workspace, PENDING)), false, "the drained pending file was in the workspace");
+  assert.equal(JSON.parse(readFileSync(join(f.workspace, GUARD), "utf8")).verdict, "none", "the guard is written in the workspace");
+  assert.equal(JSON.parse(readFileSync(join(f.workspace, ".fleet", "router-fit.json"), "utf8")).table.n_rows, 2, "the Fit is fitted over the work tree's corpus and written in the workspace");
+  assert.equal(existsSync(join(f.repo, ".fleet")), false, "no .fleet/ under the work tree");
+  assert.equal(existsSync(join(f.workspace, "docs")), false, "no docs/ under the git dir");
+
+  // The same answer from a linked worktree: the corpus is the main checkout's, the pending file the workspace's.
+  write(f.workspace, PENDING, featuresTsv([fresh[1]]));
+  const again = f.run({ cwd: layout.cwd, args: [] });
+  assert.equal(again.status, 0, again.stderr);
+  assert.equal(readFileSync(join(f.repo, FEATURES), "utf8"), featuresTsv([rows.features[0], ...fresh]));
+  assert.equal(existsSync(join(layout.cwd, "docs")), false, "nothing is written under the linked worktree");
+  assert.equal(existsSync(join(layout.cwd, ".fleet")), false);
 });
 
 test("--repo from a cwd outside the repository runs the guard inside it", () => {
