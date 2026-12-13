@@ -1,0 +1,11 @@
+pairs with a PR on both Cells (repeat 1): 42
+Spend ratio task-high / slow-high: median 0.38, min 0.23, max 0.80, task-high cheaper on 42 of 42
+log ratio: mean -0.911 (geometric ratio 0.40), sd 0.277
+  pairs for 80% power, 5% two-sided, to see a 10% shift of the ratio (normal approximation): 61
+  pairs for 80% power, 5% two-sided, to see a 20% shift of the ratio (normal approximation): 16
+  pairs for 80% power, 5% two-sided, to see a 30% shift of the ratio (normal approximation): 7
+surviving finding (no Ruling involved): task-high only 9, slow-high only 1, both 17, neither 15; rate task-high 61.9%, slow-high 42.9%; exact McNemar p = 0.0215
+failed first review, discordant rate fixed at 0.293 (12 of 41), power of exact McNemar at 5% two-sided (4000 simulations per cell):
+  true difference 15.0 points: 40 pairs 32%, 60 pairs 50%, 80 pairs 64%, 100 pairs 76%, 120 pairs 85%
+  true difference 24.4 points: 40 pairs 83%, 60 pairs 96%, 80 pairs 99%, 100 pairs 100%, 120 pairs 100%
+  no difference (false positive rate): 40 pairs 3.0%, 100 pairs 3.5%
