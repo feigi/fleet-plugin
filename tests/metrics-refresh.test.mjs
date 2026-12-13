@@ -72,14 +72,15 @@ const featuresTsv = (rows, cols = FEATURE_COLUMNS) => [cols.join("\t"), ...rows.
 const membersTsv = (rows) => `# ${MEMBER_COLUMNS.join("\t")}\n${rows.length ? formatTsv(rows) : ""}`;
 const tiersTsv = (rows) => `# ${TIER_COLUMNS.join("\t")}\n${rows.map((r) => `${formatRow(r)}\n`).join("")}`;
 
-// Answers pr-cost's `pr list` from GH_FIXTURE, as the search would (its `created:` window, cut at 1,000); logs each argv to GH_LOG.
+// Answers pr-cost's `pr list` from GH_FIXTURE, as the search would (its `created:` window, cut at 1,000), or with the
+// fixture's `raw` text as it stands when it has one; logs each argv to GH_LOG.
 const GH_STUB = `#!/usr/bin/env node
 const fs = require("node:fs");
 ${SEARCH_STUB_SRC}
 const args = process.argv.slice(2);
 fs.appendFileSync(process.env.GH_LOG, JSON.stringify(args) + "\\n");
 const fx = JSON.parse(fs.readFileSync(process.env.GH_FIXTURE, "utf8"));
-if (args.slice(0, 2).join(" ") === "pr list") process.stdout.write(JSON.stringify(searchPrs(fx.prs, args, FIRST_DAY)));
+if (args.slice(0, 2).join(" ") === "pr list") process.stdout.write(fx.raw ?? JSON.stringify(searchPrs(fx.prs, args, FIRST_DAY)));
 else { process.stderr.write("gh stub: unexpected " + args.join(" ")); process.exit(9); }
 `;
 
@@ -773,6 +774,18 @@ test("a cost report that cannot be computed is a line and leaves the old file, t
   assert.match(r.stdout, /cost guard: verdict none/);
   assert.match(r.stdout, /fit: fitted 1 Pull/);
   assert.equal(JSON.parse(readFileSync(join(f.repo, COST_REPORT), "utf8")).computed_at, "2000-01-01T00:00:00.000Z");
+});
+
+test("a cost report failure whose message spans lines prints its first line only", () => {
+  const rows = corpus();
+  ruled(rows, { ticket: 1 });
+  const f = fixture({ rows });
+  rmSync(join(f.repo, FEATURES)); // the guard is skipped, so only the report reads GitHub
+  writeFileSync(join(f.root, "gh.json"), JSON.stringify({ prs: [], raw: "abc\ndef" }));
+  const r = f.run({ args: ["--repo", f.repo, "--no-fit"] });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^metrics-refresh: cost report: failed — gh pr list: .*"abc$/m);
+  assert.doesNotMatch(r.stdout, /def" is not valid JSON/, "the message's later lines stay out of the line");
 });
 
 test("a workspace with no member-outcomes or tier-outcomes yet skips the cost report with a line naming the file and reads no PRs", () => {

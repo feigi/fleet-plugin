@@ -1,17 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { COLUMNS as MEMBER_COLUMNS, formatTsv } from "../plugin/scripts/member-outcomes.mjs";
 import { COLUMNS as TIER_COLUMNS, formatRow } from "../plugin/scripts/tier-outcomes.mjs";
-import { CostReportError, buildCostReport, costReport, formatReport, windowStartOf } from "../plugin/scripts/cost-report.mjs";
+import { CostReportError, buildCostReport, costReport, formatReport, windowStartOf, writeCostReport } from "../plugin/scripts/cost-report.mjs";
 import { tempDir } from "./support/temp-dir.mjs";
 
 const SCRIPT = fileURLToPath(new URL("../plugin/scripts/cost-report.mjs", import.meta.url));
 const S1 = "2026-11-01T10-00-00-000Z_01a00000-0000-7000-8000-000000000001";
 const S2 = "2026-11-02T10-00-00-000Z_01a00000-0000-7000-8000-000000000002";
+const S3 = "2026-11-03T10-00-00-000Z_01a00000-0000-7000-8000-000000000003";
 
 const row = (o) => ({
   session: S1, run_date: "2026-11-01", role: "other", member: o.agent, model: "m", effort: "high", ticket: "", pr: "",
@@ -62,6 +63,45 @@ test("a rescued PR books once, to its first Cell and generation, carrying the re
   assert.equal(g.usd.implementer, 30, "both implementers' spend books to the PR");
 });
 
+test("a PR books to its first implementer in dispatch order: the earlier session, then the bare name, then the shorter retry suffix, then the lower, whatever the rows' order", () => {
+  const first = impl(1, 100, "smol-high", { dispatchModel: "haiku" });
+  const cases = [
+    [impl(1, 100, "slow-high", { session: S2, dispatchModel: "opus" }), first],
+    [impl(1, 100, "slow-high", { agent: "impl-1-b" }), first],
+    [impl(1, 100, "slow-high", { agent: "impl-1-aa" }), impl(1, 100, "smol-high", { agent: "impl-1-b", dispatchModel: "haiku" })],
+    [impl(1, 100, "slow-high", { agent: "impl-1-c" }), impl(1, 100, "smol-high", { agent: "impl-1-b", dispatchModel: "haiku" })],
+  ];
+  for (const members of cases) {
+    const r = costReport({ members, tiers: [], prs: merged(100) });
+    assert.deepEqual(r.cells.map((c) => c.cell), ["smol-high"], `${members[0].agent} in ${members[0].session.slice(0, 10)} listed first`);
+    assert.equal(only(r, "smol-high").generations[0].generation, "haiku");
+    assert.equal(only(r, "smol-high").generations[0].rescued, 1);
+  }
+});
+
+test("a dispatch copied into a later session books once, as its earliest session's row, and a new row nested under a copy books with it", () => {
+  const orig = [
+    impl(1, 100), review(100), row({ agent: "review-pr-100/review-pr-100.ColdSquirrel", role: "specialist", cost: 0.5 }),
+    impl(2, null, "slow-high", { cost: 7 }),
+  ];
+  const copies = orig.map((r) => ({ ...r, session: S2, run_date: "2026-11-02" }));
+  const members = [
+    ...copies, ...orig,
+    row({ agent: "review-pr-100/review-pr-100.WarmOtter", session: S2, role: "specialist", cost: 0.25 }),
+    row({ agent: "impl-2/impl-2.Scout", session: S2, cost: 1 }),
+  ];
+  const c = only(costReport({ members, tiers: [], prs: merged(100) }), "slow-high");
+  assert.deepEqual(c.generations[0].usd, { n: 1, mean: 12.75, implementer: 10, review: 2.75, fix_applier: 0, finisher: 0, other: 0 });
+  assert.equal(c.generations[0].work_time.mean_minutes, 2, "the implementer and the review, 60 s each, once");
+  assert.deepEqual(c.not_merged, { closed_prs: 0, no_pr_rows: 1, priced: 1, usd: 8, unpriced: 0, open_prs: 0, unlisted_prs: 0 });
+
+  // The copy listed first and dated after a rescuer's session still books as the earliest session's row.
+  const smol = impl(1, 200, "smol-high", { dispatchModel: "haiku" });
+  const r = costReport({ members: [{ ...smol, session: S3 }, impl(1, 200, "slow-high", { agent: "impl-1-b", session: S2 }), smol], tiers: [], prs: merged(200) });
+  assert.deepEqual(r.cells.map((x) => x.cell), ["smol-high"]);
+  assert.equal(only(r, "smol-high").generations[0].usd.implementer, 20, "the original and the rescuer, the copy not again");
+});
+
 test("a retry at the same Cell, an unnamed definition and a fix-applier retry are not rescues or first implementers", () => {
   const members = [
     impl(1, 100, "slow-high", { agent: "impl-1-b", session: S2 }),
@@ -87,6 +127,17 @@ test("a merged PR with no Ruling is counted in merged PRs and $ and is left out 
   assert.equal(g.merged_prs, 4);
   assert.equal(g.usd.n, 4);
   assert.deepEqual(g.fail_rate, { failed: 1, ruled: 3, merged: 4, rate: 0.3333 });
+});
+
+test("a Ruling fails on closed_own_ticket=no alone, and a row missing either verdict is no Ruling", () => {
+  const members = [impl(1, 100), impl(2, 101), impl(3, 102)];
+  const tiers = [
+    tier(100, { closed_own_ticket: "no" }),
+    tier(101), tier(101, { closed_own_ticket: "no", minted_false_claim: "" }),
+    tier(102), tier(102, { closed_own_ticket: "", minted_false_claim: "yes" }),
+  ];
+  const g = only(costReport({ members, tiers, prs: merged(100, 101, 102) }), "slow-high").generations[0];
+  assert.deepEqual(g.fail_rate, { failed: 1, ruled: 3, merged: 3, rate: 0.3333 });
 });
 
 test("a PR with no ruled merged PRs has a null fail rate, not zero", () => {
@@ -139,6 +190,46 @@ test("a Cell's generations are never pooled and come newest first, a blank dispa
   assert.deepEqual(gens.map((g) => [g.generation, g.merged_prs]), [["new", 1], ["old", 1], [null, 1]]);
 });
 
+test("Cells come in name order whatever order they were met in", () => {
+  const r = costReport({ members: [impl(1, 100, "task-high"), impl(2, 101, "smol-low"), impl(3, 102, "slow-high")], tiers: [], prs: merged(100, 101, 102) });
+  assert.deepEqual(r.cells.map((c) => c.cell), ["slow-high", "smol-low", "task-high"]);
+});
+
+test("generations whose newest session ties come the one met last first", () => {
+  const members = [
+    impl(1, 100, "slow-high", { dispatchModel: "a" }), impl(2, 101, "slow-high", { dispatchModel: "b" }),
+    impl(3, 102, "slow-high", { dispatchModel: "c" }), impl(4, 103, "slow-high", { dispatchModel: "a" }),
+  ];
+  const gens = only(costReport({ members, tiers: [], prs: merged(100, 101, 102, 103) }), "slow-high").generations;
+  assert.deepEqual(gens.map((g) => g.generation), ["c", "b", "a"]);
+});
+
+test("Work time is in minutes to two decimals, and the not-merged $ to four", () => {
+  const g = only(costReport({ members: [impl(1, 100, "slow-high", { workS: 100 })], tiers: [], prs: merged(100) }), "slow-high").generations[0];
+  assert.equal(g.work_time.mean_s, 100);
+  assert.equal(g.work_time.mean_minutes, 1.67);
+  const c = only(costReport({ members: [impl(1, 100, "slow-high", { cost: 0.1 }), review(100, { cost: 0.2 })], tiers: [], prs: [{ number: 100, state: "CLOSED" }] }), "slow-high");
+  assert.equal(c.not_merged.usd, 0.3, "0.1 + 0.2, not 0.30000000000000004");
+});
+
+test("a row of another harness opens no window and books no spend", () => {
+  const members = [
+    impl(1, 100), review(100),
+    impl(9, 109, "smol-low", { harness: "claude", run_date: "2026-01-01" }),
+    fixer(100, { harness: "claude", cost: 99 }),
+  ];
+  assert.equal(windowStartOf(members), "2026-11-01");
+  const r = costReport({ members, tiers: [], prs: merged(100, 109) });
+  assert.equal(only(r, "slow-high").generations[0].usd.mean, 12);
+  assert.equal(only(r, "smol-low"), undefined);
+});
+
+test("an implementer with no PR that names no Cell makes no Cell and no count", () => {
+  const unnamed = row({ agent: "impl-8", role: "implementer", ticket: "8", cost: 5 });
+  assert.deepEqual(costReport({ members: [unnamed], tiers: [], prs: [] }).cells, []);
+  assert.equal(only(costReport({ members: [impl(1, null), unnamed], tiers: [], prs: [] }), "slow-high").not_merged.no_pr_rows, 1);
+});
+
 test("the window opens at the earliest run_date of an implementer row naming a Cell", () => {
   assert.equal(windowStartOf([row({ agent: "review-pr-1", run_date: "2026-01-01" }), impl(1, 1, "alt", { run_date: "2026-02-01" }), impl(2, 2, "slow-high", { run_date: "2026-11-05" }), impl(3, 3, "task-high", { run_date: "2026-11-03" }), impl(4, 4, "task-high", { run_date: "" })]), "2026-11-03");
   assert.equal(windowStartOf([]), null);
@@ -168,11 +259,18 @@ function repoWith({ members, tiers }) {
   return repo;
 }
 
-test("the records are read with no ticket-features.tsv, router-fit.json or cost-guard.json beside them, the PRs from the window's opening day", () => {
+test("the records are read with no ticket-features.tsv, router-fit.json or cost-guard.json beside them, the PRs from the day the earliest implementer's session opened", () => {
+  // The implementer's session opened on 2026-11-01 (S1) and its newest transcript was written on 2026-11-03, a day
+  // after the PR was created: a read from the run_date would miss it.
   const repo = repoWith({ members: [impl(1, 100, "slow-high", { run_date: "2026-11-03" })], tiers: [tier(100)] });
   const asked = [];
-  const r = buildCostReport(repo, { listSlice: (created) => { asked.push(created); return [{ number: 100, state: "MERGED", mergedAt: "2026-11-03T00:00:00Z" }]; } });
-  assert.deepEqual(asked, [">=2026-11-03"]);
+  const listSlice = (created) => {
+    asked.push(created);
+    return created.slice(2) <= "2026-11-02" ? [{ number: 100, state: "MERGED", mergedAt: "2026-11-03T00:00:00Z" }] : [];
+  };
+  const r = buildCostReport(repo, { listSlice });
+  assert.deepEqual(asked, [">=2026-11-01"]);
+  assert.equal(r.window_start, "2026-11-03");
   assert.equal(only(r, "slow-high").generations[0].merged_prs, 1);
 });
 
@@ -187,6 +285,39 @@ test("a slice that cannot be read is an error, never an empty slice", () => {
   assert.throws(() => buildCostReport(repo, { listSlice: () => { throw new Error("gh pr list failed: exit 1"); } }), /gh pr list failed/);
   const full = Array.from({ length: 1000 }, (_, i) => ({ number: 900 + i, state: "CLOSED" }));
   assert.throws(() => buildCostReport(repo, { listSlice: () => full }), /one day cannot be split further/);
+});
+
+test("a write that fails leaves no temp file behind", () => {
+  const ws = tempDir("cost-report-");
+  mkdirSync(join(ws, ".fleet", "cost-report.json"), { recursive: true }); // a directory, so the rename fails
+  assert.throws(() => writeCostReport(ws, { window_start: null, cells: [] }));
+  assert.equal(existsSync(join(ws, ".fleet", "cost-report.json.tmp")), false);
+});
+
+test("a record that cannot be parsed is an error naming the file", () => {
+  const repo = repoWith({ members: [], tiers: [] });
+  writeFileSync(join(repo, "docs", "metrics", "member-outcomes.tsv"), "a\tb\n");
+  assert.throws(() => buildCostReport(repo, { listSlice: () => [] }), /^Error: docs\/metrics\/member-outcomes\.tsv: malformed row/);
+});
+
+test("the TSV shows a blank for an unknown figure, and a generation or window not on record by name", () => {
+  const out = formatReport(costReport({ members: [impl(1, 100, "slow-high", { dispatchModel: "", cost: "" })], tiers: [], prs: merged(100) }));
+  const [, header, line] = out.split("\n");
+  const at = (name) => line.split("\t")[header.split("\t").indexOf(name)];
+  assert.equal(at("generation"), "not on record");
+  assert.equal(at("usd_mean"), "", "an unpriced generation's mean is blank, never 0 or null");
+  assert.equal(at("fail_rate"), "");
+  assert.equal(formatReport({ window_start: null, cells: [] }).split("\n")[0], "# window_start none");
+});
+
+test("the CLI prints the TSV, or with --json the report as JSON", () => {
+  const repo = repoWith({ members: [impl(1, 100, "alt")], tiers: [] });
+  const tsv = spawnSync(process.execPath, [SCRIPT, "--repo", repo], { encoding: "utf8" });
+  assert.equal(tsv.status, 0, tsv.stderr);
+  assert.equal(tsv.stdout, formatReport({ window_start: null, cells: [] }));
+  const json = spawnSync(process.execPath, [SCRIPT, "--repo", repo, "--json"], { encoding: "utf8" });
+  assert.equal(json.status, 0, json.stderr);
+  assert.deepEqual(JSON.parse(json.stdout), { window_start: null, cells: [] });
 });
 
 test("the CLI refuses a missing record naming the file, exit 2", () => {

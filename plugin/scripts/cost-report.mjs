@@ -35,6 +35,9 @@
 // member and its fan-out), fix-applier, finisher, or other. A row whose
 // `cost` is blank leaves its PR unpriced: that PR is counted, and left out of
 // the $ figures, which carry the n they are over. A blank is never free.
+// A row that repeats an earlier session's row in every column but `session`
+// and `run_date` is that dispatch copied into the later session, not a second
+// dispatch: it is booked once, as the earliest session's row.
 //
 // WORK TIME is CONTEXT.md's: the `work_s` summed over the PR's booked rows whose
 // `agent` names no parent, a nested member adding nothing for its time lies
@@ -55,11 +58,14 @@
 // its denominator.
 //
 // THE WINDOW opens at the earliest `run_date` of an omp implementer row naming a
-// Cell, and is read from there to today. Figures are per Cell generation, newest
-// first (by the session of the PR's first row), never pooled: points and counts
-// only, no interval and no trend.
+// Cell. GitHub is read from the day the earliest such row's session opened (its
+// id opens with its start time) to today: `run_date` is the day the session's
+// newest transcript was written, which can fall days after a PR its implementer
+// created. Figures are per Cell generation, newest first (by the session of the
+// PR's first row), never pooled: points and counts only, no interval and no
+// trend.
 
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { makeDie, defineFlags } from "./arg.mjs";
 import { canonicalMemberName } from "./compute-spend.mjs";
@@ -74,8 +80,8 @@ import { DATE, parseTierOutcomes, shortName } from "./tier-outcomes.mjs";
 
 const NAME = "cost-report";
 export const COST_REPORT_FILE = "cost-report.json";
-export const MEMBERS_FILE = join("docs", "metrics", "member-outcomes.tsv");
-export const TIERS_FILE = join("docs", "metrics", "tier-outcomes.tsv");
+const MEMBERS_FILE = join("docs", "metrics", "member-outcomes.tsv");
+const TIERS_FILE = join("docs", "metrics", "tier-outcomes.tsv");
 export const CATEGORIES = Object.freeze(["implementer", "review", "fix_applier", "finisher", "other"]);
 
 // A row the report cannot read: a booked `cost` or `work_s` that is neither blank nor a number.
@@ -123,28 +129,50 @@ function categoryOf(anchor) {
 
 /**
  * The earliest `run_date` of an omp implementer row naming a Cell, or null when none has one: where the window
- * opens, and so where the PR read starts.
+ * opens. The PR read opens at `readStartOf`.
  */
-export function windowStartOf(members) {
+export const windowStartOf = (members) => earliestOf(members, (r) => (DATE.test(r.run_date) ? r.run_date : null));
+
+/**
+ * The day the GitHub read opens, or null when no omp implementer row names a Cell: the earliest day such a row's
+ * session opened, off the start time its id opens with, else that row's `run_date`. A PR is created inside the
+ * session of the implementer that opened it, so never before that day, while `run_date` can fall days after it.
+ */
+const readStartOf = (members) => earliestOf(members, (r) => /^(\d{4}-\d{2}-\d{2})T/.exec(r.session)?.[1] ?? (DATE.test(r.run_date) ? r.run_date : null));
+
+// The earliest of `dayOf`'s days over the omp implementer rows naming a Cell, null when it gives none.
+function earliestOf(members, dayOf) {
   let first = null;
   for (const r of members) {
-    if (r.harness !== "omp" || cellOf(r) === null || !DATE.test(r.run_date)) continue;
-    if (first === null || r.run_date < first) first = r.run_date;
+    if (r.harness !== "omp" || cellOf(r) === null) continue;
+    const day = dayOf(r);
+    if (day !== null && (first === null || day < first)) first = day;
   }
   return first;
 }
 
+// The dispatch a row records: every column but `session` and `run_date`, which a copy into a later session changes.
+const dispatchKey = (r) => JSON.stringify({ ...r, session: "", run_date: "" });
+
 // Every omp row but the merge bot's, memory's and the advisor's to its anchor: the nearest of its own and its
 // ancestors' rows that is an implementer or carries a PR in its name. `byPr` maps a PR to `{ rows, impls }`, its
 // booked rows (anchors' categories beside them) and its implementer rows; `orphans` the implementer rows with
-// no PR, each with the rows booked to it.
+// no PR, each with the rows booked to it. A row copied into a later session is booked once, as its earliest
+// session's row, and a copy that is an ancestor stands for that row.
 function book(members) {
   const omp = members.filter((r) => r.harness === "omp" && !EXCLUDED_MEMBER.test(lastSegment(r.member)));
-  const byKey = new Map(omp.map((r) => [key(r.session, r.agent), r]));
+  const keys = omp.map(dispatchKey);
+  const earliest = new Map();
+  omp.forEach((r, i) => {
+    const e = earliest.get(keys[i]);
+    if (e === undefined || r.session < e.session) earliest.set(keys[i], r);
+  });
+  const byKey = new Map(omp.map((r, i) => [key(r.session, r.agent), earliest.get(keys[i])]));
   const byPr = new Map();
   const orphans = new Map();
   const slot = (pr) => byPr.get(pr) ?? byPr.set(pr, { rows: [], impls: [] }).get(pr);
-  for (const r of omp) {
+  for (const [j, r] of omp.entries()) {
+    if (earliest.get(keys[j]) !== r) continue;
     const segs = String(r.agent).split("/");
     for (let i = segs.length; i > 0; i--) {
       const anchor = byKey.get(key(r.session, segs.slice(0, i).join("/")));
@@ -197,14 +225,14 @@ function figuresOf(generation, units) {
   const priced = units.filter((u) => u.usd !== null);
   const timed = units.filter((u) => u.workS !== null);
   const ruled = units.filter((u) => u.ruling !== null);
-  const sum = (c) => priced.reduce((s, u) => s + u.usd[c], 0);
-  const meanUsd = Object.fromEntries(CATEGORIES.map((c) => [c, round(mean(sum(c), priced.length), 4)]));
+  const sums = CATEGORIES.map((c) => priced.reduce((s, u) => s + u.usd[c], 0));
+  const meanUsd = Object.fromEntries(CATEGORIES.map((c, i) => [c, round(mean(sums[i], priced.length), 4)]));
   const failed = ruled.filter((u) => failsFloor(u.ruling)).length;
   const workS = mean(timed.reduce((s, u) => s + u.workS, 0), timed.length);
   return {
     generation,
     merged_prs: units.length,
-    usd: { n: priced.length, mean: round(mean(CATEGORIES.reduce((s, c) => s + sum(c), 0), priced.length), 4), ...meanUsd },
+    usd: { n: priced.length, mean: round(mean(sums.reduce((s, x) => s + x, 0), priced.length), 4), ...meanUsd },
     fail_rate: { failed, ruled: ruled.length, merged: units.length, rate: round(mean(failed, ruled.length), 4) },
     work_time: { n: timed.length, mean_s: round(workS, 1), mean_minutes: round(workS === null ? null : workS / 60, 2) },
     unpriced: units.length - priced.length,
@@ -231,10 +259,9 @@ export function costReport({ members, tiers, prs }) {
     if (usd === null) m.unpriced++;
     else {
       m.priced++;
-      m.usd += CATEGORIES.reduce((s, c) => s + usd[c], 0);
+      m.usd += usd.other;
     }
   };
-  let order = 0;
   for (const [pr, { rows, impls }] of byPr) {
     const named = dispatchOrder(impls.filter((r) => cellOf(r) !== null));
     if (named.length === 0) continue;
@@ -244,7 +271,7 @@ export function costReport({ members, tiers, prs }) {
     const c = cellOfName(cell);
     if (s === "MERGED") {
       const gen = first.dispatchModel || null;
-      const g = c.gens.get(gen) ?? c.gens.set(gen, { units: [], latest: "", at: order }).get(gen);
+      const g = c.gens.get(gen) ?? c.gens.set(gen, { units: [], latest: "" }).get(gen);
       if (first.session > g.latest) g.latest = first.session;
       const { usd, workS } = spendOf(rows);
       g.units.push({ usd, workS, ruling: rulings.get(pr) ?? null, rescued: named.some((r) => cellOf(r) !== cell) });
@@ -253,7 +280,6 @@ export function costReport({ members, tiers, prs }) {
       unmerged(cell, rows.map((b) => b.row));
     } else if (s === "OPEN") c.notMerged.open_prs++;
     else c.notMerged.unlisted_prs++;
-    order++;
   }
   for (const { anchor, rows } of orphans.values()) {
     const cell = cellOf(anchor);
@@ -265,7 +291,8 @@ export function costReport({ members, tiers, prs }) {
     window_start: windowStartOf(members),
     cells: [...cells].sort(([a], [b]) => cmp(a, b)).map(([cell, c]) => ({
       cell,
-      generations: [...c.gens].sort(([, a], [, b]) => cmp(b.latest, a.latest) || b.at - a.at).map(([gen, g]) => figuresOf(gen, g.units)),
+      // Newest first; on a tie, the generation met last first: the reverse of the order met, kept by a stable sort.
+      generations: [...c.gens].reverse().sort(([, a], [, b]) => cmp(b.latest, a.latest)).map(([gen, g]) => figuresOf(gen, g.units)),
       not_merged: { ...c.notMerged, usd: round(c.notMerged.usd, 4) },
     })),
   };
@@ -290,21 +317,26 @@ export function buildCostReport(tree, { listSlice = listPrSlice } = {}) {
   };
   const members = parse(MEMBERS_FILE, parseMemberTsv);
   const tiers = parse(TIERS_FILE, parseTierOutcomes);
-  const windowStart = windowStartOf(members);
-  const prs = windowStart === null ? [] : readPrs(listSlice, { windowStart });
+  const readStart = readStartOf(members);
+  const prs = readStart === null ? [] : readPrs(listSlice, { windowStart: readStart });
   return costReport({ members, tiers, prs });
 }
 
 /**
  * `report` written to `.fleet/cost-report.json` in `workspace` with its `computed_at`, through a temp file and a
- * rename, so a write that fails leaves the old file. Returns what it wrote.
+ * rename, so a write that fails leaves the old file and no temp file. Returns what it wrote.
  */
 export function writeCostReport(workspace, report, now = new Date()) {
   const file = join(workspace, ".fleet", COST_REPORT_FILE);
+  const tmp = `${file}.tmp`;
   const record = { computed_at: now.toISOString(), ...report };
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(`${file}.tmp`, `${JSON.stringify(record, null, 2)}\n`);
-  renameSync(`${file}.tmp`, file);
+  try {
+    writeFileSync(tmp, `${JSON.stringify(record, null, 2)}\n`);
+    renameSync(tmp, file);
+  } finally {
+    rmSync(tmp, { force: true });
+  }
   return record;
 }
 
@@ -320,7 +352,7 @@ const NOT_MERGED_COLUMNS = ["cell", "closed_prs", "no_pr_rows", "usd_n", "usd", 
 
 /** The report as TSV: a line per Cell generation, newest first, then a line per Cell for the work that merged nothing. */
 export function formatReport(report) {
-  const cell = (v) => (v === null || v === undefined ? "" : String(v));
+  const cell = (v) => String(v ?? "");
   const lines = [`# window_start ${report.window_start ?? "none"}`, GENERATION_COLUMNS.join("\t")];
   for (const c of report.cells) {
     for (const g of c.generations) {

@@ -396,7 +396,7 @@ guard skips the Fit too, and both files are left as they are.
 Last, the script writes the cost report, `.fleet/cost-report.json`: cost and
 quality per merged PR by implementer Cell, from `docs/metrics/member-outcomes.tsv`,
 `tier-outcomes.tsv` and GitHub, read by nothing that routes. It needs neither the guard
-nor the Fit, never sets the exit status, and a
+nor the Fit, though a duty that failed ends the run before it; it never sets the exit status, and a
 `metrics-refresh: cost report: failed — <why>` line leaves the previous file as it
 was. `cost-report.mjs` prints the same report.
 
