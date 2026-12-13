@@ -43,6 +43,11 @@ merged PR at or above the Baseline Cell's) — and each Objective applies the re
 it excludes on: `cost` excludes `floor` and `usd`, `speed` excludes `floor` and
 `minutes`, which retires #3680's "the guard ignores the objective". A Cell tripped on
 one leg alone is still drawn by the other Objective's runs.
+Amended by #4576 (ruled 2026-12-13 by the maintainer, from a grilling session): the
+speed Objective retires; one row set, judged on Spend per merged PR. The guard's
+`minutes` reason and the per-Objective exclusion retire with it, and a tripped Cell
+is excluded. This retires #3680's run Objective and #4463's `minutes` reason and
+per-Objective exclusion.
 
 ## Context
 

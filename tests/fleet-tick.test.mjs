@@ -501,7 +501,22 @@ test("router: a tripped cell is DEFAULT-ONLY, naming the cost guard and the cell
   assert.equal(r.action, "DEFAULT-ONLY");
   assert.equal(r.detail, "cost guard: smol-high $9.50 vs $31.00, fail 45% vs 29%, n=21/31; guard computed 2026-10-03T00:00:00.000Z");
   const retired = routerRowOf(guardJson({ verdict: "tripped", tripped: ["task-high"], retire: true }));
-  assert.match(retired.detail, /^cost guard: task-high .*; every starting Cell but the baseline tripped under cost — the router retires; guard computed /);
+  assert.match(retired.detail, /^cost guard: task-high .*; every starting Cell but the baseline tripped — the router retires; guard computed /);
+});
+
+test("router: each tripped Cell names the reasons it tripped on; a retired `minutes` is read and never printed, and a Cell tripped on it alone is no trip", () => {
+  const cells = [{ ...BASE }, { cell: "smol-high", n: 21, mean_usd: 9.5, fail_rate: 0.45, mean_minutes: 80 }, { cell: "task-high", n: 24, mean_usd: 12.3, fail_rate: 0.25, mean_minutes: 40 }];
+  const both = routerRowOf(guardJson({ verdict: "tripped", cells, tripped: [{ cell: "smol-high", on: ["floor", "minutes"] }, { cell: "task-high", on: ["usd"] }] }));
+  assert.equal(both.action, "DEFAULT-ONLY");
+  assert.equal(both.detail, "cost guard: smol-high (floor) $9.50 vs $31.00, fail 45% vs 29%, n=21/31; task-high (usd) $12.30 vs $31.00, fail 25% vs 29%, n=24/31; guard computed 2026-10-03T00:00:00.000Z");
+  assert.doesNotMatch(both.detail, /minutes|min\b/, "no minutes figure is printed beside a trip");
+  // A guard saved when work time gated: its only trip is on `minutes`. The tick reads it, and nothing is held back.
+  const old = routerRowOf(guardJson({ verdict: "tripped", cells, tripped: [{ cell: "smol-high", on: ["minutes"] }] }));
+  assert.equal(old.action, "OK");
+  assert.doesNotMatch(old.detail, /smol-high \(|tripped|minutes/);
+  // A reason that is none of the guard's and not the retired one is still a guard the tick does not read.
+  const bogus = routerRowOf(guardJson({ verdict: "tripped", cells, tripped: [{ cell: "smol-high", on: ["speed"] }] }));
+  assert.equal(bogus.detail, "cost-guard.json unreadable (not a guard verdict) — run pr-cost.mjs --guard");
 });
 
 test("router: a baseline short of its n is NO VERDICT, with the count and the n it needs", () => {

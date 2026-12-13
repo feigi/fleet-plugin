@@ -25,10 +25,12 @@
 // deletes the pending file. A crash between the write and the delete leaves
 // rows the next drain finds already there, so a second run changes nothing.
 // A corpus written before a column the pending file carries — one the row
-// grammar names, `objective`, `parent`, `named_paths`, `named_lines`, `dirs`,
+// grammar names, `parent`, `named_paths`, `named_lines`, `dirs`,
 // `title`, `plugin_version` or `assignment_prob` — gains that column, blank on every row it
 // already holds. A pending file begun before one of them drains its rows
-// blank in it.
+// blank in it. A pending file an older plugin began may carry `objective`, a
+// retired column: a corpus that has it keeps it, and the pending rows' values
+// go in; one that lacks it does not gain it, and the values are dropped.
 // A pending file that is empty, or blank lines only, is removed with its own
 // line: an append created it and never wrote.
 // The drain takes no lock by design: it assumes only the run's controller
@@ -126,11 +128,11 @@ import { COLUMNS as MEMBER_COLUMNS, ENDINGS, isImplementer, parseTsv as parseMem
 import { DEFAULT_BASELINE_CELL } from "./ledger-grammar.mjs";
 import { baselineIn } from "./phase0-receipt.mjs";
 import { blobId } from "./pr-cost.mjs";
-import { FEATURE_COLUMNS, parseFeatures } from "./pull-attribution.mjs";
+import { FEATURE_COLUMNS, RETIRED_COLUMNS, parseFeatures } from "./pull-attribution.mjs";
 import { REPORT_STATUSES } from "./report-files.mjs";
 import { DEFAULT_TABLE, FIT_FILE, INSTALL_PACKAGE, fitBaselineOf, fitTree, installVersion, readGuard, readInstall, startingCellsOf, startingTableOf, validateTable } from "./ticket-router.mjs";
 import { parseTierOutcomes } from "./tier-outcomes.mjs";
-import { tripEntry, tripWords } from "./trip-reasons.mjs";
+import { tripWords, trips } from "./trip-reasons.mjs";
 
 const NAME = "metrics-refresh";
 const PR_COST = fileURLToPath(new URL("./pr-cost.mjs", import.meta.url));
@@ -270,7 +272,7 @@ function drain({ workspace, tree }) {
   let text = existsSync(target) ? readFileSync(target, "utf8") : `${FEATURE_COLUMNS.join("\t")}\n`;
   const seen = new Set(parseFeatures(text).map(pullKey));
   const had = headerOf(text);
-  const newer = headerOf(pendingText).filter((c) => !had.includes(c));
+  const newer = headerOf(pendingText).filter((c) => !had.includes(c) && !RETIRED_COLUMNS.includes(c));
   const unknown = newer.filter((c) => !FEATURE_COLUMNS.includes(c));
   if (unknown.length) throw new Error(`${PENDING} carries ${unknown.join(", ")}, which ${FEATURES} has no column for`);
   if (newer.length) text = widen(text, newer);
@@ -306,7 +308,7 @@ function costGuard({ workspace, tree }, baseline) {
     throw new Error(`pr-cost.mjs --guard exited ${r.error?.code ?? r.status ?? r.signal}: ${String(r.stderr ?? "").trim()}`);
   }
   const g = JSON.parse(readFileSync(out, "utf8"));
-  const tripped = g.tripped.map((t) => tripWords(tripEntry(t)));
+  const tripped = trips(g.tripped).map(tripWords);
   say(`cost guard: verdict ${g.verdict}${tripped.length ? ` (tripped: ${tripped.join(", ")})` : ""}, pr-cost.mjs exit ${r.status}; ${GUARD} computed ${g.computed_at}`);
   return g;
 }

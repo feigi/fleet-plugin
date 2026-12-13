@@ -18,22 +18,22 @@ const ticket = (over = {}) => ({ brief_chars: "100", criteria: "", paths: "", co
 test("the first pass of a split is only kept: the tree stays the one node, and the gate records what it will be read for", () => {
   const { table, gate } = fit(flip());
   assert.deepEqual(table.splits, {});
-  assert.deepEqual(table.rows.cost, { "*": "slow-high" });
+  assert.deepEqual(table.rows, { "*": "slow-high" });
   assert.deepEqual([gate.scored, gate.left_out, gate.passed], [160, 0, ["criteria"]]);
   assert.deepEqual(gate.best.cuts, [{ input: "criteria", cut: 0 }]);
   assert.deepEqual([gate.best.gain, gate.best.passes_null, gate.best.passes_bound, gate.best.exceeded], [2, true, true, 0]);
   assert.ok(gate.best.lower_bound > 1.5, `${gate.best.lower_bound}`);
 });
 
-test("a split that passed at the last Fit and passes now stands: two groups, each with its own cost and speed row", () => {
+test("a split that passed at the last Fit and passes now stands: two groups, each with its own row", () => {
   const first = fit(flip());
   // The next Fit's records hold more Pulls: one over the same records would be no look (below).
   const { table, gate } = fit(flip({ n: 41 }), { previous: first.gate });
   assert.deepEqual(table.splits, { "*": { input: "criteria", cut: 0 } });
   assert.equal(validateTable(table) instanceof Error, false, "route reads it through validateTable");
   // The low side takes task-high at $4 against $10; the high side leaves it at $14, and the root at $9 does not beat 0.75 x $10.
-  assert.deepEqual(table.rows.cost, { "*": "slow-high", "criteria>0": "slow-high", "criteria<=0": "task-high" });
-  assert.deepEqual(Object.keys(table.rows.speed).sort(), ["*", "criteria<=0", "criteria>0"]);
+  assert.deepEqual(table.rows, { "*": "slow-high", "criteria>0": "slow-high", "criteria<=0": "task-high" });
+  assert.deepEqual(Object.keys(table.rows).sort(), ["*", "criteria<=0", "criteria>0"]);
   assert.deepEqual(Object.keys(table.estimates).sort(), ["*", "criteria<=0", "criteria>0"]);
   assert.deepEqual(gate.passed, ["criteria"], "kept for the next Fit, which a standing split must pass again");
 });
@@ -76,7 +76,7 @@ test("a standing split merges back at the first Fit it fails: no tree, nothing k
   const flat = flip({ low: [10, 7], high: [10, 7] });
   const { table, gate } = fit(flat, { previous: { passed: ["criteria"] } });
   assert.deepEqual(table.splits, {}, "the tree the last Fit held is not carried");
-  assert.deepEqual(table.rows.cost, { "*": "task-high" });
+  assert.deepEqual(table.rows, { "*": "task-high" });
   assert.equal(gate.best, null);
   assert.deepEqual(gate.passed, []);
   // Passing the null alone is a failure as well: eight of the high side's task-high Pulls were drawn at 1 in 200, and
@@ -167,8 +167,7 @@ const drawn = (cell, n, over = {}) => Array.from({ length: n }, () => ({ cell, u
 // Every place the table names a Cell it judged.
 const judgedIn = (table, cell) => [
   table.cells.includes(cell),
-  Object.keys(table.reasons.cost["*"].cells).includes(cell),
-  Object.keys(table.reasons.speed["*"].cells).includes(cell),
+  Object.keys(table.reasons["*"].cells).includes(cell),
   Object.keys(table.estimates["*"]).includes(cell),
 ];
 
@@ -176,8 +175,8 @@ test("a Cell whose counted Pulls are all a live classifier's undrawn ones is not
   const base = fit(flip());
   // $1 a PR, cheaper than every starting Cell, and 25 of them, past MIN_N: were it judged it would win the row.
   const withLive = fit([...flip(), ...live("slow-medium", 25)]);
-  assert.deepEqual(judgedIn(base.table, "slow-medium"), [false, false, false, false], "the baseline has no such Cell");
-  assert.deepEqual(judgedIn(withLive.table, "slow-medium"), [false, false, false, false]);
+  assert.deepEqual(judgedIn(base.table, "slow-medium"), [false, false, false], "the baseline has no such Cell");
+  assert.deepEqual(judgedIn(withLive.table, "slow-medium"), [false, false, false]);
   assert.deepEqual(withLive.table.cells, base.table.cells);
   assert.deepEqual(withLive.table.rows, base.table.rows);
   assert.equal(withLive.table.n_rows, base.table.n_rows, "the Pulls are not among the Fit's");
@@ -207,20 +206,20 @@ test("a live classifier's undrawn Pulls with no assignment probability are not c
   // In a Cell the starting table lacks they leave it unjudged, so the gate has no such Cell to leave them out of.
   const unjudged = fit([...flip(), ...live("slow-medium", 6, { prob: "" })]);
   assert.deepEqual([unjudged.gate.scored, unjudged.gate.left_out, unjudged.gate.records], [base.gate.scored, 0, base.gate.records]);
-  assert.deepEqual(judgedIn(unjudged.table, "slow-medium"), [false, false, false, false]);
+  assert.deepEqual(judgedIn(unjudged.table, "slow-medium"), [false, false, false]);
 });
 
 test("control: a Cell holding live undrawn Pulls is judged once it also holds one exploration-drawn counted Pull, and its Pulls are then searched", () => {
   const base = fit(flip());
   const withDrawn = fit([...flip(), ...live("slow-medium", 25), ...drawn("slow-medium", 1)]);
-  assert.deepEqual(judgedIn(withDrawn.table, "slow-medium"), [true, true, true, true]);
+  assert.deepEqual(judgedIn(withDrawn.table, "slow-medium"), [true, true, true]);
   assert.deepEqual(withDrawn.table.cells, [...base.table.cells, "slow-medium"]);
   assert.equal(withDrawn.table.estimates["*"]["slow-medium"].n, 1, "its estimate reads the drawn Pull alone");
   assert.equal(withDrawn.table.n_rows, base.table.n_rows + 1);
   assert.equal(withDrawn.gate.scored, base.gate.scored + 1, "the gate searches the drawn Pull alone");
   assert.notEqual(withDrawn.gate.records, base.gate.records);
   // Drawn by an exploration whoever sized it: a rule-sized drawn Pull counts too.
-  assert.deepEqual(judgedIn(fit([...flip(), ...drawn("slow-medium", 1, { sizing: "rule" })]).table, "slow-medium"), [true, true, true, true]);
+  assert.deepEqual(judgedIn(fit([...flip(), ...drawn("slow-medium", 1, { sizing: "rule" })]).table, "slow-medium"), [true, true, true]);
 });
 
 test("the tree reaches two inputs, each node its own row, and a ticket lacking the second input stops at the node of the first", () => {
@@ -245,19 +244,19 @@ test("the tree reaches two inputs, each node its own row, and a ticket lacking t
     "criteria<=0": { input: "paths", cut: 0 },
   }, "depth two: a split at the root and one at each of its children, never a third level");
   assert.equal(validateTable(table) instanceof Error, false);
-  assert.deepEqual(table.rows.cost, {
+  assert.deepEqual(table.rows, {
     "*": "slow-high", "criteria>0": "slow-high", "criteria<=0": "task-high",
     "criteria>0&paths>0": "slow-high", "criteria>0&paths<=0": "task-high", "criteria<=0&paths>0": "task-high", "criteria<=0&paths<=0": "task-high",
   });
-  const route = (t) => rowFor(table.rows.cost, stratumOf(table, t));
+  const route = (t) => rowFor(table.rows, stratumOf(table, t));
   assert.equal(stratumOf(table, ticket({ criteria: "5", paths: "5" })), "criteria>0&paths>0");
   assert.equal(route(ticket({ criteria: "5", paths: "5" })), "slow-high");
   assert.equal(route(ticket({ criteria: "5", paths: "0" })), "task-high");
   // The ticket that lacks `paths` follows the row of the node its first split sent it to; one lacking `criteria` the root's.
   assert.equal(stratumOf(table, ticket({ criteria: "5", paths: "" })), "criteria>0");
-  assert.equal(route(ticket({ criteria: "5", paths: "" })), table.rows.cost["criteria>0"]);
+  assert.equal(route(ticket({ criteria: "5", paths: "" })), table.rows["criteria>0"]);
   assert.equal(stratumOf(table, ticket({ criteria: "", paths: "5" })), "*");
-  assert.equal(route(ticket({ criteria: "", paths: "5" })), table.rows.cost["*"]);
+  assert.equal(route(ticket({ criteria: "", paths: "5" })), table.rows["*"]);
   // A ticket whose issue was not read holds no input at all.
   assert.equal(stratumOf(table, ticket({ brief_chars: "", criteria: "5", paths: "5" })), "*");
 });

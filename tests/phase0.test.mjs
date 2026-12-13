@@ -1535,62 +1535,44 @@ test("a receipt whose run and session both match resumes: its ok steps are skipp
   assert.equal(f.receipt().steps.pin.output, "from the previous run", "a skipped step keeps what it recorded");
 });
 
-test("the objective: --objective is recorded in the receipt, and with none the receipt records cost", () => {
-  const f = fixture();
-  assert.equal(f.run(["--session", f.session, "--objective", "speed"]).status, 0);
-  assert.equal(f.receipt().objective, "speed");
-  const g = fixture();
-  assert.equal(g.run().status, 0);
-  assert.equal(g.receipt().objective, "cost");
-});
+const OBJECTIVE_NOTICE = "the Objective is retired; every run minimises Spend per merged PR";
+const noticesIn = (r) => r.err.split("\n").filter((l) => l.includes(OBJECTIVE_NOTICE)).length;
 
-test("a resume keeps the receipt's objective, takes a receipt that records none as cost, and refuses an --objective naming the other one, naming both", () => {
-  const resumed = (objective, args = []) => {
+test("--objective is accepted and ignored: one notice on stderr, and the receipt records no objective", () => {
+  for (const word of ["speed", "cost", "fast"]) {
     const f = fixture();
-    f.setRecord(RUN_AT);
-    f.setReceipt(stale(f, objective === undefined ? {} : { objective }));
-    return { f, r: f.run(["--session", f.session, ...args]) };
-  };
-  for (const [objective, args, kept] of [
-    ["speed", [], "speed"], ["speed", ["--objective", "speed"], "speed"],
-    [undefined, [], "cost"], [undefined, ["--objective", "cost"], "cost"],
-  ]) {
-    const { f, r } = resumed(objective, args);
-    assert.equal(r.status, 0, `${objective} ${args.join(" ")}: ${r.stdout}${r.err}`);
-    assert.equal(f.receipt().objective, kept, `${objective} ${args.join(" ")}`);
-    assert.equal(f.calls("rotate").length, 0, "it resumed");
+    const r = f.run(["--session", f.session, "--objective", word]);
+    assert.equal(r.status, 0, `${word}: ${r.stdout}${r.err}`);
+    assert.equal(noticesIn(r), 1, `${word}: ${r.err}`);
+    assert.equal("objective" in f.receipt(), false, word);
   }
-  for (const [objective, other, recorded] of [["speed", "cost", "speed"], [undefined, "speed", "cost"]]) {
-    const { f, r } = resumed(objective, ["--objective", other]);
-    const before = JSON.stringify(stale(f, objective === undefined ? {} : { objective }));
-    assert.equal(r.status, 2, r.stdout + r.err);
-    assert.match(r.err, new RegExp(`--objective ${other}: this run's receipt \\S+ records the objective ${recorded}, fixed for the run`));
-    assert.equal(readFileSync(f.receiptPath, "utf8"), before, "the receipt is left as it was");
-    assert.equal(f.calls("rotate").length, 0);
-  }
-  // A receipt that does not resume is the previous run's: its objective binds nothing.
-  const f = fixture();
-  f.setRecord(RUN_AT);
-  f.setReceipt(stale(f, { run: RUN_AT - 5, objective: "speed" }));
-  assert.equal(f.run(["--session", f.session, "--objective", "cost"]).status, 0);
-  assert.equal(f.receipt().objective, "cost");
+  const g = fixture();
+  const r = g.run();
+  assert.equal(r.status, 0, r.stdout + r.err);
+  assert.equal(noticesIn(r), 0, "no --objective, no notice");
+  assert.equal("objective" in g.receipt(), false);
 });
 
-test("a resumed receipt recording a value that is not an objective exits 3 naming it, and is never read as cost", () => {
-  for (const objective of ["Speed", "fast", 7, null]) {
+test("a resume reads a receipt that records any objective, whatever --objective is given, and the receipt it writes records none", () => {
+  for (const objective of ["speed", "cost", "Speed", "fast", 7, null]) {
     for (const args of [[], ["--objective", "speed"], ["--objective", "cost"]]) {
       const f = fixture();
       f.setRecord(RUN_AT);
       f.setReceipt(stale(f, { objective }));
-      const before = readFileSync(f.receiptPath, "utf8");
       const r = f.run(["--session", f.session, ...args]);
       const label = `${JSON.stringify(objective)} ${args.join(" ")}`;
-      assert.equal(r.status, 3, `${label}: ${r.stdout}${r.err}`);
-      assert.ok(r.err.includes(`records the objective ${JSON.stringify(objective)}, which is not cost or speed`), `${label}: ${r.err}`);
-      assert.equal(readFileSync(f.receiptPath, "utf8"), before, `${label}: the receipt is left as it was`);
-      assert.equal(f.calls("rotate").length, 0, label);
+      assert.equal(r.status, 0, `${label}: ${r.stdout}${r.err}`);
+      assert.equal(f.calls("rotate").length, 0, `${label}: it resumed`);
+      assert.equal(noticesIn(r), args.length === 0 ? 0 : 1, label);
+      assert.equal("objective" in f.receipt(), false, `${label}: the receipt records no objective`);
     }
   }
+  // A receipt that records none resumes as it always did.
+  const none = fixture();
+  none.setRecord(RUN_AT);
+  none.setReceipt(stale(none, {}));
+  assert.equal(none.run(["--session", none.session]).status, 0);
+  assert.equal(none.calls("rotate").length, 0);
 });
 
 // ── the Baseline Cell ─────────────────────────────────────────────────────────
@@ -1776,7 +1758,7 @@ test("the Baseline Cell: a resume keeps the receipt's, takes a receipt that reco
     assert.ok(r.out.includes(`baseline cell ${kept} (from this run's receipt)`), r.stdout);
   }
   const { f, r } = resumed("task-medium", ["--baseline-cell", "smol-low"]);
-  assert.equal(r.status, 0, "never an exit, unlike a resume that names another --objective");
+  assert.equal(r.status, 0, "never an exit, unlike a resume that names the other --merge switch");
   assert.equal(f.receipt().baselineCell, "task-medium", "this run keeps the receipt's Cell");
   assert.equal(savedCell(f), "smol-low", "the argument is saved");
   assert.ok(r.out.some((l) => l.startsWith("notice: --baseline-cell smol-low is saved and applies from the next run: this run keeps task-medium")), r.stdout);
@@ -2214,7 +2196,6 @@ test("usage: every malformed command line exits 2 before a step runs", () => {
   refuses(f, [...s, "--workflow", "CI"], /unknown flag --workflow — accepted:/);
   refuses(f, [...s, "--declare-no-ci"], /unknown flag --declare-no-ci — accepted:/);
   refuses(f, [...s, "stray"], /unexpected argument 'stray'/);
-  refuses(f, [...s, "--objective", "fast"], /--objective needs cost or speed, got fast/);
 });
 
 // The session directory: --session, else the PI_ARTIFACTS_DIR omp's Python

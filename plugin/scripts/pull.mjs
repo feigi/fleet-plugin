@@ -114,8 +114,8 @@
 //                 dispatched, settled on a row or retired), else the next free
 //                 retry name (`impl-<N>-b`, `-c`, …). With no retry letter left
 //                 the Pull is left, exit 1, before anything is claimed.
-//   7  route      `ticket-router.mjs route …`, which routes by the Objective
-//                 the phase-0 receipt records; a router that refuses releases
+//   7  route      `ticket-router.mjs route …`, which routes by the router
+//                 table's one row set; a router that refuses releases
 //                 the claim, and a release that fails is exit 2 with the claim
 //                 still standing. `--chain-head` is given when a ledger row reads
 //                 `excluded · behind-issue:#<N>`: another open ticket

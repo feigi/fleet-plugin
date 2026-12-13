@@ -1,8 +1,7 @@
 // The phase-0 receipt, read. `.fleet/phase0.json` is written by phase0.mjs
 // after every step (its header gives the shape); this module is its readers'
 // half: the tick's dispatch gate, the session directory tier-check.mjs
-// and ticket-router.mjs take when their own flag is omitted, the Objective
-// ticket-router.mjs takes likewise, with its default, the In-flight
+// and ticket-router.mjs take when their own flag is omitted, the In-flight
 // bound the drivers hand the tick, with its default, and whether the run's
 // merge bot merges, which the tick reads from the receipt alone. One reading
 // of the file, so the gate and the session readers cannot disagree about what
@@ -14,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { readSavedBaseline } from "./baseline-cell.mjs";
 import { fleetFile, FleetDirUnresolvable } from "./fleet-dir.mjs";
-import { CELL, DEFAULT_BASELINE_CELL, OBJECTIVES, RECEIPT } from "./ledger-grammar.mjs";
+import { CELL, DEFAULT_BASELINE_CELL, RECEIPT } from "./ledger-grammar.mjs";
 
 const isRecord = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
 
@@ -148,24 +147,10 @@ export function sessionFromReceipt(opts) {
   throw new Error(`no session given and none in the phase-0 receipt ${path} (${why}) — give one, or run ${phase0Command(null)} first`);
 }
 
-// The Objective a run asks the router to minimise when nobody names one;
-// OBJECTIVES, the ones it can ask, is ledger-grammar.mjs's. phase0.mjs records
-// the run's in its receipt; a receipt written before it recorded one is read
-// as the default when phase 0 resumes it.
-export const OBJECTIVE_DEFAULT = "cost";
-
-/**
- * The Objective the receipt records, for a reader whose own flag was omitted.
- * Throws an Error naming the receipt when it has none to give.
- */
-export function objectiveFromReceipt(opts) {
-  const { path, read } = readRunReceipt(opts);
-  if (read.state === "ok" && OBJECTIVES.includes(read.receipt.objective)) return read.receipt.objective;
-  const why = read.state === "missing" ? "no receipt"
-    : read.state === "unreadable" ? `unreadable: ${read.why}`
-    : "it records no objective";
-  throw new Error(`no objective given and none in the phase-0 receipt ${path} (${why}) — give one (${OBJECTIVES.join(" or ")}), or run ${phase0Command(null)} first`);
-}
+// A run once chose what the router minimises with `--objective`. The router
+// now minimises Spend per merged PR alone, so the flag is accepted, ignored and
+// answered with this notice, once on stderr.
+export const OBJECTIVE_RETIRED_NOTICE = "the Objective is retired; every run minimises Spend per merged PR";
 
 /**
  * The run's Baseline Cell as its readers take it, `{ cell, source }`, off `read` (readReceipt's or readRunReceipt()'s

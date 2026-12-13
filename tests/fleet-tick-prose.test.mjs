@@ -56,9 +56,10 @@ test("the tick block names the script and only the flags it still takes", () => 
 
 // The frontmatter is what a user sees when invoking the skill: its hint is the
 // invocation shape and its description must not state the retired sizing.
-test("the run-team frontmatter hints the in-flight, objective and merging arguments and states no retired default", () => {
+test("the run-team frontmatter hints the in-flight and merging arguments, names no objective and states no retired default", () => {
   const front = RUN_TEAM.text.split("\n---\n")[0];
-  assert.match(front, /^argument-hint: "\[in-flight\] \[cost\|speed\] \[merge\|no-merge\]"$/m);
+  assert.match(front, /^argument-hint: "\[in-flight\] \[merge\|no-merge\]"$/m);
+  assert.doesNotMatch(front, /cost|speed/);
   assert.doesNotMatch(front, /default 2 and 6/);
 });
 

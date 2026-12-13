@@ -346,8 +346,8 @@ function implementersOf(row, issue) {
 // a word filed before the table was a tree (`light`, `heavy`, `unknown`), which names no place on Cell evidence. With
 // no table read, a rule path is linked as filed.
 function rowHref(r, table) {
-  const own = isRulePath(r.stratum) && (table === null || Object.hasOwn(table.rows[r.objective], r.stratum));
-  return `#cells/row/${r.objective}/${own ? r.stratum : "*"}`;
+  const own = isRulePath(r.stratum) && (table === null || Object.hasOwn(table.rows, r.stratum));
+  return `#cells/row/${own ? r.stratum : "*"}`;
 }
 
 // The words of a recorded reason, after the draw's, and whether they name the
@@ -355,11 +355,11 @@ function rowHref(r, table) {
 // here guesses the rest. `routedBy` is the table `route` routes by (cellLine's).
 function reasonWords(r, table, routedBy) {
   const drawn = r.draw !== null;
-  const row = `${r.objective} row`;
+  const row = "policy row";
   switch (r.reason) {
     case "ok": {
       if (drawn) return [];
-      const follows = table !== null && !Object.hasOwn(table.rows[r.objective], r.stratum);
+      const follows = table !== null && !Object.hasOwn(table.rows, r.stratum);
       return [part(`${row}, ${r.stratum}`, { href: rowHref(r, table) }), ...(follows ? [part("follows *")] : [])];
     }
     case "table-cell-tripped": {
@@ -371,7 +371,7 @@ function reasonWords(r, table, routedBy) {
       // definition is in no list: the group's row in the table `route` routes by says, when one was read. That is
       // the table read now, so a Fit refitted since the Routing names its own row's Cell. With none, the one listed
       // Cell is the row's.
-      const rows = routedBy?.rows[r.objective];
+      const rows = routedBy?.rows;
       const cell = rows !== undefined ? (rows[r.stratum] ?? rows["*"]) : r.unrunnable.length === 1 ? r.unrunnable[0] : null;
       const named = cell !== null ? `${row}'s ${cell}` : r.unrunnable.length === 0 ? `${row}'s Cell` : `${row}'s Cell (one of ${r.unrunnable.join(", ")})`;
       return [part(`${named} unrunnable here${drawn ? "" : ": default Cell"}`, { href: rowHref(r, table) })];
@@ -868,7 +868,7 @@ export function computeBoard(inputs) {
     // The Cell evidence tab's model (compute-cell-evidence.mjs), built from the
     // guard (through the tick's reader, and as parsed, for the readers alert),
     // the receipts' metrics steps and the close-out's PR beside the open PRs, the
-    // definitions, the Fit, the starting router table, the live run's Objective
+    // definitions, the Fit, the starting router table
     // and the carried `modelRoles`, model catalog and `docs/metrics` reads
     // gather() answered, and this run's Pulls: each card's
     // Cell line, booked As-routed to its Cell. A caller that read none of them
@@ -889,7 +889,6 @@ export function computeBoard(inputs) {
       catalog: inputs.catalog,
       mainMetrics: inputs.mainMetrics,
       table: inputs.routerTable,
-      objective: inputs.objective,
       baselineCell: inputs.baselineCell,
       pulls: tickets.filter((t) => t.cellLine).map((t) => ({ issue: t.issue, cell: t.cellLine.cell, mark: t.cellLine.mark, targets: t.cellLine.targets })),
     }),

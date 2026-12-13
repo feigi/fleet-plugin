@@ -118,9 +118,9 @@ import { parseMemberName } from "./member-record.mjs";
 import { isImplementer } from "./member-outcomes.mjs";
 import { DATE, isDerivedNote, rulingFor, rulingsByTicket } from "./tier-outcomes.mjs";
 
-// The ticket-features row, one per Pull, in this order. `objective`, `parent`
-// and every column after them came last and are optional on read: a file whose
-// header lacks one reads it blank. `parent` is a Slice's parent issue number,
+// The ticket-features row, one per Pull, in this order. `parent` and every
+// column after it came last and are optional on read: a file whose header
+// lacks one reads it blank. `parent` is a Slice's parent issue number,
 // blank for a ticket that is no Slice (ticket-router.mjs's sliceParent).
 // `named_paths` is the paths the brief names (ticket-text.mjs's briefPaths),
 // space-separated as named; `named_lines` one entry per path, aligned: the
@@ -135,10 +135,13 @@ import { DATE, isDerivedNote, rulingFor, rulingsByTicket } from "./tier-outcomes
 export const FEATURE_COLUMNS = Object.freeze([
   "run_date", "session", "agent", "ticket", "policy_cell", "chosen_cell", "exploration_draw",
   "sizing_src", "sizing_pre", "router_usd", "brief_chars", "criteria", "comments", "age_days",
-  "paths", "test_paths", "xrefs", "kind", "objective", "parent",
+  "paths", "test_paths", "xrefs", "kind", "parent",
   "named_paths", "named_lines", "dirs", "title", "plugin_version", "assignment_prob",
 ]);
-export const OPTIONAL_COLUMNS = new Set(FEATURE_COLUMNS.slice(FEATURE_COLUMNS.indexOf("objective")));
+export const OPTIONAL_COLUMNS = new Set(FEATURE_COLUMNS.slice(FEATURE_COLUMNS.indexOf("parent")));
+// Columns a file an older plugin began may still carry, which no row is written with any more: a file whose header
+// names one keeps it, its new rows leaving it blank, and no new file has one.
+export const RETIRED_COLUMNS = Object.freeze(["objective"]);
 
 // The quality floor's margin, in points of fail rate.
 export const TRIP_POINTS = 15;

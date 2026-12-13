@@ -16,12 +16,11 @@ it — `~/.omp/agent/sessions/<encoded-cwd>`, which holds every session of the
 checkout — names no session: phase 0 exits 2 naming the path and where it
 came from, and writes no receipt.
 
-`--objective cost|speed` is the run's Objective, which phase 0 records in its
-receipt, `cost` when it is not given; the router routes every Pull of the run
-by it. It is fixed for the run: a resumed receipt keeps the one it records —
-`cost` when it records none — and a resume whose `--objective` names the
-other exits 2 naming both, leaving the receipt as it was. A resumed receipt
-recording anything other than `cost` or `speed` exits 3 naming the value.
+`--objective <word>` is accepted and ignored: the router minimises Spend per
+merged PR in every run, so phase 0 prints the one-line notice "the Objective is
+retired; every run minimises Spend per merged PR" on stderr and goes on. It
+records no objective in its receipt, and a resumed receipt that records one,
+whatever the value, is read without comment.
 
 `--baseline-cell <cell>` names the repository's Baseline Cell, the Cell the router
 starts from, the cost guard compares every Cell with and the quality floor reads,
@@ -44,7 +43,7 @@ A resumed receipt keeps its `baselineCell`; an argument that would replace the s
 value is saved, and a notice says it applies from the next run. A resumed receipt
 recording a value that is no Cell exits 3 naming it.
 
-`--merge` or `--no-merge` is whether the run's merge bot merges, which phase 0
+Merge bot is at most one, none under `no-merge`. `--merge` or `--no-merge` is whether the run's merge bot merges, which phase 0
 records in its receipt as `merge: true` or `merge: false`, `true` when neither
 is given; both together exit 2. With `no-merge` the fleet takes each PR as far
 as `ready-to-merge` and the maintainer merges it: the tick dispatches no merge

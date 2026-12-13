@@ -1,8 +1,11 @@
 #!/usr/bin/env node
 // Phase 0 as one command: the run's start sequence, in order, with a receipt.
 //
-//   phase0.mjs [--session <dir>] [--in-flight n] [--objective cost|speed] [--baseline-cell <cell>]
+//   phase0.mjs [--session <dir>] [--in-flight n] [--baseline-cell <cell>]
 //              [--merge | --no-merge] [--spend-dir <dir>]
+//
+// `--objective <word>`, which a run once used to choose what the router minimises, is accepted and ignored: it
+// prints a one-line notice on stderr, once, and the run goes on. Every run minimises Spend per merged PR.
 //
 // The session directory is `--session`, else `PI_ARTIFACTS_DIR`, which omp
 // exports to its Python eval kernel and the processes that kernel starts (the
@@ -153,7 +156,7 @@
 // THE RECEIPT is `.fleet/phase0.json` (resolved through fleet-dir.mjs, so a
 // worktree and the main checkout name one file):
 //
-//   { run, session, scratch, inFlight, objective, baselineCell, merge, pluginVersion,
+//   { run, session, scratch, inFlight, baselineCell, merge, pluginVersion,
 //     steps: { <name>: { status, at, output } } }
 //
 // `status` is ok, pending, failed, drift or unanswered; `at` an ISO time;
@@ -164,12 +167,8 @@
 // run. `session` is the session directory, from `--session` or
 // `PI_ARTIFACTS_DIR`. `scratch` is what `scratch-root.mjs` prints. `inFlight`
 // is the In-flight bound this run used — `--in-flight`, or its default.
-// `objective` is the Objective the router routes this run's Pulls by:
-// `--objective`, or its default (OBJECTIVE_DEFAULT in phase0-receipt.mjs).
-// It is fixed for the run: a resumed receipt keeps the one it records — the
-// default when it records none — and a resume whose `--objective` names the
-// other one exits 2 naming both, leaving the receipt as it was. A resumed
-// receipt recording a value that is not an Objective exits 3 naming it.
+// A receipt written before the Objective retired may record an `objective`;
+// a resume reads it without comment, compares it with nothing and writes none.
 // `baselineCell` is the run's Baseline Cell, the Cell the router starts from, the
 // cost guard compares every other Cell with and the quality floor reads, worked
 // out once, when the receipt is written: `--baseline-cell` when it is valid
@@ -196,8 +195,8 @@
 // next run. A resumed receipt recording a value that is no Cell exits 3 naming it.
 // `merge` is whether the run's merge bot merges: `false` under `--no-merge`,
 // `true` under `--merge` or with neither (MERGE_DEFAULT in
-// phase0-receipt.mjs). `--merge` and `--no-merge` together exit 2. Like the
-// Objective it is fixed for the run: a resumed receipt keeps the one it
+// phase0-receipt.mjs). `--merge` and `--no-merge` together exit 2. It is
+// fixed for the run: a resumed receipt keeps the one it
 // records — `true` when it records none — and a resume that names the other
 // one exits 2 naming both, leaving the receipt as it was. A resumed receipt
 // recording a value that is not a boolean exits 3 naming it. The tick reads
@@ -263,9 +262,9 @@ import { gitEnv } from "./git-env.mjs";
 import { requireMainCheckout } from "./main-checkout.mjs";
 import { isCLI } from "./is-cli.mjs";
 import { GH_LOGIN_ARGS, isOwnedPr, loginOf, ownershipReadable } from "./owned-pr.mjs";
-import { CELL, DEFAULT_BASELINE_CELL, OBJECTIVES, RECEIPT, RECEIPT_HELD, archiveStamp, receiptArchiveName, rowNums } from "./ledger-grammar.mjs";
+import { CELL, DEFAULT_BASELINE_CELL, RECEIPT, RECEIPT_HELD, archiveStamp, receiptArchiveName, rowNums } from "./ledger-grammar.mjs";
 import { ancestry, controllerOf, processSource, ProcUnreadable } from "./proc.mjs";
-import { IN_FLIGHT_DEFAULT, MERGE_DEFAULT, OBJECTIVE_DEFAULT } from "./phase0-receipt.mjs";
+import { IN_FLIGHT_DEFAULT, MERGE_DEFAULT, OBJECTIVE_RETIRED_NOTICE } from "./phase0-receipt.mjs";
 import { definedCells, isBaselineCell, readSavedBaseline, resolveBaselineCell, saveBaseline } from "./baseline-cell.mjs";
 import { defaultCellOf, readInstall } from "./ticket-router.mjs";
 import { readRecipe } from "./recipe-read.mjs";
@@ -923,8 +922,7 @@ function main() {
     return n;
   };
   const inFlight = positive("in-flight") ?? IN_FLIGHT_DEFAULT;
-  const named = F.arg("objective");
-  if (named !== null && !OBJECTIVES.includes(named)) die(`--objective needs ${OBJECTIVES.join(" or ")}, got ${named}`);
+  if (F.arg("objective") !== null) process.stderr.write(`${NAME}: ${OBJECTIVE_RETIRED_NOTICE}\n`);
   if (F.has("merge") && F.has("no-merge")) die("--merge and --no-merge are alternatives, not a pair");
   const mergeNamed = F.has("no-merge") ? false : F.has("merge") ? true : null;
   const spendDir = absent("spend-dir") ? null : resolve(F.arg("spend-dir"));
@@ -977,22 +975,9 @@ function main() {
   // the `at` it names and the session is the same.
   const rotated = previous !== null && (previous.run !== null || previous.steps.rotate?.status === "ok");
   const resumed = rotated && previous.run === (record?.at ?? null) && previous.session === session;
-  // The Objective is fixed for the run: a resumed receipt's stands, and one
-  // written before receipts recorded it resumes as the default. A receipt
-  // recording anything else is refused, never read as an Objective.
-  if (resumed && previous.objective !== undefined && !OBJECTIVES.includes(previous.objective)) {
-    process.stderr.write(`${NAME}: this run's receipt ${receiptPath} records the objective ${JSON.stringify(previous.objective)}, which is not ${OBJECTIVES.join(" or ")} — set it to the objective this run began with and re-run\n`);
-    process.exitCode = 3;
-    return;
-  }
-  const kept = resumed ? previous.objective ?? OBJECTIVE_DEFAULT : null;
-  if (kept !== null && named !== null && named !== kept) {
-    die(`--objective ${named}: this run's receipt ${receiptPath} records the objective ${kept}, fixed for the run — run phase 0 again without --objective, or with --objective ${kept}`);
-  }
-  const objective = kept ?? named ?? OBJECTIVE_DEFAULT;
-  // The merge switch is fixed for the run the same way: a resumed receipt's
-  // stands, and one that records none resumes as merge. One recording
-  // anything but a boolean is refused, never read as merge.
+  // The merge switch is fixed for the run: a resumed receipt's stands, and
+  // one that records none resumes as merge. One recording anything but a
+  // boolean is refused, never read as merge.
   if (resumed && previous.merge !== undefined && typeof previous.merge !== "boolean") {
     process.stderr.write(`${NAME}: this run's receipt ${receiptPath} records merge ${JSON.stringify(previous.merge)}, which is not true or false — set it to the value this run began with and re-run\n`);
     process.exitCode = 3;
@@ -1004,7 +989,7 @@ function main() {
     die(`${flag(mergeNamed)}: this run's receipt ${receiptPath} records ${keptMerge ? "merge" : "no-merge"}, fixed for the run — run phase 0 again without ${flag(mergeNamed)}, or with ${flag(keptMerge)}`);
   }
   const merge = keptMerge ?? mergeNamed ?? MERGE_DEFAULT;
-  // The Baseline Cell is fixed for the run the same way: a resumed receipt's stands, and one that records none
+  // The Baseline Cell is fixed for the run too: a resumed receipt's stands, and one that records none
   // resumes as `slow-high`. One recording anything but a Cell is refused. It never refuses and never asks
   // otherwise: what it has to say is a notice.
   if (resumed && previous.baselineCell !== undefined && !(typeof previous.baselineCell === "string" && CELL.test(previous.baselineCell))) {
@@ -1023,7 +1008,7 @@ function main() {
   }
 
   const pluginVersion = resumed && typeof previous.pluginVersion === "string" ? previous.pluginVersion : null;
-  const receipt = { run: resumed ? previous.run : null, session, scratch, inFlight, objective, baselineCell: baseline.cell, merge, pluginVersion, steps: {} };
+  const receipt = { run: resumed ? previous.run : null, session, scratch, inFlight, baselineCell: baseline.cell, merge, pluginVersion, steps: {} };
   for (const name of STEP_NAMES) {
     // `alarm` checks the omp running this invocation and `recursion-depth` a
     // setting that can change mid-run, so neither's `ok` is ever carried.

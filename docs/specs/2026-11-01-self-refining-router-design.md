@@ -15,6 +15,7 @@ Cells are model roles paired with a thinking level. No model name is written int
 
 In every repository that installs fleet-ctl, the Router learns from that repository's own Pulls how to group its tickets, serves each group with one Cell, and keeps refining the grouping and each group's Cell as the evidence grows, for the run's Objective (`cost` or `speed`), with no human step. The inputs it reads come from the ticket at dispatch and from the evidence the repository's own runs left; the groups are a tree of readable splits; the Fit that holds them is computed at every phase 0, lives in `.fleet/` and is never committed; and every record the learning rests on is committed, so no run's learnings are lost. This repository is one more consumer.
 *Amended (#4327): the Fit is computed at each phase 0 whose cost guard duty writes a guard, not at every phase 0.*
+*Amended (#4576, implemented by #4637): the Router serves each group with one Cell for Spend per merged PR; the Objective (`cost` or `speed`) retires.*
 
 Every decision below was made with the maintainer on 2026-11-01 unless noted. The last `## Resolution` comment on each ticket is authoritative; this spec merges them and adds only what § 2.12 lists.
 
@@ -50,6 +51,7 @@ Withdrawn, so not a decision: [Does a consumer's light/heavy split come from its
 - [Backfill Rulings for the 435 unruled implementer PRs merged 2026-09-26..10-14](https://github.com/feigi/fleet-plugin/issues/4176) (#4176).
 
 **Out of scope** (the map's own list): paid inputs (an LLM's sizing judgement, arm B, stays as designed and switched off; text embeddings); pooling evidence across repositories (no consumer's records leave its repository); choosing the Objective ([Cost or speed: where the user chooses the objective](https://github.com/feigi/fleet-plugin/issues/3680)).
+*Amended (#4576, implemented by #4637): there is no Objective to choose; the `speed` Objective retires.*
 
 ## 2. The design
 
@@ -58,6 +60,7 @@ Withdrawn, so not a decision: [Does a consumer's light/heavy split come from its
 A consumer routes by the table installed beside the scripts: `route` defaults to it (`plugin/scripts/ticket-router.mjs:65`, `:728`) and run-team's route call passes no `--table` (`plugin/skills/run-team/references/pull.md:251-253`). Nothing fits a consumer's table: the only Fit that replaces a table is the repo-local hook's, which is not shipped (`.omp/skills/run-team-local/hook.mjs:233`). So a consumer's first run routes every Pull at `slow-high` (no guard: `ticket-router.mjs:213-214`, `:323-329`); afterwards every Pull draws over the shipped table's Cells less those its own guard tripped, and burn-in never ends, because only a Fit changes `burn_in` (`:618`). A Ticketless PR merges unattended only on an Inert diff, whose data paths are exactly the three metrics TSVs (`plugin/scripts/closeout.mjs:161`, `plugin/scripts/finisher-scope.mjs:33`, `:138`).
 
 The shipped `router-table.json` is the Fit of this repository's runs at `e5040b9a` (re-fit PR [chore: re-fit router-table.json at e5040b9a](https://github.com/feigi/fleet-plugin/pull/4115), merged 2026-11-01): stage 2, five Cells, `burn_in: true`, and every row (`*`, `light`, `heavy`, both Objectives) `task-high`. It reaches a consumer only after a release and an install.
+*Amended (#4576, implemented by #4637): the table holds one row set, not one per Objective.*
 
 ### 2.2 The starting table
 
@@ -68,6 +71,7 @@ The shipped `plugin/scripts/router-table.json` **reduces to the starting table**
 - `burn_in: true`, both Objectives' rows `slow-high`, no estimates, `fitted_commit` null, `n_rows` 0, `classifier` `{ b: null, tau: null }`.
   *Amended (#4463): the starting table names no Cell; its `cells` are the Baseline Cell's starting set (its level on each of `slow`, `task` and `smol`) and every row and `*` reason is the Baseline Cell, filled in wherever the table is read. The Baseline Cell is the repository's setting (`--baseline-cell`, saved in `.fleet/baseline-cell.json`), `slow-high` until it names its own.*
   *Amended (#4370): the router table and the Fit's prior no longer carry `fitted_commit`; no fit records a commit since `--check` was removed.*
+  *Amended (#4576, implemented by #4637): the starting table's `rows` and `reasons` are one set each, with no `cost` and `speed` sets.*
 
 That is the literal already kept at `tests/support/day-one-router-table.mjs:30-47` (`DAY_ONE_TABLE`). It changes only when the starting point itself changes, through an ordinary change, never by a Fit and never by a re-fit PR. Nothing from this repository's rows, trips or estimates routes, excludes or seeds anything at a consumer (#4124).
 
@@ -98,8 +102,10 @@ The **Fit** is the Router's table, recomputed from the repository's own records 
 ### 2.4 Groups
 
 **Shape.** The grouping is a tree of readable splits on inputs recorded at dispatch (#4157). Each leaf is a group, a **Stratum** in the glossary's new sense; each node carries its own `cost` and `speed` rows, so a ticket missing the input a split reads is routed by that node's row, as a ticket with an `unknown` Stratum follows `*` today (`rowFor`, `ticket-router.mjs:199`). The tree starts as one group and splits only when the logged random draws show a split pays. ADR 0016 decision 2's ban on a parametric ticket→Cell model stands, because at the reachable n a table diff is reviewable and coefficients are not; its fixed `light|heavy|unknown` Stratum does not (ADR 0037). A reviewer diffs the tree as they diff the table today.
+*Amended (#4576, implemented by #4637): each node carries one row, not a `cost` row and a `speed` row.*
 
 **Inputs.** A split is tested only on inputs recorded at dispatch, because an issue's text changes after its Pull and a file's size changes with every merge (#4158). Those are the ticket-features columns: today `brief_chars`, `criteria`, `comments`, `age_days`, `paths`, `test_paths`, `xrefs`, `kind` and `parent` (`plugin/scripts/pull-attribution.mjs:95-99`), and, once #4159 lands, the named paths, whether each exists and its size, the directories spanned, the title and the plugin version. A candidate cut is a percentile cut (25th, 50th, 75th) of a numeric input, a value of `kind`, or the presence of `parent`, as `docs/research/split-gate.md` searched; a cut whose smaller side holds fewer than 2 × `MIN_N` Pulls is dropped. Rows written before a column existed stay blank in it, as they do for `parent` and `objective`.
+*Amended (#4576, implemented by #4637): `objective` retires as a column: new rows are written without it, a file whose header carries it keeps it with new rows blank there, and `parent` is the first column that is optional on read.*
 
 **The gate** (#4161). A split stands only when it passes **both** tests, on the Fit's Pulls:
 - *the shuffled null:* the best split's in-sample gain beats the 95th percentile of the same search run on shuffled inputs, shuffled inside sets of Pulls with equal assignment probability;
@@ -113,11 +119,13 @@ Both tests together split by chance 0–3% of the time at a single look, against
 
 **One grouping serves both Objectives, and it splits on cost.** A split is judged on $ per merged PR. Each group keeps a `cost` row and a `speed` row, both judged as today: the `cost` row adopts a Cell only at or under 0.75 of `slow-high`'s $ per merged PR there and with the bootstrap 95% CI of the difference wholly below zero; the `speed` row starts from the `cost` row's Cell and adopts another only at or under 0.75 of that Cell's minutes of Work time per merged PR and with the CI wholly below zero (ADR 0016 as amended by #3678 and #3680; `judge`, `ticket-router.mjs:494-546`, `judgeSpeedRow` `:554`). Among qualifying Cells, one another is reliably cheaper than drops out; then the lower fail rate, the lower figure, the Cell name decide, unchanged.
 *Amended (#4463): the `cost` row is judged from the Baseline Cell over the Cells `cost` excludes, the `speed` row over the Cells `speed` excludes and from the `cost` row's Cell as `speed`'s exclusions leave it (the Baseline Cell where `speed` excludes it); the Fit records the Baseline Cell it was computed under, and one recorded under another is `fit-invalid`.*
+*Amended (#4576, implemented by #4637): the `speed` row, `judgeSpeedRow` and the `speed` Objective retire; one grouping serves the one row set, which is judged as the `cost` row is, and a tripped Cell is excluded.*
 
 **The quality floor applies per row.** Each row of each group refuses a Cell whose fail rate is 15 points or more above `slow-high`'s in that group (`underFloor`, `pull-attribution.mjs:107-109`; `TRIP_POINTS` `:103`), afresh at every Fit, refusing the Cell only for that row; the Cell still takes Exploration Pulls.
 *Amended (#4463): the floor is read against the Baseline Cell.*
 
 **Routing by group.** `route` walks the tree on the ticket's dispatch-time inputs to a leaf, takes that group's row for the run's Objective, and the Routing line's `STRATUM` names the group by its rule path (for example `brief_chars>4047`, or `*` for the root) in place of `light|heavy|unknown` (`plugin/scripts/ledger-grammar.mjs:851`, `:858`). The fixed light/heavy rule (`HEAVY_BRIEF_CHARS` 3,483 and `HEAVY_CRITERIA` 5, `ticket-router.mjs:69-70`; `ruleStratum` `:139`) retires; "heavy" and "light" survive only as the cuts a split may happen to take. Arm B (a paid sizing label) stays as designed and switched off (`classifier.b` null, `bArmLive` `:194`); how a label would enter a tree is the effort that switches it on.
+*Amended (#4576, implemented by #4637): `route` takes that group's one row, and the Routing line carries no `OBJECTIVE=`.*
 
 ### 2.5 Evidence
 
@@ -129,6 +137,7 @@ Both tests together split by chance 0–3% of the time at a single look, against
 ### 2.6 Exploration in each group
 
 After burn-in, as today, every 5th `impl-` row that is not a chain head explores (`EXPLORE_EVERY`, `ticket-router.mjs:72`, `:330`): one Pull in five. What changes is the draw: it is no longer uniform over every untripped Cell less the `cost` row's Cell (`:213-226`, `:336`), but uniform over the **group's exploration Cells**, around the group's `cost` row Cell (exploration ignores the Objective, as today):
+*Amended (#4576, implemented by #4637): there is no Objective to ignore; the draw is centred on the group's row Cell and leaves out the tripped Cells.*
 
 - one effort level up and one level down on the same role's own ladder;
 - the **bigger model one level lower**;
@@ -151,6 +160,7 @@ Each candidate needs 20 merged PRs before it can be judged. With k candidates sh
 Each repository excludes a failing Cell on its own evidence alone (#4129), by three means:
 - its **cost guard**, which stops drawing a Cell once it trips: a Cell with 20 merged PRs and `slow-high` with 20 whose fail rate is 15 or more points above the baseline's, or whose $ per merged PR is at or above it (`pr-cost.mjs:218-220`; ADR 0016 § Guard), sticky by construction;
 *Amended (#4463): the guard records why a Cell tripped (`floor`, `usd`, `minutes`) and each Objective excludes only its own reasons; the baseline is the Baseline Cell.*
+  *Amended (#4576, implemented by #4637): the guard records `floor` and `usd`; `minutes` retires (a saved guard's `minutes` is still read and trips nothing), and a tripped Cell is excluded.*
 - **each row's quality floor** (§ 2.4);
 - its **groups' exploration, which moves on**: the candidates are those of the group's current Cell, so a walk away from a Cell that keeps losing leaves it behind.
 
@@ -158,6 +168,7 @@ Each repository excludes a failing Cell on its own evidence alone (#4129), by th
 
 ADR 0016's Guard section names two things the decisions strand. Its retire condition, "if every non-default cell of stage 1 trips before any stratum adopts one", reads over the starting table's Cells now that there is no stage 1. Its baseline, "`slow-high`, strictly, cumulative from a `WINDOW_START` constant" (`pr-cost.mjs:98`), compares Cells over the whole window: the quality floor is one rule in the Fit and in the guard (`underFloor`), and #4163 applies time-matching to "the quality floor alike" and drops cumulative pooling, so the guard's trip comparison is time-matched too (§ 2.12). `WINDOW_START` stays as the window's lower bound.
 *Amended (#4463): the retire condition reads every starting Cell but the Baseline Cell excluded under `cost`.*
+*Amended (#4576, implemented by #4637): the retire condition reads every starting Cell but the Baseline Cell tripped, with no Objective.*
 
 ### 2.8 The cockpit
 
@@ -269,6 +280,7 @@ Every figure below is from the cited note, measured at `origin/main` `e5040b9a` 
 What no note measured, and so what this spec does not claim:
 - **Depth beyond 2.** The gate was simulated to depth 2. A deeper tree divides the same Pulls by more groups and multiplies the looks; the cap stays 2 until a record shows a depth-2 split standing and a measurement covers deeper.
 - **Splits that matter only for speed.** The gate scores $ per merged PR. The `speed` Objective's own heterogeneity was not simulated (`docs/research/split-gate.md` § 6, not measured); one grouping split on cost serves both Objectives by decision, not by measurement.
+  *Amended (#4576, implemented by #4637): the `speed` Objective retires, so there is no speed heterogeneity to simulate; Work time per merged PR stays a reported figure that gates nothing.*
 - **Effect shapes other than the ones tested.** The simulations inject one flat $ shift on one Cell, on a fair-coin input, over a pool of two Cells (`slow-high` and `task-high`, 208 Pulls). A shift on a different Cell, a shape that varies with an input's size, two interacting inputs, three or more Cells and an effect on fail rate were not run (`docs/research/split-gate.md` Method; `docs/research/split-looks.md` Method).
 - **The exploration share.** One Pull in five was not tuned; what exploring costs a repository, and how long four candidates take to reach 20 merged PRs (about 400 Pulls, § 2.6), were not measured. The share is revisited once a record shows the cost.
 - **Small repositories' pace.** At 10 Pulls a week, stage 1 of burn-in alone takes about 10 weeks (`docs/research/consumer-burn-in.md` § 4), and a real split worth 6.5% is found by about 544 Pulls with weighting [INFERENCE: 544 ÷ 10, a year] and by 1,445 without it (about 2.8 years); a smaller split takes longer, and `docs/research/split-gate.md` § 4 puts 1,000 uniform draws at 459 weeks, about 9 years, at 10 Pulls a week. A small repository will route by one group for years, and that is the intended outcome of a gate that fires only when it beats the null.
@@ -282,6 +294,7 @@ Filed as `needs-triage` issues, each with a `Part of #4118` line, ordered by nat
 
 **S1 (#4237). A tree-shaped table, read by `route`.**
 - *Scope:* the table gains a tree of splits with a `cost` and a `speed` row on each node; `validateTable` accepts it; `route` walks the tree on the ticket's dispatch-time inputs, falls back to the node's row for a missing input, and prints the group's rule path in the Routing's `STRATUM`; `ruleStratum`, `HEAVY_BRIEF_CHARS`, `HEAVY_CRITERIA` and `STRATA` retire; the board card's Cell line prints the group's rule; the starting table is the one-node tree.
+  *Amended (#4576, implemented by #4637): each node holds one row.*
 - *Acceptance:* a one-node tree routes every ticket as `*` does today; a two-leaf fixture routes each side by its own row; a ticket missing the split's input follows the node's row; `ledger.mjs` refuses a malformed Routing line; `tests/ticket-router.test.mjs` and the board card tests are green with `ruleStratum` gone.
 - *Blocked by:* none.
 

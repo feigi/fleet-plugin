@@ -154,6 +154,15 @@ test("the heading gives the verdict: trips nothing, trips <cells>, holds nothing
   assert.equal(missing.source, null);
 });
 
+test("the heading: a saved guard whose only reason for a Cell is the retired minutes trips nothing, and a Cell beside it names only the reasons that trip", () => {
+  const only = build({ guard: guardOk(TODAY().guard.cells, { verdict: "tripped", tripped: [{ cell: "task-high", on: ["minutes"] }] }) }).guard;
+  assert.equal(only.state, "trips-nothing");
+  assert.equal(only.heading, "trips nothing");
+  const mixed = build({ guard: guardOk(TODAY().guard.cells, { verdict: "tripped", tripped: [{ cell: "task-high", on: ["minutes"] }, { cell: "smol-high", on: ["minutes", "usd"] }] }) }).guard;
+  assert.equal(mixed.state, "trips");
+  assert.equal(mixed.heading, "trips smol-high (usd)");
+});
+
 test("holds nothing back: each Cell reads 'n of 20', and a Cell past 20 is not judged until the baseline is", () => {
   const ce = build({
     guard: guardOk([entry("slow-high", { n: 7, n_merged: 7 }), entry("task-high", { n: 25, n_merged: 25 }), entry("smol-high", { n: 3, n_merged: 3 })],
@@ -532,17 +541,14 @@ const TASK = (verdict) => ({ cell: "task-high", reason: "sole-qualifier", cells:
 const FIT = (o = {}) => ({
   window_start: "2026-10-03", n_rows: 235, cells: STARTING.cells, burn_in: false,
   splits: SPLITS,
-  rows: { cost: { "*": "task-high", [ABOVE]: "task-high", [BELOW]: "task-high" }, speed: { "*": "task-high", [ABOVE]: "task-high", [BELOW]: "task-high" } },
+  rows: { "*": "task-high", [ABOVE]: "task-high", [BELOW]: "task-high" },
   classifier: { b: null, tau: null },
   estimates: {
     "*": { "slow-high": { generation: "claude-opus-5", merged: 69 }, "task-high": { generation: "claude-sonnet-5-5", merged: 69 }, "smol-high": { generation: "claude-haiku-5-5", merged: 32 } },
     [BELOW]: { "task-high": { generation: "claude-sonnet-5-5", merged: 40 } },
     [ABOVE]: { "task-high": { generation: "claude-sonnet-5-5", merged: 29 } },
   },
-  reasons: {
-    cost: { "*": TASK("qualifies"), [ABOVE]: TASK("qualifies"), [BELOW]: TASK("qualifies") },
-    speed: { "*": TASK("qualifies"), [ABOVE]: TASK("qualifies"), [BELOW]: TASK("qualifies") },
-  },
+  reasons: { "*": TASK("qualifies"), [ABOVE]: TASK("qualifies"), [BELOW]: TASK("qualifies") },
   guard: { tripped: [], n: { "slow-high": 69, "smol-high": 32, "task-high": 69 }, shared: { "smol-high": { cell: 32, base: 69 }, "task-high": { cell: 69, base: 69 } } },
   ...o,
 });
@@ -567,7 +573,7 @@ const CATALOG = {
 const policy = (o = {}) => computeCellEvidence({ guard: TODAY(), receipts: NO_RECEIPTS, agents: AGENTS, modelRoles: ROLES, catalog: CATALOG, table: STARTING, ...o }).policy;
 // With the Fit read beside its own guard.
 const fitted = (o = {}) => policy({ guard: BESIDE(), fit: FIT_READ(), ...o });
-const lineOf = (p, objective, stratum) => p.objectives.find((o) => o.objective === objective).lines.find((l) => l.stratum === stratum);
+const lineOf = (p, stratum) => p.lines.find((l) => l.stratum === stratum);
 
 test("the tab is one view of the Fit: no sides, and neither 'routes now' nor 'evidence favours' anywhere in it", () => {
   for (const p of [policy(), fitted(), policy({ guard: { status: "missing" } }), policy({ table: null })]) {
@@ -599,12 +605,12 @@ test("no Fit yet: the starting table routes, a one-node tree in burn-in, each gr
   }, "the cost guard's counts, while the starting table routes");
   assert.equal(p.tripped, "the cost guard has tripped no Cell");
   assert.deepEqual(p.notices, []);
-  for (const o of ["cost", "speed"]) {
-    const lines = p.objectives.find((x) => x.objective === o).lines;
-    assert.deepEqual(lines.map((l) => [l.stratum, l.depth, l.rule]), [["*", 0, "*"]], o);
+  {
+    const lines = p.lines;
+    assert.deepEqual(lines.map((l) => [l.stratum, l.depth, l.rule]), [["*", 0, "*"]]);
     const [root] = lines;
-    assert.deepEqual([root.entry.cell, root.entry.reason, root.entry.held, root.entry.candidates], ["slow-high", "unjudged", null, []], o);
-    assert.equal(root.exploring, "drawn over slow-high, task-high and smol-high", o);
+    assert.deepEqual([root.entry.cell, root.entry.reason, root.entry.held, root.entry.candidates], ["slow-high", "unjudged", null, []]);
+    assert.equal(root.exploring, "drawn over slow-high, task-high and smol-high");
   }
 });
 
@@ -640,74 +646,72 @@ test("burn-in progress under a starting table out of burn-in: 'ended' only once 
   assert.equal(policy({ table: outOfBurnIn }).burnIn.heading, "burn-in ended: every starting Cell has its 20 merged PRs");
 });
 
-test("the Fit routes: its source names it, and each Objective's lines are the tree's groups, each with its rule, its Cell and every candidate's verdict and range", () => {
+test("the Fit routes: its source names it, and the lines are the tree's groups, each with its rule, its Cell and every candidate's verdict and range", () => {
   const p = fitted();
   assert.deepEqual(p.source, { text: "Fit · computed 2026-10-26 19:17Z · 235 Pulls", check: null });
   assert.equal(p.heading, "every 5th Pull that is no chain head is drawn over its group's exploration Cells; the rest run the group's Cell");
-  for (const o of ["cost", "speed"]) {
-    const lines = p.objectives.find((x) => x.objective === o).lines;
-    assert.deepEqual(lines.map((l) => [l.stratum, l.depth, l.rule]), [["*", 0, "*"], [ABOVE, 1, ABOVE], [BELOW, 1, BELOW]], o);
+  {
+    const lines = p.lines;
+    assert.deepEqual(lines.map((l) => [l.stratum, l.depth, l.rule]), [["*", 0, "*"], [ABOVE, 1, ABOVE], [BELOW, 1, BELOW]]);
     for (const l of lines) {
-      assert.deepEqual([l.entry.cell, l.entry.reason], ["task-high", "sole-qualifier"], `${o}/${l.stratum}`);
-      assert.deepEqual(l.entry.candidates.map((c) => [c.cell, c.verdict]), [["task-high", "qualifies"], ["smol-high", "under-floor"]], `${o}/${l.stratum}`);
+      assert.deepEqual([l.entry.cell, l.entry.reason], ["task-high", "sole-qualifier"], l.stratum);
+      assert.deepEqual(l.entry.candidates.map((c) => [c.cell, c.verdict]), [["task-high", "qualifies"], ["smol-high", "under-floor"]], l.stratum);
     }
   }
-  const [task, smol] = lineOf(p, "cost", "*").entry.candidates;
+  const [task, smol] = lineOf(p, "*").entry.candidates;
   assert.deepEqual([task.n, task.interval], [69, "95% interval [−$3.10, −$0.40]"]);
   assert.deepEqual([smol.n, smol.interval], [32, "no 95% interval"]);
-  assert.equal(lineOf(p, "speed", "*").entry.candidates[0].interval, "95% interval [−3.1 min, −0.4 min]");
-  assert.equal(lineOf(p, "cost", BELOW).entry.candidates[0].n, 40, "each line's candidates carry that group's own n");
+  assert.equal(lineOf(p, BELOW).entry.candidates[0].n, 40, "each line's candidates carry that group's own n");
 });
 
 test("a group two splits down is drawn at depth 2 under its own rule, its whole path kept for its anchor", () => {
   const deep = `${ABOVE}&kind=bug`;
   const rows = { "*": "task-high", [ABOVE]: "task-high", [deep]: "slow-high", [BELOW]: "task-high" };
-  const t = FIT({ rows: { cost: rows, speed: rows }, reasons: { cost: {}, speed: {} } });
-  const l = lineOf(fitted({ fit: FIT_READ({ table: t }) }), "cost", deep);
-  assert.deepEqual([l.depth, l.rule, l.anchor, l.href], [2, "kind=bug", `cells-row-cost-${deep}`, `#cells/row/cost/${deep}`]);
+  const t = FIT({ rows: rows, reasons: {} });
+  const l = lineOf(fitted({ fit: FIT_READ({ table: t }) }), deep);
+  assert.deepEqual([l.depth, l.rule, l.anchor, l.href], [2, "kind=bug", `cells-row-${deep}`, `#cells/row/${deep}`]);
   assert.deepEqual([l.entry.cell, l.entry.reason, l.entry.candidates], ["slow-high", "not checked", []]);
 });
 
 test("exploration: past burn-in each group explores the Cells around its cost row Cell that this install runs, less the tripped", () => {
-  assert.equal(lineOf(fitted(), "cost", "*").exploring, "exploring task-xhigh, task-medium, slow-medium and smol-xhigh");
-  assert.equal(lineOf(fitted(), "speed", "*").exploring, "exploring task-xhigh, task-medium, slow-medium and smol-xhigh", "centred on the cost row's Cell under speed too");
+  assert.equal(lineOf(fitted(), "*").exploring, "exploring task-xhigh, task-medium, slow-medium and smol-xhigh");
   const slow = { "*": "task-high", [ABOVE]: "slow-high", [BELOW]: "task-high" };
-  assert.equal(lineOf(fitted({ fit: FIT_READ({ table: FIT({ rows: { cost: slow, speed: slow } }) }) }), "cost", ABOVE).exploring,
+  assert.equal(lineOf(fitted({ fit: FIT_READ({ table: FIT({ rows: slow }) }) }), ABOVE).exploring,
     "exploring slow-xhigh, slow-medium and task-xhigh", "a group explores around its own Cell");
-  assert.equal(lineOf(fitted({ guard: BESIDE({ verdict: "tripped", tripped: ["task-medium"] }) }), "cost", "*").exploring,
+  assert.equal(lineOf(fitted({ guard: BESIDE({ verdict: "tripped", tripped: ["task-medium"] }) }), "*").exploring,
     "exploring task-xhigh, slow-medium and smol-xhigh", "a tripped Cell is never drawn");
   const undefinedCells = { list: AGENTS.list.filter((a) => a.file !== "fleet-implementer-smol-xhigh.agent.md"), error: null };
-  assert.equal(lineOf(fitted({ agents: undefinedCells }), "cost", "*").exploring, "exploring task-xhigh, task-medium and slow-medium", "a Cell with no definition is never drawn");
+  assert.equal(lineOf(fitted({ agents: undefinedCells }), "*").exploring, "exploring task-xhigh, task-medium and slow-medium", "a Cell with no definition is never drawn");
   const none = BESIDE({ verdict: "tripped", tripped: ["task-xhigh", "task-medium", "slow-medium", "smol-xhigh"] });
-  assert.equal(lineOf(fitted({ guard: none }), "cost", "*").exploring, "exploring nothing: no exploration Cell this install runs is left untripped");
+  assert.equal(lineOf(fitted({ guard: none }), "*").exploring, "exploring nothing: no exploration Cell this install runs is left untripped");
 });
 
 test("exploration: what this install runs is not checked while a read it needs has no value", () => {
-  assert.equal(lineOf(fitted({ catalog: null }), "cost", "*").exploring, "exploring: not checked: omp's model catalog not read yet");
-  assert.equal(lineOf(fitted({ modelRoles: null }), "cost", "*").exploring, "exploring: not checked: modelRoles not read yet");
-  assert.equal(lineOf(fitted({ agents: { list: [], error: "/x/agents: ENOENT" } }), "cost", "*").exploring, "exploring: not checked: the definitions could not be read");
-  assert.equal(lineOf(policy({ catalog: null }), "cost", "*").exploring, "drawn over slow-high, task-high and smol-high", "burn-in draws the starting Cells, whatever the install runs");
+  assert.equal(lineOf(fitted({ catalog: null }), "*").exploring, "exploring: not checked: omp's model catalog not read yet");
+  assert.equal(lineOf(fitted({ modelRoles: null }), "*").exploring, "exploring: not checked: modelRoles not read yet");
+  assert.equal(lineOf(fitted({ agents: { list: [], error: "/x/agents: ENOENT" } }), "*").exploring, "exploring: not checked: the definitions could not be read");
+  assert.equal(lineOf(policy({ catalog: null }), "*").exploring, "drawn over slow-high, task-high and smol-high", "burn-in draws the starting Cells, whatever the install runs");
 });
 
 test("exploration: a catalog read that fails says why, beside the unread catalog and beside the Cells a stale one names", () => {
   const failing = { at: Date.UTC(2026, 9, 28, 10, 0), message: "omp models --json failed (ENOENT)" };
-  assert.equal(lineOf(fitted({ catalog: { value: null, readAt: null, error: failing } }), "cost", "*").exploring,
+  assert.equal(lineOf(fitted({ catalog: { value: null, readAt: null, error: failing } }), "*").exploring,
     "exploring: not checked: omp's model catalog not read yet; reading fails: omp models --json failed (ENOENT)");
-  assert.equal(lineOf(fitted({ catalog: { ...CATALOG, error: failing } }), "cost", "*").exploring,
+  assert.equal(lineOf(fitted({ catalog: { ...CATALOG, error: failing } }), "*").exploring,
     "exploring task-xhigh, task-medium, slow-medium and smol-xhigh; omp's model catalog as read at 2026-10-28 09:00Z; reading fails: omp models --json failed (ENOENT)");
-  assert.equal(lineOf(fitted(), "cost", "*").exploring, "exploring task-xhigh, task-medium, slow-medium and smol-xhigh", "a read that stands carries no note");
+  assert.equal(lineOf(fitted(), "*").exploring, "exploring task-xhigh, task-medium, slow-medium and smol-xhigh", "a read that stands carries no note");
 });
 
 test("tripped Cells: the guard's are named, a tripped row Cell is replaced by slow-high, and burn-in draws the rest", () => {
   const tripped = BESIDE({ verdict: "tripped", tripped: ["task-high"] });
   const p = fitted({ guard: tripped });
   assert.equal(p.tripped, "tripped by the cost guard: task-high");
-  assert.deepEqual([lineOf(p, "cost", "*").entry.cell, lineOf(p, "cost", "*").entry.held], ["slow-high", "task-high tripped"]);
+  assert.deepEqual([lineOf(p, "*").entry.cell, lineOf(p, "*").entry.held], ["slow-high", "task-high tripped"]);
   const burnIn = policy({ guard: guardOk(TODAY().guard.cells, { verdict: "tripped", tripped: ["smol-high"] }) });
   assert.equal(burnIn.tripped, "tripped by the cost guard: smol-high");
-  assert.equal(lineOf(burnIn, "cost", "*").exploring, "drawn over slow-high and task-high");
+  assert.equal(lineOf(burnIn, "*").exploring, "drawn over slow-high and task-high");
   const all = policy({ guard: guardOk(TODAY().guard.cells, { verdict: "tripped", tripped: ["slow-high", "task-high", "smol-high"] }) });
-  assert.equal(lineOf(all, "cost", "*").exploring, "draws nothing: every starting Cell is tripped");
+  assert.equal(lineOf(all, "*").exploring, "draws nothing: every starting Cell is tripped");
 });
 
 test("no cost guard: every Pull runs at slow-high whatever the table says, nothing is drawn, and nothing is tripped", () => {
@@ -716,7 +720,7 @@ test("no cost guard: every Pull runs at slow-high whatever the table says, nothi
     assert.equal(p.heading, "no cost guard: every Pull runs at slow-high, the default Cell", guard.status);
     assert.equal(p.tripped, null, guard.status);
     assert.deepEqual(p.labels, [], guard.status);
-    const root = lineOf(p, "cost", "*");
+    const root = lineOf(p, "*");
     assert.deepEqual([root.entry.cell, root.entry.held, root.exploring], ["slow-high", "task-high held: no cost guard", null], guard.status);
   }
   // A Cell that is no `<role>-<level>` token can be tripped for readCostGuard; readGuard refuses the file.
@@ -772,33 +776,33 @@ test("the guard-against-Fit n footnote shows when both read the same files and a
   const est = (n, generation = "claude-sonnet-5-5") => ({ ...FIT().estimates, "*": { ...FIT().estimates["*"], "task-high": { generation, merged: n } } });
   const p = fitted({ fit: FIT_READ({ table: FIT({ estimates: est(67) }) }) });
   assert.deepEqual(p.footnotes, [{ mark: "¹", text: "task-high: the guard counts merges by GitHub's state, the Fit by Rulings, and the Fit admits only drawn or rule-sized Pulls" }]);
-  for (const o of ["cost", "speed"]) {
-    assert.deepEqual(lineOf(p, o, "*").entry.candidates.map((c) => [c.cell, c.n, c.nMark]), [["task-high", 67, "¹"], ["smol-high", 32, null]], o);
-  }
-  assert.equal(lineOf(p, "cost", BELOW).entry.candidates[0].nMark, null, "a group's n is not the guard's Cell-wide count");
+  assert.deepEqual(lineOf(p, "*").entry.candidates.map((c) => [c.cell, c.n, c.nMark]), [["task-high", 67, "¹"], ["smol-high", 32, null]]);
+  assert.equal(lineOf(p, BELOW).entry.candidates[0].nMark, null, "a group's n is not the guard's Cell-wide count");
   const other = { ...BLOBS, "docs/metrics/tier-outcomes.tsv": "d59dc49b" };
   assert.deepEqual(fitted({ fit: FIT_READ({ table: FIT({ estimates: est(67) }), tsv_blobs: other }) }).footnotes, [], "other files: the counts need not agree");
   assert.deepEqual(fitted({ fit: FIT_READ({ table: FIT({ estimates: est(67, "claude-sonnet-5") }) }) }).footnotes, [], "another generation's n");
 });
 
-test("the live run's Objective is marked, and between runs nothing is", () => {
-  assert.deepEqual(policy({ objective: "speed" }).objectives.map((o) => [o.objective, o.live]), [["cost", false], ["speed", true]]);
-  assert.deepEqual(policy({ objective: "cost" }).objectives.map((o) => [o.objective, o.live]), [["cost", true], ["speed", false]]);
-  assert.deepEqual(policy().objectives.map((o) => o.live), [false, false]);
+test("the view carries no Objective: the policy is one flat list of lines, none marked live", () => {
+  for (const p of [policy(), fitted()]) {
+    assert.equal("objectives" in p, false);
+    assert.ok(p.lines.length > 0);
+    assert.deepEqual(p.lines.filter((l) => "objective" in l || "live" in l), []);
+  }
 });
 
 test("a candidate whose estimate carries no count shows its n as not checked, never a measured-looking 0", () => {
   for (const merged of ["12", -1, 1.5, null, undefined]) {
     const t = FIT({ estimates: { "*": { "task-high": { generation: "claude-sonnet-5-5", merged } } } });
-    assert.equal(lineOf(fitted({ fit: FIT_READ({ table: t }) }), "cost", "*").entry.candidates.find((c) => c.cell === "task-high").n, null, JSON.stringify(merged));
+    assert.equal(lineOf(fitted({ fit: FIT_READ({ table: t }) }), "*").entry.candidates.find((c) => c.cell === "task-high").n, null, JSON.stringify(merged));
   }
-  assert.equal(lineOf(fitted({ fit: FIT_READ({ table: FIT({ estimates: {} }) }) }), "cost", "*").entry.candidates[0].n, null, "no estimate at all");
+  assert.equal(lineOf(fitted({ fit: FIT_READ({ table: FIT({ estimates: {} }) }) }), "*").entry.candidates[0].n, null, "no estimate at all");
 });
 
 test("model names: a candidate's judged generation against its Cell's Tier route model, named only where they differ", () => {
   const roles = { ...ROLES, value: { ...ROLES.value, task: "anthropic/claude-sonnet-5-6:high" } };
   const p = fitted({ modelRoles: roles });
-  const [task, smol] = lineOf(p, "cost", "*").entry.candidates;
+  const [task, smol] = lineOf(p, "*").entry.candidates;
   assert.deepEqual(task.model, { state: "differs", generation: "claude-sonnet-5-5", text: "judged on claude-sonnet-5-5; task-high runs anthropic/claude-sonnet-5-6 here" });
   assert.deepEqual(smol.model, { state: "same", generation: "claude-haiku-5-5", text: null });
   assert.equal(p.modelLine, null, "one candidate agrees, so the difference stays on its candidate");
@@ -808,31 +812,30 @@ test("model names: when every candidate differs, it is one line in the view's he
   const roles = { ...ROLES, value: { ...ROLES.value, task: "anthropic/claude-sonnet-5-6:high", smol: "anthropic/claude-haiku-5-6:low" } };
   const p = fitted({ modelRoles: roles });
   assert.equal(p.modelLine, "judged on claude-sonnet-5-5; task-high runs anthropic/claude-sonnet-5-6 here; judged on claude-haiku-5-5; smol-high runs anthropic/claude-haiku-5-6 here");
-  for (const c of lineOf(p, "cost", "*").entry.candidates) assert.equal(c.model.text, null, `${c.cell}: the heading carries it`);
+  for (const c of lineOf(p, "*").entry.candidates) assert.equal(c.model.text, null, `${c.cell}: the heading carries it`);
 });
 
 test("model names: an unset model role, or modelRoles never read, reads not checked", () => {
   const unset = { ...ROLES, value: { slow: ROLES.value.slow, smol: ROLES.value.smol } };
-  const task = lineOf(fitted({ modelRoles: unset }), "cost", "*").entry.candidates[0];
+  const task = lineOf(fitted({ modelRoles: unset }), "*").entry.candidates[0];
   assert.deepEqual([task.model.state, task.model.text], ["not checked", "not checked: modelRoles.task unset: omp picks the model"]);
-  const never = lineOf(fitted({ modelRoles: null }), "cost", "*").entry.candidates[0];
+  const never = lineOf(fitted({ modelRoles: null }), "*").entry.candidates[0];
   assert.deepEqual([never.model.state, never.model.text], ["not checked", "not checked: modelRoles not read yet"]);
   assert.equal(fitted({ modelRoles: null }).modelLine, null, "a check that cannot run is not a difference");
 });
 
 test("every line has an anchor and a link, in every state", () => {
   const states = {
-    "starting table": [policy(), 2],
-    "Fit": [fitted(), 6],
-    "no guard": [policy({ guard: { status: "missing" } }), 2],
-    "no table": [policy({ table: null }), 2],
+    "starting table": [policy(), 1],
+    "Fit": [fitted(), 3],
+    "no guard": [policy({ guard: { status: "missing" } }), 1],
+    "no table": [policy({ table: null }), 1],
   };
   for (const [name, [p, n]] of Object.entries(states)) {
-    const lines = p.objectives.flatMap((o) => o.lines.map((l) => [o.objective, l]));
-    assert.equal(lines.length, n, name);
-    for (const [o, l] of lines) {
-      assert.equal(l.anchor, `cells-row-${o}-${l.stratum}`, name);
-      assert.equal(l.href, `#cells/row/${o}/${l.stratum}`, name);
+    assert.equal(p.lines.length, n, name);
+    for (const l of p.lines) {
+      assert.equal(l.anchor, `cells-row-${l.stratum}`, name);
+      assert.equal(l.href, `#cells/row/${l.stratum}`, name);
     }
   }
 });
@@ -841,7 +844,7 @@ test("no Fit and no starting table read: every line says so, and the source says
   const p = policy({ table: null });
   assert.deepEqual(p.source, { text: "starting table · no Fit yet: the next phase 0 writes one", check: "not checked: no starting table read" });
   assert.equal(p.heading, null);
-  for (const o of p.objectives) assert.deepEqual(o.lines.map((l) => [l.entry, l.unread]), [[null, "no starting table read: the rows are not known"]]);
+  assert.deepEqual(p.lines.map((l) => [l.entry, l.unread]), [[null, "no starting table read: the rows are not known"]]);
   const ce = build();
   assert.equal(ce.policy.source.check, "not checked: no starting table read", "computeCellEvidence reads a left-out table as none read");
 });
@@ -849,14 +852,14 @@ test("no Fit and no starting table read: every line says so, and the source says
 test("an unreadable Fit: the starting table routes, and the source says why the Fit was not read", () => {
   const p = policy({ fit: { status: "unreadable", why: "not JSON" } });
   assert.equal(p.source.text, "starting table · the Fit is not read: not JSON");
-  assert.deepEqual(lineOf(p, "cost", "*").entry.cell, "slow-high");
+  assert.deepEqual(lineOf(p, "*").entry.cell, "slow-high");
 });
 
 test("a Fit route routes by whose own fields are not all read: each is not checked, and the Fit's rows are laid out", () => {
   const p = fitted({ fit: FIT_READ({ computed_at: null, guard_computed_at: null, tsv_blobs: null, table: FIT({ n_rows: "235" }) }) });
   assert.deepEqual(p.source, { text: "Fit · computed: not checked: `computed_at` is not a string · Pulls: not checked: `n_rows` is not a count", check: null });
   assert.deepEqual(p.labels, ["fitted beside this guard: not checked: `guard_computed_at` is not a string", "fitted on the guard's records: not checked: the Fit names no blob ids"]);
-  assert.equal(lineOf(p, "cost", "*").entry.cell, "task-high", "the Fit's own row, not the starting table's");
+  assert.equal(lineOf(p, "*").entry.cell, "task-high", "the Fit's own row, not the starting table's");
 });
 
 // -- the failed-Fit flag ---------------------------------------------------------------------------
@@ -884,7 +887,7 @@ test("a failed Fit with a last good Fit on disk: the flag, and the last good Fit
   const p = fitted({ receipts: { phase0: failedAt("2026-10-28T08:00:00.000Z"), closeout: null } });
   assert.equal(p.flag, LAST_GOOD);
   assert.equal(p.source.text, "Fit · computed 2026-10-26 19:17Z · 235 Pulls");
-  assert.deepEqual(p.objectives[0].lines.map((l) => [l.stratum, l.entry.cell]), [["*", "task-high"], [ABOVE, "task-high"], [BELOW, "task-high"]]);
+  assert.deepEqual(p.lines.map((l) => [l.stratum, l.entry.cell]), [["*", "task-high"], [ABOVE, "task-high"], [BELOW, "task-high"]]);
   const closeout = fitted({ receipts: { phase0: null, closeout: failedAt("2026-10-28T08:00:00.000Z") } });
   assert.equal(closeout.flag, LAST_GOOD, "close-out's step is read as phase 0's is");
 });
@@ -894,7 +897,7 @@ test("a failed Fit with no Fit ever written: the flag, and the starting table's 
   for (const fit of [{ status: "missing" }, { status: "unreadable", why: "not JSON" }]) {
     const p = policy({ fit, receipts });
     assert.equal(p.flag, NONE_GOOD, fit.status);
-    assert.deepEqual(p.objectives.map((o) => o.lines.map((l) => [l.stratum, l.entry.cell])), [[["*", "slow-high"]], [["*", "slow-high"]]], fit.status);
+    assert.deepEqual(p.lines.map((l) => [l.stratum, l.entry.cell]), [["*", "slow-high"]], fit.status);
   }
 });
 
@@ -946,8 +949,8 @@ const SMOL_NONE = { ...CATALOG, value: { models: CATALOG.value.models.map((m) =>
 
 test("burn-in that draws nothing says the starting Cells are tripped or unrunnable when the install leaves one out", () => {
   const guard = guardOk(TODAY().guard.cells, { verdict: "tripped", tripped: ["slow-high", "task-high"] });
-  assert.equal(lineOf(policy({ guard, catalog: SMOL_NONE }), "cost", "*").exploring, "draws nothing: every starting Cell is tripped or unrunnable");
-  assert.equal(lineOf(policy({ guard }), "cost", "*").exploring, "drawn over smol-high", "an install that runs smol-high draws it");
+  assert.equal(lineOf(policy({ guard, catalog: SMOL_NONE }), "*").exploring, "draws nothing: every starting Cell is tripped or unrunnable");
+  assert.equal(lineOf(policy({ guard }), "*").exploring, "drawn over smol-high", "an install that runs smol-high draws it");
 });
 
 test("the Cells the install does not run are listed with their role, model and levels, apart from the tripped Cells", () => {
@@ -974,28 +977,26 @@ test("the Cells the install does not run are listed with their role, model and l
 
 test("a policy row naming a Cell the install does not run shows the default Cell, held, as route does", () => {
   const rows = { "*": "smol-max", [ABOVE]: "smol-max", [BELOW]: "task-high" };
-  const p = fitted({ fit: FIT_READ({ table: FIT({ rows: { cost: rows, speed: rows } }) }) });
-  for (const o of ["cost", "speed"]) {
-    const unrunnable = lineOf(p, o, "*").entry;
-    assert.deepEqual([unrunnable.cell, unrunnable.held], ["slow-high", "smol-max unrunnable here"], o);
-    assert.deepEqual([lineOf(p, o, BELOW).entry.cell, lineOf(p, o, BELOW).entry.held], ["task-high", null], o);
-  }
+  const p = fitted({ fit: FIT_READ({ table: FIT({ rows: rows }) }) });
+  const unrunnable = lineOf(p, "*").entry;
+  assert.deepEqual([unrunnable.cell, unrunnable.held], ["slow-high", "smol-max unrunnable here"]);
+  assert.deepEqual([lineOf(p, BELOW).entry.cell, lineOf(p, BELOW).entry.held], ["task-high", null]);
   // The same table on an install that runs smol-max leaves the row alone: the view reads the install, as route does.
-  const runs = fitted({ fit: FIT_READ({ table: FIT({ rows: { cost: rows, speed: rows } }) }), catalog: { ...CATALOG, value: { models: CATALOG.value.models.map((m) => ({ ...m, thinking: LADDER })) } } });
-  assert.deepEqual([lineOf(runs, "cost", "*").entry.cell, lineOf(runs, "cost", "*").entry.held], ["smol-max", null]);
+  const runs = fitted({ fit: FIT_READ({ table: FIT({ rows: rows }) }), catalog: { ...CATALOG, value: { models: CATALOG.value.models.map((m) => ({ ...m, thinking: LADDER })) } } });
+  assert.deepEqual([lineOf(runs, "*").entry.cell, lineOf(runs, "*").entry.held], ["smol-max", null]);
   // With the install unread nothing is checked, as route does with an unread install.
-  assert.equal(lineOf(fitted({ fit: FIT_READ({ table: FIT({ rows: { cost: rows, speed: rows } }) }), catalog: null }), "cost", "*").entry.cell, "smol-max");
+  assert.equal(lineOf(fitted({ fit: FIT_READ({ table: FIT({ rows: rows }) }), catalog: null }), "*").entry.cell, "smol-max");
 });
 
 test("a derived default Cell replaces slow-high in the view where the install does not run it", () => {
   const slowNoHigh = { ...CATALOG, value: { models: CATALOG.value.models.map((m) => (m.selector === "anthropic/claude-opus-5" ? { ...m, thinking: ["low", "medium", "xhigh", "max"] } : m)) } };
   const p = policy({ catalog: slowNoHigh });
-  assert.equal(lineOf(p, "cost", "*").entry.cell, "slow-medium");
-  assert.equal(lineOf(p, "cost", "*").entry.held, "slow-high unrunnable here");
+  assert.equal(lineOf(p, "*").entry.cell, "slow-medium");
+  assert.equal(lineOf(p, "*").entry.held, "slow-high unrunnable here");
   // With no cost guard the heading names the Cell route dispatches, as the root row does.
   const noGuard = policy({ guard: { status: "missing" }, catalog: slowNoHigh });
   assert.equal(noGuard.heading, "no cost guard: every Pull runs at slow-medium, the default Cell");
-  assert.equal(lineOf(noGuard, "cost", "*").entry.cell, "slow-medium");
+  assert.equal(lineOf(noGuard, "*").entry.cell, "slow-medium");
 });
 
 test("burn-in progress counts the starting Cells the Fit recorded, and says which it left out", () => {
@@ -1027,5 +1028,5 @@ test("while the starting table routes, burn-in progress counts the starting Cell
   });
   assert.equal(p.burnIn.cells.length, 2);
   assert.equal(policy({ catalog: null }).burnIn.heading, "burn-in: 3 of 3 starting Cells have the 20 merged PRs each needs", "an unread install counts all three");
-  assert.equal(lineOf(policy({ catalog: SMOL_NONE }), "cost", "*").exploring, "drawn over slow-high and task-high");
+  assert.equal(lineOf(policy({ catalog: SMOL_NONE }), "*").exploring, "drawn over slow-high and task-high");
 });

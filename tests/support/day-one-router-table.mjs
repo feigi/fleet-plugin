@@ -6,7 +6,9 @@
 // filled in wherever the starting table is read (ticket-router.mjs's
 // startingTableOf). DAY_ONE_TABLE is that table filled in for the default
 // Baseline Cell, `slow-high`: the table a repository that names no Baseline
-// Cell begins from. No re-fit PR moves either: they change only by an ordinary
+// Cell begins from. KEYED_TABLE is DAY_ONE_TABLE in the shape a table was
+// written in while `rows` and `reasons` held a set per Objective, which a
+// reader takes as its `cost` set. No re-fit PR moves any of them: they change only by an ordinary
 // change. "route: the shipped table names no Cell, and filled in for a Baseline
 // Cell it is the starting table" in ticket-router.test.mjs holds the shipped
 // file equal to SHIPPED_TABLE and its filled form equal to DAY_ONE_TABLE, and
@@ -30,13 +32,10 @@ export const SHIPPED_TABLE = deepFreeze({
   cells: null,
   burn_in: true,
   splits: {},
-  rows: { cost: { "*": null }, speed: { "*": null } },
+  rows: { "*": null },
   classifier: { b: null, tau: null },
   estimates: {},
-  reasons: {
-    cost: { "*": { cell: null, reason: "unjudged", cells: {}, pairs: [] } },
-    speed: { "*": { cell: null, reason: "unjudged", cells: {}, pairs: [] } },
-  },
+  reasons: { "*": { cell: null, reason: "unjudged", cells: {}, pairs: [] } },
   guard: { tripped: [], n: {} },
 });
 
@@ -46,14 +45,20 @@ export const DAY_ONE_TABLE = deepFreeze({
   cells: ["slow-high", "task-high", "smol-high"],
   burn_in: true,
   splits: {},
-  rows: { cost: { "*": "slow-high" }, speed: { "*": "slow-high" } },
+  rows: { "*": "slow-high" },
   classifier: { b: null, tau: null },
   estimates: {},
+  reasons: { "*": { cell: "slow-high", reason: "unjudged", cells: {}, pairs: [] } },
+  guard: { tripped: [], n: {} },
+});
+
+export const KEYED_TABLE = deepFreeze({
+  ...DAY_ONE_TABLE,
+  rows: { cost: { "*": "slow-high" }, speed: { "*": "task-high" } },
   reasons: {
     cost: { "*": { cell: "slow-high", reason: "unjudged", cells: {}, pairs: [] } },
-    speed: { "*": { cell: "slow-high", reason: "unjudged", cells: {}, pairs: [] } },
+    speed: { "*": { cell: "task-high", reason: "unjudged", cells: {}, pairs: [] } },
   },
-  guard: { tripped: [], n: {} },
 });
 
 let copy = null;

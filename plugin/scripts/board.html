@@ -110,7 +110,6 @@
   .ce-row a { color:var(--blue); text-decoration:none; }
   .ce-cand { color:var(--dim); margin-left:10px; }
   .ce-stratum { font-weight:600; overflow-wrap:anywhere; }
-  .ce-obj { margin-top:10px; }
   .ce.flash { animation:flash 1.2s ease-out 1; }
   .spend-wrap { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
   .spend-hd { display:flex; align-items:baseline; gap:10px; margin-bottom:8px; }
@@ -170,7 +169,7 @@ function boardTitle(repo) { return repo ? `${TITLE} — ${repo}` : TITLE; }
 // Every hash the page draws is a tab (`#board`, `#cells`, `#tokens`), a card on
 // the Board (`#board/<issue>`, the issue number as a string) or a place on Cell
 // evidence: a section (`#cells/rows`, `#cells/guard`, `#cells/declared`), a policy
-// row (`#cells/row/<objective>/<stratum>`, the stratum `*` or a group's rule path), a
+// row (`#cells/row/<stratum>`, the stratum `*` or a group's rule path), a
 // Cell (`#cells/<cell>`) or one of its generations (`#cells/<cell>@<generation>`).
 // Anything else — no hash, a tab the page does not have, a target the tab does
 // not have — lands on Board's top, or the named tab's top, never on a blank
@@ -182,12 +181,12 @@ function routeHash(hash) {
     if (target === "row") {
       // The stratum is a rule path, as the ledger grammar reads one: `*`, or tests joined by `&`, each an input
       // and a comparison. A browser hands a fragment back percent-encoded, `<` and `>` among what it encodes.
-      const [objective, encoded] = more;
+      const [encoded] = more;
       let stratum = "";
       try { stratum = decodeURIComponent(encoded ?? ""); } catch { /* an escape that decodes to nothing names no row */ }
       const test = "[a-z][a-z_]*(?:(?:>|<=)(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?|!?=[a-z]+)";
-      const ok = more.length === 2 && /^(cost|speed)$/.test(objective) && new RegExp(`^(?:\\*|${test}(?:&${test})*)$`).test(stratum);
-      return { tab, target: ok ? `row/${objective}/${stratum}` : null };
+      const ok = more.length === 1 && new RegExp(`^(?:\\*|${test}(?:&${test})*)$`).test(stratum);
+      return { tab, target: ok ? `row/${stratum}` : null };
     }
     const place = /^(rows|guard|declared|(slow|task|smol)-(minimal|low|medium|high|xhigh|max)(@[^\s/@]+)?)$/;
     return { tab, target: more.length === 0 && place.test(target ?? "") ? target : null };
@@ -508,7 +507,7 @@ function ceFitEntry(line) {
 }
 
 // One group of the tree, its rule indented by its depth. It is a place
-// `#cells/row/<objective>/<stratum>` lands on.
+// `#cells/row/<stratum>` lands on.
 function ceFitLine(line) {
   const box = ceBox("div", "ce-row", line.anchor);
   const rule = el("span", "ce-stratum", line.rule);
@@ -518,18 +517,11 @@ function ceFitLine(line) {
   return box;
 }
 
-// The view of the Fit that routes this run: its heading, then each Objective's
-// tree of groups, with the live run's Objective marked.
+// The view of the Fit that routes this run: its heading, then its tree of groups.
 function cePolicy(p) {
   const sec = ceBox("section", "ce-sec", "cells-rows");
   sec.append(el("h2", null, p.title), ceFitHeading(p));
-  for (const o of p.objectives) {
-    const hd = el("div", "ce-hd ce-obj");
-    hd.append(el("span", "ce-cell", o.objective));
-    if (o.live) hd.append(el("span", "badge", "this run's Objective"));
-    sec.append(hd);
-    for (const line of o.lines) sec.append(ceFitLine(line));
-  }
+  for (const line of p.lines) sec.append(ceFitLine(line));
   for (const f of p.footnotes) sec.append(el("div", "ce-foot", `${f.mark} ${f.text}`));
   return sec;
 }

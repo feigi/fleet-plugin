@@ -718,7 +718,7 @@ test("ledgerSection reads a section's entries unescaped, and none for a section 
 
 // The Routing: one line `ticket-router.mjs route` prints, `pull.mjs` reads,
 // `ledger.mjs` validates and files in `## Routed`, and the cockpit's board card reads (compute-board.mjs's cellLine).
-const SPEC_ROUTING = "POLICY=slow-high CELL=smol-high DRAW=2/3 BY=burn-in STRATUM=heavy BRIEF=9658 CRITERIA=8 PARENT=- SIZED=- OBJECTIVE=cost TRIPPED=- UNRUNNABLE=- REASON=ok";
+const SPEC_ROUTING = "POLICY=slow-high CELL=smol-high DRAW=2/3 BY=burn-in STRATUM=heavy BRIEF=9658 CRITERIA=8 PARENT=- SIZED=- TRIPPED=- UNRUNNABLE=- REASON=ok";
 const routingWith = (over) => SPEC_ROUTING.split(" ").map((w) => {
   const key = w.slice(0, w.indexOf("="));
   return key in over ? `${key}=${over[key]}` : w;
@@ -727,7 +727,7 @@ const routingWith = (over) => SPEC_ROUTING.split(" ").map((w) => {
 test("parseRouting reads every part of a Routing line, and formatRouting writes the same line back", () => {
   assert.deepEqual(parseRouting(SPEC_ROUTING), {
     policy: "slow-high", cell: "smol-high", draw: { k: 2, K: 3 }, by: "burn-in", stratum: "heavy", brief: 9658, criteria: 8,
-    parent: null, sized: null, objective: "cost", tripped: [], unrunnable: [], reason: "ok",
+    parent: null, sized: null, tripped: [], unrunnable: [], reason: "ok",
   });
   const valid = [
     SPEC_ROUTING,
@@ -736,7 +736,7 @@ test("parseRouting reads every part of a Routing line, and formatRouting writes 
     routingWith({ DRAW: "-", BY: "-", CELL: "slow-medium", UNRUNNABLE: "slow-high,smol-max", REASON: "table-cell-unrunnable" }),
     routingWith({ DRAW: "-", BY: "-", STRATUM: "unknown", BRIEF: "-", CRITERIA: "-", REASON: "no-issue-json" }),
     routingWith({ DRAW: "-", BY: "-", STRATUM: "unknown", SIZED: "-", REASON: "no-sizing" }),
-    routingWith({ DRAW: "-", BY: "-", STRATUM: "light", SIZED: "light", OBJECTIVE: "speed" }),
+    routingWith({ DRAW: "-", BY: "-", STRATUM: "light", SIZED: "light" }),
     routingWith({ DRAW: "-", BY: "-", BRIEF: "0", CRITERIA: "0", REASON: "guard-missing" }),
     routingWith({ DRAW: "-", BY: "-", BRIEF: "120", CRITERIA: "0", PARENT: "3177" }),
     routingWith({ STRATUM: "light", SIZED: "light", PARENT: "2870" }),
@@ -787,18 +787,45 @@ test("parseRouting refuses a STRATUM that is neither a rule path nor a word file
 test("a Routing written before PARENT was a part still parses, as PARENT=-", () => {
   const old = "POLICY=slow-high CELL=smol-high DRAW=2/3 BY=burn-in STRATUM=heavy BRIEF=9658 CRITERIA=8 SIZED=- OBJECTIVE=cost TRIPPED=- REASON=ok";
   assert.deepEqual(parseRouting(old), parseRouting(SPEC_ROUTING));
-  assert.equal(formatRouting(parseRouting(old)), SPEC_ROUTING, "written again, it names PARENT=- and UNRUNNABLE=-");
+  assert.equal(formatRouting(parseRouting(old)), SPEC_ROUTING, "written again, it names PARENT=- and UNRUNNABLE=-, and no objective");
   const noIssue = "POLICY=slow-high CELL=slow-high DRAW=- BY=- STRATUM=unknown BRIEF=- CRITERIA=- SIZED=- OBJECTIVE=cost TRIPPED=- REASON=no-issue-json";
   assert.equal(parseRouting(noIssue)?.parent, null);
   assert.deepEqual(parseRoutedEntry(`impl-3747 ${old}`), { member: "impl-3747", routing: parseRouting(SPEC_ROUTING) }, "a ## Routed entry written without PARENT= still reads");
-  // Short a word other than PARENT, it is no Routing.
+  // The same line with no OBJECTIVE= either is no Routing less than the one with it.
+  assert.deepEqual(parseRouting(old.replace(" OBJECTIVE=cost", "")), parseRouting(SPEC_ROUTING));
+  // Short a word that is no optional key, it is no Routing.
   assert.equal(parseRouting(old.replace(" SIZED=-", "")), null);
   assert.equal(parseRouting(SPEC_ROUTING.replace(" SIZED=-", "")), null);
 });
 
+// Every key a line may lack is read by its name, never by counting words: the current line is one word short of
+// the keys an older plugin wrote, and counting would take it for a line that lacks UNRUNNABLE.
+test("a Routing is read by the names of its keys: the current line, which names no objective, reads whole, and so does every older shape of it", () => {
+  const current = routingWith({ UNRUNNABLE: "slow-high,smol-max", PARENT: "3177" });
+  assert.equal(current.split(" ").length, 12);
+  assert.deepEqual([parseRouting(current)?.unrunnable, parseRouting(current)?.parent], [["slow-high", "smol-max"], 3177], "no key is inserted that the line already carries");
+  const want = parseRouting(routingWith({}));
+  const optional = [" PARENT=-", " UNRUNNABLE=-"];
+  const withObjective = (line, word) => line.replace(" TRIPPED=", ` OBJECTIVE=${word} TRIPPED=`);
+  for (const word of [null, "cost", "speed"]) {
+    for (const drop of [[], [optional[0]], [optional[1]], optional]) {
+      const line = drop.reduce((l, w) => l.replace(w, ""), routingWith({}));
+      const shaped = word === null ? line : withObjective(line, word);
+      assert.deepEqual(parseRouting(shaped), want, shaped);
+      assert.equal(formatRouting(parseRouting(shaped)), routingWith({}), `${shaped}: written again it carries no OBJECTIVE=`);
+    }
+  }
+  assert.equal(formatRouting(want).includes("OBJECTIVE"), false);
+  // A retired word that is neither of the two it once took, one out of place and one repeated are no Routing.
+  for (const bad of ["quality", "", "-", "Cost", "cost,speed"]) assert.equal(parseRouting(withObjective(routingWith({}), bad)), null, JSON.stringify(bad));
+  assert.equal(parseRouting(routingWith({}).replace(" SIZED=-", " OBJECTIVE=cost SIZED=-")), null, "OBJECTIVE= sits between SIZED and TRIPPED");
+  assert.equal(parseRouting(withObjective(withObjective(routingWith({}), "cost"), "cost")), null, "twice");
+  assert.equal(parseRouting(routingWith({}).replace(" REASON=ok", " OBJECTIVE=cost REASON=ok")), null, "after UNRUNNABLE");
+});
+
 test("a Routing written before UNRUNNABLE was a part still parses, as UNRUNNABLE=-", () => {
   const old = SPEC_ROUTING.replace(" UNRUNNABLE=-", "");
-  assert.equal(old.split(" ").length, 12, "today's 12-word form");
+  assert.equal(old.split(" ").length, 11, "the form before the part existed");
   assert.deepEqual(parseRouting(old)?.unrunnable, []);
   assert.deepEqual(parseRouting(old), parseRouting(SPEC_ROUTING));
   assert.equal(formatRouting(parseRouting(old)), SPEC_ROUTING, "written again, it names UNRUNNABLE=-");
@@ -807,7 +834,7 @@ test("a Routing written before UNRUNNABLE was a part still parses, as UNRUNNABLE
   assert.equal(parseRouting(routingWith({ PARENT: "3177" }).replace(" UNRUNNABLE=-", ""))?.parent, 3177);
   // Short a word other than UNRUNNABLE, it is no Routing.
   assert.equal(parseRouting(old.replace(" TRIPPED=-", "")), null);
-  assert.equal(parseRouting(old.replace(" PARENT=-", "")).parent, null, "the 11-word form reads as both keys absent");
+  assert.equal(parseRouting(old.replace(" PARENT=-", "")).parent, null, "the form with neither key reads as both absent");
 });
 
 test("UNRUNNABLE names Cells right after TRIPPED, and refuses what is no Cell", () => {
@@ -859,7 +886,6 @@ test("parseRouting refuses a line that is not a Routing, and formatRouting refus
     routingWith({ BRIEF: "09658" }),
     routingWith({ CRITERIA: "8.5" }),
     routingWith({ SIZED: "unknown" }),
-    routingWith({ OBJECTIVE: "quality" }),
     routingWith({ TRIPPED: "" }),
     routingWith({ TRIPPED: "smol-high," }),
     routingWith({ TRIPPED: "smol-high,alt" }),
@@ -870,7 +896,7 @@ test("parseRouting refuses a line that is not a Routing, and formatRouting refus
   for (const x of [null, undefined, 42, ["POLICY=slow-high"]]) assert.equal(parseRouting(x), null, String(x));
   assert.equal(parseRouting(routingWith({ PARENT: "9007199254740991" }))?.parent, 9007199254740991, "the largest exact parent reads");
   const parts = parseRouting(SPEC_ROUTING);
-  for (const over of [{ cell: "alt" }, { draw: null }, { brief: 1.5 }, { tripped: ["a b"] }, { reason: "explore" }, { objective: undefined }, { parent: undefined }, { parent: 0 }, { brief: null, criteria: null, parent: 3177 }]) {
+  for (const over of [{ cell: "alt" }, { draw: null }, { brief: 1.5 }, { tripped: ["a b"] }, { reason: "explore" }, { parent: undefined }, { parent: 0 }, { brief: null, criteria: null, parent: 3177 }]) {
     assert.throws(() => formatRouting({ ...parts, ...over }), /not a Routing/, JSON.stringify(over));
   }
 });

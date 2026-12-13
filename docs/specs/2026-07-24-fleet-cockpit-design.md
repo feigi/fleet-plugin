@@ -360,6 +360,7 @@ them update the shape below.)
   }
 }
 ```
+*Amended (#4576, implemented by #4637): `cellEvidence.policy` holds the one row set: `objectives` and its `objective` and `live` fields are gone, and the policy rows are Strata, `lines: [{ stratum, anchor, href, … }]` directly under `policy` (`*` and the groups of the tree, with no Objective in front of them, and no mark for a live run's Objective).*
 
 ## The page (`board.html`)
 

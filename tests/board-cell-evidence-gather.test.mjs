@@ -7,7 +7,7 @@ import { writeExecStub } from "./support/exec-stub.mjs";
 import { dayOneScripts } from "./support/day-one-router-table.mjs";
 import {
   MODEL_ROLES_EVERY_MS, MODEL_ROLES_TIMEOUT_MS, carryCatalog, carryModelRoles, gather, readAgents, readCatalog, readGuardFile, readMetricsStep, readModelRoles,
-  readHeldImplementers, readObjective, readFitFile, readRouterTable, receiptSpendDir, repoIdentity,
+  readHeldImplementers, readFitFile, readRouterTable, receiptSpendDir, repoIdentity,
 } from "../plugin/scripts/board-gather.mjs";
 import { writeFit } from "../plugin/scripts/metrics-refresh.mjs";
 import { readFitBeside } from "../plugin/scripts/ticket-router.mjs";
@@ -519,13 +519,13 @@ test("gather: the Tokens window bounds the spend alone: an implementer transcrip
 
 test("gather: hands the installed router table to the board, so a policy row with no row for its group reads 'follows *'", async (t) => {
   const w = cardsWorkspace(t, { routed: [`impl-3862 ${formatRouting({
-    policy: "slow-high", cell: "slow-high", draw: null, by: null, stratum: "brief_chars>4047", brief: 9658, criteria: 8, parent: null, sized: null, objective: "cost", tripped: [], unrunnable: [], reason: "ok",
+    policy: "slow-high", cell: "slow-high", draw: null, by: null, stratum: "brief_chars>4047", brief: 9658, criteria: 8, parent: null, sized: null, tripped: [], unrunnable: [], reason: "ok",
   })}`] });
   writeFileSync(join(w.stateDir, RECEIPT), JSON.stringify({ ...receipt({}), session: w.session }));
   const r = await quiet(() => gather({ ...w.opts, spendDir: receiptSpendDir(w.stateDir) }));
   assert.deepEqual(r.routerTable, readRouterTable(SCRIPTS));
   const line = computeBoard(r).tickets.find((x) => x.issue === 3862).cellLine;
-  assert.equal(line.lines[0].map((p) => p.sep + p.text).join(""), "slow-high · cost row, brief_chars>4047 · follows *");
+  assert.equal(line.lines[0].map((p) => p.sep + p.text).join(""), "slow-high · policy row, brief_chars>4047 · follows *");
 });
 
 // -- a carried row's implementer, in the session its entry's session= names -----------------
@@ -667,7 +667,7 @@ test("readHeldImplementers: a transcript with a malformed middle line is still r
 });
 
 test("readRouterTable: the installed table when validateTable accepts it, else null, and a table not read says why", () => {
-  assert.equal(readRouterTable(SCRIPTS).rows.cost["*"], "slow-high");
+  assert.equal(readRouterTable(SCRIPTS).rows["*"], "slow-high");
   const dir = tempDir("cell-line-table-");
   const missing = stderrOf(() => readRouterTable(dir));
   assert.equal(missing.value, null, "no table");
@@ -683,43 +683,22 @@ test("readRouterTable: the installed table when validateTable accepts it, else n
   assert.equal(stderrOf(() => readRouterTable(dir)).err, "", "the same fault is said once");
 });
 
-// -- the view's reads: the live run's Objective, and no table of the checkout's -------------------
+// -- the view's reads: no table of the checkout's, and no Objective --------------------------------
 
-test("readObjective: the live run's Objective off phase0.json, and null between runs or when it records none", () => {
-  const dir = tempDir("cell-evidence-objective-");
-  assert.equal(readObjective(dir), null, "no receipt: between runs");
-  writeFileSync(join(dir, RECEIPT), JSON.stringify({ ...receipt({}), objective: "speed" }));
-  assert.equal(readObjective(dir), "speed");
-  writeFileSync(join(dir, RECEIPT), JSON.stringify({ ...receipt({}), objective: "cost" }));
-  assert.equal(readObjective(dir), "cost");
-  writeFileSync(join(dir, RECEIPT), JSON.stringify({ ...receipt({}), objective: "fast" }));
-  assert.equal(readObjective(dir), null, "an Objective the router does not know");
-  writeFileSync(join(dir, RECEIPT), JSON.stringify(receipt({})));
-  assert.equal(readObjective(dir), null, "a receipt written before the Objective");
-  writeFileSync(join(dir, RECEIPT), "{ nope");
-  assert.equal(readObjective(dir), null);
-});
-
-test("gather: hands the live Objective to the board, and reads no router table of the checkout's, which the board never lays out", async (t) => {
+test("gather: reads no Objective off the receipt, and no router table of the checkout's, which the board never lays out", async (t) => {
   const w = workspace(t);
   writeFileSync(join(w.stateDir, RECEIPT), JSON.stringify({ ...receipt({}), objective: "speed" }));
   const bare = await quiet(() => gather(w.opts));
   mkdirSync(join(w.root, "plugin", "scripts"), { recursive: true });
   writeFileSync(join(w.root, "plugin", "scripts", "router-table.json"), JSON.stringify(readRouterTable(SCRIPTS)));
   const r = await quiet(() => gather(w.opts));
-  assert.equal(r.objective, "speed");
+  assert.equal(Object.hasOwn(r, "objective"), false, "a receipt that records one changes nothing the board is handed");
   assert.equal(Object.hasOwn(r, "checkoutTable"), false);
   assert.equal(Object.hasOwn(r, "install"), false);
   const policy = computeBoard(r).cellEvidence.policy;
   assert.deepEqual(policy, computeBoard(bare).cellEvidence.policy, "a checkout holding a router table changes nothing in the view");
-  assert.deepEqual(policy.objectives.map((o) => [o.objective, o.live]), [["cost", false], ["speed", true]]);
+  assert.equal(Object.hasOwn(policy, "objectives"), false, "the view's rows are the Strata of the one row set");
   assert.equal(policy.source.check, "not checked: no starting table read", "this workspace's scripts directory holds no router-table.json");
-});
-
-test("gather: a caller that names no state directory reads no Objective", async (t) => {
-  const w = workspace(t);
-  const r = await quiet(() => gather({ ...w.opts, stateDir: null }));
-  assert.equal(r.objective, null);
 });
 
 test("repoIdentity reads the shapes a package.json repository takes", () => {

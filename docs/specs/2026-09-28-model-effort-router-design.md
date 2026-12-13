@@ -104,6 +104,7 @@ would anchor and contaminate the label.
    outside the checkout; `dirs` the number of distinct directories they
    span (those three are blank when the brief names no path); `title` the
    issue's title; `plugin_version` the install's `package.json` `version`.*
+   *Amended (#4576, implemented by #4637): `objective` retires as a column: no row is written with it, a new file has none, and `parent` is the first column that is optional on read. A file whose header already carries `objective` keeps it, new rows leaving it blank, and a pending file's header may still name it.*
 2. **No `fleet-router` member.** `sizing_pre` on B Pulls comes from one
    `judge()` call in the controller's eval cell (measured: resolves to
    `anthropic/claude-haiku-4-5`, $0.0002, 0.6 s, one-hot probabilities ⇒
@@ -505,6 +506,7 @@ into a tracked file.
 *Amended (#4247): `retire` is judged over the starting Cells, not over a stage
 1, now that there are no stages
 (`docs/specs/2026-11-01-self-refining-router-design.md` § 2.7).*
+*Amended (#4576, implemented by #4637): the guard's `on` lists `floor` and `usd` only; a saved guard's `minutes` is still read, and a Cell whose only reason is `minutes` is not tripped. `retire` is judged over the table's one row set, and a tripped Cell is excluded. `mean_minutes` stays in each `cells[]` entry as reported data that gates nothing.*
 
 **`fleet-tick.mjs` row**, following the existing `HOLD (tier mismatch …)`
 pattern (`#1111`'s carrier requirement), `acts:false`:
@@ -542,6 +544,7 @@ exists — see ADR 0016 § Decision point 5.
    instead, whose rows start from the `cost` rows' cells and move only to a
    cell reliably faster in Work time per merged PR (ADR 0016's #3680
    amendment).*
+   *Amended (#4576, implemented by #4637): the `speed` Objective retires; the fit judges one row set on $ per merged PR, and Work time per merged PR is a reported figure that gates nothing.*
 
 ## 4. G4 — Router
 
@@ -631,6 +634,7 @@ group).*
   "guard": { "tripped": [], "n": {} }
 }
 ```
+*Amended (#4576, implemented by #4637): `rows` and `reasons` are one set each, keyed by group, with no `cost` or `speed` key: `"rows": { "*": "slow-high" }`, `"reasons": { "*": { "cell": "slow-high", "reason": "unjudged", "cells": {}, "pairs": [] } }`. A table or Fit in the keyed shape is read as its `cost` set.*
 
 *Amended (#4370): the router table and the Fit's prior no longer carry `fitted_commit`; no fit records a commit since `--check` was removed.*
 
@@ -668,6 +672,7 @@ holds, each with a `cost` and a `speed` row (a group the Fit cannot judge
 holds its parent's, not `*`'s), and there is no `stage`
 (`docs/specs/2026-11-01-self-refining-router-design.md` § 2.2, § 2.4).*
 *Amended (#4370): the router table and the Fit's prior no longer carry `fitted_commit`; no fit records a commit since `--check` was removed.*
+*Amended (#4576, implemented by #4637): `rows` and `reasons` hold one set, not one per Objective, and the route script reads `rows[stratum]` when present, else `rows["*"]`; there is no `speed` set. A table in the keyed shape is read as its `cost` set (`validateTable`).*
 
 **Amended (#2573, 2026-10-13): the table records the commit its fit read,
 not a date.** `fitted_through` is replaced by `fitted_commit`: the sha of the
@@ -773,6 +778,7 @@ Cells (`docs/specs/2026-11-01-self-refining-router-design.md` § 2.4, § 2.7).
 `docs/specs/2026-11-01-self-refining-router-design.md` § 2.5 decides that
 Cells are compared only over the stretches in which both were drawn, then
 pooled; slice S6 (#4242) carries that change.*
+*Amended (#4576, implemented by #4637): the adoption rule is the `cost` one alone: a candidate is a Cell of the starting set that the guard has not tripped, judged on $ per merged PR from the Baseline Cell. There is no `speed` row, no `reasons` set for it and no Objective-specific exclusion (`minutes` trips nothing).*
 
 **Cadence and operator:** every **N = 50** merged PRs since
 `fitted_through`, **run by the repo-local skill (§ 5) after a run** (the
@@ -823,6 +829,7 @@ node plugin/scripts/ticket-router.mjs route --session <id> [--objective cost|spe
   --guard .fleet/cost-guard.json --table plugin/scripts/router-table.json
 → POLICY=<cell> CELL=<cell> DRAW=<k/K|-> BY=<burn-in|every-5th|-> STRATUM=<light|heavy|unknown> BRIEF=<chars|-> CRITERIA=<n|-> PARENT=<N|-> SIZED=<light|heavy|-> OBJECTIVE=<cost|speed> TRIPPED=<cell,…|-> REASON=<ok|no-issue-json|no-sizing|guard-missing|guard-tripped|table-cell-tripped>
 ```
+*Amended (#4576, implemented by #4637): there is no `OBJECTIVE=` in the line, and `--objective <word>` is accepted and ignored with a one-line notice on stderr; every run routes by the one row set. A line filed with `OBJECTIVE=` still reads.*
 
 Order: metrics → stratum (`rule`; `sizing.json` on B) → `policy_cell =
 rows[objective][stratum] ?? rows[objective]["*"]` → if that cell ∈ `tripped[]`, substitute
@@ -854,6 +861,7 @@ guard included, never writes the result to a record, and prints a WARNING and ro
 as before when the read fails. Where the order above says a row's Cell is
 substituted by `slow-high` when tripped, an unrunnable row's Cell is substituted by
 the default Cell, and `table-cell-unrunnable` takes the REASON when both hold.*
+*Amended (#4576, implemented by #4637): `policy_cell` is `rows[stratum] ?? rows["*"]` of the table's one row set, and a tripped Cell is excluded whatever the reason it tripped on (`floor` or `usd`); `TRIPPED` names every Cell the guard has tripped.*
 
 **Amended (#3893, 2026-10-28): the line is the Pull's whole Routing.** `BY`
 says what made the draw, `BRIEF` and `CRITERIA` are the numbers the `rule`
@@ -906,6 +914,7 @@ there is none; it replaces `slow-high` for a missing guard, a tripped row, an
 unrunnable row and the exploration centre alike. An `install` that was not read
 (null) has no unrunnable Cell and keeps `slow-high`.*
 *Amended (#4463): the default Cell is derived from the run's Baseline Cell, not from `slow-high`: the Baseline Cell while its role runs its level, else the nearest level of its role that `install` runs and has a definition for, downward first. `slow-high` remains only the Cell a ledger row with neither `tier=` nor `cell=` runs (the bare-row Cell).*
+*Amended (#4576, implemented by #4637): `rowDispatch` takes no `objective`: it reads the table's one row set, excludes the guard's tripped Cells, and centres the draw on that row's Cell.*
 
 Guard/table asymmetry, stated on purpose: the guard is pooled, the table
 per-stratum; a cell evicted pooled cannot win a stratum. Conservative by

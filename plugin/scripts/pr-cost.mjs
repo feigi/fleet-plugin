@@ -36,13 +36,11 @@
 // `.fleet/baseline-cell.json`, else `slow-high`. "The baseline" below is it.
 //
 // WHY A CELL TRIPPED. A cell trips on `floor` (its fail rate TRIP_POINTS or
-// more points above the baseline's), on `usd` (its $ per merged PR at or above
-// the baseline's) or on `minutes` (its work time per merged PR at or above the
-// baseline's, where both sides have a minutes figure), each over the stretches
-// both were drawn in. A `tripped` entry is `{ cell, on: [<reason>, …] }`, and the
-// verdict is `tripped` when any cell trips for any reason. Each Objective applies
-// its own reasons (trip-reasons.mjs): the guard records, the router excludes. No
-// trip state is kept: every run re-judges from the record.
+// more points above the baseline's) or on `usd` (its $ per merged PR at or above
+// the baseline's), each over the stretches both were drawn in. A `tripped` entry
+// is `{ cell, on: [<reason>, …] }`, and the verdict is `tripped` when any cell
+// trips for any reason: the guard records, the router excludes (trip-reasons.mjs).
+// No trip state is kept: every run re-judges from the record.
 //
 // BOOKING is pull-attribution.mjs's, the one the router's fit reads too: each
 // Pull in the window is a unit booked as routed to its `chosen_cell`, with
@@ -121,7 +119,7 @@ import { parseTsv as parseMemberTsv } from "./member-outcomes.mjs";
 import { AttributionError, TRIP_POINTS, attribute, compareCells, parseFeatures, tally } from "./pull-attribution.mjs";
 import { CELL, DEFAULT_BASELINE_CELL, startingSetOf } from "./ledger-grammar.mjs";
 import { baselineIn } from "./phase0-receipt.mjs";
-import { excludedCells, tripWords } from "./trip-reasons.mjs";
+import { tripWords } from "./trip-reasons.mjs";
 import { RulingError, parseTierOutcomes } from "./tier-outcomes.mjs";
 
 const NAME = "pr-cost";
@@ -196,16 +194,14 @@ const judged = (m) => m.cell.merged >= MIN_N && m.base.merged >= MIN_N;
 
 // Why a cell trips, over the stretches in which both cells were drawn (`m` is `compareCells`' comparison of the
 // cell's and the Baseline Cell's newest generations' counted Pulls): `floor`, its fail rate TRIP_POINTS or more
-// points above the Baseline Cell's, in integer counts; `usd`, its $ per merged PR at least the Baseline Cell's;
-// `minutes`, its work time per merged PR at least the Baseline Cell's, where both sides have a minutes figure. A
+// points above the Baseline Cell's, in integer counts; `usd`, its $ per merged PR at least the Baseline Cell's. A
 // figure takes the unrounded values: the cent-rounded ones are for display, so a cell cheaper by under half a cent
 // must not trip on rounding alone. None where the cell shares no stretch with the Baseline Cell, or has under MIN_N
-// merged PRs on either side in those it shares: it is not judged and does not trip. A reason holds a cell back
-// under the Objectives trip-reasons.mjs says.
+// merged PRs on either side in those it shares: it is not judged and does not trip.
 const tripReasonsOn = (m) => {
   if (!judged(m)) return [];
   const atLeast = (key) => m.cell[key] !== null && m.base[key] !== null && m.cell[key] >= m.base[key];
-  return [m.underFloor && "floor", atLeast("usd_per_merged") && "usd", atLeast("minutes_per_merged") && "minutes"].filter(Boolean);
+  return [m.underFloor && "floor", atLeast("usd_per_merged") && "usd"].filter(Boolean);
 };
 
 /** The reasons `cell`'s Pulls trip against `base`'s, as the guard reads them over their shared stretches; none when it does not trip. */
@@ -292,11 +288,10 @@ export function computeReport({ members, tiers, features, prs, routerTable = nul
     }
   }
   const verdict = baseline.n < MIN_N ? "none" : tripped.length ? "tripped" : "ok";
-  // Retire: every starting Cell but the Baseline Cell excluded under `cost` before any row of either objective's set
-  // adopted a Cell other than it.
-  const adopted = Object.values(routerTable?.rows ?? {}).some((set) => Object.values(set).some((c) => c !== null && c !== baselineCell));
-  const costOut = excludedCells(tripped, "cost");
-  const retire = !adopted && startingSetOf(baselineCell).filter((c) => c !== baselineCell).every((c) => costOut.includes(c));
+  // Retire: every starting Cell but the Baseline Cell tripped before any row of the table adopted a Cell other than it.
+  const adopted = Object.values(routerTable?.rows ?? {}).some((c) => c !== null && c !== baselineCell);
+  const out = tripped.map((t) => t.cell);
+  const retire = !adopted && startingSetOf(baselineCell).filter((c) => c !== baselineCell).every((c) => out.includes(c));
 
   return {
     window_start: windowStart,
@@ -388,7 +383,7 @@ export function formatReport(report) {
     for (const o of f.older) lines.push(line(o, "older"));
   }
   const b = report.baseline;
-  lines.push(`# verdict: ${report.verdict} (baseline ${b.cell} n=${b.n}/${MIN_N}${report.tripped.length ? `; tripped ${report.tripped.map(tripWords).join("; ")}` : ""})${report.retire ? " — retire: every starting Cell but the baseline tripped under cost" : ""}`);
+  lines.push(`# verdict: ${report.verdict} (baseline ${b.cell} n=${b.n}/${MIN_N}${report.tripped.length ? `; tripped ${report.tripped.map(tripWords).join("; ")}` : ""})${report.retire ? " — retire: every starting Cell but the baseline tripped" : ""}`);
   lines.push(`# window_start ${report.window_start}; pending PRs: ${report.pending.length ? report.pending.join(" ") : "none"}`);
   const ab = report.ab;
   lines.push(ab.status === "not-run"

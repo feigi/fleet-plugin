@@ -1,34 +1,37 @@
-// Why the cost guard tripped a Cell, and which Objective a reason holds a Cell
-// back under. One table for the guard that writes the reasons (pr-cost.mjs) and
-// every reader of its `tripped` entries: the router, the tick and the cockpit.
+// Why the cost guard tripped a Cell. One table for the guard that writes the
+// reasons (pr-cost.mjs) and every reader of its `tripped` entries: the router,
+// the tick and the cockpit.
 //
 // A `tripped` entry is `{ cell, on: [<reason>, …] }`. A bare Cell name, or an
 // entry whose `on` is null, was written before a trip recorded its reasons: it
-// holds the Cell back under every Objective, as every trip did then, and has
-// no reasons to name.
+// holds its Cell back all the same, and has no reasons to name. A tripped Cell
+// is excluded: routed to by no row and drawn in no draw.
+//
+// A guard written before work time stopped gating may record the reason
+// `minutes`. It is read, never written: an entry whose only reasons are
+// `minutes` trips nothing.
 //
 // Zero deps: sibling modules only.
 
 import { CELL } from "./ledger-grammar.mjs";
 
-/** The reasons, in the order an entry lists them. */
-export const TRIP_REASONS = Object.freeze(["floor", "usd", "minutes"]);
+/** The reasons the guard trips a Cell on, in the order an entry lists them. */
+export const TRIP_REASONS = Object.freeze(["floor", "usd"]);
 
-/** The reasons each Objective holds a Cell back on: `cost` leaves out a dearer Cell, `speed` a slower one; both a Cell under the floor. */
-export const EXCLUDED_ON = Object.freeze({
-  cost: Object.freeze(["floor", "usd"]),
-  speed: Object.freeze(["floor", "minutes"]),
-});
+// A reason a saved guard may still record, which trips nothing.
+const RETIRED_REASON = "minutes";
 
 /**
  * Why `raw`, one entry of a guard's `tripped`, is no entry, or null when it is one: a Cell name, or `{ cell, on }`
- * with `cell` a Cell and `on` a non-empty list of reasons when it is present and not null. An empty `on` would hold
- * its Cell back under neither Objective while the guard's verdict still reads `tripped`.
+ * with `cell` a Cell and `on` a non-empty list of reasons when it is present and not null. A saved guard's retired
+ * `minutes` is a reason. An empty `on` would hold its Cell back for no reason while the guard's verdict still reads
+ * `tripped`.
  */
 export function tripFault(raw) {
   const cell = typeof raw === "string" ? raw : raw?.cell;
   if (typeof cell !== "string" || !CELL.test(cell)) return `\`tripped\` names ${JSON.stringify(raw)}, which is not a Cell`;
-  if (typeof raw !== "string" && raw.on != null && (!Array.isArray(raw.on) || raw.on.length === 0 || !raw.on.every((r) => TRIP_REASONS.includes(r)))) {
+  const known = (r) => TRIP_REASONS.includes(r) || r === RETIRED_REASON;
+  if (typeof raw !== "string" && raw.on != null && (!Array.isArray(raw.on) || raw.on.length === 0 || !raw.on.every(known))) {
     return `\`tripped\` names ${cell} on ${JSON.stringify(raw.on)}, which is not a list of ${TRIP_REASONS.join(", ")}`;
   }
   return null;
@@ -37,11 +40,17 @@ export function tripFault(raw) {
 /** `raw` as `{ cell, on }`, `on` null for an entry that records none. Call only on an entry tripFault accepts. */
 export const tripEntry = (raw) => (typeof raw === "string" ? { cell: raw, on: null } : { cell: raw.cell, on: raw.on == null ? null : [...new Set(raw.on)] });
 
-/** Whether `entry` (tripEntry's) holds its Cell back under `objective`: on a reason the Objective excludes, or on none recorded. */
-export const excludedUnder = (entry, objective) => entry.on === null || entry.on.some((r) => EXCLUDED_ON[objective].includes(r));
+/**
+ * The entries of `entries` (tripEntry's, or any entry tripFault accepts) that trip their Cell, as tripEntry's with
+ * a retired reason left off: an entry that records no reasons, or at least one the guard trips on. One whose only
+ * reasons are retired trips nothing.
+ */
+export const trips = (entries) => entries.map(tripEntry)
+  .map((e) => (e.on === null ? e : { cell: e.cell, on: e.on.filter((r) => TRIP_REASONS.includes(r)) }))
+  .filter((e) => e.on === null || e.on.length > 0);
 
-/** The Cells of `entries` (tripEntry's, or any entry tripFault accepts) that `objective` holds back, sorted, each once. */
-export const excludedCells = (entries, objective) => [...new Set(entries.map(tripEntry).filter((e) => excludedUnder(e, objective)).map((e) => e.cell))].sort();
+/** The Cells of `entries` (tripEntry's, or any entry tripFault accepts) the guard has tripped, sorted, each once. */
+export const excludedCells = (entries) => [...new Set(trips(entries).map((e) => e.cell))].sort();
 
 /** `entry` (tripEntry's) in words: the Cell, then its reasons in parentheses when it records any. */
 export const tripWords = (entry) => (entry.on === null || entry.on.length === 0 ? entry.cell : `${entry.cell} (${entry.on.join(", ")})`);

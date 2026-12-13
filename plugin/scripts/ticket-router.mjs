@@ -4,7 +4,7 @@
 // to its group is the one function that must never read differently between
 // the two.
 //
-//   route [--session <dir|id>] [--objective cost|speed] [--baseline-cell <cell>] --ticket <N> --arm A|B
+//   route [--session <dir|id>] [--baseline-cell <cell>] --ticket <N> --arm A|B
 //         --impl-row <k> --issue <issue.json> --guard <cost-guard.json>
 //         [--sizing <sizing.json>] [--table <router-table.json>]
 //         [--chain-head] [--pending <tsv>]
@@ -12,9 +12,9 @@
 //     Prints one line, the Pull's Routing (ledger-grammar.mjs owns its
 //     grammar): `POLICY=<cell> CELL=<cell> DRAW=<k/K|-> BY=<burn-in|every-5th|->
 //     STRATUM=<rule path> BRIEF=<chars|-> CRITERIA=<n|-> PARENT=<N|->
-//     SIZED=<light|heavy|-> OBJECTIVE=<cost|speed> TRIPPED=<cell,…|->
-//     UNRUNNABLE=<cell,…|-> REASON=<reason>`,
-//     routing by the objective's row set, and appends the Pull's
+//     SIZED=<light|heavy|-> TRIPPED=<cell,…|-> UNRUNNABLE=<cell,…|->
+//     REASON=<reason>`,
+//     routing by the table's one row set, and appends the Pull's
 //     ticket-features row to the pending TSV (by default
 //     `ticket-features.pending.tsv` beside `--guard`, in the run's `.fleet/`).
 //     With no `--table` it routes by the Fit, `router-fit.json` beside
@@ -29,8 +29,10 @@
 //     never the exit. Exit 2 only on a usage error or
 //     an unreadable/invalid table: the caller does not dispatch then. With no
 //     `--session`, the session is the one the phase-0 receipt
-//     `.fleet/phase0.json` records, and with no `--objective` the objective
-//     is; a receipt that records none is exit 2. With no `--baseline-cell`, the
+//     `.fleet/phase0.json` records; a receipt that records none is exit 2.
+//     `--objective <word>`, which a run once used to choose what the router
+//     minimises, is accepted and ignored, with a one-line notice on stderr:
+//     every run minimises Spend per merged PR. With no `--baseline-cell`, the
 //     Baseline Cell is the receipt's `baselineCell` (the Cell the router starts
 //     from, which the cost guard and the Fit compare every Cell with), else the
 //     saved value in `.fleet/baseline-cell.json`, else `slow-high`; one that is no
@@ -62,13 +64,13 @@ import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } fr
 import { fileURLToPath } from "node:url";
 import { isCLI } from "./is-cli.mjs";
 import { makeDie, defineFlags, isDigits } from "./arg.mjs";
-import { CELL, DEFAULT_BASELINE_CELL, OBJECTIVES, drawCell, formatRouting, isRulePath, parseMember, startingSetOf } from "./ledger-grammar.mjs";
-import { baselineCellFromReceipt, objectiveFromReceipt, sessionFromReceipt } from "./phase0-receipt.mjs";
+import { CELL, DEFAULT_BASELINE_CELL, drawCell, formatRouting, isRulePath, parseMember, startingSetOf } from "./ledger-grammar.mjs";
+import { OBJECTIVE_RETIRED_NOTICE, baselineCellFromReceipt, sessionFromReceipt } from "./phase0-receipt.mjs";
 import {
-  AttributionError, FEATURE_COLUMNS, OPTIONAL_COLUMNS, TRIP_POINTS, attribute, compareCells, generations, tally,
+  AttributionError, FEATURE_COLUMNS, OPTIONAL_COLUMNS, RETIRED_COLUMNS, TRIP_POINTS, attribute, compareCells, generations, tally,
 } from "./pull-attribution.mjs";
 import { searchSplits, standing } from "./split-gate.mjs";
-import { excludedCells, tripEntry, tripFault } from "./trip-reasons.mjs";
+import { excludedCells, tripEntry, tripFault, trips } from "./trip-reasons.mjs";
 import { LINE_REF, briefPaths, briefText } from "./ticket-text.mjs";
 import { catalogEntry, implementerCell, readOmpConfigValue, readOmpModelCatalog, resolveRole } from "./tier-roles.mjs";
 
@@ -249,9 +251,8 @@ export function namedLines(named, root) {
 // read, or its column is blank — goes no further than that node, and the
 // node's own row routes it. A number input's column that is neither blank nor a
 // plain count (digits alone) is bad input: the walk refuses it. Every node,
-// inner nodes and root included, holds a `cost` row and a `speed` row of its
-// own, and its estimates and reasons. A table with no split is the one-node
-// tree: `*` routes every ticket.
+// inner nodes and root included, holds a row of its own, and its estimates and
+// reasons. A table with no split is the one-node tree: `*` routes every ticket.
 
 const SEP = "&";
 // Each input a split may read, and what it reads as: the columns of a ticket-features row that are known at
@@ -325,12 +326,23 @@ export function stratumOf(table, m) {
 // ---------------------------------------------------------------------------
 
 const shown = (x) => (typeof x === "number" ? String(x) : JSON.stringify(x));
+const isObject = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
 
-/** A parsed table, or an Error saying why it is not one. */
-export function validateTable(t) {
+// A table or Fit written while the router held several row sets keys `rows` and `reasons` by the set's name first:
+// its `cost` set is the one set. A node's rule path is never the word `cost`, so a set keyed by nodes is told from
+// one keyed by set by its `cost` member being an object.
+const oneSet = (field) => (isObject(field?.cost) ? field.cost : field);
+
+/**
+ * A parsed table, or an Error saying why it is not one. A table whose `rows` or `reasons` is in the old keyed shape
+ * is returned in the one-set shape, read as its `cost` set.
+ */
+export function validateTable(raw) {
   const bad = (why) => new Error(`router table: ${why}`);
-  const isObject = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
-  if (!isObject(t)) return bad("not a JSON object");
+  if (!isObject(raw)) return bad("not a JSON object");
+  const rows = oneSet(raw.rows);
+  const reasons = oneSet(raw.reasons);
+  const t = rows === raw.rows && reasons === raw.reasons ? raw : { ...raw, rows, reasons };
   if (!Array.isArray(t.cells) || t.cells.length === 0) return bad("`cells` is not a non-empty array");
   for (const c of t.cells) if (typeof c !== "string" || !CELL.test(c)) return bad(`\`cells\` holds ${JSON.stringify(c)}, not a cell token`);
   if (new Set(t.cells).size !== t.cells.length) return bad("`cells` repeats a cell");
@@ -353,29 +365,21 @@ export function validateTable(t) {
   const offTree = (o) => Object.keys(o).find((key) => !nodes.includes(key));
   const unreached = offTree(t.splits);
   if (unreached !== undefined) return bad(`\`splits[${JSON.stringify(unreached)}]\` sits at no node of the tree`);
-  // `rows` and `reasons` are each keyed by objective, then by the nodes of the tree.
+  // `rows` and `reasons` are each keyed by the nodes of the tree.
   for (const field of ["rows", "reasons"]) {
     if (!isObject(t[field])) return bad(`\`${field}\` is not an object`);
-    const stray = Object.keys(t[field]).find((o) => !OBJECTIVES.includes(o));
-    if (stray !== undefined) return bad(`\`${field}\` key ${JSON.stringify(stray)} is not an objective (${OBJECTIVES.join(", ")})`);
-    for (const o of OBJECTIVES) {
-      const set = t[field][o];
-      if (!isObject(set)) return bad(`\`${field}.${o}\` is not an object`);
-      const k = offTree(set);
-      if (k !== undefined) return bad(`\`${field}.${o}\` key ${JSON.stringify(k)} is not a node of the tree`);
-    }
+    const k = offTree(t[field]);
+    if (k !== undefined) return bad(`\`${field}\` key ${JSON.stringify(k)} is not a node of the tree`);
   }
   if (isObject(t.estimates)) {
     const k = offTree(t.estimates);
     if (k !== undefined) return bad(`\`estimates\` key ${JSON.stringify(k)} is not a node of the tree`);
   }
-  for (const o of OBJECTIVES) {
-    for (const node of nodes) {
-      if (!Object.hasOwn(t.rows[o], node)) return bad(node === "*" ? `\`rows.${o}\` has no \`*\` row` : `\`rows.${o}\` has no row for ${JSON.stringify(node)}`);
-    }
-    for (const [k, v] of Object.entries(t.rows[o])) {
-      if (typeof v !== "string" || !CELL.test(v)) return bad(`\`rows.${o}.${k}\` is ${JSON.stringify(v)}, not a cell token`);
-    }
+  for (const node of nodes) {
+    if (!Object.hasOwn(t.rows, node)) return bad(node === "*" ? "`rows` has no `*` row" : `\`rows\` has no row for ${JSON.stringify(node)}`);
+  }
+  for (const [k, v] of Object.entries(t.rows)) {
+    if (typeof v !== "string" || !CELL.test(v)) return bad(`\`rows.${k}\` is ${JSON.stringify(v)}, not a cell token`);
   }
   if (typeof t.burn_in !== "boolean") return bad("`burn_in` is not a boolean");
   // The Baseline Cell the table was computed under, which a Fit records and the starting table does not: the Cell
@@ -407,11 +411,11 @@ export function validateTable(t) {
 
 /**
  * Arm B runs only once a classifier has passed its gate and some row of the
- * run's own objective's set is not the Baseline Cell: it decides a paid
- * classifier call for one Pull, which the other set's rows never route.
+ * table is not the Baseline Cell: it decides a paid classifier call for one
+ * Pull.
  */
-export function bArmLive(table, objective, baseline = DEFAULT_BASELINE_CELL) {
-  return table.classifier.b !== null && Object.values(table.rows[objective]).some((c) => c !== baseline);
+export function bArmLive(table, baseline = DEFAULT_BASELINE_CELL) {
+  return table.classifier.b !== null && Object.values(table.rows).some((c) => c !== baseline);
 }
 
 /** The row a group routes by: its own, else the `*` row's — as a name no node of the table holds does, such as a group a Routing filed under another table names. */
@@ -479,7 +483,7 @@ export function defaultCellOf(install, baseline = DEFAULT_BASELINE_CELL) {
 }
 
 /**
- * The exploration Cells of a group whose `cost` row Cell is `centre`, on `ladders` (installOf's): the role's next
+ * The exploration Cells of a group whose row Cell is `centre`, on `ladders` (installOf's): the role's next
  * level above and next level below on its own ladder, the bigger model's next level below, the smaller model's
  * next level above. A rung a ladder does not hold is absent: there is no level above its top, no bigger model
  * above `slow` and no smaller one below `smol`.
@@ -500,7 +504,7 @@ export function explorationCells(centre, ladders) {
 /**
  * The Cells an exploring Pull may draw, before the guard's tripped Cells and the install's unrunnable ones leave any
  * out: burn-in draws the starting set of `baseline`, whatever `cells` the table holds; a draw after it the exploration
- * Cells around `centre`, the group's `cost` row Cell, that `install` (installOf's) can run — none when the install was
+ * Cells around `centre`, the group's row Cell, that `install` (installOf's) can run — none when the install was
  * not read (null). The fit judges `burn_in` over the starting Cells the install runs, so the Cells that end burn-in
  * are the Cells it draws.
  */
@@ -513,38 +517,35 @@ const drawPool = (table, centre, install, baseline) => {
 /**
  * What `route` does with one row under one guard, with no per-Pull input. `guard` is readGuard's answer or null.
  * `install` is installOf's answer, or null where it was not read: no Cell is unrunnable there, and an every-5th draw
- * has no Cell. `baseline` is the run's Baseline Cell. The run's Objective excludes the tripped Cells whose reasons it
- * holds a Cell back on (`cost` on `floor` or `usd`, `speed` on `floor` or `minutes`): `policy` is the row's Cell, or
- * the default cell (defaultCellOf) when there is no guard, the row's Cell is excluded or the row's Cell is
+ * has no Cell. `baseline` is the run's Baseline Cell. The guard's tripped Cells are excluded: `policy` is the row's
+ * Cell, or the default cell (defaultCellOf) when there is no guard, the row's Cell is excluded or the row's Cell is
  * unrunnable; `reason` is `guard-missing`, `table-cell-unrunnable`, `table-cell-tripped` or `ok`, a Cell both
  * unrunnable and excluded being `table-cell-unrunnable`. `draw` is what an exploring Pull picks from — `by`
- * `burn-in` (every Pull) or `every-5th` — over `cells`: drawPool()'s Cells less those the Objective excludes and
- * the unrunnable, centred on the `cost` row's Cell for the stratum as `cost`'s exclusions and the install leave it
- * (the default cell when that row's Cell is excluded or unrunnable), whichever Objective routes the row. `draw` is
- * null with no guard and when no Cell is left.
+ * `burn-in` (every Pull) or `every-5th` — over `cells`: drawPool()'s Cells less the excluded and the unrunnable,
+ * centred on the row's Cell for the stratum as the exclusions and the install leave it (the default cell when that
+ * row's Cell is excluded or unrunnable). `draw` is null with no guard and when no Cell is left.
  * @returns {{ policy: string, reason: "guard-missing"|"table-cell-unrunnable"|"table-cell-tripped"|"ok", draw: null | { by: "burn-in"|"every-5th", cells: string[] } }}
  */
-export const rowDispatch = ({ table, guard, objective, stratum, install = null, baseline = DEFAULT_BASELINE_CELL }) =>
-  dispatchRow({ table, guard, objective, stratum, install, baseline }).dispatch;
+export const rowDispatch = ({ table, guard, stratum, install = null, baseline = DEFAULT_BASELINE_CELL }) =>
+  dispatchRow({ table, guard, stratum, install, baseline }).dispatch;
 
-// rowDispatch's answer as `dispatch`, and `heldBack`: whether the draw's pool for the group held a Cell `objective`
-// excludes, which the Routing records as `guard-tripped`. Under a guard the dispatch is worked out from `out`, the
-// Cells `objective` excludes; `unrunnable` and `adjust(cell, excluded)`, which replaces an excluded or unrunnable
-// Cell by the default; and `pool`, drawPool()'s Cells for the group, centred on its `cost` row's Cell as `cost`'s
-// exclusions leave it.
-function dispatchRow({ table, guard, objective, stratum, install, baseline }) {
+// rowDispatch's answer as `dispatch`, and `heldBack`: whether the draw's pool for the group held a tripped Cell,
+// which the Routing records as `guard-tripped`. Under a guard the dispatch is worked out from `out`, the tripped
+// Cells; `unrunnable` and `adjust(cell)`, which replaces an excluded or unrunnable Cell by the default; and `pool`,
+// drawPool()'s Cells for the group, centred on its row's Cell as the exclusions leave it.
+function dispatchRow({ table, guard, stratum, install, baseline }) {
   const fallback = defaultCellOf(install, baseline);
   if (guard === null) return { dispatch: { policy: fallback, reason: "guard-missing", draw: null }, heldBack: false };
-  const out = new Set(excludedCells(guard.tripped, objective));
-  const costOut = new Set(excludedCells(guard.tripped, "cost"));
+  const out = new Set(excludedCells(guard.tripped));
   const unrunnable = (cell) => !isRunnable(install, cell);
-  const adjust = (cell, excluded) => (excluded.has(cell) || unrunnable(cell) ? fallback : cell);
-  const pool = drawPool(table, adjust(rowFor(table.rows.cost, stratum), costOut), install, baseline);
-  const row = rowFor(table.rows[objective], stratum);
+  const adjust = (cell) => (out.has(cell) || unrunnable(cell) ? fallback : cell);
+  const row = rowFor(table.rows, stratum);
+  const policy = adjust(row);
+  const pool = drawPool(table, policy, install, baseline);
   const cells = pool.filter((c) => !out.has(c) && !unrunnable(c));
   return {
     dispatch: {
-      policy: adjust(row, out),
+      policy,
       reason: unrunnable(row) ? "table-cell-unrunnable" : out.has(row) ? "table-cell-tripped" : "ok",
       draw: cells.length > 0 ? { by: table.burn_in ? "burn-in" : "every-5th", cells } : null,
     },
@@ -569,7 +570,9 @@ const byCellName = (a, b) => (a.cell < b.cell ? -1 : a.cell > b.cell ? 1 : 0);
  * what the router reads, or `{ ok: false, why }` when it refuses the file. `raw` is the parsed
  * file, `null` for one that is missing or will not parse. `tripped` is each tripped Cell once, sorted, as
  * `{ cell, on }` (trip-reasons.mjs's tripEntry): a bare Cell name, as a guard wrote before a trip recorded why, has
- * `on` null. `n` is each Cell's merged PRs and `shared` the merged PRs on each side of the stretches it shares with
+ * `on` null. A Cell whose only reasons are retired ones is no tripped Cell (trip-reasons.mjs's trips), though the
+ * file may name it and its entry is no fault. `n` is each Cell's merged PRs and `shared` the merged PRs on each side
+ * of the stretches it shares with
  * the Baseline Cell, `{ cell, base }`: a Cell whose entry carries none has none.
  */
 export function parseGuard(raw) {
@@ -592,7 +595,7 @@ export function parseGuard(raw) {
     n[c.cell] = c.n;
     if (count(c.shared_merged?.cell) && count(c.shared_merged?.base)) shared[c.cell] = { cell: c.shared_merged.cell, base: c.shared_merged.base };
   }
-  const tripped = [...byCell.values()].sort(byCellName);
+  const tripped = trips([...byCell.values()]).sort(byCellName);
   return { ok: true, guard: { tripped, n, shared, window_start: typeof raw.window_start === "string" ? raw.window_start : null } };
 }
 
@@ -612,14 +615,12 @@ export const FIT_FILE = "router-fit.json";
  */
 export function startingTableOf(raw, baseline = DEFAULT_BASELINE_CELL) {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return raw;
-  const isObject = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
   const filled = (set, fill) => (isObject(set) ? Object.fromEntries(Object.entries(set).map(([k, v]) => [k, fill(v)])) : set);
-  const perObjective = (field, fill) => (isObject(raw[field]) ? Object.fromEntries(Object.entries(raw[field]).map(([o, set]) => [o, filled(set, fill)])) : raw[field]);
   return {
     ...raw,
     cells: raw.cells ?? startingSetOf(baseline),
-    rows: perObjective("rows", (cell) => cell ?? baseline),
-    reasons: perObjective("reasons", (record) => (isObject(record) ? { ...record, cell: record.cell ?? baseline } : record)),
+    rows: filled(oneSet(raw.rows), (cell) => cell ?? baseline),
+    reasons: filled(oneSet(raw.reasons), (record) => (isObject(record) ? { ...record, cell: record.cell ?? baseline } : record)),
   };
 }
 
@@ -677,7 +678,7 @@ const fraction = (n, d) => {
  * was certain. A burn-in Pull draws, chain head or not, so it is 1/K over the K Cells drawn. After burn-in a chain head
  * never explores, so it is 1. Any other Pull's Cell is the sum of the two ways to it: the share left (4/5) when it is
  * the group's Cell, and the exploring share times 1/K when the draw holds it — both for a group Cell that is also one
- * of the Cells drawn, as under the `speed` Objective, whose Cell can be one of the `cost` row Cell's exploration Cells.
+ * of the Cells drawn.
  */
 export function assignmentProb({ burnIn, chainHead, cell, policy, cells }) {
   const K = cells.length;
@@ -689,20 +690,19 @@ export function assignmentProb({ burnIn, chainHead, cell, policy, cells }) {
 }
 
 /**
- * One Pull's routing, by `objective`'s row set. Every input is already read
+ * One Pull's routing, by the table's row set. Every input is already read
  * but the paths the brief names, which `named_lines` reads under `root`, the
  * checkout. `version` is the install's, `plugin_version` on the row. The
  * ticket's group is the node the tree's walk ends at (stratumOf), and the row
  * set's row for it routes the Pull. `baseline` is the run's Baseline Cell. The
- * Pull applies its own Objective's exclusions (rowDispatch): a Cell that
- * Objective excludes is neither routed nor drawn, and a Cell it does not is
- * both. The exploration draw is centred on the cell the `cost` set routes the
- * group to, as `cost`'s exclusions leave it, whichever set routes the Pull.
- * `install` is
+ * Pull applies the guard's exclusions (rowDispatch): a tripped Cell is
+ * neither routed nor drawn, and any other Cell is both. The exploration draw
+ * is centred on the cell the row routes the group to, as the exclusions leave
+ * it. `install` is
  * installOf's answer, or null where it was not read, which checks no Cell
  * against the install and leaves an every-5th Pull nothing to draw. The
  * Routing's `UNRUNNABLE` is unrunnableCells(install), and its `TRIPPED` the
- * Cells the Objective excludes. A live B Pull
+ * Cells the guard has tripped. A live B Pull
  * records its sizing verdict and routes as an A Pull does: a label names no
  * group of the tree. `fallback` is readFitBeside's REASON when `table` is the
  * starting table standing in for a Fit, else null: it is the first thing that
@@ -712,7 +712,7 @@ export function assignmentProb({ burnIn, chainHead, cell, policy, cells }) {
  * @returns {{ line: string, row: Record<string,string> }}
  */
 export function route({
-  session, ticket, arm, implRow, chainHead = false, issue, sizing = null, guard, table, objective, baseline = DEFAULT_BASELINE_CELL,
+  session, ticket, arm, implRow, chainHead = false, issue, sizing = null, guard, table, baseline = DEFAULT_BASELINE_CELL,
   now = Date.now(), root = process.cwd(), version = installVersion(), fallback = null, install = null,
 }) {
   let reason = null;
@@ -723,14 +723,14 @@ export function route({
   if (metrics === null) degrade("no-issue-json");
   const blank = Object.fromEntries(FEATURE_COLUMNS
     .slice(FEATURE_COLUMNS.indexOf("brief_chars"), FEATURE_COLUMNS.indexOf("plugin_version"))
-    .filter((c) => c !== "objective").map((c) => [c, ""]));
+    .map((c) => [c, ""]));
   const m = metrics === null ? blank : { ...metrics, named_lines: namedLines(metrics.named_paths, root) };
   const stratum = stratumOf(table, m);
 
   let sizingSrc = "rule";
   let sizingPre = "";
   let routerUsd = "";
-  if (arm === "B" && bArmLive(table, objective, baseline)) {
+  if (arm === "B" && bArmLive(table, baseline)) {
     const sized = readSizing(sizing, table.classifier);
     if (sized === null) {
       degrade("no-sizing");
@@ -740,7 +740,7 @@ export function route({
     }
   }
 
-  const { dispatch: dispatched, heldBack } = dispatchRow({ table, guard, objective, stratum, install, baseline });
+  const { dispatch: dispatched, heldBack } = dispatchRow({ table, guard, stratum, install, baseline });
   if (dispatched.reason !== "ok") degrade(dispatched.reason);
   // With no guard the default cell is the only one: the guard cannot be
   // evaded by deleting it.
@@ -753,7 +753,7 @@ export function route({
     if (exploring) {
       if (heldBack) degrade("guard-tripped");
       if (dispatched.draw !== null) {
-        // rowDispatch's `cells` never hold the `cost` row's Cell: nothing more to withhold.
+        // rowDispatch's `cells` never hold the row's Cell: nothing more to withhold.
         const d = drawCell({ session, ticket, policyCell: null, cells: dispatched.draw.cells });
         cell = d.cell;
         draw = { k: d.k, K: d.K };
@@ -767,14 +767,14 @@ export function route({
   const row = {
     run_date: sessionDate(session), session, agent: `impl-${ticket}`, ticket: String(ticket),
     policy_cell: policy, chosen_cell: cell, exploration_draw: draw === null ? "" : `${draw.k}/${draw.K}`,
-    sizing_src: sizingSrc, sizing_pre: sizingPre, router_usd: routerUsd, ...m, objective, plugin_version: version ?? "",
+    sizing_src: sizingSrc, sizing_pre: sizingPre, router_usd: routerUsd, ...m, plugin_version: version ?? "",
     assignment_prob: prob,
   };
   const line = formatRouting({
     policy, cell, draw, by, stratum,
     brief: metrics === null ? null : Number(metrics.brief_chars), criteria: metrics === null ? null : Number(metrics.criteria),
     parent: m.parent === "" ? null : Number(m.parent),
-    sized: sizingPre === "" ? null : sizingPre, objective, tripped: guard === null ? [] : excludedCells(guard.tripped, objective), unrunnable: unrunnableCells(install), reason,
+    sized: sizingPre === "" ? null : sizingPre, tripped: guard === null ? [] : excludedCells(guard.tripped), unrunnable: unrunnableCells(install), reason,
   });
   return { line, row };
 }
@@ -870,56 +870,34 @@ function estimate(units, order, nodes) {
   return { estimates, pulls };
 }
 
-// What each objective's judge reads and says: the figure per merged PR it
-// minimises (a `compareCells` side's name for it) and the measure its range is
-// read in (`range()`'s), its verdict for a candidate past the margin and for
-// one with no reliable difference, the key a pair names its better side by,
-// and its reasons for a winner every other qualifier was reliably worse than
-// and for one ahead on the figure.
-const JUDGE = Object.freeze({
-  cost: {
-    figure: "usd_per_merged", metric: "usd", over: "too-dear", unreliable: "not-reliably-cheaper",
-    better: "cheaper", reliably: "reliably-cheaper", ahead: "lower-usd",
-  },
-  speed: {
-    figure: "minutes_per_merged", metric: "minutes", over: "too-slow", unreliable: "not-reliably-faster",
-    better: "faster", reliably: "reliably-faster", ahead: "fewer-minutes",
-  },
-});
-
 // A row's record with no cell: a fresh object each time, since judge() fills
 // in `cells` and `pairs`.
 const unjudged = () => ({ cell: null, reason: "unjudged", cells: {}, pairs: [] });
 
 /**
- * One row's cell under one objective — a node's of the tree — and why. The
+ * One row's cell — a node's of the tree — and why. The
  * quality floor is held twice: by the guard over every group's Pulls together,
  * whose `floor` trip takes a cell out of every row and out of the exploration
  * draw, and per row by the fit, which refuses a cell under the floor that row
- * alone. The floor is measured against `baseline`, the run's Baseline Cell,
- * under both objectives. Every
- * figure read is the cell's newest generation's, the Baseline Cell's included,
+ * alone. The floor is measured against `baseline`, the run's Baseline Cell.
+ * Every figure read is the cell's newest generation's, the Baseline Cell's included,
  * and every comparison is `compareCells`': two cells over the stretches in
  * which both were drawn, the stretches pooled, so a base's other weeks move
  * no verdict and a shift that hits every cell at once cancels in every gap.
  * The one test it does not cancel in is ADOPT_RATIO's, a ratio of the two
  * figures: a shift that raises both by the same amount brings the ratio nearer
- * 1, so it can move a candidate from qualifying to `too-dear` or `too-slow`.
+ * 1, so it can move a candidate from qualifying to `too-dear`.
  * `pulls` holds the row's counted Pulls per cell (`estimate()`'s); `excluded`
- * the Cells the run's objective excludes (the guard's trips on a reason it
- * holds a Cell back on); `baseCell`
- * is the cell the row holds unless a candidate qualifies: the Baseline Cell
- * under `cost`, the `cost` row's cell under `speed` as `speed`'s exclusions
- * leave it. The figure is $ per
- * merged PR under `cost` and minutes of work time per merged PR under `speed`.
+ * the Cells the guard has tripped. The row holds the Baseline Cell unless a
+ * candidate qualifies. The figure is $ per merged PR.
  *
- * A candidate is a cell of `cells` other than the base. Its `verdict`, the
- * first that applies: `tripped`, excluded by the guard under this objective; `too-few`, under MIN_N merged
- * PRs in the row, on either side, in the stretches it shares with the base or
- * with the Baseline Cell (none shared, none counted); `under-floor` against the
- * Baseline Cell there; `too-dear` (`cost`) or `too-slow` (`speed`), above
- * ADOPT_RATIO of the base's figure, both figures over the stretches it shares
- * with the base; `not-reliably-cheaper` or `not-reliably-faster`, its `range`
+ * A candidate is a cell of `cells` other than the Baseline Cell. Its `verdict`, the
+ * first that applies: `tripped`, excluded by the guard; `too-few`, under MIN_N merged
+ * PRs in the row, on either side, in the stretches it shares with the
+ * Baseline Cell (none shared, none counted); `under-floor` against the
+ * Baseline Cell there; `too-dear`, above
+ * ADOPT_RATIO of the Baseline Cell's figure, both figures over the stretches it shares
+ * with the Baseline Cell; `not-reliably-cheaper`, its `range`
  * does not lie wholly below zero (its upper end, as `bootstrapDiffCI` returns
  * it, is not below zero) or there is none; else it `qualifies`. A candidate
  * past `too-few` records whether it is `under_floor`, the floor's `bar` (the
@@ -929,61 +907,59 @@ const unjudged = () => ({ cell: null, reason: "unjudged", cells: {}, pairs: [] }
  * base) figure over the Pulls of those stretches; the others record null for
  * each.
  *
- * Several qualifiers: each pair records the range of (the better by the
- * figure, else by name − the other) in `pairs`, the pair compared over the
- * stretches it shares, naming the better side `cheaper` or `faster`, and a
- * qualifier another is reliably better than is dropped. Among the rest the
+ * Several qualifiers: each pair records the range of (the cheaper, else by
+ * name − the other) in `pairs`, the pair compared over the
+ * stretches it shares, naming the cheaper side, and a
+ * qualifier another is reliably cheaper than is dropped. Among the rest the
  * lower fail rate wins, then the lower figure, then the name; each is the
- * qualifier's gap to the base over the stretches it shares with it.
+ * qualifier's gap to the Baseline Cell over the stretches it shares with it.
  *
- * `reason`, why the row holds `cell`: `unjudged` (the Baseline Cell or the
- * base, or every unexcluded candidate, is under MIN_N merged PRs; `cell` is
- * null), `no-qualifier` (the base), or, for the winner, `sole-qualifier`,
- * `reliably-cheaper` or `reliably-faster` (every other qualifier was
+ * `reason`, why the row holds `cell`: `unjudged` (the Baseline Cell, or every
+ * unexcluded candidate, is under MIN_N merged PRs; `cell` is
+ * null), `no-qualifier` (the Baseline Cell), or, for the winner, `sole-qualifier`,
+ * `reliably-cheaper` (every other qualifier was
  * dropped), or what put it ahead of the next of the rest: `lower-fail-rate`,
- * `lower-usd` or `fewer-minutes`, or `name`.
+ * `lower-usd`, or `name`.
  */
-function judge(objective, pulls = {}, cells, excluded, baseCell, baseline) {
-  const { figure, metric, over, unreliable, better, reliably, ahead } = JUDGE[objective];
+function judgeRow(pulls = {}, cells, excluded, baseline) {
   const record = unjudged();
   const pullsOf = (c) => pulls[c] ?? [];
   const mergedOf = (c) => pullsOf(c).filter((u) => u.merged).length;
-  // A Baseline Cell or base short of MIN_N merged PRs has none to give any candidate, whichever stretches they share.
-  if (mergedOf(baseline) < MIN_N || mergedOf(baseCell) < MIN_N) return record;
+  // A Baseline Cell short of MIN_N merged PRs has none to give any candidate, whichever stretches they share.
+  if (mergedOf(baseline) < MIN_N) return record;
   // JSON writes −0 as 0, so a recorded end is 0 either way: normalise it here.
-  const range = (m) => m.range(metric)?.map((x) => x + 0) ?? null;
+  const range = (m) => m.range("usd")?.map((x) => x + 0) ?? null;
   const reliablyBelow = (r) => r !== null && r[1] < 0;
   // A matched figure as the table prints one, four places; none is unknown, past every figure that is known.
-  const printed = (side) => (side[figure] === null ? Infinity : round4(side[figure]));
+  const printed = (side) => (side.usd_per_merged === null ? Infinity : round4(side.usd_per_merged));
   const enough = (m) => m.cell.merged >= MIN_N && m.base.merged >= MIN_N;
   const against = new Map();
   const qualifiers = [];
   let judged = false;
   for (const c of cells) {
-    if (c === baseCell) continue;
+    if (c === baseline) continue;
     if (excluded.has(c)) {
       record.cells[c] = { verdict: "tripped", under_floor: null, bar: null, range: null };
       continue;
     }
-    const vsBase = compareCells(pullsOf(c), pullsOf(baseCell));
-    const vsFloor = baseCell === baseline ? vsBase : compareCells(pullsOf(c), pullsOf(baseline));
-    if (!enough(vsBase) || !enough(vsFloor)) {
+    const vsBase = compareCells(pullsOf(c), pullsOf(baseline));
+    if (!enough(vsBase)) {
       record.cells[c] = { verdict: "too-few", under_floor: null, bar: null, range: null };
       continue;
     }
     judged = true;
     against.set(c, vsBase);
-    const under = vsFloor.underFloor;
-    const bar = vsFloor.base.fail_rate === null ? null : round4(vsFloor.base.fail_rate + TRIP_POINTS / 100);
+    const under = vsBase.underFloor;
+    const bar = vsBase.base.fail_rate === null ? null : round4(vsBase.base.fail_rate + TRIP_POINTS / 100);
     const r = range(vsBase);
     const verdict = under ? "under-floor"
-      : printed(vsBase.cell) > ADOPT_RATIO * printed(vsBase.base) ? over
-        : reliablyBelow(r) ? "qualifies" : unreliable;
+      : printed(vsBase.cell) > ADOPT_RATIO * printed(vsBase.base) ? "too-dear"
+        : reliablyBelow(r) ? "qualifies" : "not-reliably-cheaper";
     record.cells[c] = { verdict, under_floor: under, bar, range: r };
     if (verdict === "qualifies") qualifiers.push(c);
   }
   if (!judged) return record;
-  if (qualifiers.length === 0) return { ...record, cell: baseCell, reason: "no-qualifier" };
+  if (qualifiers.length === 0) return { ...record, cell: baseline, reason: "no-qualifier" };
 
   const byName = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
   // A qualifier's gap to the base in fail rate, and in the figure, over the stretches they share.
@@ -997,7 +973,7 @@ function judge(objective, pulls = {}, cells, excluded, baseCell, baseline) {
       const flip = printed(pair.base) < printed(pair.cell);
       const [win, other] = flip ? [named[j], named[i]] : [named[i], named[j]];
       const r = range(flip ? compareCells(pullsOf(win), pullsOf(other)) : pair);
-      record.pairs.push({ [better]: win, other, range: r });
+      record.pairs.push({ cheaper: win, other, range: r });
       if (reliablyBelow(r)) dropped.add(other);
     }
   }
@@ -1005,20 +981,10 @@ function judge(objective, pulls = {}, cells, excluded, baseCell, baseline) {
   const [win, next] = named.filter((c) => !dropped.has(c))
     .sort((a, b) => byName(failGap(a), failGap(b)) || byName(figureGap(a), figureGap(b)) || byName(a, b));
   const reason = qualifiers.length === 1 ? "sole-qualifier"
-    : next === undefined ? reliably
+    : next === undefined ? "reliably-cheaper"
       : failGap(win) !== failGap(next) ? "lower-fail-rate"
-        : figureGap(win) !== figureGap(next) ? ahead : "name";
+        : figureGap(win) !== figureGap(next) ? "lower-usd" : "name";
   return { ...record, cell: win, reason };
-}
-
-/** A `cost` row: `judge()` from the Baseline Cell, by $ per merged PR, over the Cells `cost` excludes. */
-function judgeRow(pulls, cells, excluded, baseline) {
-  return judge("cost", pulls, cells, excluded, baseline, baseline);
-}
-
-/** A `speed` row: `judge()` from `base`, the `cost` row's cell as `speed`'s exclusions leave it, by minutes of work time per merged PR, over the Cells `speed` excludes. */
-function judgeSpeedRow(pulls, cells, excluded, base, baseline) {
-  return judge("speed", pulls, cells, excluded, base, baseline);
 }
 
 /**
@@ -1027,16 +993,10 @@ function judgeSpeedRow(pulls, cells, excluded, base, baseline) {
  * shape). `baseline` is the run's Baseline Cell, which the table records as `baseline_cell`: its `cells` are the
  * Cells the fit judges (fitPulls'): the Baseline Cell's starting set (startingSetOf) and every other Cell that holds
  * counted Pulls among the fit's own, so a Cell exploration has drawn is judged and may hold a row. `rows` and
- * `reasons` hold one set per
- * objective, and each a row or record for every node. `reasons.cost` holds
- * `judgeRow()`'s record, judged with the Cells `cost` excludes, its `cell` the cell the node's `cost` row holds: a
- * node whose record has no cell holds its parent's `cost` row, as a ticket
- * there follows the parent, and an unjudged root holds the Baseline Cell.
- * `reasons.speed` holds `judgeSpeedRow()`'s record for each node with a `cost`
- * row of its own (the root always has one), judged with the Cells `speed` excludes, from that row's cell as
- * `speed`'s exclusions leave it — the Baseline Cell where `speed` excludes it — which the record's `cell` falls
- * back to when it has none; a node with none holds its parent's `speed` row and
- * an `unjudged` record. `burn_in`
+ * `reasons` hold a row or record for every node. `reasons` holds
+ * `judgeRow()`'s record, judged with the Cells the guard has tripped excluded, its `cell` the cell the node's row holds: a
+ * node whose record has no cell holds its parent's row, as a ticket
+ * there follows the parent, and an unjudged root holds the Baseline Cell. `burn_in`
  * holds until the guard has judged every Cell of `startingCells`: the Baseline Cell has MIN_N merged PRs on its
  * newest generation (`guard.n`, which starts again at 0 when a role's model changes) and every other Cell MIN_N on
  * each side of the stretches it shares with it (`guard.shared`): no other Cell the table holds ends it or holds it,
@@ -1062,24 +1022,17 @@ function tableOver({ prior, units: unbooked, order, cells, guard, window, baseli
   const nodes = treeNodes(prior.splits);
   const units = book(unbooked, prior);
   const { estimates, pulls } = estimate(units, order, nodes);
-  const out = { cost: new Set(excludedCells(guard.tripped, "cost")), speed: new Set(excludedCells(guard.tripped, "speed")) };
+  const out = new Set(excludedCells(guard.tripped));
 
   // The rows and their reasons over the table's `cells`: a fitted table's `reasons` cover exactly its `cells`.
-  const rows = { cost: {}, speed: {} };
-  const reasons = { cost: {}, speed: {} };
+  const rows = {};
+  const reasons = {};
   for (const s of nodes) {
     const up = parentOf(s);
-    const cost = judgeRow(pulls[s], cells, out.cost, baseline);
-    const own = cost.cell !== null || up === null;
-    const costCell = cost.cell ?? (up === null ? baseline : rows.cost[up]);
-    // `speed` starts from, and falls back to, the `cost` row's Cell as its own exclusions leave it.
-    const speedBase = out.speed.has(costCell) ? baseline : costCell;
-    const speed = own ? judgeSpeedRow(pulls[s], cells, out.speed, speedBase, baseline) : unjudged();
-    const speedCell = speed.cell ?? (own ? speedBase : rows.speed[up]);
-    rows.cost[s] = costCell;
-    rows.speed[s] = speedCell;
-    reasons.cost[s] = { ...cost, cell: costCell };
-    reasons.speed[s] = { ...speed, cell: speedCell };
+    const judged = judgeRow(pulls[s], cells, out, baseline);
+    const cell = judged.cell ?? (up === null ? baseline : rows[up]);
+    rows[s] = cell;
+    reasons[s] = { ...judged, cell };
   }
   const shared = guard.shared ?? {};
   return {
@@ -1095,7 +1048,7 @@ function tableOver({ prior, units: unbooked, order, cells, guard, window, baseli
     estimates,
     reasons,
     guard: {
-      tripped: guard.tripped.map(tripEntry).sort(byCellName),
+      tripped: trips(guard.tripped).sort(byCellName),
       n: Object.fromEntries(Object.keys(guard.n).sort().map((c) => [c, guard.n[c]])),
       shared: Object.fromEntries(Object.keys(shared).sort().map((c) => [c, shared[c]])),
     },
@@ -1150,8 +1103,7 @@ function treeOf(cuts) {
 /**
  * The tree the fit grows, and what the gate found. The group searched is every counted Pull (`tallies`, fitPulls') of
  * the Cells the fit judges (`cells`, fitPulls': the run's starting set and every Cell exploration has drawn) that the guard has not
- * tripped on a reason `cost` excludes (`excluded`: one tree serves both
- * Objectives and is scored on $, so a Cell tripped on `minutes` alone stays in the search), that records the
+ * tripped (`excluded`), that records the
  * probability its Cell was assigned with (the rest are `left_out`): the gate
  * weighs each Pull by it. `previous` is the `gate` record of the last Fit that computed, or null. The tree is the root
  * and, when the best split passes both tests and passed on the same input or inputs at the last Fit too, that split;
@@ -1210,7 +1162,7 @@ function growTree({ tallies, cells: judged, excluded, previous, baseline }) {
 export function fitTree({ prior, features, members, verdicts, guard, previous = null, baseline = DEFAULT_BASELINE_CELL, startingCells = startingSetOf(baseline) }) {
   const window = guard.window_start ?? prior.window_start ?? null;
   const fitted = fitPulls({ features, members, verdicts, window, baseline });
-  const { gate, splits } = growTree({ ...fitted, excluded: new Set(excludedCells(guard.tripped, "cost")), previous, baseline });
+  const { gate, splits } = growTree({ ...fitted, excluded: new Set(excludedCells(guard.tripped)), previous, baseline });
   return { table: tableOver({ prior: { ...prior, splits }, ...fitted, guard, window, baseline, startingCells }), gate };
 }
 
@@ -1256,6 +1208,7 @@ function main() {
   F.sweep();
   F.stray();
   if (!process.argv.slice(2).includes("route")) die("usage: ticket-router.mjs route …");
+  if (F.arg("objective") !== null) process.stderr.write(`${NAME}: ${OBJECTIVE_RETIRED_NOTICE}\n`);
   const need = (name) => F.arg(name) ?? die(`route needs --${name}`);
 
   // `--baseline-cell` omitted is the Baseline Cell the receipt records, else the saved value, else `slow-high`.
@@ -1288,13 +1241,6 @@ function main() {
     try { sessionArg = sessionFromReceipt(); } catch (e) { die(e.message); }
   }
   const session = basename(sessionArg.replace(/\/+$/, ""));
-  // `--objective` omitted is the one the receipt records, likewise.
-  let objective = F.arg("objective");
-  if (objective === null) {
-    try { objective = objectiveFromReceipt(); } catch (e) { die(e.message); }
-  } else if (!OBJECTIVES.includes(objective)) {
-    die(`--objective ${objective} is not ${OBJECTIVES.join(" or ")}`);
-  }
   // A working directory removed under the run, or an install `package.json`
   // with no readable version, degrades the row and warns, never the exit.
   let root = null;
@@ -1327,7 +1273,7 @@ function main() {
   }
   const { line, row } = route({
     session, ticket: Number(ticket), arm, implRow: Number(implRowArg), chainHead,
-    issue: readJson(issuePath), sizing: readJson(F.arg("sizing")), guard, table, objective, baseline, root, version,
+    issue: readJson(issuePath), sizing: readJson(F.arg("sizing")), guard, table, baseline, root, version,
     fallback: fit?.fallback ?? null, install,
   });
   const pending = F.arg("pending") ?? join(dirname(guardPath), "ticket-features.pending.tsv");
@@ -1344,7 +1290,7 @@ function main() {
     const had = statSync(pending, { throwIfNoEntry: false })?.size > 0 ? readFileSync(pending, "utf8").split("\n", 1)[0].split("\t") : null;
     if (had !== null) {
       const missing = FEATURE_COLUMNS.filter((c) => !had.includes(c) && !OPTIONAL_COLUMNS.has(c));
-      const unknown = had.filter((c) => !FEATURE_COLUMNS.includes(c));
+      const unknown = had.filter((c) => !FEATURE_COLUMNS.includes(c) && !RETIRED_COLUMNS.includes(c));
       if (missing.length || unknown.length) {
         const why = [missing.length ? `lacks ${missing.join(", ")}` : "", unknown.length ? `names ${unknown.map((c) => JSON.stringify(c)).join(", ")}` : ""];
         throw new Error(`its first line is no ticket-features header: it ${why.filter(Boolean).join(" and ")}`);

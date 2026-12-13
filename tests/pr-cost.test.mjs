@@ -43,8 +43,7 @@ const tier = (o) => ({
 });
 
 // A whole ruled PR: one Pull at `cell` dated `date` costing `usd` and working `workS` seconds, its verdict, its state.
-// A cell other than slow-high works faster than it unless the case says, so the minutes leg of the guard is idle
-// until a case sets it.
+// A cell other than slow-high works faster than it unless the case says; the guard reports work time and gates nothing on it.
 function addPr(w, { ticket, pr, cell, usd, fail = false, state = "MERGED", agent = `impl-${ticket}`, date = DAY, workS = cell === "slow-high" ? 60 : 30 }) {
   const level = cell.split("-")[1];
   w.features.push(pull({ ticket: String(ticket), agent, chosen_cell: cell, run_date: date }));
@@ -460,7 +459,7 @@ test("without --guard the report prints and exits 0, writing nothing", () => {
   assert.deepEqual(json.tripped, [{ cell: "task-high", on: ["floor", "usd"] }]);
 });
 
-test("the retire condition holds once every starting Cell but the Baseline Cell is excluded under cost, and only then", () => {
+test("the retire condition holds once every starting Cell but the Baseline Cell is tripped, and only then", () => {
   const w = world();
   addCell(w, "slow-high", MIN_N, 0, 10);
   addCell(w, "task-high", MIN_N, 0, 11);
@@ -470,11 +469,10 @@ test("the retire condition holds once every starting Cell but the Baseline Cell 
   const both = computeReport(parsed(w));
   assert.deepEqual([both.tripped, both.retire], [[{ cell: "smol-high", on: ["floor"] }, { cell: "task-high", on: ["usd"] }], true]);
   assert.equal(guardFile(both, "t").retire, true);
-  // A row of either objective's set that already adopted a non-default cell keeps the router.
-  const sets = (cost, speed = cost) => ({ rows: { cost, speed } });
-  assert.equal(computeReport({ ...parsed(w), routerTable: sets({ "*": "slow-high", light: "task-high" }) }).retire, false);
-  assert.equal(computeReport({ ...parsed(w), routerTable: sets({ "*": "slow-high" }, { "*": "slow-high", light: "task-high" }) }).retire, false, "a speed row alone adopting a cell keeps it too");
-  assert.equal(computeReport({ ...parsed(w), routerTable: sets({ "*": "slow-high" }) }).retire, true, "every row of both sets at the default is no adoption");
+  // A row of the table that already adopted a non-default cell keeps the router.
+  assert.equal(computeReport({ ...parsed(w), routerTable: { rows: { "*": "slow-high", light: "task-high" } } }).retire, false);
+  assert.equal(computeReport({ ...parsed(w), routerTable: { rows: { "*": "slow-high" } } }).retire, true, "every row at the default is no adoption");
+  assert.equal(computeReport({ ...parsed(w), routerTable: { rows: { "*": null } } }).retire, true, "a starting table's rows name no Cell yet");
 });
 
 // `n` counted Pulls in one stretch, merged, one claim apiece, the first `failed` of them a false claim, each spending `usd`
@@ -1143,23 +1141,29 @@ test("tripReasons() judges a cell whose merged PRs fall in other stretches than 
 // ---------------------------------------------------------------------------
 // The Baseline Cell, and why a cell tripped.
 
-test("a cell faster than the baseline and dearer per merged PR, within the floor, trips on usd alone; one cheaper and slower, on minutes alone", () => {
+test("a cell faster than the baseline and dearer per merged PR, within the floor, trips on usd alone; one cheaper and slower trips on nothing, its work time being reported only", () => {
   const w = world();
   addCell(w, "slow-high", MIN_N, 4, 10, DAY, 60);
   addCell(w, "task-high", MIN_N, 4, 12, DAY, 30);    // dearer, faster, the same fail rate
   addCell(w, "smol-high", MIN_N, 4, 3, DAY, 90);     // cheaper, slower, the same fail rate
   const report = computeReport(parsed(w));
-  assert.deepEqual(report.tripped, [{ cell: "smol-high", on: ["minutes"] }, { cell: "task-high", on: ["usd"] }]);
-  assert.equal(report.verdict, "tripped", "a trip on any reason is a trip");
-  assert.deepEqual([report.baseline.mean_minutes, report.cells.find((c) => c.cell === "smol-high").mean_minutes], [1, 1.5]);
+  assert.deepEqual(report.tripped, [{ cell: "task-high", on: ["usd"] }]);
+  assert.equal(report.verdict, "tripped");
+  assert.deepEqual([report.baseline.mean_minutes, report.cells.find((c) => c.cell === "smol-high").mean_minutes], [1, 1.5], "the minutes are still on record");
   const r = runCli(w);
   assert.equal(r.status, 3, r.stderr);
   assert.deepEqual(r.guard.tripped, report.tripped);
-  // The tick names each tripped Cell with its reasons, and a minutes trip's work time beside the baseline's.
+  // The tick names each tripped Cell with its reasons.
   assert.deepEqual(routerRows({ router: readCostGuard(r.guardPath) }).map((x) => x.detail), [
-    `cost guard: smol-high (minutes) $3.00 vs $10.00, fail 20% vs 20%, n=20/20, 1.5 min vs 1.0 min work time per merged PR; task-high (usd) $12.00 vs $10.00, fail 20% vs 20%, n=20/20; guard computed ${r.guard.computed_at}`,
+    `cost guard: task-high (usd) $12.00 vs $10.00, fail 20% vs 20%, n=20/20; guard computed ${r.guard.computed_at}`,
   ]);
-  assert.match(r.stdout, /^# verdict: tripped \(baseline slow-high n=20\/20; tripped smol-high \(minutes\); task-high \(usd\)\)/m);
+  assert.match(r.stdout, /^# verdict: tripped \(baseline slow-high n=20\/20; tripped task-high \(usd\)\)/m);
+  // With the dearer Cell out of the world, the slower one alone leaves the guard with nothing to hold back.
+  const slower = world();
+  addCell(slower, "slow-high", MIN_N, 4, 10, DAY, 60);
+  addCell(slower, "smol-high", MIN_N, 4, 3, DAY, 90);
+  const quiet = computeReport(parsed(slower));
+  assert.deepEqual([quiet.tripped, quiet.verdict], [[], "ok"]);
 });
 
 test("a cell under the floor has floor among its reasons, whatever else it trips on", () => {
@@ -1167,10 +1171,10 @@ test("a cell under the floor has floor among its reasons, whatever else it trips
   addCell(w, "slow-high", MIN_N, 4, 10, DAY, 60);
   addCell(w, "task-high", MIN_N, 8, 12, DAY, 90);    // +20 points, dearer and slower
   addCell(w, "smol-high", MIN_N, 8, 3, DAY, 30);     // +20 points, cheaper and faster
-  assert.deepEqual(computeReport(parsed(w)).tripped, [{ cell: "smol-high", on: ["floor"] }, { cell: "task-high", on: ["floor", "usd", "minutes"] }]);
+  assert.deepEqual(computeReport(parsed(w)).tripped, [{ cell: "smol-high", on: ["floor"] }, { cell: "task-high", on: ["floor", "usd"] }]);
 });
 
-test("a cell with no minutes figure never trips on minutes: its untimed Pulls are counted in none", () => {
+test("a cell with no minutes figure is judged as any other: its untimed Pulls are counted in none, and its work time trips nothing", () => {
   const w = world();
   addCell(w, "slow-high", MIN_N, 4, 10, DAY, 60);
   addCell(w, "task-high", MIN_N, 4, 5, DAY, "");     // every Pull untimed: no work time on record
@@ -1178,9 +1182,9 @@ test("a cell with no minutes figure never trips on minutes: its untimed Pulls ar
   assert.deepEqual([none.tripped, none.unmatched], [[], []]);
   const entry = none.cells.find((c) => c.cell === "task-high");
   assert.deepEqual([entry.n_merged, entry.untimed, entry.mean_minutes], [0, MIN_N, null]);
-  // Timed Pulls beside untimed ones are judged on the timed.
+  // Timed Pulls beside untimed ones are judged on the timed: slower and cheaper than the baseline trips nothing.
   addCell(w, "task-high", MIN_N, 4, 5, DAY, 90);
-  assert.deepEqual(computeReport(parsed(w)).tripped, [{ cell: "task-high", on: ["minutes"] }]);
+  assert.deepEqual(computeReport(parsed(w)).tripped, []);
 });
 
 test("each cell's entry records its shared merged PRs on both sides, a cell under MIN_N of its own included, and the guard file carries them", () => {
@@ -1222,13 +1226,13 @@ test("a Baseline Cell other than slow-high is the guard's baseline, and every ce
   const report = computeReport({ ...parsed(w), baselineCell: "task-medium" });
   assert.deepEqual([report.baseline.cell, report.baseline.n, report.tripped], ["task-medium", MIN_N, [{ cell: "slow-high", on: ["usd"] }, { cell: "slow-medium", on: ["usd"] }]]);
   assert.equal(report.cells.find((c) => c.cell === "task-medium").usd_diff_ci95, null, "the baseline has no interval against itself");
-  // The starting set is the Baseline Cell's: retire needs slow-medium and smol-medium out under cost.
+  // The starting set is the Baseline Cell's: retire needs slow-medium and smol-medium tripped.
   assert.equal(report.retire, false, "smol-medium, a starting Cell, has not tripped");
   addCell(w, "smol-medium", MIN_N, 4, 11, DAY, 30);
   const all = computeReport({ ...parsed(w), baselineCell: "task-medium" });
   assert.equal(all.retire, true);
-  assert.equal(computeReport({ ...parsed(w), baselineCell: "task-medium", routerTable: { rows: { cost: { "*": "smol-medium" }, speed: { "*": "task-medium" } } } }).retire, false, "a row adopting another Cell than the Baseline Cell keeps the router");
-  assert.equal(computeReport({ ...parsed(w), baselineCell: "task-medium", routerTable: { rows: { cost: { "*": "task-medium" }, speed: { "*": "task-medium" } } } }).retire, true);
+  assert.equal(computeReport({ ...parsed(w), baselineCell: "task-medium", routerTable: { rows: { "*": "smol-medium" } } }).retire, false, "a row adopting another Cell than the Baseline Cell keeps the router");
+  assert.equal(computeReport({ ...parsed(w), baselineCell: "task-medium", routerTable: { rows: { "*": "task-medium" } } }).retire, true);
   const r = runCli(w, ["--guard", "--baseline-cell", "task-medium"]);
   assert.equal(r.status, 3, r.stderr);
   assert.deepEqual([r.guard.baseline.cell, r.guard.retire], ["task-medium", true]);
