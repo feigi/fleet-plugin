@@ -207,6 +207,8 @@ function fixture({ spec = false, layout = null } = {}) {
   writeExecStub(join(bin, "omp"), OMP_STUB);
   // What `omp config get task.maxRecursionDepth --json` answers: 2, the least the fleet runs at.
   writeFileSync(join(stubs, "omp.maxRecursionDepth.json"), JSON.stringify({ key: "task.maxRecursionDepth", value: 2 }));
+  // The operator's `task` role, which a run with no Baseline Cell named or saved takes its level from.
+  writeFileSync(join(stubs, "omp.modelRoles.json"), JSON.stringify({ value: { task: "anthropic/claude-sonnet-5-5:high" } }));
   writeFileSync(join(stubs, "gh.json"), "[]");
   writeFileSync(join(stubs, "gh.login"), `${RUN_LOGIN}\n`);
   writeFileSync(join(stubs, "stranded.json"), JSON.stringify({ out: JSON.stringify({ prior: "dead", claims: [], carried: [] }) }));
@@ -1610,29 +1612,111 @@ test("the Baseline Cell: --baseline-cell is saved, recorded in the receipt and p
   assert.equal(later.out.some((l) => l.startsWith("notice: ")), false, "no notice when nothing is amiss");
 });
 
-test("the Baseline Cell: with none saved and none named it is slow-high, and --baseline-cell slow-high goes back to the default", () => {
-  const f = fixture();
-  const r = f.run();
-  assert.equal(r.status, 0, r.stdout + r.err);
-  assert.equal(f.receipt().baselineCell, "slow-high");
-  assert.equal(savedCell(f), null, "the default is not saved");
-  assert.ok(r.out.includes("baseline cell slow-high (from the default)"), r.stdout);
-  assert.equal(nextRun(f, ["--baseline-cell", "task-medium"]).status, 0);
-  const back = nextRun(f, ["--baseline-cell", "slow-high"]);
-  assert.equal(back.status, 0, back.stdout + back.err);
-  assert.equal(f.receipt().baselineCell, "slow-high");
-  assert.equal(savedCell(f), "slow-high", "the saved value is the default again");
-  assert.equal(nextRun(f).status, 0);
-  assert.equal(f.receipt().baselineCell, "slow-high", "and a later run reads it");
-  assert.deepEqual(f.asides().sort(), ["phase0.2026-03-04T050608Z.json", "phase0.2026-03-04T050609Z.json", "phase0.2026-03-04T050610Z.json"]);
+// What `omp config get modelRoles --json` answers: the `task` role as given, and no other role.
+const taskRole = (f, task) => f.control("omp.modelRoles", { value: task === undefined ? {} : { task } });
+const noticesOf = (r) => r.out.filter((l) => l.startsWith("notice: "));
+
+test("the Baseline Cell: with none saved and none named it is task at the level the task role carries, and is not saved", () => {
+  for (const [role, cell] of [["anthropic/claude-sonnet-5-5:high", "task-high"], ["anthropic/claude-sonnet-5-5:medium", "task-medium"], ["anthropic/claude-sonnet-5-5:max", "task-max"]]) {
+    const f = fixture();
+    taskRole(f, role);
+    const r = f.run();
+    assert.equal(r.status, 0, r.stdout + r.err);
+    assert.equal(f.receipt().baselineCell, cell, role);
+    assert.equal(savedCell(f), null, "the derived Cell is not saved");
+    assert.ok(r.out.includes(`baseline cell ${cell} (from the task role)`), r.stdout);
+    assert.deepEqual(noticesOf(r), [], "a role that forms a Cell says nothing");
+  }
 });
 
-test("the Baseline Cell: an invalid argument is a notice, is not saved, and the run goes on to the saved value, else the default", () => {
+test("the Baseline Cell: the task role is always the one read, and an alias value's own level wins over its target's", () => {
+  const f = fixture();
+  f.control("omp.modelRoles", { value: { default: "anthropic/claude-opus-5-5:xhigh", slow: "anthropic/claude-opus-5-5:low", task: "@slow:medium" } });
+  assert.equal(f.run().status, 0);
+  assert.equal(f.receipt().baselineCell, "task-medium", "the referring alias's level, not slow's or default's");
+  f.control("omp.modelRoles", { value: { slow: "anthropic/claude-opus-5-5:low", task: "@slow" } });
+  assert.equal(nextRun(f).status, 0);
+  assert.equal(f.receipt().baselineCell, "task-low", "an alias with no level of its own carries its target's");
+});
+
+test("the Baseline Cell: a task role whose level cannot form a Cell gives task-high and a notice saying why", () => {
+  const cases = [
+    ["auto", "anthropic/claude-sonnet-5-5:auto", /^notice: the task role gives no Baseline Cell \(modelRoles\.task "anthropic\/claude-sonnet-5-5:auto" carries the level "auto", which has no task-auto implementer definition\): this run uses task-high$/],
+    ["no suffix", "anthropic/claude-sonnet-5-5", /^notice: the task role gives no Baseline Cell \(modelRoles\.task "anthropic\/claude-sonnet-5-5" carries no level\): this run uses task-high$/],
+    ["minimal", "anthropic/claude-sonnet-5-5:minimal", /^notice: the task role gives no Baseline Cell \(modelRoles\.task "anthropic\/claude-sonnet-5-5:minimal" carries the level "minimal", which has no task-minimal implementer definition\): this run uses task-high$/],
+    ["a level that is none", "ollama/llama3:8b", /carries the level "8b", which has no task-8b implementer definition\): this run uses task-high$/],
+  ];
+  for (const [name, role, notice] of cases) {
+    const f = fixture();
+    taskRole(f, role);
+    const r = f.run();
+    assert.equal(r.status, 0, `${name}: ${r.stdout}${r.err}`);
+    assert.equal(f.receipt().baselineCell, "task-high", name);
+    assert.ok(r.out.includes("baseline cell task-high (from the task role)"), r.stdout);
+    assert.ok(noticesOf(r).some((l) => notice.test(l)), `${name}: ${r.stdout}`);
+  }
+  const absent = fixture();
+  taskRole(absent, undefined);
+  const a = absent.run();
+  assert.equal(absent.receipt().baselineCell, "task-high");
+  assert.ok(a.out.includes("notice: the task role gives no Baseline Cell (modelRoles.task is unset or names no model): this run uses task-high"), a.stdout);
+  const unreadable = fixture();
+  rmSync(join(unreadable.stubs, "omp.modelRoles.json"));
+  const u = unreadable.run();
+  assert.equal(u.status, 0, u.stdout + u.err);
+  assert.equal(unreadable.receipt().baselineCell, "task-high");
+  assert.ok(noticesOf(u).some((l) => /^notice: the task role gives no Baseline Cell \(modelRoles cannot be read: .*omp stub: no .*omp\.modelRoles\.json.*\): this run uses task-high$/.test(l)), u.stdout);
+});
+
+test("the Baseline Cell: a modelRoles that is no record of role to model gives task-high and a notice saying so", () => {
+  for (const [name, value] of [["an array", [{ task: "anthropic/claude-sonnet-5-5:medium" }]], ["a string", "anthropic/claude-sonnet-5-5:medium"], ["null", null]]) {
+    const f = fixture();
+    f.control("omp.modelRoles", { value });
+    const r = f.run();
+    assert.equal(r.status, 0, `${name}: ${r.stdout}${r.err}`);
+    assert.equal(f.receipt().baselineCell, "task-high", name);
+    assert.ok(noticesOf(r).includes("notice: the task role gives no Baseline Cell (modelRoles is not a record of role to model): this run uses task-high"), `${name}: ${r.stdout}`);
+  }
+});
+
+test("the Baseline Cell: a task role that does not form a Cell on an install that does not run task-high records the nearest runnable level and prints both notices", () => {
+  const f = fixture();
+  installRunning(f, "task", ["low", "medium"]);
+  taskRole(f, "anthropic/claude-sonnet-5-5:auto");
+  const r = f.run();
+  assert.equal(r.status, 0, r.stdout + r.err);
+  assert.equal(f.receipt().baselineCell, "task-medium");
+  assert.ok(r.out.includes("baseline cell task-medium (from the substitute for task-high, from the task role)"), r.stdout);
+  const notices = noticesOf(r);
+  assert.ok(notices.some((l) => l.startsWith("notice: the task role gives no Baseline Cell (")), r.stdout);
+  assert.ok(notices.includes("notice: the install does not run task-high: this run's Baseline Cell is task-medium, the nearest level it runs"), "a derived Cell was never configured, so the notice does not say it stays so");
+  assert.equal(savedCell(f), null);
+});
+
+test("the Baseline Cell: an argument or a saved value wins over the task role, which is then not read at all", () => {
+  const f = fixture();
+  taskRole(f, "anthropic/claude-sonnet-5-5:auto");
+  const named = f.run(["--session", f.session, "--baseline-cell", "slow-high"]);
+  assert.equal(f.receipt().baselineCell, "slow-high");
+  assert.deepEqual(noticesOf(named), [], named.stdout);
+  const saved = nextRun(f);
+  assert.equal(f.receipt().baselineCell, "slow-high");
+  assert.ok(saved.out.includes("baseline cell slow-high (from the saved value)"), saved.stdout);
+  assert.deepEqual(noticesOf(saved), []);
+  // Deleting the saved file is the way back to the role's.
+  rmSync(SAVED(f));
+  const back = nextRun(f);
+  assert.equal(f.receipt().baselineCell, "task-high");
+  assert.ok(back.out.includes("baseline cell task-high (from the task role)"), back.stdout);
+});
+
+test("the Baseline Cell: an invalid argument is a notice, is not saved, and the run goes on to the saved value, else the task role's Cell", () => {
   for (const bad of ["task-hgih", "huge-high", "slow", "TASK-HIGH"]) {
     const f = fixture();
+    taskRole(f, "anthropic/claude-sonnet-5-5:medium");
     const r = f.run(["--session", f.session, "--baseline-cell", bad]);
     assert.equal(r.status, 0, `${JSON.stringify(bad)}: ${r.stdout}${r.err}`);
-    assert.equal(f.receipt().baselineCell, "slow-high", JSON.stringify(bad));
+    assert.equal(f.receipt().baselineCell, "task-medium", JSON.stringify(bad));
     assert.equal(savedCell(f), null, `${JSON.stringify(bad)} is not saved`);
     assert.ok(r.out.includes(`notice: --baseline-cell ${JSON.stringify(bad)} is not a Cell with an implementer definition: ignored, and not saved`), r.stdout);
   }
@@ -1650,22 +1734,23 @@ test("the Baseline Cell: a Cell with no implementer definition is no Baseline Ce
   // slow-minimal is a Cell (CELL) that no definition is shipped for.
   const r = f.run(["--session", f.session, "--baseline-cell", "slow-minimal"]);
   assert.equal(r.status, 0, r.stdout + r.err);
-  assert.equal(f.receipt().baselineCell, "slow-high");
+  assert.equal(f.receipt().baselineCell, "task-high");
   assert.equal(savedCell(f), null);
   assert.ok(r.out.some((l) => l.startsWith("notice: --baseline-cell \"slow-minimal\"")), r.stdout);
 });
 
-test("the Baseline Cell: an invalid saved value is a notice, the run uses slow-high and the file is left as it is", () => {
+test("the Baseline Cell: an invalid saved value is a notice, the run uses the task role's Cell and the file is left as it is", () => {
   for (const text of ["{ not json", JSON.stringify({ cell: "nope-high" }), JSON.stringify({ cell: 7 }), JSON.stringify({ cell: "slow-minimal" }), "[]"]) {
     const f = fixture();
+    taskRole(f, "anthropic/claude-sonnet-5-5:medium");
     mkdirSync(join(f.repo, ".fleet"), { recursive: true });
     writeFileSync(SAVED(f), text);
     const r = f.run();
     assert.equal(r.status, 0, `${text}: ${r.stdout}${r.err}`);
-    assert.equal(f.receipt().baselineCell, "slow-high", text);
+    assert.equal(f.receipt().baselineCell, "task-medium", text);
     assert.equal(readFileSync(SAVED(f), "utf8"), text, `${text}: the file is left as it is`);
-    assert.ok(r.out.some((l) => /^notice: the saved Baseline Cell is invalid \(.*\): this run uses slow-high, and the file is left as it is$/.test(l)), `${text}: ${r.stdout}`);
-    assert.ok(r.out.includes("baseline cell slow-high (from the default)"), r.stdout);
+    assert.ok(r.out.some((l) => /^notice: the saved Baseline Cell is invalid \(.*\): this run uses task-medium, from the task role, and the file is left as it is$/.test(l)), `${text}: ${r.stdout}`);
+    assert.ok(r.out.includes("baseline cell task-medium (from the task role)"), r.stdout);
   }
 });
 
@@ -1702,12 +1787,12 @@ test("the Baseline Cell: a role that runs no level the install can run keeps the
 test("the Baseline Cell: a run whose Baseline Cell differs from the last cost guard's says it is a switch; the same Cell says nothing", () => {
   const f = fixture();
   mkdirSync(join(f.repo, ".fleet"), { recursive: true });
-  writeFileSync(join(f.repo, ".fleet", "cost-guard.json"), JSON.stringify({ baseline: { cell: "slow-high" } }));
+  writeFileSync(join(f.repo, ".fleet", "cost-guard.json"), JSON.stringify({ baseline: { cell: "task-high" } }));
   const same = f.run();
   assert.equal(same.out.some((l) => l.includes("cost guard recorded")), false);
   const switched = nextRun(f, ["--baseline-cell", "task-medium"]);
   assert.equal(switched.status, 0, switched.stdout + switched.err);
-  const notice = switched.out.find((l) => l.startsWith("notice: the last cost guard recorded slow-high as its baseline"));
+  const notice = switched.out.find((l) => l.startsWith("notice: the last cost guard recorded task-high as its baseline"));
   assert.ok(notice?.includes("this run's task-medium is a switch"), switched.stdout);
 });
 
@@ -1739,8 +1824,11 @@ test("the Baseline Cell: implementer definitions that cannot be listed are named
   const unlisted = r.out.findIndex((l) => l.startsWith("notice: the implementer definitions cannot be listed (") && l.includes("cannot be listed (ENOENT)"));
   const refused = r.out.findIndex((l) => l.startsWith("notice: --baseline-cell \"task-medium\" is not a Cell with an implementer definition"));
   assert.ok(unlisted !== -1 && refused !== -1 && unlisted < refused, r.stdout);
-  assert.equal(f.receipt().baselineCell, "slow-high");
+  assert.equal(f.receipt().baselineCell, "task-high");
   assert.equal(savedCell(f), null);
+  const role = r.out.filter((l) => l.startsWith("notice: the task role gives no Baseline Cell"));
+  assert.equal(role.length, 1, r.stdout);
+  assert.ok(role[0].includes("cannot be listed") && !role[0].includes("carries"), "the role's level is not blamed for a directory that cannot be listed");
 });
 
 test("the Baseline Cell: a resume keeps the receipt's, takes a receipt that records none as slow-high, and an argument that replaces the saved value is saved with a notice and exit 0", () => {
@@ -1763,6 +1851,16 @@ test("the Baseline Cell: a resume keeps the receipt's, takes a receipt that reco
   assert.equal(savedCell(f), "smol-low", "the argument is saved");
   assert.ok(r.out.some((l) => l.startsWith("notice: --baseline-cell smol-low is saved and applies from the next run: this run keeps task-medium")), r.stdout);
   assert.equal(f.run(["--session", f.session, "--baseline-cell", "smol-low"]).out.some((l) => l.includes("applies from the next run")), false, "an argument the saved value already is says nothing");
+  // The role's level changing after the receipt was written changes nothing for the run.
+  const moved = fixture();
+  moved.setRecord(RUN_AT);
+  moved.setReceipt(stale(moved, { baselineCell: "task-high" }));
+  taskRole(moved, "anthropic/claude-sonnet-5-5:low");
+  const m = moved.run();
+  assert.equal(m.status, 0, m.stdout + m.err);
+  assert.equal(moved.receipt().baselineCell, "task-high");
+  assert.ok(m.out.includes("baseline cell task-high (from this run's receipt)"), m.stdout);
+  assert.deepEqual(noticesOf(m), []);
   // An invalid argument on a resume is a notice and nothing more.
   const bad = resumed("task-medium", ["--baseline-cell", "nope-high"]);
   assert.equal(bad.r.status, 0);

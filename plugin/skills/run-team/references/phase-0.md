@@ -23,15 +23,23 @@ records no objective in its receipt, and a resumed receipt that records one,
 whatever the value, is read without comment.
 
 `--baseline-cell <cell>` names the repository's Baseline Cell, the Cell the router
-starts from, the cost guard compares every Cell with and the quality floor reads,
-`slow-high` until a repository names its own. Phase 0 records the one it works out
+starts from, the cost guard compares every Cell with and the quality floor reads.
+Until a repository names its own it is `task` at the level the operator's omp `task`
+role carries (`task-<level>`, the level suffix of `modelRoles.task`, never the
+`default` role). Phase 0 records the one it works out
 in its receipt as `baselineCell` and prints it with where it came from. A valid
 argument (a Cell with an implementer definition) is saved in
 `.fleet/baseline-cell.json` and binds every later run until a run names another;
-`--baseline-cell slow-high` goes back to the default. Phase 0 never refuses a Baseline
+there is no reset flag, and deleting `.fleet/baseline-cell.json` is the way back to
+the role-derived Cell. The role is read only when neither the argument nor the saved
+value gives a Cell, and never on a resume. A role whose level cannot form a Cell
+(`auto`, no level, a level with no `task-<level>` implementer definition, no `task` role,
+an `omp` that cannot be read) gives `task-high` and a notice saying why. Phase 0 never
+refuses a Baseline
 Cell argument or saved value and never asks: an invalid argument is a notice, is not
 saved, and the run goes on to the saved value; an invalid saved value is a notice and
-the run uses `slow-high`; a Cell the install cannot run is replaced for the run by the
+the run uses the role-derived Cell; a Cell the install cannot run, a role-derived one
+included, is replaced for the run by the
 nearest level of its role it does run, a notice naming both Cells; implementer
 definitions that cannot be listed are a notice naming that as the cause. It also
 notices when the run's Baseline Cell differs from the one the last cost guard recorded:

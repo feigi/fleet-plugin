@@ -173,23 +173,29 @@
 // cost guard compares every other Cell with and the quality floor reads, worked
 // out once, when the receipt is written: `--baseline-cell` when it is valid
 // (a Cell with an implementer definition), else the value saved in
-// `.fleet/baseline-cell.json`, else `slow-high`. A valid argument is saved and
-// binds every later run until a run names another; `--baseline-cell slow-high`
-// goes back to the default. Phase 0 never refuses a Baseline Cell argument or
+// `.fleet/baseline-cell.json`, else `task-<level>`, <level> the level suffix of
+// the operator's omp `modelRoles.task` (task-role-baseline.mjs's taskRoleBaseline;
+// always the `task` role, never `default`), read only when neither of the first
+// two gives a Cell. A role whose level cannot form a Cell — `auto`, no suffix,
+// no `task-<level>` implementer definition, an absent role, an `omp` that
+// cannot be read — gives `task-high` and a notice saying why. A valid argument
+// is saved and binds every later run until a run names another; there is no
+// reset flag, and deleting `.fleet/baseline-cell.json` is the way back to the
+// role-derived Cell. Phase 0 never refuses a Baseline Cell argument or
 // saved value and never asks about it: an invalid argument is a notice, is not
 // saved, and the run goes on to the saved value; an invalid saved value is a
-// notice, the run uses `slow-high` and the file is left as it is; implementer
-// definitions that cannot be listed are a notice naming that as the cause. A
-// Baseline Cell the install cannot run is replaced for the run by the nearest
-// level of its role the install runs and has a definition for
-// (ticket-router.mjs's defaultCellOf), a notice naming both Cells, the saved
-// value unchanged. Every phase 0 prints the Baseline Cell it runs and where it
+// notice, the run uses the role-derived Cell and the file is left as it is;
+// implementer definitions that cannot be listed are a notice naming that as the
+// cause. A Baseline Cell the install cannot run, a derived one included, is
+// replaced for the run by the nearest level of its role the install runs and
+// has a definition for (ticket-router.mjs's defaultCellOf), a notice naming
+// both Cells, a saved value unchanged. Every phase 0 prints the Baseline Cell it runs and where it
 // came from, and a notice when it differs from the one the last cost guard
 // recorded: a switch, after which the guard and the Fit compare a Cell with the
 // Baseline Cell only over the stretches both were drawn in; a last cost guard
 // that is there but cannot be read is a notice that whether it is a switch is
 // not known. A resumed receipt keeps its `baselineCell` — `slow-high` when it
-// records none — for the
+// records none, even after the `task` role's level changes — for the
 // rest of the run, since the guard and the Fit its `metrics` step computed
 // stand; a valid argument is still saved, and a notice says it applies from the
 // next run. A resumed receipt recording a value that is no Cell exits 3 naming it.
@@ -266,6 +272,7 @@ import { CELL, DEFAULT_BASELINE_CELL, RECEIPT, RECEIPT_HELD, archiveStamp, recei
 import { ancestry, controllerOf, processSource, ProcUnreadable } from "./proc.mjs";
 import { IN_FLIGHT_DEFAULT, MERGE_DEFAULT, OBJECTIVE_RETIRED_NOTICE } from "./phase0-receipt.mjs";
 import { definedCells, isBaselineCell, readSavedBaseline, resolveBaselineCell, saveBaseline } from "./baseline-cell.mjs";
+import { taskRoleBaseline } from "./task-role-baseline.mjs";
 import { defaultCellOf, readInstall } from "./ticket-router.mjs";
 import { readRecipe } from "./recipe-read.mjs";
 import { RECURSION_DEPTH_KEY, readOmpConfigValue, readSetting, recursionDepthVerdict } from "./tier-roles.mjs";
@@ -833,7 +840,7 @@ function guardBaseline(fleetDir) {
 /**
  * The run's Baseline Cell, worked out once: `{ cell, source, notices }`. A new run resolves it
  * (baseline-cell.mjs's resolveBaselineCell) off `named`, `--baseline-cell`'s value or null, the value saved in
- * `fleetDir` and what the install runs, and saves a valid argument. A resumed run keeps its receipt's
+ * `fleetDir`, the `task` role's level and what the install runs, and saves a valid argument. A resumed run keeps its receipt's
  * (`slow-high` when it records none), since the guard and the Fit its `metrics` step computed stand; a valid
  * argument is still saved, and a notice says it applies from the next run. Never refuses and never asks: what it
  * has to say is a notice, among them that the Cell differs from the one the last cost guard recorded, a switch.
@@ -862,7 +869,11 @@ function baselineCellOf({ resumed, previous, named, fleetDir }) {
   } else {
     // What the install runs is read live, as `route` reads it; a read that fails leaves the configured Cell.
     const { install } = readInstall();
-    const resolved = resolveBaselineCell({ arg: named, saved, defined, substitute: (cell) => (install === null ? cell : defaultCellOf(install, cell)) });
+    const resolved = resolveBaselineCell({
+      arg: named, saved, defined,
+      derive: () => taskRoleBaseline({ defined, listed: unlisted === null }),
+      substitute: (cell) => (install === null ? cell : defaultCellOf(install, cell)),
+    });
     result = { cell: resolved.cell, source: resolved.source, notices: resolved.notices };
     if (resolved.save !== null) {
       const failed = save(resolved.save);

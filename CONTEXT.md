@@ -756,10 +756,12 @@ exists)
 
 **Baseline Cell**:
 The Cell a repository names as the one the Router starts from, the cost guard
-compares every Cell with and the **Quality floor** reads, `slow-high` until it
+compares every Cell with and the **Quality floor** reads. Until the repository
 names its own (`/fleet-ctl:run-team --baseline-cell <cell>`, saved in
 `.fleet/baseline-cell.json` and binding every later run until a run names
-another). Phase 0 works it out once and records it in the receipt as
+another; deleting the file is the only way back) it is `task` at the level the
+operator's omp `task` role carries, `task-high` where that level cannot form a
+Cell. Phase 0 works it out once and records it in the receipt as
 `baselineCell`; its **Starting set** — its level on each of `slow`, `task` and
 `smol` — is what burn-in draws and counts and the Cells the Fit always judges;
 the Fit judges any other Cell beside them for as long as the records hold

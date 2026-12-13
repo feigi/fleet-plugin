@@ -121,6 +121,23 @@ export function resolveRole(role, modelRoles, depth = 0) {
   return stripLevel(raw);
 }
 
+// One role's `modelRoles` entry -> the level suffix it carries (`:high` ->
+// `high`), the suffix as written: omp's own `auto` is returned as `auto`, and
+// whether it is a level a Cell can name is the caller's to say. An `@other-role`
+// alias with no suffix of its own carries the level its target does; one with
+// an explicit suffix (`@slow:xhigh`) keeps it over the target's, by the alias
+// rule this file's header states: the referring alias's level wins. `null` when the
+// role is unset, empty or non-string, no entry on the chain carries a suffix,
+// or the chain is longer than 8 hops.
+export function resolveRoleLevel(role, modelRoles, depth = 0) {
+  if (depth > 8) return null;
+  const raw = modelRoles?.[role];
+  if (typeof raw !== "string" || raw === "") return null;
+  const own = /:([^:/]+)$/.exec(raw)?.[1] ?? null;
+  if (own !== null || !raw.startsWith("@")) return own;
+  return resolveRoleLevel(stripLevel(raw.slice(1)), modelRoles, depth + 1);
+}
+
 // A declared route (`@slow:xhigh`/…) -> the role/level it carries and the
 // model that role currently resolves to. `role`/`level` are `null` when the
 // value is not a route at all; `model` is `null` when the role is unset (or
@@ -147,6 +164,11 @@ export function modelsEqual(a, b) {
   return sa === sb || sa.endsWith("/" + sb) || sb.endsWith("/" + sa);
 }
 
+// The bound a caller gives readOmpConfigValue's `timeout` where a hung `omp`
+// must not hang it: a read that has not answered in this many milliseconds is
+// killed and throws as a failed read.
+export const OMP_READ_TIMEOUT_MS = 10_000;
+
 // `omp config get <key> --json` reads the MERGED effective value (built-in
 // defaults, global config, project settings, `--config` overlays, runtime
 // overrides — measured for the retired pool-preflight.mjs) —
@@ -170,7 +192,7 @@ export function readOmpModelCatalog({ timeout } = {}) {
 // A plain JSON object — not null, an array or a scalar. Every read here
 // dereferences the parsed value (`.value`, `.models`), so anything else is
 // refused where it is read, naming its source.
-function isJsonObject(v) {
+export function isJsonObject(v) {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
@@ -350,7 +372,7 @@ export function readSetting(readValue) {
 
 // A read failure's `why` on one line: it can be omp's raw stderr, which ends
 // in a newline and may span lines.
-const oneLine = (s) => s.replace(/\s+/g, " ").trim();
+export const oneLine = (s) => s.replace(/\s+/g, " ").trim();
 // A read value as a gate quotes it back.
 const shown = (v) => (v === undefined ? "no value" : JSON.stringify(v));
 

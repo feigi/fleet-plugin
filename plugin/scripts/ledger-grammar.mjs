@@ -1020,9 +1020,11 @@ export const CELL_DEF = new RegExp(`^fleet-implementer-${CELL.source.slice(1)}`)
 // to the same Cell.
 export const BARE_ROW_CELL = "slow-high";
 
-// The Baseline Cell a repository starts from until it names its own: the Cell
-// the router starts at, the cost guard compares every other Cell with and the
-// quality floor is read against.
+// The Baseline Cell a reader takes where no receipt or saved value gives one: the
+// Cell the router starts at, the cost guard compares every other Cell with and the
+// quality floor is read against. Phase 0 does not take it for a new run: it derives
+// the Cell from the operator's omp `task` role (task-role-baseline.mjs's taskRoleBaseline);
+// this is what a receipt that records none, and a reader with no receipt, read.
 export const DEFAULT_BASELINE_CELL = "slow-high";
 
 // The roles a starting set holds a Cell of, in the order its Cells are drawn
