@@ -1668,6 +1668,17 @@ test("the Baseline Cell: a task role whose level cannot form a Cell gives task-h
   assert.ok(noticesOf(u).some((l) => /^notice: the task role gives no Baseline Cell \(modelRoles cannot be read: .*omp stub: no .*omp\.modelRoles\.json.*\): this run uses task-high$/.test(l)), u.stdout);
 });
 
+test("the Baseline Cell: a modelRoles that is no record of role to model gives task-high and a notice saying so", () => {
+  for (const [name, value] of [["an array", [{ task: "anthropic/claude-sonnet-5-5:medium" }]], ["a string", "anthropic/claude-sonnet-5-5:medium"], ["null", null]]) {
+    const f = fixture();
+    f.control("omp.modelRoles", { value });
+    const r = f.run();
+    assert.equal(r.status, 0, `${name}: ${r.stdout}${r.err}`);
+    assert.equal(f.receipt().baselineCell, "task-high", name);
+    assert.ok(noticesOf(r).includes("notice: the task role gives no Baseline Cell (modelRoles is not a record of role to model): this run uses task-high"), `${name}: ${r.stdout}`);
+  }
+});
+
 test("the Baseline Cell: a task role that does not form a Cell on an install that does not run task-high records the nearest runnable level and prints both notices", () => {
   const f = fixture();
   installRunning(f, "task", ["low", "medium"]);

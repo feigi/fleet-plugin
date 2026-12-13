@@ -125,8 +125,8 @@ export function resolveRole(role, modelRoles, depth = 0) {
 // `high`), the suffix as written: omp's own `auto` is returned as `auto`, and
 // whether it is a level a Cell can name is the caller's to say. An `@other-role`
 // alias with no suffix of its own carries the level its target does; one with
-// an explicit suffix (`@slow:xhigh`) keeps it over the target's, as the alias
-// rule resolveRole follows has the referring alias's level win. `null` when the
+// an explicit suffix (`@slow:xhigh`) keeps it over the target's, by the alias
+// rule this file's header states: the referring alias's level wins. `null` when the
 // role is unset, empty or non-string, no entry on the chain carries a suffix,
 // or the chain is longer than 8 hops.
 export function resolveRoleLevel(role, modelRoles, depth = 0) {
@@ -164,6 +164,11 @@ export function modelsEqual(a, b) {
   return sa === sb || sa.endsWith("/" + sb) || sb.endsWith("/" + sa);
 }
 
+// The bound a caller gives readOmpConfigValue's `timeout` where a hung `omp`
+// must not hang it: a read that has not answered in this many milliseconds is
+// killed and throws as a failed read.
+export const OMP_READ_TIMEOUT_MS = 10_000;
+
 // `omp config get <key> --json` reads the MERGED effective value (built-in
 // defaults, global config, project settings, `--config` overlays, runtime
 // overrides — measured for the retired pool-preflight.mjs) —
@@ -187,7 +192,7 @@ export function readOmpModelCatalog({ timeout } = {}) {
 // A plain JSON object — not null, an array or a scalar. Every read here
 // dereferences the parsed value (`.value`, `.models`), so anything else is
 // refused where it is read, naming its source.
-function isJsonObject(v) {
+export function isJsonObject(v) {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 

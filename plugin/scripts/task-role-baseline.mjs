@@ -6,13 +6,10 @@
 // Zero deps: node builtins and sibling modules only.
 
 import { isBaselineCell } from "./baseline-cell.mjs";
-import { oneLine, readOmpConfigValue, readSetting, resolveRole, resolveRoleLevel } from "./tier-roles.mjs";
+import { isJsonObject, OMP_READ_TIMEOUT_MS, oneLine, readOmpConfigValue, readSetting, resolveRole, resolveRoleLevel } from "./tier-roles.mjs";
 
 /** The Cell a run takes when its `task` role's level cannot form one. */
 export const FALLBACK_BASELINE_CELL = "task-high";
-
-// How long the `omp config get modelRoles` read waits for an answer before it is worded unreadable.
-const OMP_READ_TIMEOUT_MS = 10_000;
 
 // `modelRoles` as omp answers it, read live: `{ ok: true, value }` or `{ ok: false, why }`.
 const readModelRoles = () => readSetting(() => readOmpConfigValue("modelRoles", { timeout: OMP_READ_TIMEOUT_MS }));
@@ -31,7 +28,7 @@ export function taskRoleBaseline({ defined, listed = true, read = readModelRoles
   const got = read();
   if (!got.ok) return fallback(`modelRoles cannot be read: ${oneLine(got.why)}`);
   const modelRoles = got.value;
-  if (modelRoles === null || typeof modelRoles !== "object" || Array.isArray(modelRoles)) return fallback("modelRoles is not a record of role to model");
+  if (!isJsonObject(modelRoles)) return fallback("modelRoles is not a record of role to model");
   if (resolveRole("task", modelRoles) === null) return fallback("modelRoles.task is unset or names no model");
   const level = resolveRoleLevel("task", modelRoles);
   if (level === null) return fallback(`modelRoles.task ${JSON.stringify(modelRoles.task)} carries no level`);
