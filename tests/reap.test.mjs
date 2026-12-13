@@ -3288,6 +3288,27 @@ test("in a submodule a detached main checkout is kept with the reason that is tr
   assert.deepEqual(json.kept.map((k) => k.reason), [`worktree ${f.gitDir} is the main checkout — cannot remove it`]);
 });
 
+test("in a submodule whose work tree moved away, a [gone] branch checked out in the main entry is kept as the main checkout, not as a missing linkage", (t) => {
+  const f = reapableSubmodule(t);
+  mergedGoneBranch(f.main, "feature/merged", "merged work");
+  git(f.main, "checkout", "-q", "feature/merged");
+  const other = join(f.root, "sm-wt");
+  git(f.main, "worktree", "add", "-q", "-b", "side", other, "main");
+  renameSync(f.main, `${f.main}.moved`);
+
+  const dry = runReap(other, []);
+  const applied = runReap(other, ["--apply"]);
+
+  for (const { code, json } of [dry, applied]) {
+    assert.equal(code, 0);
+    assert.deepEqual(json.reaped, []);
+    const k = json.kept.find((e) => e.branch === "feature/merged");
+    assert.ok(k, JSON.stringify(json));
+    assert.equal(k.reason, `worktree ${f.gitDir} is the main checkout — cannot remove it or delete the branch checked out in it`);
+  }
+  assert.equal(branchExists(other, "feature/merged"), true);
+});
+
 test("a detached worktree whose .git file is gone is kept, never removed as clean (#381, #128)", (t) => {
   // Delete a worktree's `.git` and `git -C` does not fail: it walks UP to the
   // enclosing repo and answers about THAT at rc 0, which the status call would

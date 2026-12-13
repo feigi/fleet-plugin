@@ -21,7 +21,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { submodule } from "./support/git-layouts.mjs";
+import { sparseSubmodule, submodule } from "./support/git-layouts.mjs";
 
 const LIB = fileURLToPath(new URL("../plugin/scripts/worktree.sh", import.meta.url));
 
@@ -953,4 +953,34 @@ printf 'tree=%s\\n' "$(wt_main_tree "$1")"`;
     const p = probe(ordinary.w, body, path);
     assert.equal(p.out, `main=${main}\ntree=${tree}\n`, `${what}: ${p.out}${p.err}`);
   }
+});
+
+// A submodule whose work tree has moved away: every `git -C <git dir>` dies with `fatal: cannot chdir to '<core.worktree>'`, so the git dir has to be told from its files. It is still the main entry, and it names no work tree.
+test("wt_is_main: a submodule's git dir is the main entry after its work tree moved away — in config or, after a sparse-checkout, in config.worktree — and wt_main_tree keeps it as listed", (t) => {
+  const ordinary = repo(t);
+  const body = `if wt_is_main "$1"; then echo "main=yes"; else echo "main=no"; fi
+printf 'tree=%s\\n' "$(wt_main_tree "$1")"`;
+  for (const [what, build] of [["core.worktree in config", submodule], ["core.worktree in config.worktree", sparseSubmodule]]) {
+    const sub = build(t);
+    renameSync(sub.main, `${sub.main}.moved`);
+    const p = probe(ordinary.w, body, sub.gitDir);
+    assert.equal(p.out, `main=yes\ntree=${sub.gitDir}\n`, `${what}: ${p.out}${p.err}`);
+  }
+});
+
+test("wt_is_main: a bare repository is no main entry whatever its work tree, and a git dir whose declared work tree is missing is one only when it holds a git dir git accepts", (t) => {
+  const ordinary = repo(t);
+  const sub = submodule(t);
+  renameSync(sub.main, `${sub.main}.moved`);
+  // A directory that holds HEAD and a config declaring core.worktree, yet is no git dir: HEAD is not a ref.
+  const forged = join(ordinary.root, "forged");
+  mkdirSync(forged);
+  writeFileSync(join(forged, "HEAD"), "a tracked file that happens to be named HEAD\n");
+  writeFileSync(join(forged, "config"), "[core]\n\tworktree = ../nowhere\n");
+  const bare = join(ordinary.root, "bare.git");
+  execFileSync("git", ["-c", "init.defaultBranch=main", "init", "-q", "--bare", bare], { env: ENV });
+  const body = `if wt_is_main "$1"; then echo yes; else echo no; fi`;
+  assert.equal(probe(ordinary.w, body, bare).out, "no\n");
+  assert.equal(probe(ordinary.w, body, forged).out, "no\n");
+  assert.equal(probe(ordinary.w, body, sub.gitDir).out, "yes\n");
 });

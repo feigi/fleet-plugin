@@ -630,30 +630,42 @@ EOF
 # 2.50.1).
 wt_occupied() { [ -e "$1" ] || [ -L "$1" ]; }
 
-# The work tree of a submodule's GIT DIR, printed, when `$1` is one: it holds
-# `HEAD` itself, has no `.git` inside it, is the git dir git finds from inside
-# it, and declares where its work tree is (`core.worktree`), so git answers
-# `--show-toplevel` from inside it. 1, printing nothing, for anything else. A
-# bare repository is its own git dir too but answers no `--show-toplevel`. A
-# directory that merely holds a file named `HEAD` — a linked worktree that lost
-# its `.git` — is not the git dir git finds from it: git walks up to the
-# enclosing repository and would answer `--show-toplevel` for THAT.
-wt_submodule_tree() {
+# Is `$1` a submodule's GIT DIR? It holds `HEAD` itself, has no `.git` inside
+# it, is a git dir git accepts, and DECLARES where its work tree is
+# (`core.worktree`, in `config` or — after `git sparse-checkout` — in
+# `config.worktree`). Asked without asking git for the work tree: where that
+# work tree has moved away, every `git -C "$1"` dies with `fatal: cannot chdir
+# to '<core.worktree>'`, so the declaration is read from the files with
+# `git config --file`, and git is asked to accept `$1` as a git dir with
+# `GIT_WORK_TREE` set, which keeps it from changing into `core.worktree`.
+# A bare repository declares none. A directory that merely holds a file named
+# `HEAD` — a linked worktree that lost its `.git` — is no git dir git accepts.
+wt_submodule_gitdir() {
   [ ! -e "$1/.git" ] && [ -f "$1/HEAD" ] || return 1
-  wt_st_gd=$(git -C "$1" rev-parse --absolute-git-dir 2>/dev/null) || return 1
-  # shellcheck disable=SC3013 # -ef as in wt_linkage
-  [ "$wt_st_gd" -ef "$1" ] || return 1
+  [ -n "$(git config --file "$1/config" --get core.worktree 2>/dev/null)" ] \
+    || [ -n "$(git config --file "$1/config.worktree" --get core.worktree 2>/dev/null)" ] \
+    || return 1
+  GIT_DIR="$1" GIT_WORK_TREE="$1" git rev-parse --git-dir >/dev/null 2>&1
+}
+
+# The work tree of a submodule's GIT DIR, printed, when `$1` is one
+# (`wt_submodule_gitdir`) and git can answer `--show-toplevel` from inside it.
+# 1, printing nothing, for anything else — including a submodule whose work
+# tree has moved away, where git answers nothing (`wt_is_main` still says it is
+# the main entry).
+wt_submodule_tree() {
+  wt_submodule_gitdir "$1" || return 1
   git -C "$1" rev-parse --show-toplevel 2>/dev/null
 }
 
 # Is `$1`, a path `git worktree list` printed, the MAIN checkout's entry? An
 # ordinary checkout is listed by its work tree, whose `.git` is a DIRECTORY
 # holding `HEAD`. A submodule is listed by its GIT DIR,
-# `<super>/.git/modules/<name>` (`wt_submodule_tree`). A bare repository is not
-# the main checkout of a work tree and stays what it was. A linked worktree has
-# a `.git` FILE and is neither.
+# `<super>/.git/modules/<name>` (`wt_submodule_gitdir`), even when its work tree
+# is gone. A bare repository is not the main checkout of a work tree and stays
+# what it was. A linked worktree has a `.git` FILE and is neither.
 wt_is_main() {
-  [ -f "$1/.git/HEAD" ] || wt_submodule_tree "$1" >/dev/null
+  [ -f "$1/.git/HEAD" ] || wt_submodule_gitdir "$1"
 }
 
 # The main checkout's WORK TREE, printed, given the path its listing entry

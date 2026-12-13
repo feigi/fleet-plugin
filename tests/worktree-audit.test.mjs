@@ -11,7 +11,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -145,6 +145,21 @@ test("in a submodule the main entry git lists by its git dir is audited as the m
   const main = entryFor(json, f.gitDir);
   assert.equal(main.readable, true, JSON.stringify(main));
   assert.doesNotMatch(stderr, /no \.git linkage/);
+});
+
+test("in a submodule whose work tree moved away the main entry is never called a broken linkage", (t) => {
+  const f = submodule(t);
+  // Outside the submodule's work tree, which is about to move.
+  const wt = join(f.root, "sm-wt");
+  git(f.main, "worktree", "add", "-q", "-b", "fix/9-x", wt, "main");
+  commit(wt, "work");
+  renameSync(f.main, `${f.main}.moved`);
+
+  const { code, json, stderr } = runAudit(wt);
+  assert.equal(code, 0);
+  assert.equal(entryFor(json, f.gitDir).readable, false);
+  assert.doesNotMatch(stderr, /no \.git linkage/);
+  assert.match(stderr, /UNREADABLE/);
 });
 
 // A stopped rebase or bisect DETACHES HEAD, so `git worktree list` gives the
