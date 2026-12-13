@@ -218,7 +218,7 @@ export function requireMainCheckout(cwd = process.cwd(), env = process.env) {
   if (!where.ok) return where;
   const top = git("git rev-parse --show-toplevel", ["rev-parse", "--is-inside-work-tree", "--show-toplevel"], cwd, env);
   const refuse = (not) => ({ ok: false, why: `run this from the main checkout ${where.root}${not === null ? "" : `, not ${not}`}` });
-  if (!top.ok) return refuse(null);
+  if (!top.ok) return { ok: false, why: `${refuse(null).why} (${top.why})` };
   const [inside, toplevel] = top.stdout.trim().split("\n");
   if (inside !== "true") return refuse(`${cwd} (inside a git directory)`);
   return realpathOr(toplevel) === realpathOr(where.root) ? where : refuse(toplevel);

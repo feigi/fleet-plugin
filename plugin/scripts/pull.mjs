@@ -1291,7 +1291,7 @@ function setup() {
   }
   // `cwd` is the main checkout's work tree — a submodule's own folder, not its git dir; the Pull's files stay in
   // `fleetDir`, the workspace, which parts from it for a submodule.
-  const main = requireMainCheckout(process.cwd());
+  const main = requireMainCheckout();
   if (!main.ok) throw new Usage(main.why);
   const cwd = main.root;
   const root = spawn(process.execPath, [join(SCRIPTS, "scratch-root.mjs")], { cwd });

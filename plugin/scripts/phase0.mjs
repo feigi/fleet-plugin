@@ -938,7 +938,7 @@ function main() {
   }
   // Every step runs in the main checkout's work tree — a submodule's own folder, not its git dir. The run's files
   // (`fleetDir`) stay in the workspace, which parts from the work tree for a submodule.
-  const main = requireMainCheckout(process.cwd());
+  const main = requireMainCheckout();
   if (!main.ok) die(main.why);
   const cwd = main.root;
   const root = node("scratch-root.mjs", [], { cwd });

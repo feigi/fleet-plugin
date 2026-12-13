@@ -16,7 +16,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, re
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tempDir } from "./support/temp-dir.mjs";
-import { submodule, submoduleWorktree } from "./support/git-layouts.mjs";
+import { submodule, submoduleWorktree, symlinkedGit } from "./support/git-layouts.mjs";
 import { writeExecStub } from "./support/exec-stub.mjs";
 import { ref, prUrl } from "./support/queue-gh.mjs";
 import { IN_FLIGHT_DEFAULT, STEP_NAMES } from "../plugin/scripts/phase0-receipt.mjs";
@@ -82,7 +82,7 @@ export function drive(name, args) {
 // What \`ledger.mjs rotate\` leaves behind that phase 0 reads: the controller
 // record, with the \`at\` the case chose.
 export function rotate() {
-  const fleet = process.env.PH0_FLEET ?? join(process.cwd(), ".fleet");
+  const fleet = process.env.PH0_FLEET;
   log("rotate", { args: ["rotate"], sawReceipt: existsSync(join(fleet, "phase0.json")) });
   const c = control("rotate");
   process.stderr.write(c.err ?? "");
@@ -411,6 +411,17 @@ test("a submodule: a linked worktree of it, a subdirectory of that and a git dir
   const inside = f.run(null, { cwd: join(f.repo, "docs") });
   assert.equal(inside.status, 0, inside.err + inside.stdout);
   assert.equal(f.calls("main-checkout")[0].cwd, f.repo, "from a subdirectory the steps still run at the work tree's top");
+});
+
+test("a checkout whose .git is a symlink to a git dir elsewhere passes the guard, and every step runs in the folder holding the link", (t) => {
+  const layout = symlinkedGit(t);
+  const f = fixture({ layout });
+  git(f.dir, "init", "-q", "--bare", "-b", "main", f.origin);
+  git(f.repo, "remote", "add", "origin", f.origin);
+  git(f.repo, "push", "-q", "-u", "origin", "main");
+  const r = f.run(null);
+  assert.equal(r.status, 0, r.err + r.stdout);
+  assert.equal(f.calls("main-checkout")[0].cwd, f.repo);
 });
 
 // The identity a committing catch-up needs: a CI runner has none.

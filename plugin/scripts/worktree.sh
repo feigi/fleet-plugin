@@ -653,7 +653,7 @@ wt_submodule_tree() {
 # the main checkout of a work tree and stays what it was. A linked worktree has
 # a `.git` FILE and is neither.
 wt_is_main() {
-  { [ -d "$1/.git" ] && [ -f "$1/.git/HEAD" ]; } || wt_submodule_tree "$1" >/dev/null
+  [ -f "$1/.git/HEAD" ] || wt_submodule_tree "$1" >/dev/null
 }
 
 # The main checkout's WORK TREE, printed, given the path its listing entry

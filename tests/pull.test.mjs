@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { tempDir } from "./support/temp-dir.mjs";
 import { seedLabelMap } from "./support/label-map-seed.mjs";
 import { writeExecStub } from "./support/exec-stub.mjs";
-import { submodule, submoduleWorktree } from "./support/git-layouts.mjs";
+import { submodule, submoduleWorktree, symlinkedGit } from "./support/git-layouts.mjs";
 import { renderBrief } from "./support/render-brief.mjs";
 import { issueMetrics } from "../plugin/scripts/ticket-router.mjs";
 import { briefPaths, briefText, outOfScope, strandedRuling } from "../plugin/scripts/ticket-text.mjs";
@@ -68,7 +68,7 @@ export function drive(name, args) {
   if (c.sleep) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, c.sleep);
   if (name === "dispatch-prompt" && !c.exit) {
     const member = args[args.indexOf("--member") + 1];
-    const briefs = join(process.env.PULL_FLEET ?? join(process.cwd(), ".fleet"), "briefs");
+    const briefs = join(process.env.PULL_FLEET, "briefs");
     mkdirSync(briefs, { recursive: true });
     const text = args.join("\\n") + "\\n";
     writeFileSync(join(briefs, member + ".md"), text);
@@ -2264,6 +2264,14 @@ test("in a submodule the Pull refuses from a linked worktree of it, a subdirecto
     assert.ok(r.err.includes(`run this from the main checkout ${f.repo}`), `${what}: ${r.err}`);
   }
   assert.deepEqual(f.order(), []);
+});
+
+test("in a checkout whose .git is a symlink to a git dir elsewhere the Pull passes its guard and runs in the folder holding the link", (t) => {
+  const layout = symlinkedGit(t);
+  const f = fixture({ layout });
+  const r = f.run(["next", "--head", "12"]);
+  assert.equal(r.status, 10, r.stdout + r.err);
+  assert.equal(f.calls("inflight")[0].cwd, f.repo);
 });
 
 test("an ambient GIT_DIR or GH_REPO naming another repository does not change what any step reads or runs", () => {
