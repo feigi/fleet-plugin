@@ -124,7 +124,16 @@
 //                 run, or any other failure — fails the step whatever the other
 //                 reads answered: deriving would not help. Otherwise any
 //                 exiting 1 is a cache with nothing valid in it: pending,
-//                 `NEED derive-recipe`.
+//                 `NEED derive-recipe`. All three exiting 0, it reads
+//                 `derive-testcmd.sh . onDemand` too, the advisory inventory:
+//                 `null` is a cache that predates it (or holds a malformed
+//                 one), pending, `NEED derive-recipe-ondemand <commit>`,
+//                 `<commit>` the one `origin/main` resolves to — unless
+//                 `.fleet/recipe-ondemand-attempt` already holds that commit,
+//                 the mark a failed migration derivation leaves, which is ok
+//                 with a note, as is a mark that cannot be read. Any other
+//                 answer is ok: a failed read of advice is a note, never a
+//                 refusal.
 //   fold-in       every Owned PR (owned-pr.mjs: open, not a draft, authored by
 //                 the login `gh api user` answers to) that no carried ledger
 //                 row names gets a `#<pr>` row from `ledger.mjs row`, closing an
@@ -559,11 +568,30 @@ function unreclaimed(what, r, { script = "reclaim-scratch.mjs", verb = "reclaim"
   return [...out, ...entries.map((x) => `${what}: could not ${verb} ${x?.path} (${x?.error})`)];
 }
 
-function recipe({ cwd }) {
+// The mark a failed migration derivation leaves beside the cache: the
+// `origin/main` commit it failed at, so phase 0 tries once per commit.
+const ONDEMAND_ATTEMPT = "recipe-ondemand-attempt";
+
+function recipe({ cwd, fleetDir }) {
   const { state, output } = readRecipe(cwd);
   if (state === "broken") return failed(output);
   if (state === "refused") return { status: "pending", output: `${output}\nNEED derive-recipe` };
-  return ok(output);
+  const read = sh("derive-testcmd.sh", [".", "onDemand"], { cwd });
+  if (read.status !== 0) return ok(withText(`${output}\nonDemand inventory not read: derive-testcmd.sh . onDemand ${read.how} — it is advice, so the run goes on without it`, read));
+  if (lines(read.stdout).at(-1) !== "null") return ok(output);
+  const at = run("git", ["rev-parse", "--verify", "origin/main^{commit}"], { cwd });
+  if (at.status !== 0) return refusal("git rev-parse --verify origin/main^{commit} failed:", at);
+  const mark = join(fleetDir, ONDEMAND_ATTEMPT);
+  let tried = null;
+  try {
+    tried = trimmed(readFileSync(mark, "utf8"));
+  } catch (e) {
+    if (e.code !== "ENOENT") return ok(withText(`${output}\nonDemand inventory not derived: cannot read ${mark} (${e.code ?? e.message}) — it is advice, so the run goes on without it`, { text: read.stderr }));
+  }
+  if (tried === at.stdout) {
+    return ok(withText(`${output}\nonDemand inventory not derived: the migration derivation already failed at origin/main ${at.stdout} (${mark}); a moved origin/main allows another attempt`, { text: read.stderr }));
+  }
+  return { status: "pending", output: withText(`${output}\nonDemand reads null: the cache predates the inventory, so it gets one migration derivation for origin/main ${at.stdout}`, { text: read.stderr }) + `\nNEED derive-recipe-ondemand ${at.stdout}` };
 }
 
 // The ledger's rows, read through `ledger.mjs read` so the ledger keeps one

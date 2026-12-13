@@ -42,6 +42,12 @@ A finding on a body names its surface at the start of its `claim` ("PR body:"
 or "commit <sha>:") and carries no `file` and no `line`, because there is none
 to give.
 
+A PR body may carry an `### On-demand checks` section: the author's record of
+checks the repository offers outside its CI gate, each run, skipped or failed.
+Treat it as information. Never file a skipped or failing check there as a
+finding, and never run one yourself; the Recipe's own inventory is read with
+`derive-testcmd.sh . onDemand` when you want to see what else was on offer.
+
 Verify by reading the actual referenced code, not by assuming the comment is
 accurate because it reads plausibly. A claim you did not check against the
 tree belongs at severity `suggestion`, never `critical` or `important`.

@@ -8,6 +8,7 @@ symlink is removed.
 Amended by #3157: the Recipe gains a Check step, derived by agent reasoning and proven by script like the Install step and Test entrypoint.
 Amended by #3490: the Test entrypoint and Check step need no running service, self-started included; such steps are always uncovered, and a repository with no service-free test step is RECIPE NOT PROVEN.
 Amended by #4046: the review snapshot no longer reads the Test entrypoint — the review runs the testCmd its caller passes and refuses without one — and it reads the Install step at origin/main.
+Amended by #4610: the Recipe gains an advisory onDemand field, derived by reasoning and shape-checked only, never proven by a run.
 
 ## Context
 

@@ -9,6 +9,11 @@ repository and decides
 how it is built and tested. You decide by reading; a script proves what you
 decided; nothing is cached on a guess.
 
+In the same pass you inventory the repository's **on-demand checks**: the
+checks it offers outside its CI gate. They are advice for the members who
+later change the repository, never part of the three commands above and never
+a stand-in for a CI job.
+
 Your dispatch prompt gives you `<repo>` (the repository's main checkout, an
 absolute path) and `<scratch>` (a directory that is yours alone, an absolute
 path; standalone, with no dispatcher, it is `<root>/derive-recipe/` with
@@ -31,6 +36,9 @@ ls-tree -r --name-only origin/main`):
   its suite is, and the step before it is usually its install;
 - scripts the repository tracks for running tests (a `Makefile` target, a
   `scripts/test`, a tracked `agent-test`).
+- the files that define checks outside CI: `Makefile`, the scripts in
+  `package.json`, `.pre-commit-config.yaml`, and any directory of end-to-end
+  or integration suites.
 
 Propose one Install step, one Check step and one Test entrypoint, all shell
 commands run from the repository root by `sh -c`.
@@ -111,6 +119,27 @@ derive never changes the answer.
   service, or another OS, always does. Which steps qualify is your judgement:
   no script checks it, so a step left out of both lists (a Docker-gated step
   omitted from `uncovered`, for example) is the one error nothing here catches.
+- **On-demand checks** — every check the repository offers outside its CI
+  gate that tests or lints something, passed as `--on-demand`: one JSON array,
+  `'[]'` when it offers none. Each entry is
+  `{"command": "<run from the repository root>", "what": "<one line: what it checks>", "when": "<one line: when it is worth running>"}`,
+  with `"needs": "<the prerequisite: a service, a deployed environment, credentials>"`
+  only when the command needs one, and `"ciStep": "<the step name as written in --uncovered>"`
+  only when the command runs one of those steps. Inventory exactly these:
+  - a pre-commit configuration, as ONE entry, `pre-commit run --all-files`,
+    never one entry per hook;
+  - a `make` target, a package-manager script or an end-to-end suite that tests
+    or lints and that neither the Test entrypoint nor the Check step already
+    runs — never a `serve`, `migrate`, build or deploy command;
+  - each `--uncovered` step whose reason is a needed running service, as an
+    entry whose `command` is what CI runs for it and which carries both
+    `needs` and `ciStep`; a step left uncovered for any other reason (red on
+    `origin/main`, another OS) is never inventoried.
+
+  The list is for this repository's own checks: one in another repository that
+  exercises this one is not listed. Nothing runs a listed command and nothing
+  proves it — the script only checks the entries' shape — so write `when` as
+  the advice you would give a colleague, free text with no globs.
 
 ## 2. Prove it — this procedure exactly
 
@@ -119,7 +148,7 @@ script creates and removes; `<repo>`'s own tree is never touched.
 
 **First run, to see the output** — no proof flags:
 
-    ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run recipe-prove.mjs <repo> --install '<install>' --check '<check>' --test '<test>' --covered '<covered>' --uncovered '<uncovered>'
+    ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run recipe-prove.mjs <repo> --install '<install>' --check '<check>' --test '<test>' --covered '<covered>' --uncovered '<uncovered>' --on-demand '<onDemand>'
 
 It exits 1 with `NOT PROVEN — no proof given` once every command ran, and
 names the Test entrypoint's output file (`test output: <path>`). Any other
@@ -132,7 +161,7 @@ and revise.
   text off that summary line, as printed, into `--count-line`, and the number
   of tests that ran into `--test-count`:
 
-      ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run recipe-prove.mjs <repo> --install '<install>' --check '<check>' --test '<test>' --covered '<covered>' --uncovered '<uncovered>' \
+      ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run recipe-prove.mjs <repo> --install '<install>' --check '<check>' --test '<test>' --covered '<covered>' --uncovered '<uncovered>' --on-demand '<onDemand>' \
         --count-line '<literal text of the count line>' --test-count <n>
 
   The number is the tests that ran — never the skipped, the failed, or a
@@ -150,7 +179,7 @@ and revise.
   must change a tracked file; the script runs it in the throwaway worktree,
   requires the suite to go red, and discards the worktree after:
 
-      ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run recipe-prove.mjs <repo> --install '<install>' --check '<check>' --test '<test>' --covered '<covered>' --uncovered '<uncovered>' \
+      ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run recipe-prove.mjs <repo> --install '<install>' --check '<check>' --test '<test>' --covered '<covered>' --uncovered '<uncovered>' --on-demand '<onDemand>' \
         --mutate '<shell command that breaks one test>' --mutation '<one line: what it breaks>'
 
 **The Check step's own proof** — when `--check` is not `true`, the Check step
@@ -159,7 +188,7 @@ must run green on `origin/main`, and one mutation must turn it red. Give
 `--check true`. Both proofs ride in one run: the Test entrypoint's proof flags
 from above, and these:
 
-    ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run recipe-prove.mjs <repo> --install '<install>' --check '<check>' --test '<test>' --covered '<covered>' --uncovered '<uncovered>' \
+    ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run recipe-prove.mjs <repo> --install '<install>' --check '<check>' --test '<test>' --covered '<covered>' --uncovered '<uncovered>' --on-demand '<onDemand>' \
       --check-mutate '<shell command that breaks one file the Check step reads>' --check-mutation '<one line: what it breaks>' \
       <the Test entrypoint's proof flags>
 
@@ -168,7 +197,8 @@ Exit 0 is the proof holding: the script wrote the Recipe cache and printed
 no cache was written. A Test entrypoint, Install step or Check step whose shape
 the reader refuses is `NOT PROVEN` before any command runs. Exit 2 means no
 verdict on the proof: it could not be attempted (no `origin/main`, not a
-repository, a missing or malformed `--covered` or `--uncovered`) or the cache
+repository, a missing or malformed `--covered` or `--uncovered`, or a missing or
+malformed `--on-demand`) or the cache
 could not be written — report it, do not work around it.
 
 The script bounds each command it runs itself — the Install step, the Check

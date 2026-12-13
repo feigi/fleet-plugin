@@ -212,11 +212,11 @@ test("wrong argument count and an unknown field refuse with a usage message", ()
   for (const argv of [[], [dir], [dir, "test", "extra"]]) {
     const r = spawnSync("sh", [SCRIPT, ...argv], { encoding: "utf8" });
     assert.equal(r.status, 1, JSON.stringify(argv));
-    assert.match(r.stderr, /usage: derive-testcmd\.sh <repo> <install\|check\|test\|uncovered>/);
+    assert.match(r.stderr, /usage: derive-testcmd\.sh <repo> <install\|check\|test\|uncovered\|onDemand>/);
   }
   const r = derive(dir, "derivedAt");
   assert.equal(r.status, 1);
-  assert.match(r.err, /unknown Recipe field 'derivedAt' — expected install, check, test or uncovered/);
+  assert.match(r.err, /unknown Recipe field 'derivedAt' — expected install, check, test, uncovered or onDemand/);
 });
 
 test("a non-repository directory refuses cleanly", () => {
@@ -377,6 +377,88 @@ test("a well-formed `uncovered` leaves the install and test output unchanged", (
   const after = [derive(dir, "install"), derive(dir, "test")];
   assert.deepEqual(after, before);
   assert.deepEqual(after.map((r) => r.out), ["true", `sh -c 'echo "a b"'`]);
+});
+
+// `onDemand` is the advisory inventory of checks the repository offers outside
+// its CI gate. It never decides whether a Recipe is usable: absent or
+// malformed it reads as `null` with exit 0, and every other read is what it
+// was without it.
+test("`onDemand` prints the compact JSON of its list, `[]` for none, and `null` for a cache that has none (#4610)", () => {
+  const { dir, head } = repo();
+  cache(dir, recipe(head, { test: "true" }));
+  const absent = derive(dir, "onDemand");
+  assert.equal(absent.status, 0, absent.err);
+  assert.equal(absent.out, "null");
+  assert.equal(absent.err, "");
+
+  cache(dir, recipe(head, { test: "true", onDemand: [] }));
+  assert.equal(derive(dir, "onDemand").out, "[]");
+
+  const list = [
+    { command: "pre-commit run --all-files", what: "the pre-commit hooks — # not a comment;", when: "before any commit" },
+    { command: "make e2e", what: "end-to-end suite", when: "a change to routing", needs: "a deployed stack", ciStep: "e2e  suite" },
+  ];
+  cache(dir, recipe(head, { test: "true", uncovered: [{ step: "  e2e   suite ", reason: "needs a deployed stack" }], onDemand: list }));
+  const r = run([dir, "onDemand"]);
+  assert.equal(r.status, 0, r.err);
+  assert.equal(r.out, JSON.stringify(list), "the list is not printed as its compact JSON");
+  assert.equal(r.err, "");
+  const raw = spawnSync("sh", [SCRIPT, dir, "onDemand"], { encoding: "utf8", env: process.env, cwd: tmpdir() });
+  assert.equal(raw.stdout, `${JSON.stringify(list)}\n`, "the list is not printed as exactly one line");
+});
+
+test("a malformed `onDemand` reads as `null` with a warning and exit 0, and never refuses the Recipe (#4610)", () => {
+  const { dir, head } = repo();
+  const entry = { command: "make e2e", what: "e2e suite", when: "a change to routing" };
+  const steps = [{ step: "db tests", reason: "needs a database" }];
+  for (const [onDemand, why] of [
+    [null, /`onDemand` is not a list/],
+    [{}, /`onDemand` is not a list/],
+    ["[]", /`onDemand` is not a list/],
+    [["make e2e"], /entry 1 is not an object/],
+    [[{ ...entry, command: "" }], /entry 1 has no non-empty `command` string/],
+    [[{ ...entry, what: 7 }], /entry 1 has no non-empty `what` string/],
+    [[entry, { ...entry, when: " " }], /entry 2 has no non-empty `when` string/],
+    [[{ ...entry, what: "a\nb" }], /entry 1 has a `what` of more than one line/],
+    [[{ ...entry, what: "a\rb" }], /entry 1 has a `what` of more than one line/],
+    [[{ ...entry, when: "a\nb" }], /entry 1 has a `when` of more than one line/],
+    [[{ ...entry, needs: "" }], /entry 1 has a `needs` that is not a non-empty string/],
+    [[{ ...entry, needs: "a database", ciStep: "other" }], /entry 1 has a `ciStep` that names no `uncovered` step/],
+    [[{ ...entry, needs: "a database", ciStep: 5 }], /entry 1 has a `ciStep` that names no `uncovered` step/],
+    [[{ ...entry, ciStep: "db tests" }], /entry 1 has a `ciStep` but no `needs`/],
+  ]) {
+    cache(dir, recipe(head, { test: "true", uncovered: steps, onDemand }));
+    const r = derive(dir, "onDemand");
+    assert.equal(r.status, 0, `${JSON.stringify(onDemand)}: ${r.err}`);
+    assert.equal(r.out, "null", JSON.stringify(onDemand));
+    assert.match(r.err, /^derive-testcmd: warning: /, JSON.stringify(onDemand));
+    assert.match(r.err, why, JSON.stringify(onDemand));
+    for (const field of ["install", "check", "test", "uncovered"]) {
+      const other = derive(dir, field);
+      assert.equal(other.status, 0, `${field} from ${JSON.stringify(onDemand)}: ${other.err}`);
+      assert.equal(other.err, "", `${field} warned about onDemand`);
+    }
+  }
+});
+
+test("an `onDemand` read of a cache that is otherwise unusable is refused like any other read (#4610)", () => {
+  const { dir, head } = repo();
+  cache(dir, recipe(head, { uncovered: undefined, onDemand: [] }));
+  const r = derive(dir, "onDemand");
+  assert.equal(r.status, 1, r.err);
+  assert.equal(r.out, "");
+  assert.match(r.err, /`uncovered` is not a list of \{ step, reason \} entries/);
+});
+
+test("`--at` and `--propose` do not apply to `onDemand` (#4610)", () => {
+  const { dir, head } = repo();
+  cache(dir, recipe(head, { test: "true", onDemand: [] }));
+  const at = run([dir, "onDemand", "--at", head]);
+  assert.equal(at.status, 1, at.err);
+  assert.match(at.err, /--at applies to the install, check and test fields, not 'onDemand'/);
+  const propose = run(["--propose", dir, "onDemand", "true"]);
+  assert.equal(propose.status, 1, propose.err);
+  assert.match(propose.err, /--propose takes an install, check or test command, not 'onDemand'/);
 });
 
 // `check` is the Check step: `true` when the repository's CI has no such step,
@@ -968,7 +1050,7 @@ test("--at refuses what it cannot read: an unresolvable rev for any command fiel
   }
   const flag = run([dir, "test", "--on", "moved"]);
   assert.equal(flag.status, 1, flag.err);
-  assert.match(flag.err, /usage: derive-testcmd\.sh <repo> <install\|check\|test\|uncovered>/);
+  assert.match(flag.err, /usage: derive-testcmd\.sh <repo> <install\|check\|test\|uncovered\|onDemand>/);
   const broken = deriveAt(dir, "moved", gitFailing("read-tree"));
   assert.equal(broken.status, 3, broken.err);
   assert.equal(broken.out, "");

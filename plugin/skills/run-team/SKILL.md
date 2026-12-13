@@ -31,7 +31,7 @@ Reasoning: references/invariants.md.
 
 ## Phase 0 — shortlist
 
-This phase is done when `phase0.mjs` exits 0: run it again after an exit 3 (a step failed) or an exit 4 (a `NEED` line asks you to act), and dispatch nothing before.
+This phase is done when `phase0.mjs` exits 0; run it again after an exit 3 (a step failed).
 
 Once per run, at start; after it, every admission is a **Pull** (phase 1).
 Nothing in this phase, or in any later one, asks the maintainer which tickets to take.
@@ -64,6 +64,7 @@ Nothing in this phase, or in any later one, asks the maintainer which tickets to
      run `phase0.mjs` again. `RECIPE NOT PROVEN` → stall: report `STALL —
      Recipe not proven: <cause>` to the maintainer with the deriver's reason
      verbatim, and claim, Pull and review nothing.
+   - `NEED derive-recipe-ondemand <commit>`: references/phase-0.md, never a stall.
    - `NEED answer-label-map` — the `labels` line is the Label map question:
      ask it as references/phase-0.md words it, and wait; run
      `label-map.mjs set --create` with the answer (`--accept-suggestions`

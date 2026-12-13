@@ -55,6 +55,24 @@ test("an invalid cache is re-derived once; a failed derivation stalls the run in
   assert.match(s, Pin.phrase("an Install step, Test entrypoint or mutation that hangs until the proof's own bound refuses it as timed out."));
 });
 
+test("a usable cache with no onDemand gets a migration derivation that never stalls, counts toward neither once-rule, and is tried once per origin/main commit", () => {
+  const s = step();
+  assert.match(s, Pin.phrase("`RECIPE NOT PROVEN` stalls nothing."));
+  assert.match(s, Pin.phrase("report `onDemand inventory not derived: <the deriver's reason>` as a note"));
+  assert.match(s, Pin.phrase("it uses neither of them up."));
+  assert.match(s, Pin.phrase("Try it at most once per `origin/main` commit."));
+  assert.match(s, Pin.phrase("`.fleet/recipe-ondemand-attempt`"));
+  assert.match(stall(), Pin.phrase("Neither the mid-run trigger nor the stall below applies to the migration derivation above."));
+});
+
+test("the deriver inventories pre-commit as one entry and only service-gated uncovered steps, and passes --on-demand to every proof run", () => {
+  assert.match(DERIVER, Pin.phrase("as ONE entry, `pre-commit run --all-files`, never one entry per hook"));
+  assert.match(DERIVER, Pin.phrase("a step left uncovered for any other reason (red on `origin/main`, another OS) is never inventoried."));
+  for (const line of DERIVER.split("\n").filter((l) => l.includes("recipe-prove.mjs <repo>"))) {
+    assert.match(line, /--on-demand '<onDemand>'/, line);
+  }
+});
+
 test("the claim paragraph sends an absent or invalid cache to the derivation step, and infers no Install step", () => {
   const p = PULL_MD.paragraph("**The Install step comes from the Recipe cache", "references/pull.md claim Install paragraph", "**Materialize the isolation envelope as a").text;
   assert.match(p, Pin.phrase("never pass or infer one."));

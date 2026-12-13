@@ -314,6 +314,23 @@ commit may take `--no-verify` — it is never pushed: the amend or the real
 commit after `git reset --soft HEAD^` runs the repository's hooks, and that
 commit is the one you push.
 
+**Checks the repository offers outside its CI gate guide you and never block
+you.** `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run derive-testcmd.sh . onDemand`,
+from the worktree, prints the Recipe's inventory of them on one line, `null`
+for none. That list was true when the Recipe was derived: read the
+`Makefile`, the `package.json` scripts and `.pre-commit-config.yaml` too, for
+anything added since. When your changes touch what a check covers, or a finding
+names it, run it; no check is otherwise owed. A prerequisite you lack means
+skipping the check and saying so in the PR, with no stop and no claim of a
+pass. Fix a failure your own diff evidently causes. Only a run on clean
+`origin/main` entitles you to call a failure pre-existing. For each check you
+run, update the PR body's `### On-demand checks` section (add it when it is
+absent) with `gh pr edit`, keeping one line per check in the form the section
+already uses: `ran: <command> — pass`, `ran: <command> — fail (caused — fixed)`,
+`ran: <command> — fail (pre-existing — red on origin/main)` after a baseline
+run, `ran: <command> — fail (not shown to be caused by this change)`, or
+`not run: <command> — needs <X>`.
+
 **Report LAST, and only once nothing can still change.** A report you have
 sent **pins that SHA** for the controller, which dispatches a finisher against
 it. If a further instruction arrives after you have reported, reply saying the

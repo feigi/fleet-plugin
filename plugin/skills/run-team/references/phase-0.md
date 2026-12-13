@@ -649,6 +649,35 @@ PROVEN`** → re-run the three reads above (`derive-testcmd.sh . install --at or
 their output is the Recipe this run uses. **`RECIPE NOT PROVEN`** →
 stall, below.
 
+**A usable cache with no `onDemand` gets one migration derivation, which never
+stalls the run.** The Recipe also carries an advisory inventory of the checks
+the repository offers outside its CI gate (`derive-testcmd.sh . onDemand`;
+members read it, and nothing waits on it). `phase0.mjs`'s `recipe` step reads
+it once the three reads above all exit 0: when `derive-testcmd.sh . onDemand`
+prints `null`, the cache predates the inventory, and the step prints `NEED
+derive-recipe-ondemand <commit>`, `<commit>` the `origin/main` commit. Dispatch
+`derive-recipe` exactly as above, and wait for its report. For this derivation
+only:
+
+- `RECIPE NOT PROVEN` stalls nothing. A failed proof never touches the cache,
+  so keep it, go on with no inventory, and report `onDemand inventory not
+  derived: <the deriver's reason>` as a note beside the rest of phase 0's
+  report. `RECIPE PROVEN` → run `phase0.mjs` again; the cache now carries the
+  inventory.
+- It is a derivation beside the one at run start and the mid-run re-derivation
+  below, and it uses neither of them up.
+- Try it at most once per `origin/main` commit. After a failed attempt, write
+  the NEED line's `<commit>` to `.fleet/recipe-ondemand-attempt` beside the
+  cache, an uncommitted file, and run `phase0.mjs` again. The `recipe` step
+  skips the attempt while that file holds the current `origin/main` commit,
+  and says so in its output; once `origin/main` has moved, the file no longer
+  matches and the next run tries again.
+
+A standalone derivation entry point follows the same rule wherever it runs this
+migration derivation: `next-ticket` does, and its `RECIPE NOT PROVEN` there
+stalls nothing. `review-and-fix` dispatches the deriver only for a cache with
+nothing valid in it, so it has no migration derivation to exempt.
+
 **Where `checkCmd` comes from:** the repository's Check step, out of the same Recipe cache — `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run derive-testcmd.sh . check` prints it. Pass it to the fix-applier beside `testCmd`; the review does not run it. Neither member runs the two by hand: `recipe-check.mjs` runs the Check step it reads off that cache, then the `testCmd` it is handed, on the member's staged tree, and writes the record `ledger.mjs settle --from-report` requires of an implementer's and a fix-applier's report.
 
 **Mid-run, a cache that stops running is re-derived once, then the run
@@ -669,7 +698,8 @@ The count is yours to keep; the ledger holds no record of it. The Install step's
 fire after the claim has labelled the ticket and created its worktree, so
 release that claim with `release-ticket.sh` first (SKILL.md's Failure handling
 row for a claim abandoned mid-run). A red suite never triggers it: a failing test is
-a finding, not a stale Recipe. **Stall:** `RECIPE NOT PROVEN` from any
+a finding, not a stale Recipe. Neither the mid-run trigger nor the stall below
+applies to the migration derivation above. **Stall:** `RECIPE NOT PROVEN` from any
 derivation, or a second invalid-cache refusal after this run's one
 re-derivation, halts the run — no Pull, no claim, no review dispatch — and
 you report `STALL — Recipe not proven: <cause>` to the maintainer with the
