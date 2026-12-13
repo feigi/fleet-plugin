@@ -189,15 +189,22 @@ function fixture({ issue = ISSUE, shortlist = [12], labels = {} } = {}) {
       const r = spawnSync(process.execPath, [SCRIPT, ...args], { cwd, encoding: "utf8", env: { ...f.env(), ...env } });
       return { status: r.status, signal: r.signal, out: r.stdout.split("\n").filter(Boolean), err: r.stderr, stdout: r.stdout };
     },
-    // Runs `pull.mjs` and SIGKILLs it once the named stub has logged its call —
-    // the stub logs before it sleeps, so the process is then inside that step.
+    // Runs `pull.mjs` and SIGKILLs it once the named stub has logged a call
+    // beyond those it had logged before the spawn — the stub logs before it
+    // sleeps, so the process is then inside that step.
     // Waits on that event, not a clock, so a loaded machine only makes it slower.
+    // It counts the newlines that end logged calls rather than parsing the
+    // file: the stub's append creates the file before it writes the line, so
+    // a poll can find it empty, which `f.calls` would throw on.
     killOnceCalled: async (args, stub) => {
+      const log = join(stubs, `${stub}.calls`);
+      const logged = () => (existsSync(log) ? readFileSync(log, "utf8").split("\n").length - 1 : 0);
+      const before = logged();
       const child = spawn(process.execPath, [SCRIPT, ...args], { cwd: repo, env: f.env(), stdio: "ignore" });
       const exited = new Promise((resolve) => child.once("exit", (code, signal) => resolve({ status: code, signal })));
       let ended = null;
       exited.then((r) => { ended = r; });
-      while (ended === null && f.calls(stub).length === 0) await new Promise((resolve) => setTimeout(resolve, 20));
+      while (ended === null && logged() <= before) await new Promise((resolve) => setTimeout(resolve, 20));
       if (ended === null) child.kill("SIGKILL");
       return exited;
     },
