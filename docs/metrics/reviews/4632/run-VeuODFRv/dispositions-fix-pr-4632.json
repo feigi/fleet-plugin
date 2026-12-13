@@ -1,0 +1,19 @@
+{
+  "head": "16b427911829aa93bb122dd16d13723dc2ea28c2",
+  "run": "run-VeuODFRv",
+  "entries": [
+    {
+      "bucket": "unverified",
+      "index": 0,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "reason": "refuted by its refuter: scrape status ok with drops in the output is closeout.mjs's documented design, pinned by tests/closeout.test.mjs; the PR only adds the receipt",
+      "issue": 4633,
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4632/fix-lYUUDWPc/unverified-0/verdict.json",
+      "remedyFiles": [
+        "plugin/scripts/closeout.mjs"
+      ]
+    }
+  ]
+}

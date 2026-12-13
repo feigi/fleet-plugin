@@ -1,0 +1,235 @@
+{
+  "pr": 4626,
+  "head": "a454df22c1f9e7cddbdc60e2987e83c5516f4d5f",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "types",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv`. These two metrics files are not in this PR's diff and I did not touch them, so they come from other agents or the controller."
+    },
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (not touched by me; I only read there)"
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — git status --porcelain -uall printed ` M docs/metrics/ticket-features.tsv` and ` M docs/metrics/tier-outcomes.tsv`. I wrote nothing in that checkout (my only writes were under the scratch silent-failure/ dir), so these are other agents' or the controller's changes."
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv,  M docs/metrics/tier-outcomes.tsv (not written by this reviewer; every command here wrote only under /Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4626/run-QKCNVplJ/correctness/)"
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (this pass ran only `pwd` and `git status` there and wrote nothing to that tree; something else left these modifications)"
+    },
+    {
+      "dimension": "tests",
+      "state": "clean",
+      "line": "CWD-AUDIT: clean /Users/chris/dev/fleet-plugin"
+    }
+  ],
+  "counts": {
+    "survived": 1,
+    "refuted": 0,
+    "unverified": 12,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4626/run-QKCNVplJ/snapshot-a454df22",
+  "survived": [
+    {
+      "severity": "important",
+      "file": "plugin/scripts/phase0.mjs",
+      "line": 581,
+      "claim": "The new refusal branch for a failed `git rev-parse --verify origin/main^{commit}` in `recipe()`, reached after onDemand reads null, is untested. Replacing its guard with `if (false)` leaves every existing test green.",
+      "evidence": "Mutation: `if (at.status !== 0) return refusal(...)` → `if (false) return refusal(...)`. Narrowed run: `node --test --test-name-pattern=onDemand tests/phase0.test.mjs` → exit 0, tests 2, pass 2, fail 0. The unmutated baseline has the same result. Both phase0 onDemand tests use fixtures with a resolvable origin/main. Without the refusal, a failed rev-parse would continue with an empty `at.stdout` and print `NEED derive-recipe-ondemand ` with no commit. Surviving mutant, so not a kill; no red line applies.",
+      "suggested_fix": "Add a phase0 test: a Recipe cache whose onDemand reads null, run with `git` controlled to fail on `rev-parse --verify origin/main^{commit}`. Assert that the step is refused with the rev-parse message and that no `NEED derive-recipe-ondemand` is printed.",
+      "dimension": "tests",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Claim holds. In my own copy of the snapshot I replaced `if (at.status !== 0) return refusal` with `if (false) return refusal`, and grep confirmed the mutant was in place. The narrowed run `env -u FORCE_COLOR node --test --test-name-pattern=onDemand tests/phase0.test.mjs` gave exit 0, tests 2, pass 2, fail 0. The reverted tree gave the same result. I also grepped tests/phase0.test.mjs: no test makes `git rev-parse origin/main^{commit}` fail, and the REFUSALS table has no entry for it. The mutant survives, so this is not a kill and no red line applies. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv`. I did not write in that checkout; the mutation ran only in the scratch copy, so these changes were already there (probably metrics files from other agents)."
+        },
+        {
+          "refuted": false,
+          "reason": "Mutant `if (false) return refusal(\"git rev-parse...` applied in my own copy (git diff --stat showed 1 line changed in plugin/scripts/phase0.mjs). Full suite `env -u FORCE_COLOR node --test tests/*.test.mjs` → exit 0, tests 9526, pass 9526, fail 0. The mutant survived, so no test covers the refusal branch. I did not run a baseline; the claim only needs the mutant to survive. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv`. I did not touch these files and do not know who did; I only ran git status there."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/phase0.mjs",
+      "line": 584,
+      "claim": "An unreadable `.fleet/recipe-ondemand-attempt` (e.g. a directory, or a permission fault) makes the whole `recipe` step fail and phase0 exit 3, so the advisory inventory's marker can block a run start, contradicting the step's own rule that a failed read of advice is a note, never a refusal.",
+      "evidence": "Appended a probe test to the copy's tests/phase0.test.mjs: fixture(); mkdirSync(join(f.repo, '.fleet', 'recipe-ondemand-attempt')); f.control('derive-testcmd', { by: { '. onDemand': { out: 'null\\n' } } }); f.run(). Ran `node --test --test-name-pattern PROBE tests/phase0.test.mjs` → `STATUS 3 {\"status\":\"failed\",...,\"output\":\"recipe threw: EISDIR: illegal operation on a directory, read\"}`. The trigger is contrived (only the controller writes that file), hence suggestion.",
+      "suggested_fix": "Read the marker inside a try/catch (or statSync().isFile() first) and, on any read error, return ok with a note such as `onDemand inventory not derived: cannot read <mark>: <error>` instead of letting the exception fail the step.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/recipe-prove.mjs",
+      "line": 268,
+      "claim": "The `what`/`when` \"one line\" check only rejects \\r and \\n, so a value with U+2028/U+2029 (or U+0085) passes both recipe-prove.mjs and derive-testcmd.sh and is written to the cache as a multi-line string in Unicode terms.",
+      "evidence": "In a fixture repo with a bare origin: `node recipe-prove.mjs . --install true --check true --test ./t.sh --covered '[{\"step\":\"t\",\"by\":\"test\"}]' --uncovered '[{\"step\":\"pg  tests\",\"reason\":\"needs pg\"}]' --on-demand '[{...,\"when\":\"a\\u2028b\",\"needs\":\"pg\",\"ciStep\":\"pg tests\"}]' --count-line 'tests 3 pass' --test-count 3` → `PROVEN — Recipe cache written`; `/bin/sh derive-testcmd.sh . onDemand` prints the entry with the raw U+2028 inside `when`, exit 0. Both validators agree, so no read-back mismatch; the impact is cosmetic.",
+      "suggested_fix": "Use /[\\r\\n\\u0085\\u2028\\u2029]/ in both parseOnDemand (recipe-prove.mjs) and onDemandFault (derive-testcmd.sh), keeping the two rules identical.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/agents/fleet-recipe-deriver.agent.md",
+      "line": 3,
+      "claim": "The deriver's new frontmatter description says a standalone review-and-fix session dispatches it for \"a usable one with no on-demand inventory\", but phase-0.md and commands/review-and-fix.md say review-and-fix dispatches the deriver only for a cache with nothing valid in it, so it never runs the migration derivation.",
+      "evidence": "`grep -n 'deriver\\|RECIPE\\|derive-testcmd' plugin/commands/review-and-fix.md` → line 22 dispatches fleet-recipe-deriver only when a read exits 1 (\"any other exit 1 is a refusal about the cache, so run the Recipe derivation step\"); no onDemand mention in that file (it is absent from the PR's file list). phase-0.md:675-677: \"`review-and-fix` dispatches the deriver only for a cache with nothing valid in it, so it has no migration derivation to exempt.\" The description at fleet-recipe-deriver.agent.md:3 names both next-ticket and review-and-fix for the no-inventory case.",
+      "suggested_fix": "Scope the description's \"or a usable one with no on-demand inventory\" clause to the run-team controller and next-ticket, or drop review-and-fix from it.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/skills/run-team/SKILL.md",
+      "line": 34,
+      "claim": "The PR changes run-team SKILL.md's phase-0 opening sentence beyond the ticket's scope, dropping \"or an exit 4 (a `NEED` line asks you to act), and dispatch nothing before\". This looks budget-driven: the same rules remain in step 0, so no behaviour is lost.",
+      "evidence": "pr.diff lines 1123-1143 show the removal. `wc -c plugin/skills/run-team/SKILL.md` → 74998, against the 75,000-byte target in tests/skill-budget.test.mjs. Step 0 at SKILL.md:44-46 still says \"Dispatch nothing before it exits 0. Exit 4 is a step that needs you: act on each `NEED` line below, then run it again.\" The pin test run-team-drivers-prose.test.mjs:270-273 reads step 0 and still passes in the test log.",
+      "suggested_fix": "No code change needed. Mention in the PR body that the trim keeps SKILL.md under its byte budget, so it does not read as an unrelated rewrite.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/recipe-prove.mjs",
+      "line": 566,
+      "claim": "When the read-back of `onDemand` returns the string \"null\" (the reader's malformed-onDemand path, exit 0), writeCache's `got !== null` branch reports 'reads `onDemand` back as \"null\", not ...' and drops r.stderr, which holds the reader's specific reason.",
+      "evidence": "Ran `sh derive-testcmd.sh . onDemand` on a fixture with onDemand set to \"x\". Output: stderr `derive-testcmd: warning: `onDemand` is not a list of { command, what, when } entries — the Recipe stays usable, and onDemand reads as null`, stdout `null`, rc=0. The `got !== null` throw at recipe-prove.mjs:566 interpolates only `got` and `expected`; the `said` variable that carries r.stderr is built only for the `got === null` path. Running writeCache with a mismatch was NOT executed, because parseOnDemand and onDemandFault look equivalent, so I could not construct an input that triggers it. The bad-input reason is therefore reachable only if the two validators ever diverge.",
+      "suggested_fix": "Append `r.stderr.trim()` to the notProven message in the `got !== null` branch so the reader's warning reason survives.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/phase0.mjs",
+      "line": 578,
+      "claim": "recipe() treats any non-zero `derive-testcmd.sh . onDemand` read (including exit 3, 'the reader could not run a tool') as ok with a note, and treats empty stdout with exit 0 as a valid inventory because `lines(stdout).at(-1)` is undefined and not \"null\". Neither case is an error or a pending state, so the step stays ok.",
+      "evidence": "Read phase0.mjs:578-580 and derive-testcmd.sh. The reader always prints a value line when it exits 0, which I confirmed on the four fixture caches, so the empty-stdout case looks unreachable. For non-zero reads the note is written into the receipt output, so the failure is visible, not silent. The 'advice never blocks' choice is documented in the phase0 header comment and phase-0.md, so this looks intentional. I did not run phase0.mjs to exercise these branches.",
+      "suggested_fix": "Optionally require `lines(read.stdout).length > 0` before accepting ok(output), so an empty read becomes a noted failure rather than a silent ok.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/phase0.mjs",
+      "line": 584,
+      "claim": "The `.fleet/recipe-ondemand-attempt` mark is read with an unguarded existsSync/readFileSync. An unreadable mark (for example a directory) would throw inside recipe(); the step runner catches it and records a loud failure `recipe threw: ...` rather than swallowing it.",
+      "evidence": "Read the try/catch at phase0.mjs:1038-1042: `result = failed(`${name} threw: ${e.message}`)`. The throw surfaces in the receipt, so this is not a swallowed error. Reported only to bound the negative result; I did not execute the throw.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "claim": "PR body: says the migration derivation in phase 0 and the standalone next-ticket 'counts toward neither once-rule', but next-ticket/SKILL.md (line 102) says nothing about once-rules; only references/phase-0.md states that for phase 0 (uses neither the run-start nor the mid-run derivation up).",
+      "evidence": "sed -n 102p plugin/skills/next-ticket/SKILL.md and grep -n once plugin/skills/next-ticket/SKILL.md show no once-rule text for the migration derivation; phase-0.md lines 'It is a derivation beside the one at run start and the mid-run re-derivation below, and it uses neither of them up.' exist for phase 0 only.",
+      "suggested_fix": "Reword the body to say the once-rule exemption is stated in phase-0.md (and next-ticket's no-stall rule), not in next-ticket.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/recipe-prove.mjs",
+      "claim": "The PR defines no types and has no casts, so there is nothing to flag under cast erasure. It adds a new `onDemand` recipe field (`{command, what, when, needs?, ciStep?}[]`) whose shape rules exist twice: `parseOnDemand` in recipe-prove.mjs and `onDemandFault` in derive-testcmd.sh's embedded node.",
+      "evidence": "Read from pr.diff: both enforce a non-empty `command`, one-line `what` and `when`, a non-empty `needs`, and a `ciStep` that must name an `uncovered` step. The writer rejects a malformed entry, while the reader downgrades it to null plus a warning. Nothing but tests ties the two copies together, so they can drift, and I did not check whether the tests do.",
+      "suggested_fix": "Optional. Make one of the two the single source of the rules, or keep a test that feeds the same fixtures to both.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/phase0.mjs",
+      "claim": "`recipe()` treats the inventory as absent only when the last stdout line is exactly `null`. Any other stdout is accepted as inventory, and the string is never checked to be valid JSON.",
+      "evidence": "Read from pr.diff: `if (lines(read.stdout).at(-1) !== \"null\") return ok(output)`. This is safe only because derive-testcmd.sh emits compact JSON or `null`, so the invariant lives in the shell script's contract rather than in this code.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/derive-testcmd.sh",
+      "line": 367,
+      "claim": "The `.replace(/\\0/g, \"\")` on the onDemand warning is dead code: every string onDemandFault returns is a fixed literal plus an integer index and a key name from a fixed list, none of them quote cache content, so the result never contains a NUL to strip. This is unlike `bad`, whose parse-error message can quote the cache.",
+      "evidence": "In the measure-copy I changed line 367 to `if (why) fs.writeFileSync(warnFile, why + \"\\n\");`. Then I ran the mutated derive-testcmd.sh `<repo> onDemand` on 5 caches with U+0000 in `command`, `what`, `ciStep`, a key name, and an entry that is a bare NUL string. In all 5, stderr had 0 NUL bytes (`tr -cd '\\000' | wc -c` printed 0), and the warnings read e.g. \"`onDemand` entry 1 has a `ciStep` that names no `uncovered` step\", with exit 0 every time. `node --test tests/derive-testcmd.test.mjs tests/phase0.test.mjs tests/recipe-prove.test.mjs tests/recipe-derivation-prose.test.mjs` on the mutant gave tests 453, pass 453, fail 0.",
+      "suggested_fix": "`if (why) fs.writeFileSync(warnFile, why + \"\\n\");`, since no fault message embeds cache data. If one ever does, strip NULs at that point, as `bad` does.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/phase0.mjs",
+      "line": 572,
+      "claim": "ONDEMAND_ATTEMPT is a module-level constant used once (`join(fleetDir, ONDEMAND_ATTEMPT)` at line 583). It adds a name to look up and saves nothing. The only other upper-case string const in phase0.mjs is NAME, and the tests and prose spell the literal `recipe-ondemand-attempt` out directly.",
+      "evidence": "`grep -rn 'recipe-ondemand-attempt\\|ONDEMAND_ATTEMPT'` over the snapshot's *.mjs/*.md/*.sh found the declaration at phase0.mjs:572, its one use at :583, and literals in phase0.mjs:132, next-ticket/SKILL.md, phase-0.md, phase0.test.mjs:1071,1083 and recipe-derivation-prose.test.mjs:64. In the measure-copy I deleted the const and wrote `const mark = join(fleetDir, \"recipe-ondemand-attempt\");`. The targeted node --test run above, which includes both onDemand phase0 tests (#4610), passed 453/453.",
+      "suggested_fix": "Inline it: `const mark = join(fleetDir, \"recipe-ondemand-attempt\"); // the origin/main commit a failed migration derivation was tried at, so phase 0 tries once per commit`. Move the two-line comment onto the `mark` line inside recipe().",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

@@ -1,0 +1,227 @@
+{
+  "pr": 4625,
+  "head": "944fd9e79daf09ceaef9f947f05b38d5ecd3c241",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "types",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv`. I did not write to this checkout; the modifications are most likely another agent's."
+    },
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv`. I wrote nothing there, so these are not mine. I did not trace what modified them."
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (not written by this review; I never wrote under that checkout, so these are other agents' or the user's changes)."
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv` and ` M docs/metrics/tier-outcomes.tsv` (not written by this pass: every command here cd'd into the copy, the fx fixture dir or the run dir; no metrics-refresh or closeout was run)"
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv,  M docs/metrics/tier-outcomes.tsv (this pass wrote nothing there; every command chained a cd into the snapshot or the scratch dir, and the only mutations were made with the edit tool under simplify/copy)"
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv' and ' M docs/metrics/tier-outcomes.tsv'. I ran no command in that tree and wrote nothing there, so these modifications are not mine."
+    }
+  ],
+  "counts": {
+    "survived": 0,
+    "refuted": 1,
+    "unverified": 11,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4625/run-Qt5f2XQB/snapshot-944fd9e7",
+  "survived": [],
+  "refuted": [
+    {
+      "severity": "important",
+      "file": "plugin/scripts/worktree.sh",
+      "line": 663,
+      "claim": "wt_main_tree silently falls back to the submodule's git dir when its wt_submodule_tree probe fails, so wt_count_pointers (the `.worktrees/` registration gate inside wt_counts) and release-ticket.sh's orphan probe look in a directory that does not exist and fail open instead of refusing.",
+      "evidence": "Put a `git` shim first on PATH that exits 128 only for `--absolute-git-dir`. Both runs below used the copy; unshimmed, the first passes. (1) `node --test --test-name-pattern='in a submodule wt_counts' tests/worktree-probe.test.mjs` fails with `expected /^rc=1$/m, actual 'rc=0\\nregistered=0 linked=0\\nwhy=\\n'`: wt_counts reports success and a pointer whose registration is gone goes unseen. (2) `node --test --test-name-pattern='in a submodule a clean claim releases' tests/release-ticket.test.mjs` fails at `apply=false` with `0 !== 1`: release-ticket exits 0 and reports no blocker for a claim directory under `.worktrees/` that has no registration. The same code path comments say absence 'must be established, never assumed'. wt_count_pointers `return 1`s with a `wt_why` for every other unreadable case, but here `wt_main_tree ... || printf '%s\\n' \"$1\"` returns the unchanged path with no signal, and `[ -d \"$wt_cp_dir\" ] ... || return 0` then treats the missing directory as clean.",
+      "suggested_fix": "Make the probe failure distinguishable from 'not a submodule'. For example, have wt_main_tree return non-zero when `$1` holds HEAD and has no `.git` (so it looks like a git dir) but wt_submodule_tree cannot name its work tree. Have wt_count_pointers set `wt_why` and `return 1`, and release-ticket.sh `die`, instead of continuing with the git dir.",
+      "dimension": "silent-failure",
+      "verdict": "refuted",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Reproduced in my own copy at the reviewed head. A git shim that exits 128 only for `--absolute-git-dir` makes both named tests fail. Positive control: with the real git, the first test passes (tests 1, pass 1, fail 0). I did not run the baseline for the second test. red: node --test --test-name-pattern='in a submodule wt_counts' tests/worktree-probe.test.mjs → exit 1, fail 1 incl 'in a submodule wt_counts' (actual 'rc=0\\nregistered=0 linked=0\\nwhy=\\n', expected /^rc=1$/m); baseline: same command with real git → tests 1, pass 1, fail 0. red: node --test --test-name-pattern='in a submodule a clean claim releases' tests/release-ticket.test.mjs → fail 1, `0 !== 1`. The exit codes of the narrowed runs were swallowed by the grep pipe, so those evidence lines carry the fail counts but not the exit numbers. worktree.sh:663 is `wt_main_tree() { wt_submodule_tree \"$1\" || printf '%s\\n' \"$1\"; }`, which returns the unchanged path with no signal when the probe fails. The failure is injected, so it needs git to fail on that one call. CWD-AUDIT: not run; I made no changes in /Users/chris/dev/fleet-plugin, and all writes went to the scratch dir."
+        },
+        {
+          "refuted": true,
+          "reason": "Not run: I judged this from reading the snapshot source. The fallback `wt_submodule_tree \"$1\" || printf '%s\\n' \"$1\"` in `wt_main_tree` (worktree.sh:663) is deliberate. It is the documented path for ordinary, non-submodule checkouts, which also return 1 from `wt_submodule_tree`. The failure needs `git rev-parse --absolute-git-dir` to fail on a path whose `HEAD` file and no-`.git` shape already identify it as a submodule git dir. The claim's only evidence is a `git` shim that fails that one subcommand while every other git call still works, including `git worktree list`, which produced the entry. A real git failure would also break `wt_registry_root`'s `--git-common-dir` probe and the other git calls, which do refuse with `wt_why`. Callers at worktree.sh:880 and release-ticket.sh:373 only reach this path after those succeed. So the evidence shows a synthetic fault injection and weaker than the claimed realistic fail-open. I ran no shim, test, red or baseline, so there is no evidence line. CWD-AUDIT: not run (no files written in /Users/chris/dev/fleet-plugin)."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/main-checkout.mjs",
+      "line": 216,
+      "claim": "In a checkout whose `.git` is a symlink to a git dir elsewhere, phase 0 and the Pull used to refuse their entry guard and now pass it. Reclaim, evict, stranded and metrics-refresh also switch from the git store to the work tree there. The ticket's acceptance says the symlinked-.git layout should 'behave as before', and the PR body does not mention this change.",
+      "evidence": "In .../correctness/fx/symw (`.git` is a symlink to ../gitstore), ran `node probe.mjs` (the old guard logic next to the copy's requireMainCheckout). Output: {\"cwd\":\"/symw\",\"old\":\"REFUSE main=~/symw/.git top=~/symw\",\"new\":\"PASS root=~/symw ws=~/symw/.git\",\"resolve\":\"~/symw\"}. The plain, linked-worktree, .bare, submodule, submodule-linked-worktree and git-dir cwds all matched the intended behaviour: the submodule work tree and its subdirectory now pass, and the others refuse. No existing test pins symlinked-.git for phase0 or pull: `grep -n symlinkedGit tests/phase0*.test.mjs tests/pull*.test.mjs …` returned nothing.",
+      "suggested_fix": "This looks like a correct fix, because the work tree now comes from the same derivation everywhere. Say so in the PR body, and add a symlinkedGit case to the phase0 and pull guard tests so the new pass is pinned rather than incidental.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/worktree-audit.sh",
+      "line": 291,
+      "claim": "In a submodule, worktree-audit.sh now audits the main entry correctly, but its JSON still names that entry by the module git dir (`<super>/.git/modules/<name>`) rather than its work tree. A consumer that acts on the `worktree` path gets the git dir.",
+      "evidence": "From .../fx/P/S with an untracked file: `sh copy/plugin/scripts/worktree-audit.sh` → [{\"worktree\":\"~/P/.git/modules/S\",\"branch\":\"main\",\"ahead\":0,\"dirty\":1,\"dirtyFiles\":[\"untracked.txt\"],\"readable\":true},{\"worktree\":\"~/Swt\",...}] rc=0. Before the change this entry reported 'no .git linkage' instead. The dirty count is now right; only the path is the git dir. `git -C P/.git/modules/S status --porcelain -uall` → `?? untracked.txt` rc=0.",
+      "suggested_fix": "Optionally print `$(wt_main_tree \"$wt\")` as the reported path for the main entry, or leave it as is and note that the listing's spelling is kept on purpose.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/main-checkout.mjs",
+      "line": 219,
+      "claim": "In an unsupported --separate-git-dir clone, the guard's refusal now names the parent of the separate git dir as 'the main checkout'. That directory is not a checkout at all; the old message named the git dir itself. Both versions refuse, so this only affects the diagnostic.",
+      "evidence": "From .../fx/sepw (made with `git init --separate-git-dir ../sepg`; `git -C sepg config --get core.worktree` printed nothing), `node probe.mjs` → {\"cwd\":\"/sepw\",\"old\":\"REFUSE main=~/sepg top=~/sepw\",\"new\":\"REFUSE run this from the main checkout ~, not ~/sepw\",\"resolve\":\"~\"} (~ = the fixture root, the parent of sepg).",
+      "suggested_fix": "None needed for this ticket. git-layouts.mjs already documents this layout as unsupported. If wanted, requireMainCheckout could add 'the layout is not supported' when `where.root` holds no `.git`.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/main-checkout.mjs",
+      "line": 224,
+      "claim": "requireMainCheckout discards the failure reason of its second git probe: `refuse(null)` says 'run this from the main checkout X' even when the operator is already in X and the real failure is git's.",
+      "evidence": "With a `git` shim that exits 128 with a stderr message for `--is-inside-work-tree`, `requireMainCheckout(<submodule main>)` returns `{\"ok\":false,\"why\":\"run this from the main checkout <that same path>\"}`: the operator is told to run from the directory they are in, and `top.why` (the git() helper's message, built 'since `why` is printed to the operator') never reaches them. Only the refusal is fail-closed, so nothing runs wrongly. The old pull.mjs/phase0.mjs code printed the same bare message when `git rev-parse --show-toplevel` failed, so this is carried over rather than new.",
+      "suggested_fix": "When `!top.ok`, return `{ ok: false, why: top.why }` (or append it) rather than the 'run this from' text, which is only true when git answered and the paths differ.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/worktree.sh",
+      "line": 642,
+      "claim": "The `[ ! -e \"$1/.git\" ]` and `[ -f \"$1/HEAD\" ]` guards in wt_submodule_tree are not pinned by any test; removing either leaves all submodule tests green.",
+      "evidence": "Mutant: sed removing the guard on line 642. Run: node --test --test-name-pattern=\"submodule|wt_is_main\" over worktree-probe, reap, release-ticket, worktree-audit, stranded, reclaim-scratch, metrics-refresh and evict. Result: no ✖ in any of the 8 files, 8 files completed. This is not a valid red, so it is not a kill. The following `rev-parse --absolute-git-dir` + `-ef` check likely makes the guards redundant, so the mutant is probably equivalent (inference). Not claimed above suggestion.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/metrics-refresh.mjs",
+      "line": 347,
+      "claim": "writeFit(workspace, written, {tree = workspace}) takes two directories that are both plain strings, and an omitted `tree` silently falls back to `workspace`. A caller that has a split submodule layout and forgets `tree` reads TSVs from the git dir with no error.",
+      "evidence": "Read the writeFit signature at snapshot line 347. Existing callers (tests/metrics-refresh.test.mjs:515-530, board-cell-evidence-gather.test.mjs:257) pass a single dir and rely on the default. The in-tree caller fit() passes `tree` explicitly. Not executed.",
+      "suggested_fix": "Optional: have writeFit take the same `{workspace, tree}` dirs object that drain, costGuard and fit now use, so the two roles are named at every call site.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/main-checkout.mjs",
+      "line": 203,
+      "claim": "requireMainCheckout and resolveMainCheckout return `{ok:true, root, workspace}` or `{ok:false, why}`. This shape is only described in JSDoc, not declared as a typedef. The new consumers check `.ok` before reading `.root`, so the invariant holds at the sites I read.",
+      "evidence": "Read main-checkout.mjs 175-204 and the new requireMainCheckout in the diff. phase0 and metrics-refresh both guard on `!main.ok` before using `.root` or `.workspace`. No unchecked access found. Pull.mjs call sites not inspected.",
+      "suggested_fix": "Optional: add a JSDoc @typedef for the discriminated union, since the repo has no type checker.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/worktree.sh",
+      "line": 656,
+      "claim": "In wt_is_main, the `[ -d \"$1/.git\" ]` operand is redundant: `[ -f \"$1/.git/HEAD\" ]` can only be true when `$1/.git` is a directory, or a symlink to one.",
+      "evidence": "I ran a /bin/sh probe in simplify/shprobe over these cases: .git a dir holding HEAD, .git a gitdir FILE, .git a symlink to a dir holding HEAD, .git a dangling symlink, .git an empty dir, and a nonexistent path. `{ [ -d p/.git ] && [ -f p/.git/HEAD ]; }` and `[ -f p/.git/HEAD ]` printed the same answer every time (a y/y, b n/n, c y/y, d n/n, e n/n, nonexist n/n). With line 656 changed to `[ -f \"$1/.git/HEAD\" ] || wt_submodule_tree \"$1\" >/dev/null` in my copy: worktree-probe and worktree-audit tests 95/95 pass, the filtered reap tests 10/10 pass, and `shellcheck -s sh plugin/scripts/worktree.sh` printed nothing.",
+      "suggested_fix": "wt_is_main() { [ -f \"$1/.git/HEAD\" ] || wt_submodule_tree \"$1\" >/dev/null; } — and update the comment to say an ordinary checkout's `.git` holds `HEAD`.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/phase0.mjs",
+      "line": 913,
+      "claim": "Both callers of the new requireMainCheckout pass `process.cwd()`, which is already the parameter's default; the sibling call sites (stranded.mjs, reclaim-scratch.mjs) call resolveMainCheckout() with no argument.",
+      "evidence": "`grep -rn 'requireMainCheckout('` found only phase0.mjs:913 and pull.mjs:1294, both `requireMainCheckout(process.cwd())`. The signature is `requireMainCheckout(cwd = process.cwd(), env = process.env)` (main-checkout.mjs:216). I changed both calls to `requireMainCheckout()` in my copy and ran `node --test tests/phase0.test.mjs tests/pull.test.mjs`: 287 tests, 287 pass, 0 fail. That run includes the submodule refusal cases, which run from a linked worktree, a subdirectory and a git dir.",
+      "suggested_fix": "`const main = requireMainCheckout();` in phase0.mjs:913 and pull.mjs:1294.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/phase0.test.mjs",
+      "line": 82,
+      "claim": "The new `?? join(process.cwd(), \".fleet\")` fallbacks in the stubs are dead code. The stubs run only under PH0_STUBS or PULL_STUBS, and the one env that sets either of those always sets PH0_FLEET or PULL_FLEET too. Each fallback keeps a second, silent route to `.fleet/` that would hide a fixture that forgot the variable.",
+      "evidence": "PH0_STUBS is set only at phase0.test.mjs:269, in the same object literal as `PH0_FLEET: fleet`. PULL_STUBS is set only at pull.test.mjs:190 (f.env()), alongside `PULL_FLEET: fleet`, and every pull spawn spreads f.env(). No test passes either variable through `env`, per `grep -n 'PH0_FLEET\\|PULL_FLEET\\|PH0_STUBS\\|PULL_STUBS' tests/*.mjs tests/support/*.mjs`. In my copy I replaced both fallbacks with `throw new Error(\"PROBE: … unset\")` and ran `node --test tests/phase0.test.mjs tests/pull.test.mjs`: 287/287 pass, and the log has no PROBE line.",
+      "suggested_fix": "phase0.test.mjs:82 `const fleet = process.env.PH0_FLEET;` and pull.test.mjs:71 `const briefs = join(process.env.PULL_FLEET, \"briefs\");`",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/stranded.test.mjs",
+      "line": 84,
+      "claim": "Each fixture the PR extends with `layout` tests `layout === null` three or four times: once for each of dir, repo and workspace/fleet, and again for the setup block. The six are metrics-refresh, phase0, pull, reclaim-scratch, stranded and release-ticket. In stranded, the `t.after(rmSync(dir))` cleanup also duplicates the cleanup tempRoot already registers for layout.root. One branch that takes the layout's fields or builds the ordinary repo says the same thing once.",
+      "evidence": "In my copy I rewrote the stranded fixture's head as `let dir, repo, workspace; if (layout !== null) ({ root: dir, main: repo, gitDir: workspace } = layout); else { dir = realpathSync(mkdtempSync(...)); t.after(() => rmSync(dir, …)); repo = workspace = join(dir, \"repo\"); …existing init/origin block… }` and ran `node --test tests/stranded.test.mjs`: 55/55 pass, including both new submodule cases. tests/support/git-layouts.mjs:44-47 shows tempRoot already registers `t.after(() => rmSync(dir, …))`, and submodule() takes its root from tempRoot (line 72).",
+      "suggested_fix": "In each fixture: `let dir, repo, workspace; if (layout !== null) ({ root: dir, main: repo, gitDir: workspace } = layout); else { /* ordinary repo setup */ }`. Register the fixture's own rmSync cleanup only in the ordinary branch. Keep it unconditional in reclaim-scratch and release-ticket, whose cleanup also restores chmod bits before deleting.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

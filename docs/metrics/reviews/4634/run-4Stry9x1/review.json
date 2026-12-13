@@ -1,0 +1,94 @@
+{
+  "pr": 4634,
+  "head": "b9b353caebe278c6a4131fb40d824c2a09fff5ce",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "tests",
+    "comments"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv`. I ran only read-only commands, so these edits are not mine."
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (I wrote nothing there; these changes were already present or come from another agent)."
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv` and ` M docs/metrics/tier-outcomes.tsv`. These are not from this review: every command chained its own `cd` into the snapshot, copy or scratch dir, and none wrote to docs/metrics."
+    }
+  ],
+  "counts": {
+    "survived": 1,
+    "refuted": 0,
+    "unverified": 2,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4634/run-4Stry9x1/snapshot-b9b353ca",
+  "survived": [
+    {
+      "severity": "important",
+      "file": "tests/pull.test.mjs",
+      "line": 200,
+      "claim": "killOnceCalled can catch the stub's `.calls` file after it was created but before its line was written. `f.calls` then runs `JSON.parse(\"\")` and throws SyntaxError. The helper rejects without killing pull.mjs, so the test fails and the test file hangs about 20 s more while the unkilled run finishes — a new load-sensitive flake in a change meant to remove one.",
+      "evidence": "Stress replica in correctness/race: a writer process ran the stub's exact `appendFileSync(path, JSON.stringify({...})+\"\\n\")` on 20000 fresh files while a reader polled with the fixture's exact `existsSync ? readFileSync(...).trim().split(\"\\n\").map(JSON.parse) : []` expression. `node reader.mjs files 20000` → {\"n\":20000,\"reads\":74932,\"throws\":492}, and each throw was `SyntaxError Unexpected end of JSON input`. So the empty-file window between open and write is real. Consequence in the real test: a mutation of the DRIVER stub that splits ticket-router's `.calls` append into openSync + 300 ms wait + writeSync gave `node --test --test-name-pattern='a process killed in the middle of a step' tests/pull.test.mjs` → ✖ (1994 ms) `SyntaxError [Error]: Unexpected end of JSON input`, and the command's wall time was 23.2 s because the unkilled pull.mjs kept the test process alive through the router's 20 s sleep. The mutation widens the window on purpose, so I did not measure the natural per-run failure rate. The test polls only every 20 ms, but a stub preempted between open and write on a loaded machine — the case the ticket is about — lands in this window.",
+      "suggested_fix": "Make the wait tolerate a file that exists but has no complete line yet. For example, poll on the raw text: `existsSync(p) && readFileSync(p, \"utf8\").includes(\"\\n\")`. Or have `f.calls` filter out empty lines before parsing (`.split(\"\\n\").filter(Boolean)`), which also fixes the other `f.calls` readers. Also wrap the poll so that if it throws, the child is SIGKILLed before rethrowing.",
+      "dimension": "correctness",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "The code path is as claimed. The stub's appendFileSync creates the file before it writes the line. The fixture's `calls` (tests/pull.test.mjs:171) runs JSON.parse on a trimmed empty string if it reads in between. killOnceCalled (line 200) has no try/catch around that call, so a SyntaxError would reject before child.kill. I did not re-run the mutant. The claim's own stress replica and mutant were not independently reproduced. In my copy (built by measure-copy, exit 0, install true), the unmutated narrowed test passed 30 of 30 runs: `env -u FORCE_COLOR node --test --test-name-pattern='a process killed in the middle of a step' tests/pull.test.mjs` → exit 0, tests 1, pass 1, fail 0. That makes the natural failure rate very low, so the race is real but rare, and I could not observe a natural failure. CWD-AUDIT: not run; I only wrote inside the scratch copy and did not modify /Users/chris/dev/fleet-plugin.",
+          "inconclusive": false
+        },
+        {
+          "refuted": false,
+          "reason": "I did not build a copy or run the test. I read the snapshot only. Line 65 of tests/pull.test.mjs shows the stub logging with a single appendFileSync, which creates the file before it writes, so the empty-file window exists. Line 171 `calls()` runs JSON.parse on the trimmed contents with no guard. Line 200 `killOnceCalled` calls `f.calls(stub)` with no try/finally, so a throw there leaves the spawned pull.mjs running. The claim's mechanism therefore holds in the code. The evidence proves something weaker than the claim: its mutant widens the window on purpose, and its 20000-file stress replica reads in a tight loop. The test polls only every 20 ms, so the natural failure rate is probably small, but it is not zero and it rises under load. I found nothing elsewhere that handles it: there is no retry, no catch and no cleanup. This is a real but low-probability flake, so the finding is not refuted. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv'. I did not write either file; they were already modified when I started."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "tests/pull.test.mjs",
+      "line": 200,
+      "claim": "killOnceCalled triggers when the stub's call count is greater than 0, not when it grows past its value at spawn time. On a fixture where the named stub has already been called, it would SIGKILL immediately, before the step it is meant to interrupt. This is correct for the only current caller.",
+      "evidence": "A mutation inserting `assert.equal(f.calls(\"ticket-router\").length, 0)` right before the killOnceCalled call at line 2136 → ✔ (3091 ms). So the current caller starts from 0, and the problem is latent for future callers only. `grep -n killOnceCalled tests/pull.test.mjs` → one call site (2136) plus the definition (195).",
+      "suggested_fix": "Record `const base = f.calls(stub).length` before spawning, and loop while `f.calls(stub).length <= base`.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/pull.test.mjs",
+      "line": 2132,
+      "claim": "The rewritten kill test discriminates: dropping the kill, killing before the stub logs, using SIGTERM, or waiting on the wrong stub each turn it red, and the unmutated test passes.",
+      "evidence": "red: node --test --test-name-pattern='killed in the middle of a step' tests/pull.test.mjs → exit 1, fail 1 incl 'a process killed in the middle of a step resumes at that step, with the claim made once' (M1 no-kill, M2 immediate kill, M3 SIGTERM, M4 wrong stub); baseline: same command → exit 0, tests 1, pass 1, cancelled 0, that test pass",
+      "suggested_fix": "None needed.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "head": "944fd9e79daf09ceaef9f947f05b38d5ecd3c241",
+  "run": "run-Qt5f2XQB",
+  "entries": [
+    {"bucket": "unverified", "index": 0, "scope": "in", "claimKind": "behavior", "disposition": "apply", "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4625/fix-lx1WOOzs/u0/verdict.json", "remedyFiles": ["tests/phase0.test.mjs", "tests/pull.test.mjs"]},
+    {"bucket": "unverified", "index": 1, "scope": "in", "claimKind": "behavior", "disposition": "defer", "issue": 4630, "reason": "refuter refuted it: the git-dir spelling is git worktree list's, nothing acts on it, and the PR's own test pins it", "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4625/fix-lx1WOOzs/u1/verdict.json"},
+    {"bucket": "unverified", "index": 2, "scope": "in", "claimKind": "behavior", "disposition": "defer", "issue": 4630, "reason": "refuter refuted it: an unsupported layout, still refused; only the diagnostic's wording", "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4625/fix-lx1WOOzs/u2/verdict.json"},
+    {"bucket": "unverified", "index": 3, "scope": "in", "claimKind": "behavior", "disposition": "apply", "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4625/fix-lx1WOOzs/u3/verdict.json", "remedyFiles": ["plugin/scripts/main-checkout.mjs"]},
+    {"bucket": "unverified", "index": 4, "scope": "in", "claimKind": "behavior", "disposition": "defer", "issue": 4630, "reason": "refuter refuted it: removing either guard is observationally equivalent, so no test can pin them", "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4625/fix-lx1WOOzs/u4/verdict.json"},
+    {"bucket": "unverified", "index": 5, "scope": "in", "claimKind": "shape", "disposition": "defer", "issue": 4630, "reason": "refuter refuted it: no caller in a split layout omits tree", "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4625/fix-lx1WOOzs/u5/verdict.json"},
+    {"bucket": "unverified", "index": 6, "scope": "out", "claimKind": "shape", "disposition": "defer", "issue": 4630, "reason": "outside #4612's scope and about shape: below the claim bar, no refuter"},
+    {"bucket": "unverified", "index": 7, "scope": "in", "claimKind": "shape", "disposition": "apply", "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4625/fix-lx1WOOzs/u7/verdict.json", "remedyFiles": ["plugin/scripts/worktree.sh"]},
+    {"bucket": "unverified", "index": 8, "scope": "in", "claimKind": "shape", "disposition": "apply", "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4625/fix-lx1WOOzs/u8/verdict.json", "remedyFiles": ["plugin/scripts/phase0.mjs", "plugin/scripts/pull.mjs"]},
+    {"bucket": "unverified", "index": 9, "scope": "in", "claimKind": "shape", "disposition": "apply", "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4625/fix-lx1WOOzs/u9/verdict.json", "remedyFiles": ["tests/phase0.test.mjs", "tests/pull.test.mjs"]},
+    {"bucket": "unverified", "index": 10, "scope": "in", "claimKind": "shape", "disposition": "defer", "issue": 4630, "reason": "below the claim bar: a fixture reshaping measured in the stranded fixture alone, and the rewrite would reshape every layout fixture", "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4625/fix-lx1WOOzs/u10/verdict.json", "remedyFiles": ["tests/stranded.test.mjs", "tests/metrics-refresh.test.mjs", "tests/phase0.test.mjs", "tests/pull.test.mjs", "tests/reclaim-scratch.test.mjs", "tests/release-ticket.test.mjs"]}
+  ]
+}
