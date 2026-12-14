@@ -59,11 +59,12 @@
 // the guard are files the caller wrote, and the install reads ask the local `omp`.
 
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync, appendFileSync, mkdirSync, statSync, realpathSync } from "node:fs";
+import { readFileSync, appendFileSync, mkdirSync, statSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isCLI } from "./is-cli.mjs";
 import { makeDie, defineFlags, isDigits } from "./arg.mjs";
+import { SHIPPED_AGENTS, ROLES_BY_PRICE, defaultCellOf, isRunnable, rank, readInstall } from "./baseline-cell.mjs";
 import { CELL, DEFAULT_BASELINE_CELL, drawCell, formatRouting, isRulePath, parseMember, startingSetOf } from "./ledger-grammar.mjs";
 import { OBJECTIVE_RETIRED_NOTICE, baselineCellFromReceipt, sessionFromReceipt } from "./phase0-receipt.mjs";
 import {
@@ -72,21 +73,15 @@ import {
 import { searchSplits, standing } from "./split-gate.mjs";
 import { excludedCells, tripEntry, tripFault, trips } from "./trip-reasons.mjs";
 import { LINE_REF, briefPaths, briefText } from "./ticket-text.mjs";
-import { catalogEntry, implementerCell, readOmpConfigValue, readOmpModelCatalog, resolveRole } from "./tier-roles.mjs";
 
 const NAME = "ticket-router";
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_TABLE = join(SCRIPT_DIR, "router-table.json");
-// The implementer definitions the install ships: the directory an install read names the Cells of unless told another.
-export const AGENTS_DIR = join(SCRIPT_DIR, "..", "agents");
 // The install's own package.json, whose `version` names the plugin a Pull was routed by.
 export const INSTALL_PACKAGE = join(SCRIPT_DIR, "..", "package.json");
 
 // Exploration cadence after burn-in: the Pull that creates `impl-` row 5k.
 const EXPLORE_EVERY = 5;
-// An `omp` install read that has not answered in this many milliseconds is killed and warns as a failed read: the
-// Pull runs `route` with no timeout of its own, so a hung `omp` would otherwise hang the Pull.
-const OMP_READ_TIMEOUT_MS = 10_000;
 // The fit's adoption floor (merged PRs per side) and margin.
 export const MIN_N = 20;
 const ADOPT_RATIO = 0.75;
@@ -421,39 +416,6 @@ export function bArmLive(table, baseline = DEFAULT_BASELINE_CELL) {
 /** The row a group routes by: its own, else the `*` row's — as a name no node of the table holds does, such as a group a Routing filed under another table names. */
 export const rowFor = (rows, stratum) => rows[stratum] ?? rows["*"];
 
-// The fleet's roles by price, cheapest first: the model one step along is the bigger one.
-const ROLES_BY_PRICE = Object.freeze(["smol", "task", "slow"]);
-// The levels a Cell can name, by effort, lowest first: the order a role's ladder is read in.
-const LEVELS = Object.freeze(CELL.source.match(/\)-\(([^)]*)\)/)[1].split("|"));
-const rank = (level) => LEVELS.indexOf(level);
-
-/**
- * What this install can run: `ladders`, per role, the levels its `modelRoles` target runs at in omp's model catalog,
- * by effort, lowest first ([] for a role that resolves to no model or to one the catalog does not list); `models`,
- * per role, the model it resolves to (null for a role that resolves to none); `defined`, the Cells an implementer
- * definition exists for. `definitions` is the agents directory's file names. A Cell whose level its role's ladder
- * lacks is unrunnable here (isRunnable): omp would lower the level silently.
- */
-export function installOf({ modelRoles, catalog, definitions }) {
-  const models = Object.fromEntries(ROLES_BY_PRICE.map((role) => [role, resolveRole(role, modelRoles)]));
-  const ladders = Object.fromEntries(ROLES_BY_PRICE.map((role) => {
-    const thinking = models[role] === null ? null : catalogEntry(models[role], catalog)?.thinking;
-    return [role, Array.isArray(thinking) ? LEVELS.filter((l) => thinking.includes(l)) : []];
-  }));
-  return { ladders, models, defined: new Set(definitions.map(implementerCell).filter((c) => c !== null)) };
-}
-
-/**
- * Whether `install` (installOf's, or null where it was not read) runs `cell`: its level is on its role's ladder. An
- * install that was not read holds nothing unrunnable, so every Cell is runnable there. Throws on a string that is no
- * Cell, which no install can answer for.
- */
-export function isRunnable(install, cell) {
-  const parsed = CELL.exec(cell);
-  if (parsed === null) throw new TypeError(`isRunnable: ${JSON.stringify(cell)} is not a Cell`);
-  return install === null || install.ladders[parsed[1]].includes(parsed[2]);
-}
-
 /** Every Cell `install` has an implementer definition for and does not run, sorted; none where it was not read. */
 export const unrunnableCells = (install) => (install === null ? [] : [...install.defined].filter((c) => !isRunnable(install, c)).sort());
 
@@ -466,20 +428,6 @@ export function startingCellsOf(install, baseline = DEFAULT_BASELINE_CELL) {
   const set = startingSetOf(baseline);
   const runs = set.filter((c) => isRunnable(install, c));
   return runs.length > 0 ? runs : set;
-}
-
-/**
- * The Cell a Pull runs where the router holds no row's Cell back: `baseline`, the run's Baseline Cell, while `install`
- * (installOf's, or null) runs it, else the nearest level of its role that the install runs and has an implementer
- * definition for — downward first, the direction omp lowers to, then upward. `baseline` again when its role has no
- * such level.
- */
-export function defaultCellOf(install, baseline = DEFAULT_BASELINE_CELL) {
-  if (isRunnable(install, baseline)) return baseline;
-  const [, role, level] = CELL.exec(baseline);
-  const usable = install.ladders[role].filter((l) => install.defined.has(`${role}-${l}`));
-  const at = usable.findLast((l) => rank(l) < rank(level)) ?? usable.find((l) => rank(l) > rank(level));
-  return at === undefined ? baseline : `${role}-${at}`;
 }
 
 /**
@@ -1166,32 +1114,6 @@ export function fitTree({ prior, features, members, verdicts, guard, previous = 
   return { table: tableOver({ prior: { ...prior, splits }, ...fitted, guard, window, baseline, startingCells }), gate };
 }
 
-/**
- * What the install runs, off `modelRoles` (`omp config get modelRoles --json`, or the JSON file `modelRoles` names),
- * omp's model catalog (`omp models --json`, or the JSON file `catalog` names) and the implementer definitions in the
- * `agents` directory: `{ install, why: null }` with installOf's answer, or `{ install: null, why }` where a read fails
- * or does not answer in OMP_READ_TIMEOUT_MS, `modelRoles` is no record or the catalog has no `models` list. Never
- * throws.
- */
-export function readInstall({ modelRoles: modelRolesPath = null, catalog: catalogPath = null, agents = AGENTS_DIR } = {}) {
-  const kind = (v) => (v === undefined ? "absent" : v === null ? "null" : Array.isArray(v) ? "an array" : `a ${typeof v}`);
-  try {
-    const modelRoles = modelRolesPath === null
-      ? readOmpConfigValue("modelRoles", { timeout: OMP_READ_TIMEOUT_MS })
-      : JSON.parse(readFileSync(modelRolesPath, "utf8"));
-    const catalog = catalogPath === null
-      ? readOmpModelCatalog({ timeout: OMP_READ_TIMEOUT_MS })
-      : JSON.parse(readFileSync(catalogPath, "utf8"));
-    if (typeof modelRoles !== "object" || modelRoles === null || Array.isArray(modelRoles)) {
-      throw new Error(`modelRoles is ${kind(modelRoles)}, not a record of role to model`);
-    }
-    if (!Array.isArray(catalog?.models)) throw new Error(`omp's model catalog has no models list (models: ${kind(catalog?.models)})`);
-    return { install: installOf({ modelRoles, catalog, definitions: readdirSync(agents) }), why: null };
-  } catch (e) {
-    return { install: null, why: e.message };
-  }
-}
-
 // ---------------------------------------------------------------------------
 // CLI
 // ---------------------------------------------------------------------------
@@ -1257,7 +1179,7 @@ function main() {
   // every-5th draw empty, and warn, never the exit; so does a read that holds nothing to run: a role that runs at no
   // level, no implementer definition, or no level of the Baseline Cell's role that is both run and defined.
   const warn = (what) => process.stderr.write(`${NAME}: WARNING ${what}\n`);
-  const agents = F.arg("agents") ?? AGENTS_DIR;
+  const agents = F.arg("agents") ?? SHIPPED_AGENTS;
   const { install, why } = readInstall({ modelRoles: F.arg("model-roles"), catalog: F.arg("catalog"), agents });
   if (install === null) {
     warn(`cannot read what this install runs: ${why} — no Cell is checked against it and no exploration Cell is drawn`);

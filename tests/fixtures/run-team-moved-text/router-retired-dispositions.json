@@ -1,0 +1,38 @@
+{
+  "changed": [
+    [
+      "A head whose Pull already ended in this run — the ticket left, or the router refused it and its claim was released — gets no row: `next` without `--head` skips it, `next --head <N>` would start the ticket over, and the next head fills the slot.",
+      "A head whose Pull already ended in this run — the ticket left, or an earlier version's router refused it and its claim was released — gets no row: `next` without `--head` skips it, `next --head <N>` would start the ticket over, and the next head fills the slot."
+    ]
+  ],
+  "deleted": [
+    [
+      "**The router's arguments, and nothing past its line.**",
+      "the Router retired: a Pull dispatches the run's Baseline Cell and runs no route step (references/pull.md, Pull step 7)"
+    ],
+    [
+      "`--impl-row` is the row count the Pull creates — or, while an assignment is rolling (the latest row 5k and every row after it carry no `tier=`), that row's number; `--chain-head` marks a ticket another open ticket sequences after, which is what rolls it.",
+      "the Router retired: a Pull dispatches the run's Baseline Cell and runs no route step (references/pull.md, Pull step 7)"
+    ],
+    [
+      "`--arm` is `A` for an even ticket number and `B` for an odd one; a B Pull routes exactly as an A one until the table opens arm B.",
+      "the Router retired: a Pull dispatches the run's Baseline Cell and runs no route step (references/pull.md, Pull step 7)"
+    ],
+    [
+      "`--session` is this run's own session directory.",
+      "the Router retired: a Pull dispatches the run's Baseline Cell and runs no route step (references/pull.md, Pull step 7)"
+    ],
+    [
+      "The printed line is the whole routing decision — never re-derive `CELL` from the table, the guard or this paragraph.",
+      "the Router retired: a Pull dispatches the run's Baseline Cell and runs no route step (references/pull.md, Pull step 7)"
+    ],
+    [
+      "A missing or unreadable `.fleet/cost-guard.json` routes the default cell only (`REASON=guard-missing`), burn-in included, and `REASON` other than `ok` goes on the row as `route=<REASON>`, nowhere else.",
+      "the Router retired: a Pull dispatches the run's Baseline Cell and runs no route step (references/pull.md, Pull step 7)"
+    ]
+  ],
+  "removedFromPullReference": [
+    "**Route, row, then dispatch** — `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run ticket-router.mjs route --session <session> --ticket <N> --arm <A|B> --impl-row <k>[ --chain-head] --issue <scratch>/impl-<N>/issue.json --guard .fleet/cost-guard.json` prints the Pull's Routing, `POLICY=… CELL=… DRAW=… BY=… STRATUM=… BRIEF=… CRITERIA=… PARENT=… SIZED=… OBJECTIVE=… TRIPPED=… UNRUNNABLE=… REASON=…` (the router's arguments paragraph below the list says what each argument is); then `ledger.mjs row <N> \"<member>[ · tier=<CELL>]\" --routing \"<that line>\"`, `<member>` the name the Pull printed, `tier=<CELL>` exactly when `DRAW` is not `-`, which writes the row and files the line verbatim under that name in `## Routed` in one write; then the dispatch at once: claim what you are about to dispatch; dispatch what you have just claimed.",
+    "Router exit 2 → no row and no dispatch: release the claim (`release-ticket.sh`, SKILL.md's Failure handling row for a claim abandoned mid-run) and emit an event, a probe that could not look — a table the router refuses refuses every Pull."
+  ]
+}

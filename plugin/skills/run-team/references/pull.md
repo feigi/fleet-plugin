@@ -46,7 +46,7 @@ terminating in exactly one dispatch or an empty shortlist:
 3. **Read the ticket in full, once** — `gh issue view <N> --json title,body,comments,labels,createdAt`
    written to `<scratch>/impl-<N>/issue.json`, then read off that file with `jq -r
    '.title, .body, ([.labels[].name]|join(",")), (.comments[]|.author.login + ": " + .body)'`.
-   One read answers every question the Pull asks; step 7's router reads the same file. Record the ticket's real
+   One read answers every question the Pull asks. Record the ticket's real
    brief — the `## Agent Brief` comment where one exists, otherwise the issue
    body, which is where most tickets actually carry it (a controller probe found only 43/100 open
    `ready-for-agent` issues have a separate Agent Brief comment; the rest,
@@ -247,53 +247,15 @@ terminating in exactly one dispatch or an empty shortlist:
    section sequences this one after; or `paths <p>…`, which scans again.
 6. **Claim** — `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run claim-ticket.sh <N> impl-<N> implementer
    --apply` (below). Exit 2 → treat it as taken, next entry.
-7. **Route, row, then dispatch** — `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run ticket-router.mjs route
-   --session <session> --ticket <N> --arm <A|B> --impl-row <k>[ --chain-head] --issue
-   <scratch>/impl-<N>/issue.json --guard .fleet/cost-guard.json` prints the Pull's
-   Routing, `POLICY=… CELL=… DRAW=… BY=… STRATUM=… BRIEF=… CRITERIA=… PARENT=… SIZED=… TRIPPED=… UNRUNNABLE=… REASON=…`
-   (the router's arguments paragraph below the list says what each argument is);
-   then `ledger.mjs row <N> "<member>[ · tier=<CELL>]" --routing "<that line>"`,
-   `<member>` the name the Pull printed, `tier=<CELL>` exactly when `DRAW` is not `-`, which writes the row and files
-   the line verbatim under that name in `## Routed` in one write; then the
-   dispatch at once: claim what you are about to dispatch; dispatch what you
-   have just claimed. A Pull routed without a draw writes `cell=<CELL>` instead,
-   unless `CELL` is `slow-high`, the Cell a row with neither runs, whatever Baseline Cell routed the Pull.
-   `ledger.mjs` refuses a line that is not a Routing and a second, different
-   Routing for that name; the same line again — the row step re-run after its
-   write landed — rewrites the row and leaves the entry as it was. Router
-   exit 2 → no row and no dispatch: release the claim (`release-ticket.sh`, SKILL.md's
-   Failure handling row for a claim abandoned mid-run) and emit an event, a probe that could not look — a table the router
-   refuses refuses every Pull.
-
-**The router's arguments, and nothing past its line.** `--impl-row` is the
-row count the Pull creates — or, while an assignment is rolling (the latest
-row 5k and every row after it carry no `tier=`), that row's number;
-`--chain-head` marks a ticket another open ticket sequences after, which is
-what rolls it. A `cell=` is no draw: a row carrying one and no `tier=` still
-rolls. `--arm` is `A` for an even ticket number and `B` for an odd
-one; a B Pull routes exactly as an A one until the table opens arm B.
-`--session` is this run's own session directory. The router routes by the
-table's one row set, which it judges on Spend per merged PR; an `--objective`
-it is still given is ignored, with a one-line notice on stderr. The printed line is the
-whole routing decision — never re-derive `CELL` from the table, the guard or
-this paragraph. The table it routes by is the Fit phase 0 wrote,
-`.fleet/router-fit.json` beside `--guard`; a Fit that is absent, unreadable,
-unparseable or not a valid table routes by the starting table beside the
-script, and `REASON` says so (`fit-missing`, `fit-unreadable`, `fit-invalid`).
-A missing or unreadable `.fleet/cost-guard.json` routes the
-default cell only (`REASON=guard-missing`), burn-in included, whatever the Fit
-holds. Past burn-in an exploring Pull draws over its group's exploration
-Cells, around the group's row Cell: its role one effort level up and
-one down, the bigger model one level lower, the smaller model one level
-higher — those this install runs (a definition, at a level omp's catalog lists
-for the role's `modelRoles` model, both read by the router) and the guard has
-not tripped. The router writes the Pull's ticket-features row with
-`assignment_prob`, the probability its Cell was assigned with: in burn-in 1
-over the Cells drawn; past it 4/5 at the group's Cell, 1/5 of 1 over the Cells
-drawn on an exploring Pull, and 1 where no Cell could be drawn (a chain head,
-no guard, no candidate left). On the ledger the
-whole line, `REASON` with it, is the Pull's `## Routed` entry; a row carries no
-`route=` (an older row's `route=<REASON>` still reads).
+7. **Row, then dispatch** — `ledger.mjs row <N> "<member>[ · cell=<CELL>]"`,
+   `<member>` the name the Pull printed and `<CELL>` the run's Baseline Cell as its
+   phase-0 receipt records it (`baselineCell`; a receipt that records none is `slow-high`),
+   written only when it is not `slow-high`, the Cell a row with neither `tier=` nor `cell=`
+   runs; then the dispatch at once: claim what you are about to dispatch; dispatch what you
+   have just claimed. The Pull routes nothing and writes no `## Routed` entry, and
+   `ledger.mjs row` takes no `--routing`. A `pull.json` left at the `route` step by an
+   earlier version continues at this step, and one at this step that holds a `route`
+   record dispatches the receipt's Baseline Cell, not the record's.
 
 **The Pull table** — every verdict a Pull can reach, and the one thing each
 does:
@@ -452,9 +414,12 @@ controller's probe could not look.
 
 ## Every 5th Pull goes at an exploration cell
 
+This assignment is retired: a Pull dispatches the run's Baseline Cell (step 7) and draws
+nothing. The rest of this section is how an earlier run's `tier=` and `cell=` rows read.
+
 **Every 5th Pull by ledger count goes at an exploration cell.** Count the `impl-`
 rows in `.fleet/ledger.md` at Pull time; the Pull that creates row 5, 10, 15 …
-is an Exploration Pull, and the router draws its cell: `k = 1 +
+is an Exploration Pull, and the router drew its cell: `k = 1 +
 (sha256("<session>\t<ticket>")[0:8] mod K)` over the group's exploration Cells
 this install runs and the guard has not tripped, in token order. They are the
 ones around the group's row Cell. While the table's `burn_in` is
@@ -464,10 +429,10 @@ them is never drawn. An
 Exploration Pull records `tier=<cell>` in the row, and a replacement inherits the row's tier —
 written at the Pull's row step, ahead of `ledger.mjs dispatch`, which reads it
 and prints `fleet-implementer-<cell>` as the `agent` to dispatch. A Pull the
-router routes without a draw records the cell it printed as `cell=<cell>`
+router routed without a draw recorded the cell it printed as `cell=<cell>`
 instead, and dispatches there the same way; `cell=` is no draw, so a row
 carrying it and no `tier=` still reads as "the draw has not happened yet",
-and a draw skipped on a chain head still passes to the next Pull. A `tier=` on the row decides over a
+and a draw skipped on a chain head still passed to the next Pull. A `tier=` on the row decides over a
 `cell=`. A row with neither runs the policy cell. The Pull's cell binds the row's implementer
 (its newest, on a resumed or re-Pulled row):
 `ledger.mjs row` and `ledger.mjs token` refuse a write that changes it until that implementer has
@@ -478,7 +443,7 @@ it — a ticket the rest of the run
 depends on; `class` is not read. Do not tell the member it is a control: a member that
 knows it is being measured is not measuring the same thing.
 
-The cell is the one the router's printed CELL line names, the whole routing decision.
+The cell is the one the row names.
 **Do not label it anywhere — the dispatch record already carries it.**
 
 ## The readout counts deliberate comparisons
@@ -685,7 +650,7 @@ agent, brief}`, the `task` call that the dispatch makes; exit 1 means the ticket
 Pull, so take the next entry; exit 2 names what could not be looked at —
 `next --head <N>` again retries a step that failed, the same `answer` again
 retries one that failed while applying an answer (the question stands), and
-after a router refusal `next --head <N>` starts the ticket over; exit 3 is a
+exit 3 is a
 usage mistake, or an answer the question does not take, and records nothing.
 The record is `<scratch>/impl-<N>/pull.json`.
 
@@ -699,7 +664,7 @@ When it has, the member is the next free name (`impl-<N>-b`, `-c`, …), and a
 replacement works in the same worktree and branch. A ticket whose retry letters
 are all used leaves the Pull, exit 1, with a reason saying so, before any claim.
 The row, the render's `--member`, `ledger.mjs dispatch`, the `DISPATCH` line's
-`name` and the Routing under `## Routed` all carry that name. A row rewrite
+`name` all carry that name. A row rewrite
 carries the row's settled member tokens — `impl-<N>=released`, `=bailed`,
 `=PR#<M>` — ahead of the member, in row order, and drops the earlier `tier=` and
 `cell=` words; a `behind-*` answer writes `excluded · <token>` followed by the

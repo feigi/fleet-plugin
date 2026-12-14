@@ -144,7 +144,8 @@ import { baselineIn } from "./phase0-receipt.mjs";
 import { blobId } from "./pr-cost.mjs";
 import { FEATURE_COLUMNS, RETIRED_COLUMNS, parseFeatures } from "./pull-attribution.mjs";
 import { REPORT_STATUSES } from "./report-files.mjs";
-import { DEFAULT_TABLE, FIT_FILE, INSTALL_PACKAGE, fitBaselineOf, fitTree, installVersion, readGuard, readInstall, startingCellsOf, startingTableOf, validateTable } from "./ticket-router.mjs";
+import { readInstall } from "./baseline-cell.mjs";
+import { DEFAULT_TABLE, FIT_FILE, INSTALL_PACKAGE, fitBaselineOf, fitTree, installVersion, readGuard, startingCellsOf, startingTableOf, validateTable } from "./ticket-router.mjs";
 import { parseTierOutcomes } from "./tier-outcomes.mjs";
 import { tripWords, trips } from "./trip-reasons.mjs";
 
@@ -409,7 +410,7 @@ export function writeFit(workspace, written, { tree = workspace, tablePath = DEF
 
 // The Fit as the run calls it: only beside a guard the guard duty wrote, and
 // never a failure of the run — its error is a line, and the exit stays as it was.
-// `sources` name the files the install read takes in place of omp's own (ticket-router.mjs's
+// `sources` name the files the install read takes in place of omp's own (baseline-cell.mjs's
 // readInstall): burn-in counts the starting Cells that install runs, the whole starting set of
 // `baseline` when it cannot be read.
 function fit({ workspace, tree }, written, sources, baseline) {

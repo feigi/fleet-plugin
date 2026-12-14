@@ -382,12 +382,16 @@ const STANDING_SECTIONS = JSON.parse(readFileSync(join(import.meta.dirname, "fix
 // keeps its own pairs in
 // tests/fixtures/run-team-moved-text/compress-dispositions.json, in the same shape.
 const COMPRESS = JSON.parse(readFileSync(join(import.meta.dirname, "fixtures", "run-team-moved-text", "compress-dispositions.json"), "utf8"));
+// The Router's retirement: a Pull dispatches the run's Baseline Cell and runs no route step, so the sentences that
+// described the step go, in tests/fixtures/run-team-moved-text/router-retired-dispositions.json, in the same shape.
+const ROUTER_RETIRED = JSON.parse(readFileSync(join(import.meta.dirname, "fixtures", "run-team-moved-text", "router-retired-dispositions.json"), "utf8"));
 const CHANGED = [
   ...PHASE_2.changed,
   ...PHASE_3.changed,
   ...QUEUE_TIER_GUARDS.changed,
   ...STANDING_SECTIONS.changed,
   ...COMPRESS.changed,
+  ...ROUTER_RETIRED.changed,
   // The finisher's dispatch refuses an implementer's PR until its tier-outcomes
   // row exists, so the guard appends that row before the finisher and a NEED
   // at close-out is one that never reached it; in the finisher gate a "ruling"
@@ -676,12 +680,6 @@ const CHANGED = [
     "The tier lives in that definition's frontmatter (`agents/fleet-implementer-<cell>.agent.md`; `slow-high`, the policy cell, for a row with no `tier=`), which is what an omitted `model` takes first — the session's tier applies only when the definition names none, and a member dispatched with `model` set does not get the declared tier back.",
     "The tier lives in that definition's frontmatter (`agents/fleet-implementer-<cell>.agent.md`; `slow-high`, the Cell a bare row runs, for a row with no `tier=` or `cell=`), which is what an omitted `model` takes first — the session's tier applies only when the definition names none, and a member dispatched with `model` set does not get the declared tier back.",
   ],
-  // `route=` is retired (#3893): the router's whole line, REASON with it, is
-  // the Pull's `## Routed` entry, written in the row step's one ledger write.
-  [
-    "A missing or unreadable `.fleet/cost-guard.json` routes the default cell only (`REASON=guard-missing`), burn-in included, and `REASON` other than `ok` goes on the row as `route=<REASON>`, nowhere else.",
-    "On the ledger the whole line, `REASON` with it, is the Pull's `## Routed` entry; a row carries no `route=` (an older row's `route=<REASON>` still reads).",
-  ],
   // The merge bot holds no PR behind a lower one (#4029): a merge hold is a
   // conflict hold, and the example row carries no held-behind token.
   [
@@ -738,6 +736,7 @@ const DELETED = [
   ...QUEUE_TIER_GUARDS.deleted,
   ...STANDING_SECTIONS.deleted,
   ...COMPRESS.deleted,
+  ...ROUTER_RETIRED.deleted,
   [
     "**`impl-<N>/`** goes once issue #N is CLOSED, or when it is OPEN, no live `impl-<N>` token names it and nothing under it has changed in 7 days.",
     "reclaim-scratch.mjs's header, which `tick --apply` runs after the reap, and tests/reclaim-scratch.test.mjs"

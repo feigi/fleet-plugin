@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
-import { parseMember, parseToken, memberTokens, rowPr, premisesOf, nextMergeBot, nextRetry, liveOnLedger, settledOnLedger, retiredOnLedger, isRetirable, readRetired, escapeText, unescapeText, expectedDefinition, agentDefinition, MEMBER_FAMILIES, CELL, CELL_DEF, drawCell, REVIEW, isReviewToken, parseDispatchedEntry, dispatchedEntry, memberRole, firstReview, prTokens, ledgerSection, ROUTED, ROUTING_REASONS, parseRouting, formatRouting, routedEntry, parseRoutedEntry, dispositionsToken, escalationAnswerToken, escalationAnswers, isDispositionsWord, isGateVerdict, gateVerdictRefusal, settledMemberRefusal, gateVerdictWriter, failedReviewLaunches } from "../plugin/scripts/ledger-grammar.mjs";
+import { parseMember, parseToken, memberTokens, rowPr, premisesOf, nextMergeBot, nextRetry, liveOnLedger, settledOnLedger, retiredOnLedger, isRetirable, readRetired, escapeText, unescapeText, expectedDefinition, agentDefinition, MEMBER_FAMILIES, CELL, CELL_DEF, drawCell, REVIEW, isReviewToken, parseDispatchedEntry, dispatchedEntry, memberRole, firstReview, prTokens, ledgerSection, ROUTED, ROUTING_REASONS, parseRouting, formatRouting, parseRoutedEntry, dispositionsToken, escalationAnswerToken, escalationAnswers, isDispositionsWord, isGateVerdict, gateVerdictRefusal, settledMemberRefusal, gateVerdictWriter, failedReviewLaunches } from "../plugin/scripts/ledger-grammar.mjs";
 
 // Every outcome word the spec names, per family, verbatim — the must-ACCEPT
 // half. A parser that refused everything would pass every refusal below.
@@ -903,9 +903,7 @@ test("parseRouting refuses a line that is not a Routing, and formatRouting refus
 
 test("a ## Routed entry is an implementer's name then its Routing line, and nothing else reads as one", () => {
   assert.equal(ROUTED, "## Routed");
-  const entry = routedEntry("impl-3747", SPEC_ROUTING);
-  assert.equal(entry, `impl-3747 ${SPEC_ROUTING}`);
-  assert.deepEqual(parseRoutedEntry(entry), { member: "impl-3747", routing: parseRouting(SPEC_ROUTING) });
+  assert.deepEqual(parseRoutedEntry(`impl-3747 ${SPEC_ROUTING}`), { member: "impl-3747", routing: parseRouting(SPEC_ROUTING) });
   assert.deepEqual(parseRoutedEntry(`impl-3747-b ${SPEC_ROUTING}`)?.member, "impl-3747-b");
   for (const bad of [SPEC_ROUTING, "impl-3747", `fix-pr-3747 ${SPEC_ROUTING}`, `impl-3747=PR#3800 ${SPEC_ROUTING}`, `impl-3747 ${SPEC_ROUTING.replace("REASON=ok", "REASON=explore")}`, null]) {
     assert.equal(parseRoutedEntry(bad), null, String(bad));

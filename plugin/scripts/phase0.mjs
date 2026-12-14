@@ -188,7 +188,7 @@
 // implementer definitions that cannot be listed are a notice naming that as the
 // cause. A Baseline Cell the install cannot run, a derived one included, is
 // replaced for the run by the nearest level of its role the install runs and
-// has a definition for (ticket-router.mjs's defaultCellOf), a notice naming
+// has a definition for (baseline-cell.mjs's defaultCellOf), a notice naming
 // both Cells, a saved value unchanged. Every phase 0 prints the Baseline Cell it runs and where it
 // came from, and a notice when it differs from the one the last cost guard
 // recorded: a switch, after which the guard and the Fit compare a Cell with the
@@ -271,11 +271,10 @@ import { GH_LOGIN_ARGS, isOwnedPr, loginOf, ownershipReadable } from "./owned-pr
 import { CELL, DEFAULT_BASELINE_CELL, RECEIPT, RECEIPT_HELD, archiveStamp, receiptArchiveName, rowNums } from "./ledger-grammar.mjs";
 import { ancestry, controllerOf, processSource, ProcUnreadable } from "./proc.mjs";
 import { IN_FLIGHT_DEFAULT, MERGE_DEFAULT, OBJECTIVE_RETIRED_NOTICE } from "./phase0-receipt.mjs";
-import { definedCells, isBaselineCell, readSavedBaseline, resolveBaselineCell, saveBaseline } from "./baseline-cell.mjs";
+import { defaultCellOf, definedCells, isBaselineCell, readInstall, readSavedBaseline, resolveBaselineCell, saveBaseline } from "./baseline-cell.mjs";
 import { taskRoleBaseline } from "./task-role-baseline.mjs";
-import { defaultCellOf, readInstall } from "./ticket-router.mjs";
 import { readRecipe } from "./recipe-read.mjs";
-import { RECURSION_DEPTH_KEY, readOmpConfigValue, readSetting, recursionDepthVerdict } from "./tier-roles.mjs";
+import { OMP_READ_TIMEOUT_MS, RECURSION_DEPTH_KEY, readOmpConfigValue, readSetting, recursionDepthVerdict } from "./tier-roles.mjs";
 import { gather, recordChanges, refusedLine, unclosedRecords } from "./run-records.mjs";
 
 const NAME = "phase0";
@@ -283,9 +282,6 @@ const SCRIPTS = dirname(fileURLToPath(import.meta.url));
 const MAX_BUFFER = 64 * 1024 * 1024;
 const isRecord = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
 const NETWORK_TIMEOUT_MS = 120_000;
-// How long the recursion-depth step waits on `omp config get` before it words
-// the read unreadable, the bound ticket-router.mjs gives the same read.
-const OMP_READ_TIMEOUT_MS = 10_000;
 const PR_LIMIT = 1000;
 // The tail of a child's output is the part that says why it stopped.
 const OUTPUT_MAX = 16_000;
@@ -867,12 +863,12 @@ function baselineCellOf({ resumed, previous, named, fleetDir }) {
       result.notices.push(failed ?? `--baseline-cell ${named} is saved and applies from the next run: this run keeps ${cell}, as its receipt records`);
     }
   } else {
-    // What the install runs is read live, as `route` reads it; a read that fails leaves the configured Cell.
+    // What the install runs is read live; a read that fails leaves the configured Cell.
     const { install } = readInstall();
     const resolved = resolveBaselineCell({
       arg: named, saved, defined,
       derive: () => taskRoleBaseline({ defined, listed: unlisted === null }),
-      substitute: (cell) => (install === null ? cell : defaultCellOf(install, cell)),
+      substitute: (cell) => defaultCellOf(install, cell),
     });
     result = { cell: resolved.cell, source: resolved.source, notices: resolved.notices };
     if (resolved.save !== null) {

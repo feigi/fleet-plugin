@@ -1,7 +1,7 @@
 // The Baseline Cell a run takes when neither `--baseline-cell` nor the saved value
 // (baseline-cell.mjs) gives one: `task` at the level the operator's omp `task` role
 // carries. Kept apart from baseline-cell.mjs, which every reader of the receipt
-// imports, so that only phase 0 reaches omp and tier-roles.mjs for it.
+// imports, so that only phase 0 asks omp for the `task` role.
 //
 // Zero deps: node builtins and sibling modules only.
 

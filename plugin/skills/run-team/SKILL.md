@@ -410,8 +410,7 @@ the main checkout (without `--head`, the next shortlist entry). It stops at
 each judgement with a `QUESTION <qid>:` block and exit 10; `pull.mjs answer <N>
 <qid> <token> [--path <p>] [--] [<text>…]` records the answer and resumes it.
 Exit 2 names what could not be looked at: `next --head <N>` again retries a
-failed step, the same `answer` again one that failed while applying an answer,
-and after a router refusal `next --head <N>` starts the ticket over. Every
+failed step, the same `answer` again one that failed while applying an answer. Every
 other exit is in **The exit table**; the record is
 `<scratch>/impl-<N>/pull.json`. See references/pull.md for what each step does, and why.
 
@@ -479,8 +478,8 @@ Pull, and each head a free slot Pulls gets its own row, read off that head's
 
 ### How a Pull ends
 
-A head whose Pull already ended in this run — the ticket left, or the router
-refused it and its claim was released — gets no row: `next` without `--head`
+A head whose Pull already ended in this run — the ticket left, or an earlier
+version's router refused it and its claim was released — gets no row: `next` without `--head`
 skips it, `next --head <N>` would start the ticket over, and the next head
 fills the slot. A lifted exclusion's head (reason `excluded ·`) is the exception: it is counted and Pulled again.
 
@@ -512,7 +511,7 @@ A dispatch is done when its `task` call is made, in the background, with the `ag
 - **One claim, one dispatch, no queue.** Claim one ticket, then dispatch one new member at once, under a name no member has held; nothing holds a queue. Record `ledger.mjs dispatch` before the call.
 - **The implementer.** Dispatch with the printed `agent`, omit `model`, keep the `name` `DISPATCH` printed. **No per-call tier or effort anywhere on this path**: tier stays the agent definition's own frontmatter, whichever `fleet-implementer-<cell>` definition the Pull names, and a member's Resolved tier stays readable from its transcript. The prompt carries only what varies, and the Pull's own read of the ticket is pasted, never a request to re-fetch. A member settling with nothing is not a bail. Confirm death first, exactly as the Member-killed row does (Failure handling, below) — its mtime discriminator, never silence alone. Only the member's own bail report counts. A confirmed-dead member recovers exactly as the Member-killed row says — new member, new name, the SAME ticket — never a demotion.
 - **The tier check.** **Run the check right after the dispatch, and never reinstall the plugin or change `modelRoles` while any member is unchecked.** `tick --apply`, or `tier-check.mjs --batch <path>`, runs it. Dispatch nothing on top of an unchecked or mismatched member. **The tick holds the next Pull until that verdict exists.** Clear a mismatch by fixing the definition or the dispatch and dispatching the replacement at the right tier. A mismatch on a ticket whose issue is already CLOSED holds nothing. **After `/resume`, a carried implementer can hold the whole tick** with `HOLD (tier unchecked impl-<N>)` until it settles; reconcile its carried token meanwhile. See references/member-lifecycle.md.
-- **The exploration rule.** **Every 5th Pull by ledger count goes at an exploration cell.** See references/pull.md. The printed CELL line is the whole routing decision: never re-derive `CELL`, and never label a cell anywhere — the dispatch record already carries it. **The readout counts DELIBERATE comparisons.** See references/pull.md.
+- **The exploration rule is retired.** No Pull draws an exploration cell; references/pull.md says how an earlier run's `tier=` and `cell=` rows read. The Pull dispatches the run's Baseline Cell: never label a cell anywhere — the dispatch record already carries it. **The readout counts DELIBERATE comparisons.** See references/pull.md.
 
 Pointers: the `/resume` rules are in `references/phase-0.md`; the tick HOLD tier rules are in `references/tick-rows.md`; shell traps are in `references/shell-traps.md`. Rationale for these rules: `references/member-lifecycle.md`.
 

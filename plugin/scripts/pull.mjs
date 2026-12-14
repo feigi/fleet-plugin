@@ -24,15 +24,12 @@
 //       a Pull for a ticket whose ledger row is an exclusion naming no premise,
 //       or one whose premise still stands, is this exit as well.
 //   2   could not look, named on stderr: a probe that did not answer, a write
-//       that failed, a router that refused, or no valid Label map (the message
+//       that failed, or no valid Label map (the message
 //       names `label-map.mjs ensure`; the labels the Pull compares, writes and
 //       names in its comments are the map's strings, read once at the command's
 //       entry). `next --head <N>` runs a step that failed again; when the failure
 //       came from applying an answer, the question stands and the answer is given
-//       again. A router that refused has its claim released and the Pull is over,
-//       `next --head <N>` starting the ticket over; one whose claim could not be
-//       released leaves the Pull at the route step with the claim standing, and
-//       `next` routes again. An exclusion premise `gh` could not read is exit 2
+//       again. An exclusion premise `gh` could not read is exit 2
 //       when no other entry is left, and always exit 2 when `next --head <N>`
 //       starts a Pull for the ticket that holds it, the exclusion standing and no
 //       record written. An unknown flag is exit 2 as well, as for every script
@@ -45,7 +42,8 @@
 // THE STEPS, in this order:
 //
 //   0  hold-out   Only `next --head <N>` starting a Pull (no record, or one that
-//                 is `left`, `released` or another session's) runs it; resuming
+//                 is `left`, `released` — a router-era record's status, which
+//                 nothing writes now — or another session's) runs it; resuming
 //                 a running Pull or reprinting a dispatched one does not. The
 //                 ledger row for `#<N>`, when it reads `excluded`, has its
 //                 premises checked as `next` without `--head` checks them. One
@@ -66,8 +64,8 @@
 //                 `ready-for-agent` with `ready-for-human`, as a Q2 cause does;
 //                 a newest one `gh` printed with no URL is exit 2, nothing
 //                 posted.
-//                 Otherwise the distilled brief and the paths the router's
-//                 extractor finds in it are printed.
+//                 Otherwise the distilled brief and the paths found in it are
+//                 printed.
 //   3  Q1 staleness   `gone` / `present` (each with `--path <p>` and the string
 //                 as the text) run `staleness.mjs --path <p> --gone|--present --
 //                 <string>`; `none <why>` and `done` end the question. Exit 1
@@ -114,22 +112,21 @@
 //                 dispatched, settled on a row or retired), else the next free
 //                 retry name (`impl-<N>-b`, `-c`, …). With no retry letter left
 //                 the Pull is left, exit 1, before anything is claimed.
-//   7  route      `ticket-router.mjs route …`, which routes by the router
-//                 table's one row set; a router that refuses releases
-//                 the claim, and a release that fails is exit 2 with the claim
-//                 still standing. `--chain-head` is given when a ledger row reads
-//                 `excluded · behind-issue:#<N>`: another open ticket
-//                 sequences after this one.
-//   8  row, render, dispatch   `ledger.mjs row … --routing <line>`, the row and
-//                 the router's line in one write — the row's settled member
-//                 tokens carried, then the member —, `dispatch-prompt.mjs render
-//                 implementer --member <member>`, `ledger.mjs dispatch`. The
-//                 brief and the staleness text are given as they are.
+//   7  row, render, dispatch   `ledger.mjs row …`, the row's settled member
+//                 tokens carried, then the member, with `cell=<cell>` after it
+//                 when the run's Baseline Cell — the receipt's `baselineCell`,
+//                 read as every other reader reads it — is not the bare-row
+//                 Cell; `dispatch-prompt.mjs render implementer --member
+//                 <member>`, `ledger.mjs dispatch`. The brief and the staleness
+//                 text are given as they are. A `pull.json` a router-era script
+//                 left at the `route` step continues at the row step, and one at
+//                 the row step that carries a `route` record dispatches the
+//                 receipt's Baseline Cell: the record is not read.
 //
 // THE STATE is `<scratch>/impl-<N>/pull.json`: every command run (script, its
 // arguments, exit status, bounded stdout, time), every question asked and every
 // answer with its text and time, and where the Pull stands. A Pull that left
-// the Pull (exit 1) or was refused by the router is held as `pull.previous.json`
+// the Pull (exit 1) is held as `pull.previous.json`
 // when `next` starts the ticket over, and so is a record from another phase-0
 // session, whatever it says.
 //
@@ -147,8 +144,8 @@ import { gitEnv } from "./git-env.mjs";
 import { requireMainCheckout } from "./main-checkout.mjs";
 import { isCLI } from "./is-cli.mjs";
 import { LabelMapUnreadable, readLabelMap } from "./label-map.mjs";
-import { EXCLUDED_REASON, BARE_ROW_CELL, memberTokens, parseRouting, parseToken, premisesOf, priorUse, pullEnded, readRetired, replacementName, settledMemberTokens, tierValues } from "./ledger-grammar.mjs";
-import { sessionFromReceipt } from "./phase0-receipt.mjs";
+import { EXCLUDED_REASON, BARE_ROW_CELL, memberTokens, parseToken, premisesOf, priorUse, pullEnded, readRetired, replacementName, settledMemberTokens } from "./ledger-grammar.mjs";
+import { baselineCellFromReceipt, sessionFromReceipt } from "./phase0-receipt.mjs";
 import { LINE_REF, briefPaths, briefText, outOfScope, strandedRuling, ticketText } from "./ticket-text.mjs";
 
 const NAME = "pull";
@@ -162,7 +159,6 @@ const PR_LIMIT = 200;
 const RECORD_MAX = 4000;
 const STATE = "pull.json";
 const PREVIOUS = "pull.previous.json";
-const EXPLORE_EVERY = 5;
 // The states that lift an exclusion's premise.
 const LIFTED = new Set(["MERGED", "CLOSED"]);
 
@@ -242,25 +238,6 @@ const carriedTokens = (rows, ticket) => {
 
 /** Whether `x` is an array of strings, the shape `ledger.mjs read` prints `rows`, `dispatched` and `retired` in. */
 const strings = (x) => Array.isArray(x) && x.every((s) => typeof s === "string");
-
-/**
- * The `--impl-row` the router is given: the row count the Pull creates — or,
- * while an exploration assignment is rolling (the latest row 5k and every row
- * after it carry no `tier=`: a `cell=` is a routed Pull's cell, not a draw), that
- * row's number.
- */
-export function implRow(rows) {
-  const impl = rows.filter(isImplRow);
-  const n = impl.length;
-  const latest = n - (n % EXPLORE_EVERY);
-  if (latest >= EXPLORE_EVERY && impl.slice(latest - 1).every((r) => tierValues(r).length === 0)) return latest;
-  return n + 1;
-}
-
-/** Whether an `excluded · behind-issue:#<n>` row names ticket `n`: another open ticket sequences after it. */
-export function chainHead(rows, n) {
-  return rows.some((r) => (premisesOf(r) ?? []).some((p) => p.kind === "issue" && p.target === String(n)));
-}
 
 // ── the brief ────────────────────────────────────────────────────────────────
 
@@ -468,7 +445,6 @@ function fresh(ticket, session) {
     scans: [],
     session,
     commented: null,
-    route: null,
     dispatch: null,
     outcome: null,
   };
@@ -687,7 +663,7 @@ class Pull {
     return { rows: data.rows, dispatched: data.dispatched, retired: names };
   }
 
-  // The rows alone, for the readers that write a row or route: a section only the name needs cannot block them.
+  // The rows alone, for the readers that write a row: a section only the name needs cannot block them.
   ledgerRows() {
     return this.readLedger().rows;
   }
@@ -949,8 +925,8 @@ class Pull {
 
   stage_claim() {
     const { st } = this;
-    // The session is the router's, and a claim made before it is known would
-    // have to be released again.
+    // The session names the run the Pull belongs to, and a claim made before it
+    // is known would have to be released again.
     try {
       st.session = sessionFromReceipt({ cwd: this.p.cwd });
     } catch (e) {
@@ -966,52 +942,36 @@ class Pull {
     st.member = member;
     const r = this.script("claim", "claim-ticket.sh", [String(st.ticket), base, "implementer", "--apply"]);
     if (r.status === 0) {
-      st.stage = "route";
+      st.stage = "row";
       return null;
     }
     if (r.status === 2) return this.leave(`taken (claim-ticket.sh refused the claim${r.text === "" ? "" : `: ${r.text.replace(/\s+/g, " ")}`})`);
     return this.stop(withText(`claim-ticket.sh could not claim (${r.how})`, r));
   }
 
+  // A record a router-era script left at the route step: the router is gone, so the Pull goes on to the row step.
   stage_route() {
-    const { st } = this;
-    const rows = this.ledgerRows();
-    const k = implRow(rows);
-    const head = chainHead(rows, st.ticket);
-    const args = [
-      "route", "--session", st.session, "--ticket", String(st.ticket), "--arm", st.ticket % 2 === 0 ? "A" : "B",
-      "--impl-row", String(k), ...(head ? ["--chain-head"] : []), "--issue", this.p.issue, "--guard", this.p.guard,
-    ];
-    const r = this.script("route", "ticket-router.mjs", args);
-    const line = r.stdout.trim();
-    const routing = r.status === 0 ? parseRouting(line) : null;
-    if (routing === null) {
-      const said = r.status === 0 ? `printed no routing line: ${r.stdout}` : withText(`refused (${r.how})`, r);
-      const rel = this.script("release", "release-ticket.sh", [String(st.ticket), pairOf(st.ticket), "implementer", "--apply"]);
-      if (rel.status !== 0) {
-        // The claim stands, so the Pull is not over: it stays at this step, and running it again routes, or refuses and releases, again.
-        return this.stop(`ticket-router.mjs ${said}\n${withText(`its claim is STILL STANDING: release-ticket.sh failed (${rel.how})`, rel)}`);
-      }
-      st.status = "released";
-      st.outcome = { exit: 2, reason: `router ${said}`, at: now() };
-      return this.stop(`ticket-router.mjs ${said}\nits claim is released`);
-    }
-    st.route = { line, cell: routing.cell, draw: routing.draw === null ? "-" : `${routing.draw.k}/${routing.draw.K}`, reason: routing.reason, implRow: k, chainHead: head };
-    st.stage = "row";
+    this.st.stage = "row";
     return null;
   }
 
   stage_row() {
     const { st } = this;
-    const { cell, draw } = st.route;
-    // `tier=` marks a draw; a Pull routed without one still dispatches at the
-    // cell the router printed, carried as `cell=` so the row reads as undrawn.
-    // The Routing itself goes to `## Routed` in the same write. The row's
-    // settled member tokens are carried ahead of the member: a rewrite drops
-    // none, and the earlier `tier=` and `cell=` words are the earlier member's.
-    const carrier = draw !== "-" ? ` · tier=${cell}` : cell !== BARE_ROW_CELL ? ` · cell=${cell}` : "";
-    const text = [...carriedTokens(this.ledgerRows(), st.ticket), `${st.member}${carrier}`].join(" · ");
-    const r = this.script("row", "ledger.mjs", ["row", String(st.ticket), text, "--routing", st.route.line]);
+    // The implementer runs at the run's Baseline Cell, as the receipt records it; a row with no `cell=` dispatches
+    // the bare-row Cell, so none is written for it. The row's settled member tokens are carried ahead of the
+    // member: a rewrite drops none, and the earlier `tier=` and `cell=` words are the earlier member's.
+    // A row that already names this Pull's member live is this step's own earlier write, or a Router-era one: its cell
+    // binds that member, so the row is kept as written and the Pull dispatches what it binds.
+    const rows = this.ledgerRows();
+    const row = rowOf(rows, st.ticket);
+    if (row !== undefined && memberTokens(row).some((t) => t.error === null && t.name === st.member && t.outcome === null)) {
+      st.stage = "render";
+      return null;
+    }
+    const { cell } = baselineCellFromReceipt({ cwd: this.p.cwd });
+    const carrier = cell !== BARE_ROW_CELL ? ` · cell=${cell}` : "";
+    const text = [...carriedTokens(rows, st.ticket), `${st.member}${carrier}`].join(" · ");
+    const r = this.script("row", "ledger.mjs", ["row", String(st.ticket), text]);
     if (r.status !== 0) return this.stop(withText(`ledger.mjs row failed (${r.how})`, r));
     st.stage = "render";
     return null;
@@ -1312,7 +1272,6 @@ function setup() {
     scratch,
     labels,
     shortlist: join(fleetDir, "shortlist.json"),
-    guard: join(fleetDir, "cost-guard.json"),
     statePath: (n) => join(dir(n), STATE),
     previousPath: (n) => join(dir(n), PREVIOUS),
     issuePath: (n) => join(dir(n), "issue.json"),
@@ -1336,6 +1295,7 @@ function next(args) {
   const n = head ?? shortlistHead(base, run);
   if (n === null) return result(1, ["EMPTY: the shortlist holds no entry to pull — run shortlist.mjs once and Pull again; still empty, hold the slot idle until the next refresh trigger"]);
   let st = readPull(base.statePath(n));
+  // `released` is a router-era record's: only the retired route step's refusal wrote it.
   const starts = st === null || st.status === "left" || st.status === "released" || (run !== null && st.session !== run);
   // The shortlist head was checked against the ledger on the way here; one asked for by number was not. A premise
   // that cannot be read is refused here, before the ended record is moved, so the next run asks again.

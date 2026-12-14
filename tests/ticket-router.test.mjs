@@ -7,8 +7,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gitEnv } from "../plugin/scripts/git-env.mjs";
 import {
-  DEFAULT_TABLE, assignmentProb, bArmLive, defaultCellOf, explorationCells, installOf, installVersion, isRunnable, issueMetrics, route, rowDispatch, rowFor, fitTable, fitTree, readGuard, readFitBeside, startingCellsOf, startingTableOf, stratumOf, unrunnableCells, validateTable, formatFeatureRow, sliceParent,
+  DEFAULT_TABLE, assignmentProb, bArmLive, explorationCells, installVersion, issueMetrics, route, rowDispatch, rowFor, fitTable, fitTree, readGuard, readFitBeside, startingCellsOf, startingTableOf, stratumOf, unrunnableCells, validateTable, formatFeatureRow, sliceParent,
 } from "../plugin/scripts/ticket-router.mjs";
+import { defaultCellOf, installOf, isRunnable } from "../plugin/scripts/baseline-cell.mjs";
 import { AttributionError, FEATURE_COLUMNS as COLUMNS, parseFeatures } from "../plugin/scripts/pull-attribution.mjs";
 import { drawCell, CELL, formatRouting, parseRouting, startingSetOf } from "../plugin/scripts/ledger-grammar.mjs";
 import { COLUMNS as MEMBER_COLUMNS, parseTsv as parseMemberTsv } from "../plugin/scripts/member-outcomes.mjs";
@@ -85,7 +86,11 @@ writeFileSync(join(INSTALL_DIR, "model-roles.json"), JSON.stringify(MODEL_ROLES)
 writeFileSync(join(INSTALL_DIR, "catalog.json"), JSON.stringify(CATALOG));
 const INSTALL_FLAGS = ["--model-roles", join(INSTALL_DIR, "model-roles.json"), "--catalog", join(INSTALL_DIR, "catalog.json"), "--agents", AGENTS];
 // Every `route` run here reads the fixed install, but for any part it names itself.
-const installFlags = (args) => [0, 2, 4].flatMap((i) => (args.includes(INSTALL_FLAGS[i]) ? [] : INSTALL_FLAGS.slice(i, i + 2)));
+// So does it read the Baseline Cell it is given, never the host's phase-0 receipt: a run on a host whose receipt records another Cell would otherwise route differently.
+const installFlags = (args) => [
+  ...[0, 2, 4].flatMap((i) => (args.includes(INSTALL_FLAGS[i]) ? [] : INSTALL_FLAGS.slice(i, i + 2))),
+  ...(args.includes("--baseline-cell") ? [] : ["--baseline-cell", "slow-high"]),
+];
 const cli = (args) => spawnSync(process.execPath, [SCRIPT, ...args, ...(args[0] === "route" ? installFlags(args) : [])], { encoding: "utf8" });
 function routeCli(p, { ticket = 42, arm = "A", implRow = 3, objective = null, extra = [] } = {}) {
   return cli(["route", "--session", SESSION, "--ticket", String(ticket), "--arm", arm, "--impl-row", String(implRow),
