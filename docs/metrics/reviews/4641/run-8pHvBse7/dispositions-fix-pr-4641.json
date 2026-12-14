@@ -1,0 +1,133 @@
+{
+ "head": "ba42b24cd034eb4f2c7911b10f471ff7eb02ae5d",
+ "run": "run-8pHvBse7",
+ "entries": [
+  {
+   "bucket": "unverified",
+   "index": 0,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4641/fix-lUM9cxpx/u0/verdict.json",
+   "reason": "refuted: the keyed-table mechanism reproduces only for a table pr-cost never reads (it reads the one-set router-table.json shipped beside it), and the named remedy reds the pull-attribution import pin",
+   "issue": 4650
+  },
+  {
+   "bucket": "unverified",
+   "index": 1,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "defer",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4641/fix-lUM9cxpx/u1/verdict.json",
+   "reason": "refuted: the move is forced by SKILL.md's 75000-byte ceiling; restoring the line reds tests/skill-budget.test.mjs",
+   "issue": 4650
+  },
+  {
+   "bucket": "unverified",
+   "index": 2,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4641/fix-lUM9cxpx/u2/verdict.json",
+   "reason": "refuted: the looser key-name reading is the PR's deliberate design, pinned by 'a Routing is read by the names of its keys'; the stricter remedy reds that test",
+   "issue": 4650
+  },
+  {
+   "bucket": "unverified",
+   "index": 3,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4641/fix-lUM9cxpx/u3/verdict.json",
+   "reason": "refuted: reading a keyed table as its cost set is the ticket's specified behaviour, pinned at tests/ticket-router.test.mjs:926-928",
+   "issue": 4650
+  },
+  {
+   "bucket": "unverified",
+   "index": 4,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4641/fix-lUM9cxpx/u4/verdict.json",
+   "reason": "refuted: a minutes-only saved guard reading OK is the ticket's required contract, pinned at tests/fleet-tick.test.mjs:507-514",
+   "issue": 4650
+  },
+  {
+   "bucket": "unverified",
+   "index": 5,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4641/fix-lUM9cxpx/u5/verdict.json",
+   "remedyFiles": [
+    "tests/compute-cell-evidence.test.mjs"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 6,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4641/fix-lUM9cxpx/u6/verdict.json",
+   "remedyFiles": [
+    "plugin/scripts/pr-cost.mjs"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 7,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4641/fix-lUM9cxpx/u7/verdict.json",
+   "remedyFiles": [
+    "plugin/scripts/ticket-router.mjs"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 8,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4641/fix-lUM9cxpx/u8/verdict.json",
+   "remedyFiles": [
+    "plugin/scripts/compute-cell-evidence.mjs"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 9,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4641/fix-lUM9cxpx/u9/verdict.json",
+   "remedyFiles": [
+    "plugin/scripts/trip-reasons.mjs"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 10,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4641/fix-lUM9cxpx/u10/verdict.json",
+   "remedyFiles": [
+    "plugin/scripts/ticket-router.mjs"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 11,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4641/fix-lUM9cxpx/u11/verdict.json",
+   "remedyFiles": [
+    "plugin/scripts/ledger-grammar.mjs"
+   ]
+  }
+ ]
+}

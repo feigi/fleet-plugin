@@ -1,0 +1,312 @@
+{
+  "pr": 4658,
+  "head": "fa85ecf5e2723940c9c47f1d798e1ac3a3e44cb2",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "types",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/tier-outcomes.tsv; ?? docs/metrics/runs/2026-12-13T072924Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I wrote nothing there; these are other agents' or the controller's run artifacts."
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv`, `?? docs/metrics/runs/2026-12-13T072924Z/{closeout.json,ledger.md,phase0.json,plugin-version}`. I wrote nothing in that checkout, so these are not mine; they look like the controller cell's own metrics output."
+    },
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/tier-outcomes.tsv; ?? docs/metrics/runs/2026-12-13T072924Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I wrote nothing there, so these files predate or sit outside this review (a fleet run's metrics output)."
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv`, `?? docs/metrics/runs/2026-12-13T072924Z/closeout.json`, `?? docs/metrics/runs/2026-12-13T072924Z/ledger.md`, `?? docs/metrics/runs/2026-12-13T072924Z/phase0.json`, `?? docs/metrics/runs/2026-12-13T072924Z/plugin-version` (this pass never wrote there: every write went to .../simplify/; these look like a controller run's metrics output)"
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv`, `?? docs/metrics/runs/2026-12-13T072924Z/closeout.json`, `?? docs/metrics/runs/2026-12-13T072924Z/ledger.md`, `?? docs/metrics/runs/2026-12-13T072924Z/phase0.json`, `?? docs/metrics/runs/2026-12-13T072924Z/plugin-version` (these are a run's metrics artifacts; this review wrote nothing there — every write went to the correctness/ scratch dir)"
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/tier-outcomes.tsv; ?? docs/metrics/runs/2026-12-13T072924Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I never ran anything there: all my commands were in the scratch copy, so these are not mine (probably another agent's metrics run)."
+    }
+  ],
+  "counts": {
+    "survived": 2,
+    "refuted": 0,
+    "unverified": 16,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4658/run-1nhi5uLb/snapshot-fa85ecf5",
+  "survived": [
+    {
+      "severity": "important",
+      "claim": "gather()'s new read of `.fleet/cost-report.json` is not covered by any test: replacing `readCostReportFile(stateDir)` with a constant `{ status: \"missing\" }` leaves every gather, board and cost test green.",
+      "evidence": "Mutant: board-gather.mjs `const costReport = stateDir === null ? { status: \"missing\" } : readCostReportFile(stateDir);` → `const costReport = { status: \"missing\" };`. Run: `node --test tests/board-gather.test.mjs tests/board-cell-evidence-gather.test.mjs tests/board-cli.test.mjs tests/board-server.test.mjs tests/board.test.mjs tests/compute-cost-tab.test.mjs tests/cockpit-tabs.test.mjs` → exit 0, tests 341, pass 341, fail 0 with the mutant. The unmutated tree gives the same 341/341. This is a surviving mutant, not a kill. The compute-cost-tab tests call readCostReportFile and computeBoard directly and never go through gather(), so the glue (stateDir → reader → returned `costReport` field → computeBoard) is unguarded. A related mutant, `stateDir === null ? { status: \"ok\" }`, also survived.",
+      "file": "plugin/scripts/board-gather.mjs",
+      "line": 1399,
+      "suggested_fix": "Add a test that points gather() at a stateDir holding a cost-report.json written by writeCostReport and asserts that `costReport.status === \"ok\"` comes back and that computeBoard(gather(...)).cost.state is \"ok\". Add a stateDir-null case asserting a missing state.",
+      "dimension": "tests",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Mutant applied at board-gather.mjs:1399 in my own measure-copy (exit 0, tree matches pin). Full suite `env -u FORCE_COLOR node --test tests/*.test.mjs` with the mutant: exit completed, tests 9608, pass 9608, fail 0, cancelled 0. So the gather() read of cost-report.json is unguarded; the claim holds. The unmutated baseline is the claimant's 341/341 narrowed run; I did not re-run it. No test is claimed killed, so no kill evidence line applies. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/tier-outcomes.tsv' and untracked docs/metrics/runs/2026-12-13T072924Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I never wrote to that directory; those look like the controller's own metrics files."
+        },
+        {
+          "refuted": false,
+          "inconclusive": false,
+          "reason": "I did not run the mutant. I searched every test file in the snapshot instead. No test file that calls `gather(` mentions `costReport`, `cost-report` or `.cost`. Only compute-cost-tab, cost-report and metrics-refresh tests mention the cost report, and they don't go through gather's `readCostReportFile(stateDir)` glue. The claim is consistent with that. The pattern would miss a test that reaches the cost tab through a different spelling, such as a variable holding the filename. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/tier-outcomes.tsv, ?? docs/metrics/runs/2026-12-13T072924Z/closeout.json, ?? docs/metrics/runs/2026-12-13T072924Z/ledger.md (I printed only the first 3 lines; I wrote nothing there, so these come from the controller's own run)."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "claim": "Most of costReportFault/generationFault's per-field validation is unpinned: the readCostReportFile malformed test covers only one bad generation field (merged_prs), so almost every other validator can be removed with no test failing.",
+      "evidence": "Each of these mutants gave exit 0 on `node --test tests/compute-cost-tab.test.mjs tests/cockpit-tabs.test.mjs` (80/80 pass, same as unmutated). `!isFigure(g.usd.mean)`→false; `!CATEGORIES.every(isFigure(g.usd[c]))`→false; `!isCount(f.failed)`, `f.ruled`, `f.merged`→false; `!isFigure(f.rate)`→false; `!isFigure(g.work_time.mean_minutes)`→false; `!isCount(g.work_time.n)`→false; `[\"unpriced\",\"untimed\",\"rescued\"]` shrunk to any two; the `generation` string check; `|| c.cell === \"\"`; `typeof c.cell !== \"string\"`; `if (!Array.isArray(c.generations))`→false; `!isFigure(m.usd)`; `!isObject(m)`; each of `priced`/`unpriced`/`open_prs`/`unlisted_prs` dropped from the not_merged key list; `json.window_start !== null && typeof ... !== \"string\"`→false. These survive because the malformed table in the readCostReportFile test has no case for them.",
+      "file": "plugin/scripts/compute-cost-tab.mjs",
+      "line": 25,
+      "suggested_fix": "Make the malformed table data-driven: take a valid REPORT and break one field per row (usd.mean as a string, fail_rate.ruled negative, a rescued count of 1.5, window_start as a number, empty cell name, missing generations, not_merged without `priced`, and so on), asserting status malformed with the specific why.",
+      "dimension": "tests",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Baseline 80/80 pass. Mutating `!isFigure(f.rate)`, `!isCount(f.failed)` and `!isFigure(g.usd.mean)` to `false` (git diff confirmed the edit) still gave 80/80 pass, exit 0, so the validators are unpinned. I ran only these three mutants, not the full list in the claim. Copy built at the reviewed head (exit 0). CWD-AUDIT: not run; I never wrote in /Users/chris/dev/fleet-plugin."
+        },
+        {
+          "refuted": false,
+          "reason": "Claim holds. In my own copy at the reviewed head (measure-copy exit 0), baseline `env -u FORCE_COLOR node --test tests/compute-cost-tab.test.mjs tests/cockpit-tabs.test.mjs` gave exit 0, tests 80, pass 80, fail 0. Mutant A removed the `!isFigure(g.usd.mean)` and `!isFigure(f.rate)` checks and gave 80/80 pass, so it survived. Mutant B removed `c.cell === \"\"` and the `!isObject(m) || !isFigure(m.usd)` checks and also gave 80/80 pass. The file was restored after each run. The only other tests that mention cost-report.json are cost-report.test.mjs and metrics-refresh.test.mjs, and I found no test elsewhere that pins these validators (grep for `readCostReportFile` and `cost-report.json` in tests/). A full-suite run with a mutant timed out at 900s, so I have no full-suite result. The claim's own scope is the two narrowed files. No valid red was produced, so there is no evidence line. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv` and untracked files under docs/metrics/runs/2026-12-13T072924Z/ (closeout.json, ledger.md, phase0.json, plugin-version). I never ran anything in that directory, so these were not created by my work. My copy's `git status --porcelain -uall` printed nothing."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "tests/compute-cost-tab.test.mjs",
+      "line": 128,
+      "claim": "No test covers passing the run's Baseline Cell through computeBoard: the board fixture uses baselineCell \"slow-high\", which is DEFAULT_BASELINE_CELL, so dropping the wiring goes unnoticed.",
+      "evidence": "Mutant M10, compute-board.mjs `baselineCell: inputs.baselineCell ?? null })` → `baselineCell: null })`, run over compute-cost-tab + cockpit-tabs + board-gather* + compute-board* tests: `pass 315 fail 0`. grep: ledger-grammar.mjs:1028 `DEFAULT_BASELINE_CELL = \"slow-high\"`. Probe2 confirms the current code is correct: baselineCell \"task-high\" gives `[[\"slow-high\",null],[\"task-high\",\"Baseline Cell\"]]`.",
+      "suggested_fix": "In the board() helper test, use a non-default baseline such as \"task-high\" and assert the mark lands on task-high.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/compute-cost-tab.mjs",
+      "line": 25,
+      "claim": "Some costReportFault checks have no test: the work_time shape, the unpriced/untimed/rescued counts and the not_merged counts. If one regresses, a report missing those fields passes as ok, and generationEntry/notMergedLines then throw (for example `.toFixed` on undefined) inside computeBoard, failing the tick instead of showing the malformed state.",
+      "evidence": "Mutants, each run over compute-cost-tab + cockpit-tabs tests (baseline 80/80): M9 remove the work_time check line → `pass 315 fail 0` (wider glob); M16 `for (const k of [\"unpriced\",\"untimed\",\"rescued\"])` → `for (const k of [])` → `pass 80 fail 0`; M17 not_merged key list → `![]` → `pass 80 fail 0`. By contrast M4 (costReportFault always null) is killed: `pass 314 fail 1`.",
+      "suggested_fix": "Add malformed rows to the existing table in the test 'readCostReportFile: missing, unreadable and malformed…': a generation without work_time, one with rescued: -1, and a not_merged without open_prs. Each expects its own `why`.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/compute-cost-tab.mjs",
+      "line": 85,
+      "claim": "Several wording branches have no test: usd.n===0, unpriced>0 on not_merged, window_start null, the no_pr_rows plural and the unlisted_prs count. The cockpit-tabs test compares the page with the model's own words, so these branches are covered only by compute-cost-tab.test.mjs, whose fixtures cannot tell the mutants apart.",
+      "evidence": "Survivors (compute-cost-tab + cockpit-tabs tests): M11 `m.unpriced === 0 ? spend` → `true ? spend` 315/0; M12 drop `g.usd.n === 0 ||` 315/0; M15 drop `?? \"no implementer row naming a Cell\"` 80/0; M18 no_pr_rows → closed_prs in plural() 80/0 (the fixture has closed_prs=1 and no_pr_rows=1, so the swap is equivalent); M19 unlisted_prs → open_prs 80/0 (both are 0). Killed: M1 mark-all, M2 reverse generations, M3 ENOENT→unreadable in readCostReportFile, M5 route #cost→board, M6 render without notMerged, M7 baselineNote, M8 rate×100, M14 render without badge.",
+      "suggested_fix": "Make the fixture counts distinct (for example closed_prs 1, no_pr_rows 2, open_prs 3, unlisted_prs 4, unpriced 1) and add a report with window_start null and a generation whose usd.n is 0.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "claim": "No logic error or scope creep found: every changed file falls within the Agent Brief (tab, #cost route, reader that never throws, pure model in board.json, spec amendments), Cell evidence and compute-cell-evidence.mjs are untouched, the shipped files cite no issue, and the validator accepts what cost-report.mjs actually writes from real records.",
+      "evidence": "probe1 (copy): costReport over docs/metrics/member-outcomes.tsv + tier-outcomes.tsv, JSON round-trip → `fault: null`; computeCostTab → 7 Cells, e.g. `slow-high · claude-opus-5-5 … $11.09 over 186 priced … 19.8%: 34 failed, ruled 172 of 186 … 99.1 min over 186 timed`; generations newest-first, e.g. `smol-high · claude-haiku-5-5` before `claude-haiku-4-5`. `grep -n '^diff --git' pr.diff` lists only the 8 files named in scope. The added plugin/ lines grepped for `#[0-9]{3,}` → rc=1. The only consumers of cellEvidence are compute-board and compute-cell-evidence.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/compute-cost-tab.mjs",
+      "line": 110,
+      "claim": "computeCostTab throws a raw TypeError (\"Cannot read properties of undefined (reading 'cells')\") when `read` has an unknown status or a status \"ok\" with no report. The 'missing' and 'unreadable' states only cover the statuses the function enumerates.",
+      "evidence": "`node -e` on computeCostTab: {status:\"bogus\"}, {status:\"ok\"}, {status:\"ok\",report:null} and {} each THROW \"Cannot read properties of … (reading 'cells')\". The only caller today is gather(), through readCostReportFile, which always returns a valid shape, so this is not reachable in the shipped path. If a future caller or an older gather passed a different shape, the throw would escape computeBoard and could stop the whole board tick. It would not be shown as a Cost-tab state.",
+      "suggested_fix": "Add a final guard such as `if (read.status !== \"ok\") return empty(\"malformed\", ...)`. Alternatively, throw an explicit error naming the bad status.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/compute-cost-tab.mjs",
+      "line": 105,
+      "claim": "`read === null` (and an omitted `costReport` input in computeBoard, via `?? null`) is reported as the benign state \"missing\", with the note 'metrics-refresh writes it'. A caller that forgot to wire the cost report in would show the same message as a genuinely absent report, with no error.",
+      "evidence": "Read in the snapshot: computeBoard passes `inputs.costReport ?? null`, and computeCostTab maps null to the \"missing\" state. This is documented in the JSDoc ('an absent read is missing'). gather() always sets costReport, so no live fault was found.",
+      "suggested_fix": "Optional. Keep the fallback, since it is documented and deliberate. An omitted input is otherwise indistinguishable from a missing file, so consider a distinct state or an assertion in gather-wiring tests.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/board-gather.mjs",
+      "line": 896,
+      "claim": "No swallowed-error defect found in readCostReportFile. The ENOENT-only 'missing' mapping is correct: any other read error becomes 'unreadable' with its errno code. The JSON.parse catch is narrowly scoped to the parse call alone, and the shape check sits outside any try.",
+      "evidence": "Read the function. The existing test covers EISDIR -> unreadable and bad shapes -> malformed. Probe: costReportFault returns precise reasons ('no computed_at', \"c: not_merged is not the report's\"). Validation of real writeCostReport output passes, per the existing round-trip test, which the controller's full run reported passing.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "claim": "isCount's `>= 0` and isFigure's finite check are unpinned, and so are the mean-null and zero-count wording branches in generationEntry and notMergedLines.",
+      "evidence": "Mutants exit 0 on the narrowed 80-test run (baseline 80/80 pass): isCount `Number.isInteger(v) && v >= 0` → `Number.isInteger(v)` and → `v >= 0`; `Number.isFinite(v)`→true; `g.usd.n === 0 || g.usd.mean === null` reduced to either operand alone; `f.ruled === 0 || f.rate === null` reduced to either operand alone; `work_time.n === 0 || mean_minutes === null` reduced to either operand alone; `m.priced === 0`→`=== 1`; `c.generations.length === 0`→`=== 1`; `cells.length === 0`→`=== 1` (note); `r.window_start ?? ...`→`||`; `cells.length === 0 || cells.some(...)` → `cells.some(...)`; `baselineCell ?? DEFAULT`→`||`; `g.generation ?? ...`→`||`. A negative count, or an empty `not_merged.priced === 0` state, is not tested, nor is a zero-n generation with a non-null mean. The empty-report text assertion `no implementer Cell` is also not reached.",
+      "file": "plugin/scripts/compute-cost-tab.mjs",
+      "line": 23,
+      "suggested_fix": "Add rows for a negative count, a generation with usd.n 0 and mean null, a ruled-0 fail_rate, a not_merged with priced 0, and an empty `cells: []` report asserting the tab's `note`.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "docs/specs/2026-10-27-cockpit-tabs-design.md",
+      "line": 18,
+      "claim": "The spec's Scope (§1, line 18) and § 3.1's bullet (line 73) still say the tab strip is 'Board · Cell evidence · Tokens'. The PR adds a Cost tab and only appends '*Amended (#4644)*' notes (line 86), so the unamended text contradicts the page.",
+      "evidence": "grep on the snapshot: line 18 'gains a tab strip: **Board · Cell evidence · Tokens**.' and line 73 '- **Board · Cell evidence · Tokens**, in that order.'; the PR's amendment sits at line 86. The cockpit spec's 'page has three tabs' (line 380) is likewise left in place, with the amendment two lines further down at line 386. The repo's own convention (e.g. #4576, #4247) is to append amendment notes, so this is consistent with practice and low severity.",
+      "suggested_fix": "Optional: add a '(see Amended #4644 below)' pointer at lines 18 and 73, or leave as the amendment convention allows.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/cockpit-tabs.test.mjs",
+      "line": 722,
+      "claim": "The existing test 'Cell evidence: the Board and Tokens panes are still filled on a tick while …' names only two other panes, but the page now has a third (Cost). This is a minor staleness, not wrong: the test asserts only Board and Tokens.",
+      "evidence": "Context line in the diff hunk at @@ -722,6 +726,58 @@; the PR adds renderCost(m.cost) but leaves that test name and body unchanged.",
+      "suggested_fix": "None needed. Optionally extend the test to assert the Cost pane is filled behind the open tab.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/compute-cost-tab.mjs",
+      "line": 96,
+      "claim": "computeCostTab does not enforce the report-shape invariant itself: it trusts that `read.report` has already passed costReportFault in readCostReportFile (board-gather.mjs). The input shape is only described in the doc comment.",
+      "evidence": "Source inspection: computeCostTab dereferences `r.cells.map`, `c.not_merged` and `g.usd[...]` with no check. costReportFault is called only from board-gather.mjs:905. computeBoard (compute-board.mjs:899) forwards `inputs.costReport` unchanged, so any other caller or test fixture that supplies `{status:'ok', report}` without validating can throw inside the pure model.",
+      "suggested_fix": "Make the invariant structural. Either call costReportFault inside computeCostTab, so an invalid `ok` read becomes the 'malformed' state, or have the reader return a branded/validated report type. The cleanest option is to move validation into the pure module so there is a single entry point.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/compute-cost-tab.mjs",
+      "line": 96,
+      "claim": "The status union is not closed. Any `read.status` other than missing/unreadable/malformed (a typo, or a future status) falls through to the 'ok' path and dereferences `read.report`, which is undefined, so it throws.",
+      "evidence": "Source inspection of computeCostTab: three explicit `if` branches, then `const r = read.report;` with no check that status === 'ok'.",
+      "suggested_fix": "Test `read.status === 'ok'` explicitly and treat any other value as malformed, or use an exhaustive switch.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/compute-cost-tab.mjs",
+      "line": 13,
+      "claim": "LABELS is a hand-written copy of the CATEGORIES keys, and nothing enforces that they stay in sync. A category added to cost-report.mjs would print `undefined` in the figure text.",
+      "evidence": "LABELS is declared at line 13 with five fixed keys. CATEGORIES is declared at cost-report.mjs:85 and imported here. generationEntry uses `LABELS[c]` for each c of CATEGORIES with no guard.",
+      "suggested_fix": "Build LABELS from CATEGORIES, or assert at module load that every CATEGORIES entry has a label.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/compute-board.mjs",
+      "line": 899,
+      "claim": "The two `?? null` coalesces in the computeCostTab call do nothing: computeCostTab already defaults `read = null` and `baselineCell = null` and then applies `baselineCell ?? DEFAULT_BASELINE_CELL`. The sibling computeCellEvidence call in the same object passes `baselineCell: inputs.baselineCell` without them.",
+      "evidence": "In the measuring copy I swapped the call for the form without them and ran probe.mjs. It compares JSON.stringify(computeCostTab({read: cr ?? null, baselineCell: bc ?? null})) with JSON.stringify(computeCostTab({read: cr, baselineCell: bc})) for cr in {undefined, null, {status:'missing'}, {status:'ok', report}} and bc in {undefined, null, 'task-high'}. Output: `{ cases: 12, diffs: 0 }`. The targeted run of compute-cost-tab, cockpit-tabs and compute-board* tests gave 230 pass, 0 fail.",
+      "suggested_fix": "cost: computeCostTab({ read: inputs.costReport, baselineCell: inputs.baselineCell }),",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/board.html",
+      "line": 547,
+      "claim": "costFigure repeats ceFigure (line 395) line for line. With its defaults `beside = []` and `marks = []`, ceFigure builds the same `div.ce-fig > span.ce-lbl + span` row, so costFigure can just call it.",
+      "evidence": "Read board.html 395-401: ceFigure creates el('div','ce-fig') and appends el('span','ce-lbl',label) and el('span',null,text). The loop over `beside` and the `if (marks.length)` branch both do nothing for empty arrays. In the copy I replaced the body of costFigure with `return ceFigure(f.label, f.text);`. The cockpit-tabs tests, including 'Cost: the pane draws the model's words…', passed within the 230 pass / 0 fail run.",
+      "suggested_fix": "function costFigure(f) { return ceFigure(f.label, f.text); }  (or call ceFigure(f.label, f.text) directly at the two map sites)",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/compute-cost-tab.mjs",
+      "line": 11,
+      "claim": "Four of the five LABELS entries map a category to itself, and the fifth just swaps `_` for `-`. A second table keyed by CATEGORIES can fall out of sync when cost-report.mjs adds a category, and generationEntry would then print `undefined`. Deriving the label from the category avoids that.",
+      "evidence": "probe.mjs checked `CATEGORIES.every((c) => OLD[c] === c.replace('_', '-'))` against the PR's LABELS object and printed `labels equal: true [ 'implementer', 'review', 'fix_applier', 'finisher', 'other' ]`. In the copy I deleted LABELS and used `${c.replace(\"_\", \"-\")}` at line 63. The compute-cost-tab test that asserts the exact string 'implementer $10.00 · review $2.00 · fix-applier $0.00 · finisher $0.00 · other $0.00' passed within the 230 pass / 0 fail run.",
+      "suggested_fix": "Delete `const LABELS = …` and at line 63 write `${c.replace(\"_\", \"-\")} ${g.usd[c] === null ? \"–\" : usd(g.usd[c])}`.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

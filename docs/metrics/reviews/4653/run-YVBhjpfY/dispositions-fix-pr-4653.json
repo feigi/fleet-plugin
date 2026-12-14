@@ -1,0 +1,198 @@
+{
+  "head": "2edfa84201eee1a8ab62b5fb103ff0d436b5cebb",
+  "run": "run-YVBhjpfY",
+  "entries": [
+    {
+      "bucket": "unverified",
+      "index": 0,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "reason": "refuted by its refuter (wording, not a wrong value); jointly briefed with unverified[13], both remedies together reddened 3 Baseline Cell tests",
+      "issue": 4656,
+      "remedyFiles": [
+        "plugin/scripts/baseline-cell.mjs",
+        "plugin/scripts/task-role-baseline.mjs",
+        "tests/phase0.test.mjs"
+      ],
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4653/fix-b596tTuK/u0/verdict.json"
+    },
+    {
+      "bucket": "unverified",
+      "index": 1,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "reason": "refuted by its refuter: the double read is real but the remedy needs ticket-router.mjs readInstall changed, outside the PR and against #4643's rule",
+      "issue": 4656,
+      "remedyFiles": [
+        "plugin/scripts/ticket-router.mjs",
+        "plugin/scripts/phase0.mjs"
+      ],
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4653/fix-b596tTuK/u1/verdict.json"
+    },
+    {
+      "bucket": "unverified",
+      "index": 2,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "reason": "refuted: omp rejects uppercase/padded levels too; residual (abbreviations) filed open as #4655",
+      "issue": 4656,
+      "remedyFiles": [
+        "plugin/scripts/tier-roles.mjs"
+      ],
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4653/fix-b596tTuK/u2/verdict.json"
+    },
+    {
+      "bucket": "unverified",
+      "index": 3,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "reason": "refuted: a cyclic alias chain names no model, so the notice is accurate",
+      "issue": 4656,
+      "remedyFiles": [
+        "plugin/scripts/task-role-baseline.mjs",
+        "tests/phase0.test.mjs"
+      ],
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4653/fix-b596tTuK/u3/verdict.json"
+    },
+    {
+      "bucket": "unverified",
+      "index": 4,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "reason": "remedy-worse",
+      "issue": 4654,
+      "remedyFiles": [
+        "plugin/scripts/task-role-baseline.mjs",
+        "plugin/scripts/phase0.mjs",
+        "tests/phase0.test.mjs"
+      ],
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4653/fix-b596tTuK/u4/verdict.json"
+    },
+    {
+      "bucket": "unverified",
+      "index": 5,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "reason": "held: informational, both notices print and blame the listing; the remedy is no edit",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4653/fix-b596tTuK/u5/verdict.json"
+    },
+    {
+      "bucket": "unverified",
+      "index": 6,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "reason": "held: no swallowed error on any probed path; the remedy is no edit",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4653/fix-b596tTuK/u6/verdict.json"
+    },
+    {
+      "bucket": "unverified",
+      "index": 7,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "reason": "added a test pinning the not-a-record notice for an array, a string and null modelRoles",
+      "remedyFiles": [
+        "tests/phase0.test.mjs"
+      ],
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4653/fix-b596tTuK/u7/verdict.json"
+    },
+    {
+      "bucket": "unverified",
+      "index": 8,
+      "scope": "out",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "reason": "refuted: each cited comment describes a receipt reader's own chain, still true; other readers of DEFAULT_BASELINE_CELL belong to #4557 and #4645",
+      "issue": 4656,
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4653/fix-b596tTuK/u8/verdict.json",
+      "remedyFiles": [
+        "plugin/scripts/ticket-router.mjs",
+        "plugin/scripts/pr-cost.mjs",
+        "plugin/scripts/cell-readout.mjs",
+        "plugin/scripts/metrics-refresh.mjs",
+        "plugin/scripts/compute-cell-evidence.mjs"
+      ]
+    },
+    {
+      "bucket": "unverified",
+      "index": 9,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "reason": "resolveRoleLevel comment now cites the alias rule the file header states, not resolveRole",
+      "remedyFiles": [
+        "plugin/scripts/tier-roles.mjs"
+      ],
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4653/fix-b596tTuK/u9/verdict.json"
+    },
+    {
+      "bucket": "unverified",
+      "index": 10,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "reason": "held: no false claim in the PR body or commit message; the remedy is no edit",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4653/fix-b596tTuK/u10/verdict.json"
+    },
+    {
+      "bucket": "unverified",
+      "index": 11,
+      "scope": "in",
+      "claimKind": "shape",
+      "disposition": "defer",
+      "reason": "refuted: no defect, the base default had the same property; the finding's own fix is none",
+      "issue": 4656,
+      "remedyFiles": [
+        "plugin/scripts/task-role-baseline.mjs"
+      ],
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4653/fix-b596tTuK/u11/verdict.json"
+    },
+    {
+      "bucket": "unverified",
+      "index": 12,
+      "scope": "in",
+      "claimKind": "shape",
+      "disposition": "defer",
+      "reason": "refuted by its refuter: remedy needs ticket-router.mjs readInstall changed, outside the PR and against #4643's rule",
+      "issue": 4656,
+      "remedyFiles": [
+        "plugin/scripts/ticket-router.mjs",
+        "plugin/scripts/phase0.mjs"
+      ],
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4653/fix-b596tTuK/u12/verdict.json"
+    },
+    {
+      "bucket": "unverified",
+      "index": 13,
+      "scope": "in",
+      "claimKind": "shape",
+      "disposition": "defer",
+      "reason": "refuted: keys a decision on a display label unverified[0] would change; with both applied a derived fallback's notice wrongly says stays as configured",
+      "issue": 4656,
+      "remedyFiles": [
+        "plugin/scripts/baseline-cell.mjs"
+      ],
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4653/fix-b596tTuK/u13/verdict.json"
+    },
+    {
+      "bucket": "unverified",
+      "index": 14,
+      "scope": "in",
+      "claimKind": "shape",
+      "disposition": "apply",
+      "reason": "task-role-baseline.mjs now imports OMP_READ_TIMEOUT_MS and isJsonObject from tier-roles.mjs",
+      "remedyFiles": [
+        "plugin/scripts/tier-roles.mjs",
+        "plugin/scripts/task-role-baseline.mjs"
+      ],
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4653/fix-b596tTuK/u14/verdict.json"
+    }
+  ]
+}

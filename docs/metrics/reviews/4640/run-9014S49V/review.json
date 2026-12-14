@@ -1,0 +1,189 @@
+{
+  "pr": 4640,
+  "head": "1d8f3cbaaa78c497decaf30c04000cae53af6be0",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "types",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ?? docs/metrics/runs/2026-12-13T072924Z/{closeout.json,ledger.md,phase0.json,plugin-version} (untracked, not created by me)"
+    },
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ?? docs/metrics/runs/2026-12-13T072924Z/closeout.json, ledger.md, phase0.json, plugin-version (untracked, other agents' metrics output; I created none of them)"
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ?? docs/metrics/runs/2026-12-13T072924Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I wrote nothing under that path; these are untracked metrics files from the controller's own run."
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ?? docs/metrics/runs/2026-12-13T072924Z/closeout.json, ?? docs/metrics/runs/2026-12-13T072924Z/ledger.md, ?? docs/metrics/runs/2026-12-13T072924Z/phase0.json, ?? docs/metrics/runs/2026-12-13T072924Z/plugin-version (not written by this reviewer: every command here chained a cd into the snapshot, the copy or the scratch dir)"
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ?? docs/metrics/runs/2026-12-13T072924Z/closeout.json, ?? docs/metrics/runs/2026-12-13T072924Z/ledger.md, ?? docs/metrics/runs/2026-12-13T072924Z/phase0.json, ?? docs/metrics/runs/2026-12-13T072924Z/plugin-version. These are not from this pass: every command after the first `pwd` changed directory into the snapshot or simplify/ scratch first, or used absolute scratch paths. They look like the controller's own run-metrics output."
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ?? docs/metrics/runs/2026-12-13T072924Z/{closeout.json,ledger.md,phase0.json,plugin-version} (untracked metrics files; not created by me — I only ran read-only git status there)."
+    }
+  ],
+  "counts": {
+    "survived": 1,
+    "refuted": 0,
+    "unverified": 8,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4640/run-9014S49V/snapshot-1d8f3cba",
+  "survived": [
+    {
+      "severity": "important",
+      "file": "plugin/scripts/worktree.sh",
+      "line": 675,
+      "claim": "In the moved-work-tree state the PR leaves `wt_main_tree` printing the submodule's git dir. This goes against #4629's acceptance criteria. They ask that wt_submodule_tree contain no git calls, so that one predicate fixes both wt_is_main and wt_main_tree. They also ask that a missing work tree's core.worktree be resolved lexically against $1. Instead, wt_is_main now says 'main' while wt_main_tree still says 'not a submodule', and the new test pins that split (`tree=${sub.gitDir}`).",
+      "evidence": "`run.sh` sources worktree.sh, then prints `main=<wt_is_main>` and `tree=<wt_main_tree>` for `<super>/.git/modules/sm` after `mv super-moved/sm super-moved/sm.moved`. Base: `main=no tree=…/super-moved/.git/modules/sm`. Head: `main=yes tree=…/super-moved/.git/modules/sm`. Issue #4629's AC asks to 'Remove every git invocation from wt_submodule_tree … so the predicate stays unified' and, 'when missing, resolve the value lexically against $1'. Head still runs `git -C \"$1\" rev-parse --show-toplevel` (worktree.sh:658) and a `GIT_DIR=… git rev-parse --git-dir` (worktree.sh:648). The added worktree-probe test asserts `main=yes\\ntree=${sub.gitDir}`. Runtime impact is limited: callers wt_count_pointers (worktree.sh:892) and release-ticket.sh:373/946 append `.worktrees/` to this path, and that path is missing under either spelling. The divergence therefore shows in path text and in the contract, not in a reap decision. [INFERENCE: I did not run release-ticket.sh in the moved state.]",
+      "suggested_fix": "Do what the brief says. Have wt_submodule_tree read core.worktree from the files, as coreWorktreeOf does. If the target exists, print its `cd … && pwd -P`; otherwise resolve it lexically against $1. Define wt_is_main as `wt_submodule_tree \"$1\" >/dev/null`, so both functions use one predicate again. Then update the probe test to expect the resolved work-tree path, not the git dir.",
+      "dimension": "correctness",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Not refuted. I read worktree.sh at the snapshot (lines 625-680). `wt_submodule_tree` still runs `git -C \"$1\" rev-parse --show-toplevel`, and `wt_submodule_gitdir` still runs `GIT_DIR=… git rev-parse --git-dir`. `wt_is_main` now answers through `wt_submodule_gitdir`, so it says main in the moved state. `wt_main_tree` is `wt_submodule_tree \"$1\" || printf '%s\\n' \"$1\"`, so it falls back to the git dir there, as the claim says. Issue #4629's acceptance criteria say to 'Remove every git invocation from `wt_submodule_tree`' so one change fixes both functions. They also say that when the target is missing, the output path should be resolved lexically against `$1`. Neither is met. I did not run the moved-work-tree scenario, so the `main=yes` / `tree=<git dir>` output is read from the code and the PR diff. The finding's own note that callers' runtime impact is limited is an inference and I did not test it. CWD-AUDIT: not run; I wrote no files and only ran read-only commands in /Users/chris/dev/fleet-plugin."
+        },
+        {
+          "refuted": false,
+          "reason": "I read the snapshot and did not run anything. worktree.sh:648 and :658 still run `GIT_DIR=… git rev-parse --git-dir` and `git -C \"$1\" rev-parse --show-toplevel`. `wt_main_tree` (line 675) falls back to printing `$1` when the work tree is missing, and the new test asserts `main=yes\\ntree=${sub.gitDir}` (pr.diff:158). The code comment at lines 665-668 says the split is deliberate. I could not confirm the issue #4629 acceptance-criteria wording: `gh issue view 4629` returned nothing matching, so that part rests on the claim's quote. The claim itself says runtime impact is limited, so the finding is a contract and spec mismatch rather than a behavioural bug. No red/green test run applies. CWD-AUDIT: not run, since I only read files and ran gh; the starting cwd was /Users/chris/dev/fleet-plugin."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/worktree.sh",
+      "line": 645,
+      "claim": "`wt_submodule_gitdir` reads core.worktree from `config.worktree` whether or not `extensions.worktreeConfig` is on, which git does not do. So a bare repository with a stray config.worktree now counts as a main entry. Base did not count it, the new test's title ('a bare repository is no main entry whatever its work tree') says it should not, and the AC says 'bare repo → not main' is unchanged.",
+      "evidence": "Fixture: `git init --bare bare.git; printf '[core]\\n\\tworktree = /tmp\\n' > bare.git/config.worktree` (extension unset). `run.sh base.sh bare.git` → `main=no`, and `run.sh head.sh bare.git` → `main=yes`. `git worktree list` in it prints `… bare.git (bare)`. Contrast coreWorktreeOf (git-env.mjs:212-221): it reads config.worktree only when `configTrue(shared.get(WORKTREE_CONFIG))`, and the AC says 'if that sets extensions.worktreeConfig true, a value in config.worktree wins'. No caller is affected that I could reach. worktree-audit.sh run end to end from a linked worktree of such a bare repo listed only the linked worktree, with the same output under head and base worktree.sh. reap.sh skips bare entries (per the comment at reap.sh:240-241; I did not run reap on this layout). The PR's tests would not notice adding the gating: the sparseSubmodule fixture turns the extension on.",
+      "suggested_fix": "Read `$1/config.worktree` only when `git config --file \"$1/config\" --type=bool --get extensions.worktreeConfig` prints true, and let its value override the one in config, as coreWorktreeOf does.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/reap.test.mjs",
+      "line": 3291,
+      "claim": "The PR also changes what reap's detached sweep reports for a moved submodule work tree, and no test covers that path. Base says 'not a fleet worktree — outside .worktrees/'; head says 'is the main checkout — cannot remove it'. The new reap test only covers the branch sweep (reap.sh:1502), not the detached sweep (reap.sh:1969).",
+      "evidence": "I appended a throwaway test to the copy's tests/reap.test.mjs: reapableSubmodule, `checkout --detach HEAD`, a linked worktree `sm-wt`, rename f.main to `.moved`, then runReap(other, []). Head kept `{branch:null, reason:'worktree …/super/.git/modules/sm is the main checkout — cannot remove it'}`. With base worktree.sh swapped in it kept `{branch:null, reason:'… is not a fleet worktree — outside .worktrees/, so nothing here says its work has landed'}`. Both exited 0 with reaped=[]. Both files were restored afterwards with git checkout.",
+      "suggested_fix": "Add a detached variant of the new reap test, asserting the 'is the main checkout — cannot remove it' reason.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/worktree.sh",
+      "line": 675,
+      "claim": "For a submodule whose work tree moved away, wt_main_tree silently returns the git dir as if it were the main work tree, so wt_count_pointers and wt_counts return 0 with no wt_why and the orphan probe in release-ticket.sh builds `<gitdir>/.worktrees/...`. This PR now declares that main entry's work tree unknown and pins `tree=<gitDir>` in a test, but still routes it into callers that treat the result as a real work tree. The fallback is not new: before the PR, wt_submodule_tree also failed for this layout and fell back the same way.",
+      "evidence": "probe2.mjs: submodule with a linked worktree, main work tree renamed to `.moved`; sourced worktree.sh and ran wt_count_pointers then wt_counts against `git worktree list --porcelain`. The listing's first record is `.../super/.git/modules/sm`. Output: `rc=0 why=` and `counts-rc=0 why=`. probe1.mjs shows wt_main_tree printing the git dir after the move. I did not run the pre-PR tree, so 'same as before' rests on reading the old wt_submodule_tree.",
+      "suggested_fix": "Make wt_main_tree fail, or set wt_why, when wt_submodule_gitdir holds but wt_submodule_tree does not. Then wt_count_pointers, release-ticket.sh:373 and the inflight/reap counts can report 'main work tree unavailable' instead of counting zero orphans.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/worktree.sh",
+      "line": 643,
+      "claim": "wt_submodule_gitdir swallows the stderr and exit status of every git probe it runs, so an unreadable or corrupt `config` or `HEAD` makes wt_is_main answer 'no'. reap.sh then keeps the entry with the false cause 'no .git linkage — git would answer for the enclosing repo', and worktree-audit.sh:291 emits the same text. The predicate shape is intentional, and the old git-based test failed in the same way, so this is not a regression.",
+      "evidence": "probe1.mjs on a moved-away submodule: intact gives main=yes. After chmod 000 on config it gives `main=no | tree=<gitdir>` with empty stderr. A corrupt config (`[core` prepended) and a corrupt HEAD give the same, with no diagnostic in any of the three cases.",
+      "suggested_fix": "Optional: when `$1/HEAD` exists and `$1/.git` does not but the config read or the rev-parse fails, leave a reason in wt_why instead of discarding stderr, so callers don't report a wrong cause.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/worktree.sh",
+      "line": 644,
+      "claim": "The `[ ! -e \"$1/.git\" ]` guard in wt_submodule_gitdir is not pinned by any test: removing it leaves reap, worktree-audit and worktree-probe suites fully green.",
+      "evidence": "Mutant M4 (guard removed) → reap exit 0 fail 0 of 252; worktree-audit exit 0 fail 0 of 46; worktree-probe exit 0 fail 0 of 52, vs unmutated tree green. Not a valid red, so no kill. Kills confirmed: M1 red: node --test tests/worktree-probe.test.mjs → exit 1, fail 1 incl \"wt_is_main: a submodule's git dir is the main entry after its work tree moved away — in config or, after a sparse-checkout, in config.worktree — and wt_main_tree keeps it as listed\"; baseline: that probe test passes (narrowed --test-name-pattern run: tests 2 pass 2 fail 0). M3 red: node --test tests/worktree-probe.test.mjs → exit 2? no: exit 1, fail 2 (also reap fail 1, audit fail 1); baseline all exit 0.",
+      "suggested_fix": "Add a wt_is_main probe case: a directory holding HEAD plus a config with core.worktree AND a `.git` entry (e.g. a linked worktree's leftover) must answer `no`.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/worktree.sh",
+      "line": 656,
+      "claim": "After this PR, wt_submodule_tree has exactly one caller (wt_main_tree), because wt_is_main now calls wt_submodule_gitdir directly. It is a two-line wrapper that can be inlined into wt_main_tree and deleted.",
+      "evidence": "`grep -rn wt_submodule_tree` in the snapshot and the copy (plugin/, tests/; docs/metrics review JSON excluded) found only its definition (worktree.sh:656), the comment at :673 and the one call at :675. In the copy I replaced the function with `wt_main_tree() { { wt_submodule_gitdir \"$1\" && git -C \"$1\" rev-parse --show-toplevel 2>/dev/null; } || printf '%s\\n' \"$1\"; }`. Results: `shellcheck -s sh plugin/scripts/worktree.sh` → no output (SC-OK). `node --test tests/worktree-probe.test.mjs tests/worktree-audit.test.mjs` → tests 98, pass 98, fail 0. `node --test --test-name-pattern=submodule tests/reap.test.mjs tests/release-ticket.test.mjs` → tests 5, pass 5, fail 0, including the PR's new reap test. A direct fixture probe printed the same wt_main_tree output as the original for s1 in place (its absolute work tree), s1 moved (the git dir), forged, bare.git and an ordinary checkout. Return code is unchanged for the only caller: wt_main_tree always ends in either the git output or the printf.",
+      "suggested_fix": "Delete wt_submodule_tree. Move its comment, including the note about a moved-away work tree, onto wt_main_tree, change the `(wt_submodule_tree)` reference at :673 to `(wt_submodule_gitdir)`, and write:\nwt_main_tree() {\n  { wt_submodule_gitdir \"$1\" && git -C \"$1\" rev-parse --show-toplevel 2>/dev/null; } || printf '%s\\n' \"$1\"\n}",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/worktree.sh",
+      "line": 645,
+      "claim": "wt_submodule_gitdir makes three git calls: two `git config --file` reads (config, then config.worktree) and a `GIT_DIR=… GIT_WORK_TREE=… git rev-parse --git-dir` acceptance check. One call, `[ -n \"$(GIT_DIR=\"$1\" GIT_WORK_TREE=\"$1\" git config --get core.worktree 2>/dev/null)\" ]`, does both jobs: git refuses the forged dir and reads config.worktree itself when extensions.worktreeConfig is on. It is NOT a pure simplification, though: it gives a different answer in two edge cases, described below.",
+      "evidence": "Fixture probe (simplify/fx/probe.sh), comparing the current function (cur) with the single call (alt). With the work trees in place and again after moving them (`mv sup/s1 sup/s1.moved`, same for s2), both forms agree: sup/.git/modules/s1 cur=y alt=y; sup/.git/modules/s2 (sparse, core.worktree only in config.worktree, extensions.worktreeConfig=true) cur=y alt=y; forged (HEAD not a ref, config declaring core.worktree) cur=n alt=n; forged2 (the same with config.worktree) cur=n alt=n; bare.git cur=n alt=n; ordinary checkout cur=n alt=n. Without GIT_WORK_TREE, `GIT_DIR=sup/.git/modules/s1 git config --get core.worktree` died with `fatal: cannot chdir to '../../../s1'` rc=128, so the GIT_WORK_TREE override has to stay. The two cases that differ: bare2.git, a bare repo with core.worktree in a stray config.worktree and no extensions.worktreeConfig, gives cur=y alt=n, and git ignores that file (`git -C bare2.git rev-parse --is-bare-repository` → true). bare3.git, a bare repo whose core.worktree comes through include.path, gives cur=n alt=y.",
+      "suggested_fix": "Only if the owners accept git's own config reading as the intended rule (it is closer to the comment's 'a bare repository declares none'):\nwt_submodule_gitdir() {\n  [ ! -e \"$1/.git\" ] && [ -f \"$1/HEAD\" ] || return 1\n  [ -n \"$(GIT_DIR=\"$1\" GIT_WORK_TREE=\"$1\" git config --get core.worktree 2>/dev/null)\" ]\n}\nOtherwise keep the current three calls. Because of the two edge cases above, this belongs to the correctness dimension's judgement, not to a pure simplification.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/worktree-probe.test.mjs",
+      "line": 971,
+      "claim": "In the new test 'wt_is_main: a bare repository is no main entry whatever its work tree…', two of its three assertions repeat what other tests already pin. Bare → no is covered by the existing table test's 'a bare repository' row (~line 950). Moved submodule git dir → yes is covered by the new test just above it. Only the `forged` assertion pins anything new.",
+      "evidence": "Mutant A in the copy deletes the core.worktree check in wt_submodule_gitdir, so a bare repo reads as main. `node --test --test-name-pattern=wt_is_main tests/worktree-probe.test.mjs` → fail 2: the existing table test fails as well as the new test, so the bare assertion catches nothing new. Mutant B replaces the `GIT_DIR=… rev-parse --git-dir` acceptance line with `:` → fail 1, only the new test, through its forged assertion. The moved sub.gitDir → yes assertion repeats the 'core.worktree in config' row of the preceding new test at line 959, which asserts main=yes for the same layout after the same rename.",
+      "suggested_fix": "Trim the second test to the forged case only: drop `sub`, the rename, `bare` and their two assertions, keeping `assert.equal(probe(ordinary.w, body, forged).out, \"no\\n\")`. Or fold the forged dir into the preceding test as a 'main=no' row. Rename the test to match.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}
