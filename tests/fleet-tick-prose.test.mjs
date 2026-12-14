@@ -180,7 +180,7 @@ test("the tick block runs the tick with --apply", () => {
 });
 
 test("the tier check bullet says tick --apply runs the check", () => {
-  const bullet = RUN_TEAM.bullet("- **The tier check.**", "- **The exploration rule.**", "run-team tier-check bullet").text;
+  const bullet = RUN_TEAM.bullet("- **The tier check.**", "- **The exploration rule is retired.**", "run-team tier-check bullet").text;
   assert.match(bullet, /`tick --apply`/);
 });
 

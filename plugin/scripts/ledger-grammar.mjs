@@ -902,8 +902,9 @@ export const EXCLUDED_REASON = "excluded ·";
 /** Whether a Pull's `outcome.reason` says it ended on an Exclusion. */
 const exclusionEnded = (reason) => typeof reason === "string" && reason.startsWith(EXCLUDED_REASON);
 
-/** Whether a Pull record ended for good: released, or left for any reason but an Exclusion. The fleet tick's
- * pullOf and `pull.mjs next` both read a Pull's end through it, so the two cannot disagree. */
+/** Whether a Pull record ended for good: released (a router-era record's status, which nothing writes now), or left
+ * for any reason but an Exclusion. The fleet tick's pullOf and `pull.mjs next` both read a Pull's end through it, so
+ * the two cannot disagree. */
 export const pullEnded = (record) => record.status === "released" || (record.status === "left" && !exclusionEnded(record.outcome?.reason));
 
 export const ROWS = "## Rows";

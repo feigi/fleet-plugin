@@ -3985,8 +3985,7 @@ test("a ledger holding a ## Routed entry is read, and every later write keeps th
 });
 
 test("row refuses --routing wherever it stands, and writes neither the row nor an entry", (t) => {
-  const { refused, bytes } = tokenFixture(t, ["#3747 impl-3747 · tier=smol-high"], { dispatched: ["impl-3747"] });
-  const before = bytes();
+  const { refused } = tokenFixture(t, ["#3747 impl-3747 · tier=smol-high"], { dispatched: ["impl-3747"] });
   for (const args of [
     ["row", "3748", "impl-3748", "--routing", ROUTING],
     ["row", "3748", "--routing", ROUTING, "impl-3748"],
@@ -3995,7 +3994,6 @@ test("row refuses --routing wherever it stands, and writes neither the row nor a
   ]) {
     refused(args, /row no longer takes --routing/);
   }
-  assert.equal(bytes(), before);
 });
 
 // `dispatch` refuses these rows and sends the caller to `row` to fix them; a

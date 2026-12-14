@@ -25,11 +25,13 @@ const PULL_MD = Pin.file(join(REPO, "skills", "run-team", "references", "pull.md
 const dispatch = () => RUN_TEAM.section("### Dispatching the Pull's member", "run-team dispatch section").text;
 
 // The exploration rule's text lives in references/pull.md; the dispatch
-// section keeps the rule beside the pointer.
+// section says the rule is retired, beside the pointer.
 const exploration = () => PULL_MD.section("## Every 5th Pull goes at an exploration cell", "run-team references/pull.md exploration cell").text;
 
-test("the dispatch section keeps the every-5th-Pull rule beside its pointer to references/pull.md", () => {
-  assert.match(dispatch(), Pin.phrase("**Every 5th Pull by ledger count goes at an exploration cell.** See references/pull.md."));
+test("the dispatch section gives the every-5th-Pull rule as retired, beside its pointer to references/pull.md", () => {
+  const slice = dispatch();
+  assert.match(slice, Pin.phrase("**The exploration rule is retired.** No Pull draws an exploration cell; references/pull.md says"));
+  assert.doesNotMatch(slice, /Every 5th Pull by ledger count goes at an exploration cell/, "the dispatch section states the retired exploration rule as live again");
 });
 
 test("the exploration section dispatches an exploration cell's implementer on every 5th Pull", () => {
@@ -131,7 +133,7 @@ test("the exploration section counts the rate off the ledger's impl- rows, and a
   // The cell is the router's draw, never one this prose names: a cell
   // written here is a second copy of the routing, free to disagree with the
   // table the router reads.
-  assert.match(slice, /the\s+router\s+draws\s+its\s+cell/, "the exploration section no longer says the router draws the exploration cell");
+  assert.match(slice, /the\s+router\s+drew\s+its\s+cell/, "the exploration section no longer says the router drew the exploration cell");
   assert.doesNotMatch(`${dispatch()}\n${slice}`, /Until\s+the\s+router\s+draws/, "the dispatch or exploration section names a stand-in exploration cell again");
   assert.match(
     slice,

@@ -1,5 +1,5 @@
-// The Baseline Cell setting: the Cell a repository names as the one the router
-// starts from, the cost guard compares every other Cell with and the quality
+// The Baseline Cell setting: the Cell a repository names as the one a Pull
+// dispatches, the cost guard compares every other Cell with and the quality
 // floor reads. Phase 0 works it out once per run (phase0.mjs) and records it in
 // the receipt as `baselineCell`; every other reader takes the receipt's, else
 // the value saved here, else DEFAULT_BASELINE_CELL (phase0-receipt.mjs).

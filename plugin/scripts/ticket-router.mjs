@@ -416,8 +416,6 @@ export function bArmLive(table, baseline = DEFAULT_BASELINE_CELL) {
 /** The row a group routes by: its own, else the `*` row's — as a name no node of the table holds does, such as a group a Routing filed under another table names. */
 export const rowFor = (rows, stratum) => rows[stratum] ?? rows["*"];
 
-// The fleet's roles by price, cheapest first: the model one step along is the bigger one.
-
 /** Every Cell `install` has an implementer definition for and does not run, sorted; none where it was not read. */
 export const unrunnableCells = (install) => (install === null ? [] : [...install.defined].filter((c) => !isRunnable(install, c)).sort());
 

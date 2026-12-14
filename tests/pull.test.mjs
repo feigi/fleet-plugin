@@ -1991,7 +1991,7 @@ test("a process killed in the middle of a step resumes at that step, with the cl
   assert.equal(f.calls("inflight").length, 1);
 });
 
-test("a Pull resumed at the row step after its ledger write landed rewrites the row and files no Routing", () => {
+test("a Pull resumed at the row step after its ledger write landed keeps the row and files no Routing", () => {
   const f = fixture();
   toCollision(f);
   // Stop the Pull just past the row step, then set its record back to `row`:
@@ -2004,7 +2004,26 @@ test("a Pull resumed at the row step after its ledger write landed rewrites the 
   assert.equal(r.status, 0, r.stdout + r.err);
   assert.deepEqual(f.ledgerRows().filter((x) => x.startsWith("#12 ")), ["#12 impl-12"]);
   assert.deepEqual(f.ledgerRouted(), []);
-  assert.equal(f.state().commands.filter((c) => c.step === "row").length, 2, "the row step ran again");
+  assert.equal(f.state().commands.filter((c) => c.step === "row").length, 1, "the row step wrote the landed row again");
+});
+
+test("a router-era pull.json at the row step whose row already landed at the router's cell dispatches that cell, not refused", () => {
+  const record = { line: "POLICY=slow-high CELL=smol-high DRAW=1/3 BY=burn-in STRATUM=light REASON=ok", cell: "smol-high", draw: "1/3", reason: "ok", implRow: 1, chainHead: false };
+  const f = fixture({ baselineCell: "task-high" });
+  toCollision(f);
+  f.control("dispatch-prompt", { exit: 2, err: "dispatch-prompt: stopped for the test" });
+  assert.equal(f.answer(12, "collision", "clear").status, 2);
+  // The ledger as the router-era Pull left it: its row written at the router's drawn cell, its record still at `row`.
+  const ledger = join(f.fleet, "ledger.md");
+  const text = readFileSync(ledger, "utf8");
+  assert.ok(text.includes("#12 impl-12 · cell=task-high"), text);
+  writeFileSync(ledger, text.replace("#12 impl-12 · cell=task-high", "#12 impl-12 · tier=smol-high"));
+  writeFileSync(f.statePath(), JSON.stringify({ ...f.state(), stage: "row", route: record }));
+  f.control("dispatch-prompt", {});
+  const r = f.next("--head", "12");
+  assert.equal(r.status, 0, r.stdout + r.err);
+  assert.equal(dispatchSpec(r).agent, "fleet-implementer-smol-high", "the Pull does not dispatch the cell its row binds");
+  assert.deepEqual(f.ledgerRows(), ["#12 impl-12 · tier=smol-high"]);
 });
 
 test("a pull.json a router-era script left at the route step, or at the row step holding its route record, goes on and dispatches the receipt's Baseline Cell", () => {

@@ -274,7 +274,7 @@ import { IN_FLIGHT_DEFAULT, MERGE_DEFAULT, OBJECTIVE_RETIRED_NOTICE } from "./ph
 import { defaultCellOf, definedCells, isBaselineCell, readInstall, readSavedBaseline, resolveBaselineCell, saveBaseline } from "./baseline-cell.mjs";
 import { taskRoleBaseline } from "./task-role-baseline.mjs";
 import { readRecipe } from "./recipe-read.mjs";
-import { RECURSION_DEPTH_KEY, readOmpConfigValue, readSetting, recursionDepthVerdict } from "./tier-roles.mjs";
+import { OMP_READ_TIMEOUT_MS, RECURSION_DEPTH_KEY, readOmpConfigValue, readSetting, recursionDepthVerdict } from "./tier-roles.mjs";
 import { gather, recordChanges, refusedLine, unclosedRecords } from "./run-records.mjs";
 
 const NAME = "phase0";
@@ -282,9 +282,6 @@ const SCRIPTS = dirname(fileURLToPath(import.meta.url));
 const MAX_BUFFER = 64 * 1024 * 1024;
 const isRecord = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
 const NETWORK_TIMEOUT_MS = 120_000;
-// How long the recursion-depth step waits on `omp config get` before it words
-// the read unreadable, the bound baseline-cell.mjs gives the same read.
-const OMP_READ_TIMEOUT_MS = 10_000;
 const PR_LIMIT = 1000;
 // The tail of a child's output is the part that says why it stopped.
 const OUTPUT_MAX = 16_000;
@@ -871,7 +868,7 @@ function baselineCellOf({ resumed, previous, named, fleetDir }) {
     const resolved = resolveBaselineCell({
       arg: named, saved, defined,
       derive: () => taskRoleBaseline({ defined, listed: unlisted === null }),
-      substitute: (cell) => (install === null ? cell : defaultCellOf(install, cell)),
+      substitute: (cell) => defaultCellOf(install, cell),
     });
     result = { cell: resolved.cell, source: resolved.source, notices: resolved.notices };
     if (resolved.save !== null) {

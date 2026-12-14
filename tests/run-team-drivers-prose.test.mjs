@@ -365,7 +365,7 @@ test("the carried-token reconciliation after /resume is sent to the stranded-cla
   // The reconciliation's full sentence moved to references/member-lifecycle.md
   // with the rest of the after-/resume rationale (#3545); SKILL.md's tier-check
   // bullet keeps the rule and points there.
-  const bullet = SKILL.bullet("- **The tier check.**", "- **The exploration rule.**", "run-team after-/resume bullet");
+  const bullet = SKILL.bullet("- **The tier check.**", "- **The exploration rule is retired.**", "run-team after-/resume bullet");
   assert.match(bullet.text, Pin.phrase("**After `/resume`, a carried implementer can hold the whole tick**"));
   assert.match(bullet.text, Pin.phrase("See references/member-lifecycle.md."));
   const para = Pin.file(join(REFERENCES, "member-lifecycle.md")).section("## A carried implementer after `/resume` holds the whole tick", "member-lifecycle after-/resume section");

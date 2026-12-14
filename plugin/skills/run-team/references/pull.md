@@ -419,7 +419,7 @@ nothing. The rest of this section is how an earlier run's `tier=` and `cell=` ro
 
 **Every 5th Pull by ledger count goes at an exploration cell.** Count the `impl-`
 rows in `.fleet/ledger.md` at Pull time; the Pull that creates row 5, 10, 15 …
-is an Exploration Pull, and the router draws its cell: `k = 1 +
+is an Exploration Pull, and the router drew its cell: `k = 1 +
 (sha256("<session>\t<ticket>")[0:8] mod K)` over the group's exploration Cells
 this install runs and the guard has not tripped, in token order. They are the
 ones around the group's row Cell. While the table's `burn_in` is
@@ -429,10 +429,10 @@ them is never drawn. An
 Exploration Pull records `tier=<cell>` in the row, and a replacement inherits the row's tier —
 written at the Pull's row step, ahead of `ledger.mjs dispatch`, which reads it
 and prints `fleet-implementer-<cell>` as the `agent` to dispatch. A Pull the
-router routes without a draw records the cell it printed as `cell=<cell>`
+router routed without a draw recorded the cell it printed as `cell=<cell>`
 instead, and dispatches there the same way; `cell=` is no draw, so a row
 carrying it and no `tier=` still reads as "the draw has not happened yet",
-and a draw skipped on a chain head still passes to the next Pull. A `tier=` on the row decides over a
+and a draw skipped on a chain head still passed to the next Pull. A `tier=` on the row decides over a
 `cell=`. A row with neither runs the policy cell. The Pull's cell binds the row's implementer
 (its newest, on a resumed or re-Pulled row):
 `ledger.mjs row` and `ledger.mjs token` refuse a write that changes it until that implementer has

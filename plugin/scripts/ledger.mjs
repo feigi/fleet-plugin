@@ -774,7 +774,7 @@ if (cmd === "read") {
   const malformed = memberTokens(line).find((t) => t.error !== null);
   if (malformed) die(`row ${key}: malformed member token '${malformed.name}=${malformed.outcome}' — ${malformed.error}`);
   // `tier=` names the implementer cell an exploration Pull dispatched, and
-  // `cell=` the cell a Pull the router routed without a draw did, so each value
+  // `cell=` the run's Baseline Cell, when it is not the bare-row Cell, so each value
   // must be a cell token: a retired or misspelt one written here would only be
   // refused later, by `dispatch`, after the claim.
   for (const [name, values] of [["tier", tierValues(line)], ["cell", cellValues(line)]]) {
@@ -3583,7 +3583,7 @@ function tokenRefusal(tok, earlier) {
     }
   }
   if (tok.startsWith("cell=")) {
-    return "is the cell the Pull's row step wrote for a Pull routed without a draw — a replacement's cell is `tier=<cell>`";
+    return "is the cell the Pull's row step wrote, the run's Baseline Cell — a replacement's cell is `tier=<cell>`";
   }
   if (tok === "→") return "is the row's arrow, which is written with the PR it points at — ledger.mjs row writes the whole line";
   if (badLabelOff([tok]) !== undefined) return LABEL_OFF_UNKNOWN;

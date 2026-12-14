@@ -42,7 +42,8 @@
 // THE STEPS, in this order:
 //
 //   0  hold-out   Only `next --head <N>` starting a Pull (no record, or one that
-//                 is `left`, `released` or another session's) runs it; resuming
+//                 is `left`, `released` — a router-era record's status, which
+//                 nothing writes now — or another session's) runs it; resuming
 //                 a running Pull or reprinting a dispatched one does not. The
 //                 ledger row for `#<N>`, when it reads `excluded`, has its
 //                 premises checked as `next` without `--head` checks them. One
@@ -959,9 +960,17 @@ class Pull {
     // The implementer runs at the run's Baseline Cell, as the receipt records it; a row with no `cell=` dispatches
     // the bare-row Cell, so none is written for it. The row's settled member tokens are carried ahead of the
     // member: a rewrite drops none, and the earlier `tier=` and `cell=` words are the earlier member's.
+    // A row that already names this Pull's member live is this step's own earlier write, or a Router-era one: its cell
+    // binds that member, so the row is kept as written and the Pull dispatches what it binds.
+    const rows = this.ledgerRows();
+    const row = rowOf(rows, st.ticket);
+    if (row !== undefined && memberTokens(row).some((t) => t.error === null && t.name === st.member && t.outcome === null)) {
+      st.stage = "render";
+      return null;
+    }
     const { cell } = baselineCellFromReceipt({ cwd: this.p.cwd });
     const carrier = cell !== BARE_ROW_CELL ? ` · cell=${cell}` : "";
-    const text = [...carriedTokens(this.ledgerRows(), st.ticket), `${st.member}${carrier}`].join(" · ");
+    const text = [...carriedTokens(rows, st.ticket), `${st.member}${carrier}`].join(" · ");
     const r = this.script("row", "ledger.mjs", ["row", String(st.ticket), text]);
     if (r.status !== 0) return this.stop(withText(`ledger.mjs row failed (${r.how})`, r));
     st.stage = "render";
@@ -1286,6 +1295,7 @@ function next(args) {
   const n = head ?? shortlistHead(base, run);
   if (n === null) return result(1, ["EMPTY: the shortlist holds no entry to pull — run shortlist.mjs once and Pull again; still empty, hold the slot idle until the next refresh trigger"]);
   let st = readPull(base.statePath(n));
+  // `released` is a router-era record's: only the retired route step's refusal wrote it.
   const starts = st === null || st.status === "left" || st.status === "released" || (run !== null && st.session !== run);
   // The shortlist head was checked against the ledger on the way here; one asked for by number was not. A premise
   // that cannot be read is refused here, before the ended record is moved, so the next run asks again.
