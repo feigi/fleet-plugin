@@ -10,7 +10,7 @@
   * { box-sizing: border-box; }
   /* The page is the window's height: header, banner, attention strip, the tab
      strip and footer keep their natural height and never shrink; the open
-     tab's pane (#board, #cells, #cost or #spend, the others are hidden) takes the rest, and
+     tab's pane (#board, #cost or #spend, the others are hidden) takes the rest, and
      each board column scrolls on its own past that. The panes' min-height is
      the floor for a window too short for the fixed parts — they then overflow
      body and the PAGE scrolls, rather than squeezing the columns to nothing or
@@ -61,9 +61,6 @@
   .card .cl .nr { font-style:italic; opacity:.65; }
   .card .cl.mark.amber { color:var(--amber); }
   .card .cl.mark.red { color:var(--red); }
-  .ce-pulls { display:flex; gap:8px; flex-wrap:wrap; font-size:12px; margin-top:4px; }
-  .ce-pulls a { color:var(--blue); text-decoration:none; }
-  .ce-pulls .red { color:var(--red); }
   .card a { color:var(--blue); text-decoration:none; }
   .dot { width:8px; height:8px; border-radius:50%; display:inline-block; vertical-align:middle; }
   .dot.green{background:var(--green)} .dot.red{background:var(--red)} .dot.unknown{background:var(--dim)}
@@ -83,34 +80,16 @@
   @keyframes flash { from { box-shadow:0 0 0 2px var(--blue); background:#12233a; } to { box-shadow:0 0 0 2px transparent; } }
   footer .filed { margin-top:4px; }
   #spend { padding:14px; flex:1 1 0; min-height:200px; overflow-y:auto; }
-  #cells, #cost { padding:14px; flex:1 1 0; min-height:200px; overflow-y:auto; }
-  .ce-links { color:var(--dim); margin-bottom:10px; font-size:12px; }
-  .ce-links a { color:var(--blue); text-decoration:none; }
-  .ce-alert { border:1px solid var(--amber); border-radius:8px; padding:8px 12px; margin-bottom:12px; background:var(--panel); }
-  .ce-alert .ce-verdict { color:var(--amber); }
-  .ce-sec { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 12px; margin-bottom:12px; }
-  .ce-sec h2 { font-size:11px; letter-spacing:.06em; color:var(--dim); margin:0 0 6px; text-transform:uppercase; }
-  .ce-verdict { font-weight:600; }
-  .ce-verdict.trips { color:var(--amber); }
-  .ce-source, .ce-note, .ce-foot, .ce-dim { color:var(--dim); font-size:12px; }
+  #cost { padding:14px; flex:1 1 0; min-height:200px; overflow-y:auto; }
+  .ce-source, .ce-note, .ce-dim { color:var(--dim); font-size:12px; }
   .ce-note { margin-top:2px; }
   .ce-entry { border-top:1px solid var(--line); margin-top:10px; padding-top:8px; }
   .ce-hd { display:flex; gap:10px; flex-wrap:wrap; align-items:baseline; }
   .ce-cell { font-weight:600; }
-  .ce-amber { color:var(--amber); }
   .ce-gen { margin:4px 0 0 0; padding:2px 0; }
-  .ce-older { margin:2px 0 0 18px; color:var(--dim); }
   .ce-fig { display:flex; gap:8px; flex-wrap:wrap; font-size:12px; }
   .ce-lbl { color:var(--dim); min-width:9em; }
   .ce-beside { color:var(--dim); }
-  .ce-foot { margin-top:8px; }
-  #cells-declared summary { cursor:pointer; color:var(--dim); }
-  .ce-member { display:flex; gap:10px; flex-wrap:wrap; font-size:12px; margin:2px 0 0 18px; }
-  .ce-row { display:grid; grid-template-columns:10em minmax(0, 1fr); gap:12px; border-top:1px solid var(--line); padding:6px 0; font-size:12px; }
-  .ce-row a { color:var(--blue); text-decoration:none; }
-  .ce-cand { color:var(--dim); margin-left:10px; }
-  .ce-stratum { font-weight:600; overflow-wrap:anywhere; }
-  .ce.flash { animation:flash 1.2s ease-out 1; }
   .spend-wrap { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
   .spend-hd { display:flex; align-items:baseline; gap:10px; margin-bottom:8px; }
   .spend-hd h2 { font-size:11px; letter-spacing:.06em; color:var(--dim); margin:0; text-transform:uppercase; }
@@ -132,9 +111,8 @@
 <header><h1 id="heading">🛰 fleet cockpit</h1><span id="age"></span></header>
 <div id="stale-banner"></div>
 <div id="attention"></div>
-<nav id="tabs"><a id="tab-board" class="on" href="#board" aria-current="page">Board</a><a id="tab-cells" href="#cells">Cell evidence</a><a id="tab-cost" href="#cost">Cost</a><a id="tab-tokens" href="#tokens">Tokens</a></nav>
+<nav id="tabs"><a id="tab-board" class="on" href="#board" aria-current="page">Board</a><a id="tab-cost" href="#cost">Cost</a><a id="tab-tokens" href="#tokens">Tokens</a></nav>
 <div id="board"></div>
-<div id="cells" hidden></div>
 <div id="cost" hidden></div>
 <div id="spend" hidden></div>
 <footer id="footer"></footer>
@@ -163,49 +141,29 @@ const TITLE = "fleet cockpit";
 function boardTitle(repo) { return repo ? `${TITLE} — ${repo}` : TITLE; }
 
 // Where a URL hash lands: which tab is open, and what to bring into view on it.
-// The router's whole decision, as a value with no DOM or location touched, so
+// The page's whole routing decision, as a value with no DOM or location touched, so
 // it is liftable out of the source the way spendView is. It closes over
 // nothing, for the same reason.
 //
-// Every hash the page draws is a tab (`#board`, `#cells`, `#cost`, `#tokens`), a card on
-// the Board (`#board/<issue>`, the issue number as a string) or a place on Cell
-// evidence: a section (`#cells/rows`, `#cells/guard`, `#cells/declared`), a policy
-// row (`#cells/row/<stratum>`, the stratum `*` or a group's rule path), a
-// Cell (`#cells/<cell>`) or one of its generations (`#cells/<cell>@<generation>`).
+// Every hash the page draws is a tab (`#board`, `#cost`, `#tokens`) or a card on
+// the Board (`#board/<issue>`, the issue number as a string).
 // Anything else — no hash, a tab the page does not have, a target the tab does
 // not have — lands on Board's top, or the named tab's top, never on a blank
 // page and never on an error.
 function routeHash(hash) {
   const [tab, target, ...more] = String(hash).replace(/^#/, "").split("/");
   if (tab === "board") return { tab, target: more.length === 0 && /^[1-9]\d*$/.test(target) ? target : null };
-  if (tab === "cells") {
-    if (target === "row") {
-      // The stratum is a rule path, as the ledger grammar reads one: `*`, or tests joined by `&`, each an input
-      // and a comparison. A browser hands a fragment back percent-encoded, `<` and `>` among what it encodes.
-      const [encoded] = more;
-      let stratum = "";
-      try { stratum = decodeURIComponent(encoded ?? ""); } catch { /* an escape that decodes to nothing names no row */ }
-      const test = "[a-z][a-z_]*(?:(?:>|<=)(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?|!?=[a-z]+)";
-      const ok = more.length === 1 && new RegExp(`^(?:\\*|${test}(?:&${test})*)$`).test(stratum);
-      return { tab, target: ok ? `row/${stratum}` : null };
-    }
-    const place = /^(rows|guard|declared|(slow|task|smol)-(minimal|low|medium|high|xhigh|max)(@[^\s/@]+)?)$/;
-    return { tab, target: more.length === 0 && place.test(target ?? "") ? target : null };
-  }
   if (tab === "cost" || tab === "tokens") return { tab, target: null };
   return { tab: "board", target: null };
 }
 
-// The element a route's target names: a card on Board, a section, a policy row, a
-// Cell or a generation on Cell evidence.
-function anchorId(tab, target) {
-  if (tab === "board") return "card-" + target;
-  if (target === "rows" || target === "guard" || target === "declared") return "cells-" + target;
-  return target.startsWith("row/") ? "cells-" + target.replace(/\//g, "-") : "cell-" + target;
+// The element a route's target names: a card on Board.
+function anchorId(target) {
+  return "card-" + target;
 }
 
 // Each tab, and the pane it opens.
-const PANES = { board: "board", cells: "cells", cost: "cost", tokens: "spend" };
+const PANES = { board: "board", cost: "cost", tokens: "spend" };
 
 // Which target is still owed a scroll. The cards are rebuilt every tick, so a
 // hash that arrives before the first render (a reload, a pasted link) cannot
@@ -215,14 +173,9 @@ let pending = null;
 
 // The element flashing now (by id), and when it started. A tick rebuilds every
 // card and every entry, so the flash lives here rather than on a node the next
-// tick throws away. FLASH_MS is `.card.flash`'s animation duration, and
-// `.ce.flash`'s.
+// tick throws away. FLASH_MS is `.card.flash`'s animation duration.
 const FLASH_MS = 1200;
 let flashing = null;
-
-// Whether "Declared, not measured" is open. A tick rebuilds it, and an open
-// section that closed itself every 15 seconds would not stay open to be read.
-let declaredOpen = false;
 
 const el = (t, cls, txt) => { const e = document.createElement(t); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
 const mins = (ms) => Math.floor((Date.now() - ms) / 60000);
@@ -382,165 +335,14 @@ function resumeFlash(node) {
   if (age < FLASH_MS) flash(node, age);
 }
 
-// An anchored element on the tab: the target of a hash link, flashing if it is
-// the one that was just arrived at.
-function ceBox(tag, cls, id) {
-  const box = el(tag, "ce " + cls);
-  if (id) { box.id = id; resumeFlash(box); }
-  return box;
-}
-
-// One figure of a Cell's generation: its label, its words, what sits beside it
-// and the footnote marks on it. Every word is the model's (compute-cell-evidence.mjs).
+// One figure of the Cost tab: its label, its words, what sits beside it and the
+// footnote marks on it. Every word is the model's (compute-cost-tab.mjs).
 function ceFigure(label, text, beside = [], marks = []) {
   const row = el("div", "ce-fig");
   row.append(el("span", "ce-lbl", label), el("span", null, text));
   for (const b of beside) row.append(el("span", "ce-beside", "· " + b));
   if (marks.length) row.append(el("span", "ce-beside", marks.join(", ")));
   return row;
-}
-
-// A generation with figures: the three, under its own anchor.
-function ceGeneration(f) {
-  const box = ceBox("div", "ce-gen", f.anchor);
-  box.append(
-    ceFigure("merged PRs", f.merged.text, f.merged.beside, f.merged.marks),
-    ceFigure("fail rate", f.failRate.text, f.failRate.beside),
-    ceFigure("$ per merged PR", f.usd.text),
-  );
-  return box;
-}
-
-// An older generation, nested under its Cell and marked not judged.
-function ceOlder(o) {
-  const box = ceBox("div", "ce-older", o.anchor);
-  box.append(el("div", null, `${o.generation} · ${o.mark}`),
-    ceFigure("merged PRs", o.merged), ceFigure("fail rate", o.failRate), ceFigure("$ per merged PR", o.usd));
-  return box;
-}
-
-// One Cell's entry: its header line, then its figures or "no figures yet", a
-// "no figures yet" for each generation a card links to that has none, its older
-// generations, and this run's Pulls booked to it, each linking to its card.
-function ceEntry(e) {
-  const box = ceBox("div", "ce-entry", e.anchor);
-  const hd = el("div", "ce-hd");
-  hd.append(el("span", "ce-cell", e.cell));
-  if (e.baseline) hd.append(el("span", "badge", "baseline"));
-  if (e.judged) hd.append(el("span", "ce-dim", e.judged));
-  hd.append(el("span", "ce-dim", e.route.text));
-  if (e.route.flag) hd.append(el("span", "ce-amber", e.route.flag));
-  if (e.route.label) hd.append(el("span", "ce-amber", e.route.label));
-  box.append(hd);
-  if (e.figures) box.append(ceGeneration(e.figures));
-  else {
-    const none = ceBox("div", "ce-gen", e.none.anchor);
-    none.append(el("span", "ce-dim", e.none.text));
-    if (e.none.marks.length) none.append(el("span", "ce-beside", " " + e.none.marks.join(", ")));
-    box.append(none);
-  }
-  for (const u of e.unfigured || []) {
-    const none = ceBox("div", "ce-gen", u.anchor);
-    none.append(el("span", "ce-dim", u.text));
-    box.append(none);
-  }
-  for (const o of e.older) box.append(ceOlder(o));
-  if ((e.pulls || []).length) {
-    const row = el("div", "ce-pulls");
-    row.append(el("span", "ce-lbl", "this run's Pulls"));
-    for (const p of e.pulls) {
-      const a = el("a", null, "#" + p.issue);
-      a.href = p.href;
-      row.append(a);
-      if (p.mark) row.append(el("span", p.mark.severity === "red" ? "red" : "ce-amber", p.mark.text));
-    }
-    box.append(row);
-  }
-  return box;
-}
-
-// The heading of the view of the Fit: its failed-Fit flag first, then its
-// source line, the check it could not make, how a Pull is dispatched, its
-// labels and model-change notices, burn-in progress, the tripped Cells, the
-// Cells the install does not run and the model-name line, where each is set.
-function ceFitHeading(p) {
-  const box = el("div");
-  if (p.flag) { const flag = el("div", "ce-alert"); flag.append(el("div", "ce-verdict", p.flag)); box.append(flag); }
-  box.append(el("div", "ce-source", p.source.text));
-  if (p.source.check) box.append(el("div", "ce-note", p.source.check));
-  if (p.heading) box.append(el("div", "ce-note", p.heading));
-  for (const label of p.labels || []) box.append(el("div", "ce-note ce-amber", label));
-  for (const notice of p.notices || []) box.append(el("div", "ce-note ce-amber", notice));
-  if (p.burnIn) {
-    box.append(el("div", "ce-note", p.burnIn.heading));
-    for (const c of p.burnIn.cells) box.append(el("div", "ce-cand", `${c.cell} · ${c.n} of ${c.of} merged PRs`));
-  }
-  if (p.tripped) box.append(el("div", "ce-note", p.tripped));
-  if (p.unrunnable) {
-    box.append(el("div", "ce-note", p.unrunnable.heading));
-    for (const c of p.unrunnable.cells) box.append(el("div", "ce-cand", c.text));
-  }
-  if (p.modelLine) box.append(el("div", "ce-note ce-amber", p.modelLine));
-  return box;
-}
-
-// One group's row: the Cell it routes to and why, its own Cell where the guard
-// holds it back, each candidate's n, verdict and interval, and the Cells the
-// group draws over.
-function ceFitEntry(line) {
-  const box = el("div", "ce-polcell");
-  if (line.unread) { box.append(el("span", "ce-dim", line.unread)); return box; }
-  const e = line.entry;
-  const hd = el("div", "ce-hd");
-  hd.append(el("span", "ce-cell", e.cell));
-  const reason = el("a", "ce-dim", e.reason);
-  reason.href = line.href;
-  hd.append(reason);
-  if (e.held) hd.append(el("span", "ce-amber", e.held));
-  box.append(hd);
-  for (const c of e.candidates) {
-    const row = el("div", "ce-cand", `${c.cell} · n ${c.n ?? "not checked"}${c.nMark || ""} · ${c.verdict} · ${c.interval}`);
-    if (c.model && c.model.text) row.append(el("span", "ce-amber", " · " + c.model.text));
-    box.append(row);
-  }
-  if (line.exploring) box.append(el("div", "ce-note", line.exploring));
-  return box;
-}
-
-// One group of the tree, its rule indented by its depth. It is a place
-// `#cells/row/<stratum>` lands on.
-function ceFitLine(line) {
-  const box = ceBox("div", "ce-row", line.anchor);
-  const rule = el("span", "ce-stratum", line.rule);
-  rule.style.paddingLeft = `${line.depth}em`;
-  rule.title = line.stratum;
-  box.append(rule, ceFitEntry(line));
-  return box;
-}
-
-// The view of the Fit that routes this run: its heading, then its tree of groups.
-function cePolicy(p) {
-  const sec = ceBox("section", "ce-sec", "cells-rows");
-  sec.append(el("h2", null, p.title), ceFitHeading(p));
-  for (const line of p.lines) sec.append(ceFitLine(line));
-  for (const f of p.footnotes) sec.append(el("div", "ce-foot", `${f.mark} ${f.text}`));
-  return sec;
-}
-
-// One alert at the top of the Cell evidence tab: its headline, its sentence and
-// any lines under them, such as the two blob ids. The words are the model's.
-function ceAlert(a) {
-  const box = ceBox("div", "ce-alert", "cells-alert-" + a.id);
-  box.append(el("div", "ce-verdict", "⚠ " + a.headline), el("div", "ce-note", a.sentence));
-  for (const line of a.lines || []) box.append(el("div", "ce-source", line));
-  return box;
-}
-
-// The tab's label, which carries `⚠n` while any alert holds, counted from the
-// same list the tab draws, so an alert shows from Board too.
-function cellsTabLabel(ce) {
-  const n = ce && Array.isArray(ce.alerts) ? ce.alerts.length : 0;
-  return n > 0 ? `Cell evidence ⚠${n}` : "Cell evidence";
 }
 
 // One labelled figure of the Cost tab, in the model's words.
@@ -574,44 +376,6 @@ function renderCost(c) {
     parts.push(box);
   }
   host.replaceChildren(...parts);
-}
-
-// The Cell evidence tab. The model is `m.cellEvidence`; this only lays it out.
-// Every Cell and every generation the model names is drawn, so each hash link
-// the page draws has its target.
-function renderCells(ce) {
-  const host = document.getElementById("cells");
-  document.getElementById("tab-cells").textContent = cellsTabLabel(ce);
-  if (!ce) { host.replaceChildren(el("div", "spend-wrap", "no Cell evidence in this board yet")); return; }
-  const g = ce.guard;
-
-  const links = el("div", "ce-links");
-  for (const [href, text] of [["#cells/rows", "the Fit"], ["#cells/guard", "the guard"], ["#cells/declared", "declared, not measured"]]) {
-    if (!ce.policy && href === "#cells/rows") continue;
-    if (links.children.length) links.append(document.createTextNode(" · "));
-    const a = el("a", null, text);
-    a.href = href;
-    links.append(a);
-  }
-
-  const sec = ceBox("section", "ce-sec", "cells-guard");
-  sec.append(el("h2", null, "The guard: what it holds each Cell to"), el("div", "ce-verdict " + g.state, g.heading));
-  if (g.source) sec.append(el("div", "ce-source", g.source));
-  for (const n of g.notes) sec.append(el("div", "ce-note", n));
-  for (const e of g.cells) sec.append(ceEntry(e));
-  for (const f of g.footnotes) sec.append(el("div", "ce-foot", `${f.mark} ${f.text}`));
-
-  const dec = ceBox("details", "ce-sec", "cells-declared");
-  dec.open = declaredOpen;
-  dec.addEventListener("toggle", () => { declaredOpen = dec.open; });
-  dec.append(el("summary", null, ce.declared.heading));
-  for (const m of ce.declared.members) {
-    const row = el("div", "ce-member");
-    row.append(el("span", null, m.name), el("span", "ce-dim", m.declared ?? "no Declared tier"), el("span", null, m.route));
-    dec.append(row);
-  }
-
-  host.replaceChildren(links, ...(ce.alerts || []).map(ceAlert), ...(ce.policy ? [cePolicy(ce.policy)] : []), sec, dec);
 }
 
 function render(m) {
@@ -677,7 +441,6 @@ function render(m) {
     col.replaceChildren(...next[i]);
   });
   renderSpend(m.spend);
-  renderCells(m.cellEvidence);
   renderCost(m.cost);
   // Computed here, ahead of the footer, not only inside the banner
   // arm below. The banner is a single slot behind a stale/stall/ledger
@@ -823,16 +586,13 @@ function card(t) {
 }
 
 // One line of a card's Cell line: its parts, each after its own separator. A
-// part with an `href` is a hash link, a guard entry or a policy row on Cell
-// evidence, and opens in this window; a hole ("not on record") is drawn dim and
-// italic in its place. Every word is the model's (compute-board.mjs's cellLine).
+// hole ("not on record") is drawn dim and italic in its place. Every word is
+// the model's (compute-board.mjs's cellLine).
 function cellLineRow(parts) {
   const row = el("div", "cl");
   for (const p of parts) {
     if (p.sep) row.append(document.createTextNode(p.sep));
-    const node = el(p.href ? "a" : "span", p.dim ? "nr" : null, p.text);
-    if (p.href) node.href = p.href;
-    row.append(node);
+    row.append(el("span", p.dim ? "nr" : null, p.text));
   }
   return row;
 }
@@ -873,14 +633,12 @@ function settle() {
   if (!pending || !rendered) return;
   const { tab, target } = pending;
   pending = null;
-  const hit = target && document.getElementById(anchorId(tab, target));
+  const hit = target && document.getElementById(anchorId(target));
   if (!hit) {
     window.scrollTo(0, 0);
     document.getElementById(PANES[tab]).scrollTop = 0;
     return;
   }
-  // "Declared, not measured" opens on click and on a link to it.
-  if (hit.id === "cells-declared") { hit.open = true; declaredOpen = true; }
   hit.scrollIntoView({ block: "center" });
   flashing = { id: hit.id, at: Date.now() };
   flash(hit, 0);

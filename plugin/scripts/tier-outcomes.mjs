@@ -136,9 +136,8 @@ const LEDGER_SCRIPT = join(SCRIPT_DIR, "ledger.mjs");
 
 // ---------------------------------------------------------------------------
 // pure core — exercised through the CLI by its tests; only
-// COLUMNS, LEGACY_WIDTH, TIER_SWITCH_DATE, parseTierOutcomes, rulingsByTicket,
-// rulingFor, lastPullByTicket and deriveRuling are imported directly, the rest
-// through argv
+// COLUMNS, LEGACY_WIDTH, TIER_SWITCH_DATE, parseTierOutcomes, deriveRuling and
+// isDerivedNote are imported directly, the rest through argv
 // ---------------------------------------------------------------------------
 
 // APPENDED TO, never inserted into: every awk read-out in the file's header
@@ -205,46 +204,6 @@ export function parseTierOutcomes(text) {
 
 export function formatRow(fields) {
   return COLUMNS.map((c) => String(fields[c] ?? "")).join("\t");
-}
-
-// Each ticket's ruling rows of parsed tier-outcomes `rows`, in file order. A
-// `+`-joined `ticket` field rules each ticket it names; a row with both
-// verdict columns blank was never ruled, so it is skipped.
-export function rulingsByTicket(rows) {
-  const by = new Map();
-  for (const r of rows) {
-    if (VERDICT_COLUMNS.every((c) => r[c] === "")) continue;
-    for (const t of String(r.ticket ?? "").split("+").filter(Boolean)) (by.get(t) ?? by.set(t, []).get(t)).push(r);
-  }
-  return by;
-}
-
-// Each ticket's last Pull of `pulls` (ticket-features.tsv rows), the whole row,
-// in file order: its `run_date` is the floor its ruling must clear.
-export function lastPullByTicket(pulls) {
-  return new Map(pulls.map((p) => [p.ticket, p]));
-}
-
-// A ruling row `rulingFor` refuses, as opposed to a bug in `rulingFor` itself:
-// a caller that reports bad input catches this class alone.
-export class RulingError extends Error {}
-
-// The row ruling `ticket`'s Pull dated `pullDate`, from `rulingsByTicket`: its
-// last ruling in file order dated on or after the Pull, since a ruling never
-// predates the Pull it rules — or null. Throws a `RulingError` on any ruling of
-// the ticket, picked or not, whose `run_date` is not YYYY-MM-DD, which cannot be
-// placed against the Pull and whose drop would uncount the ticket, or which
-// holds anything but `yes` or `no` in a verdict column, which would otherwise
-// read as a pass.
-export function rulingFor(rulings, ticket, pullDate) {
-  const own = rulings.get(String(ticket)) ?? [];
-  for (const r of own) {
-    if (!DATE.test(r.run_date)) throw new RulingError(`ticket #${ticket} (PR #${r.pr}): run_date is '${r.run_date}', expected YYYY-MM-DD`);
-    for (const c of VERDICT_COLUMNS) {
-      if (!VERDICT.includes(r[c])) throw new RulingError(`ticket #${ticket} (PR #${r.pr}): ${c} is '${r[c]}', expected yes or no`);
-    }
-  }
-  return own.findLast((r) => r.run_date >= pullDate) ?? null;
 }
 
 // Every member-outcomes.tsv row for the ticket's implementer, of ANY agent

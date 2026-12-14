@@ -635,9 +635,7 @@ check passed and its resolved effort is the cell's level — and one at
 `slow-high` whose resolved model and effort differ. Count them per cell, never
 pooled across cells, and stop until
 there are at least ten of them across five or more distinct `run_date`s; below
-that, a comparison count is a number, not evidence. SKILL.md's **Report**
-reports the count `cell-readout.mjs` prints, which holds a cell below that
-floor to a count on stderr. The readout compares each cell with the Baseline Cell (`task` at the operator's `task` role level until the repository names its own).
+that, a comparison count is a number, not evidence.
 
 ## A Pull's entry and exits, in full
 

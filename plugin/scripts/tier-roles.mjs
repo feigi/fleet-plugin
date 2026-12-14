@@ -25,9 +25,10 @@
 //       silently (`claude-haiku-4-5` has no `max`, so `@smol:max` would run
 //       at something else), tier-check would then read a level the
 //       definition never declared, and every row the definition ran would
-//       be inadmissible. An implementer definition is the exception: the
-//       router works out which Cells its install does not run and routes
-//       around them, so one whose level its role's model does not run is
+//       be inadmissible. An implementer definition is the exception: phase 0
+//       works out which Cells its install does not run and dispatches the
+//       nearest one it does run in place of an unrunnable Baseline Cell, so
+//       one whose level its role's model does not run is
 //       a notice (`cell <cell> unrunnable: modelRoles.<role> → <model> runs
 //       <levels|none>`), never a violation — unless `slow` runs at no level
 //       at all, which leaves the default Cell nowhere to run. That holds
@@ -322,8 +323,8 @@ export function checkRoutes({ agentsDir, agentsSource = `--agents ${agentsDir}`,
     for (const { file, level } of usedBy[role]) {
       if (efforts.includes(level)) continue;
       const cell = implementerCell(file);
-      // An implementer Cell its role's model does not run is routed around, never dispatched: a notice, unless `slow`
-      // runs at no level at all, which leaves the default Cell nowhere to run.
+      // An implementer Cell its role's model does not run is never dispatched as the Baseline Cell: a notice, unless
+      // `slow` runs at no level at all, which leaves the default Cell nowhere to run.
       if (cell !== null && !(role === "slow" && efforts.length === 0)) {
         notices.push(`cell ${cell} unrunnable: modelRoles.${role} → ${model} runs ${runs}`);
       } else {

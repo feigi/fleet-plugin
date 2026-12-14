@@ -470,7 +470,7 @@ const CHANGED = [
   ],
   [
     "`~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run closeout.mjs finish --reason \"<reason>\"` — scrapes the run's member facts, checks the tier-outcomes rows, refreshes the metrics, commits the three metrics files and opens their PR, then records `fleet-heartbeat.mjs --stop` last, because every reader takes a recorded stop as the end of the run.",
-    "`~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run closeout.mjs finish --reason \"<reason>\"` — scrapes the run's member facts, checks the tier-outcomes rows, refreshes the metrics, gathers the earlier runs' records and the review evidence, commits them with the three metrics files and opens their PR, sets the phase-0 receipt aside as `.fleet/phase0.previous.json`, records `fleet-heartbeat.mjs --stop`, because every reader takes a recorded stop as the end of the run, and then merges the Close-out PR."
+    "`~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run closeout.mjs finish --reason \"<reason>\"` — scrapes the run's member facts, checks the tier-outcomes rows, refreshes the metrics, gathers the earlier runs' records and the review evidence, commits them with the two metrics files and opens their PR, sets the phase-0 receipt aside as `.fleet/phase0.previous.json`, records `fleet-heartbeat.mjs --stop`, because every reader takes a recorded stop as the end of the run, and then merges the Close-out PR."
   ],
   [
     "`heartbeat not beating, controller alive (pid N)`, or `(this session's earlier run)` — a controller that stopped beating and kept going.",
@@ -738,6 +738,10 @@ const DELETED = [
   ...COMPRESS.deleted,
   ...ROUTER_RETIRED.deleted,
   [
+    "**Report the count the per-cell readout prints, never one from any other query:** `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run cell-readout.mjs` prints `<cell> <comparisons> <run_dates> <resolved models>` for each cell past that floor and a cell below it only as a count on stderr; a `mixed (…)` models column means the cell's history spans more than one model behind its role.",
+    "retired with cell-readout.mjs: no script counts a cell's comparisons now"
+  ],
+  [
     "**`impl-<N>/`** goes once issue #N is CLOSED, or when it is OPEN, no live `impl-<N>` token names it and nothing under it has changed in 7 days.",
     "reclaim-scratch.mjs's header, which `tick --apply` runs after the reap, and tests/reclaim-scratch.test.mjs"
   ],
@@ -925,7 +929,6 @@ test("no changed sentence's pre-rewrite half is in SKILL.md or across references
 const MOVED_RATIONALE_POINTERS = [
   ["That append is the whole duty.", "pull.md", "## Accumulate per PR, never conclude a tier result inside one run"],
   ["re-check measurements by timestamp rather than by who you think was running.", "isolation.md", "## Do not guess the victim — the blast radius is the machine, not the Pull"],
-  ["a `mixed (…)` models column means the cell's history spans more than one model behind its role.", "pull.md", "## Accumulate per PR, never conclude a tier result inside one run"],
   ["and do not attribute the gap to the member until it answers.**", "member-lifecycle.md", "## A missing report is not evidence the member failed to send one"],
   ["After any ruling you cannot confirm was received, re-check the artifacts it governed.", "member-lifecycle.md", "## Never read a member's silence as assent"],
   ["A member whose prompt names no path asks you by name and never makes one up.", "isolation.md", "## The scratch root is computed, never invented and never recorded"],

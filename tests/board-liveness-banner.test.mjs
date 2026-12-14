@@ -117,10 +117,6 @@ test("a mark written by the real heartbeat reaches the real board (#1597)", () =
   assert.equal(model.liveness.supply, null);
   assert.match(model.liveness.text, /unknown ticket\(s\) claimed and in flight/);
   assert.match(model.liveness.text, /pool supply unknown/);
-  // The rig's `omp` stub fails, so the modelRoles read is the stub's answer and
-  // never the host's config.
-  assert.equal(model.modelRoles.value, null);
-  assert.equal(model.modelRoles.error.message, "omp config get modelRoles --json failed (exit 1)");
 });
 
 // The cockpit judges the controller record at any build that finds a stall,

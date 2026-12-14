@@ -233,27 +233,14 @@ for (const width of [20, 21, 22]) {
   });
 }
 
-test("the widen runs before the cost guard, so a corpus it cannot read stops the run there", () => {
+test("a corpus the widen cannot read stops the run there: no cost report is written", () => {
   const w = workspace("short\trow\n");
   writeFileSync(join(w.repo, "docs", "metrics", "tier-outcomes.tsv"), "");
-  writeFileSync(join(w.repo, "docs", "metrics", "ticket-features.tsv"), "");
   const r = refresh(w.repo);
   assert.equal(r.status, 1);
   assert.match(r.stderr, /member-outcomes failed/);
-  assert.doesNotMatch(r.stderr, /cost guard/);
-  assert.equal(existsSync(join(w.repo, ".fleet", "cost-guard.json")), false);
-});
-
-test("the drain runs before the widen, so a member-outcomes file it cannot read stops the run after the drain", () => {
-  const w = workspace("short\trow\n");
-  const pending = join(w.repo, ".fleet", "ticket-features.pending.tsv");
-  mkdirSync(join(w.repo, ".fleet"), { recursive: true });
-  writeFileSync(pending, "");
-  const r = refresh(w.repo);
-  assert.equal(r.status, 1);
-  assert.match(r.stdout, /metrics-refresh: drain: .*ticket-features\.pending\.tsv was empty — removed/);
-  assert.match(r.stderr, /member-outcomes failed/);
-  assert.equal(existsSync(pending), false);
+  assert.doesNotMatch(r.stdout, /cost report/);
+  assert.equal(existsSync(join(w.repo, ".fleet", "cost-report.json")), false);
 });
 
 for (const width of [20, 21, 22]) {

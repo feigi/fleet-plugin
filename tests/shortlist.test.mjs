@@ -50,8 +50,7 @@ const COPIED = ["shortlist.mjs", "candidates.mjs", "ledger.mjs", "ledger-grammar
   // ledger.mjs reads the tick's conflict hold for the finisher gate off fleet-tick.mjs's deriveRun (#2299).
   "fleet-tick.mjs", "gh-aliased-read.mjs", "fleet-state.mjs", "main-checkout.mjs", "phase0-receipt.mjs", "pid-lock.mjs", "proc.mjs",
   // phase0-receipt.mjs reads the Baseline Cell the run saved, which reads what the install runs through tier-roles.mjs,
-  // and fleet-tick.mjs the reasons a Cell tripped.
-  "baseline-cell.mjs", "tier-roles.mjs", "trip-reasons.mjs",
+  "baseline-cell.mjs", "tier-roles.mjs",
   // ledger.mjs and fleet-tick.mjs count a PR's closing references by its rule.
   "closing-refs.mjs",
   // ledger.mjs counts a finisher's PR's release labels by their shared vocabulary.

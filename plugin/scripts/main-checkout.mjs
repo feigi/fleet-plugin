@@ -46,17 +46,15 @@
 // Explicit `-uall`, never bare `--porcelain`: `status.showUntrackedFiles=no`
 // silences untracked files otherwise.
 //
-// THE RUN'S OWN BOOKKEEPING IS NOT A STRAY WRITE. Three tracked files in the
+// THE RUN'S OWN BOOKKEEPING IS NOT A STRAY WRITE. Two tracked files in the
 // main checkout are written by the controller itself mid-run:
 // `docs/metrics/tier-outcomes.tsv`, appended each time it rules a PR's review
-// (run-team/SKILL.md, `tier-outcomes.mjs append`),
-// `docs/metrics/member-outcomes.tsv`, rewritten by the member-facts scrape, and
-// `docs/metrics/ticket-features.tsv`, which `metrics-refresh.mjs` drains the
-// pending Pull rows into at phase 0 and again at close-out.
+// (run-team/SKILL.md, `tier-outcomes.mjs append`), and
+// `docs/metrics/member-outcomes.tsv`, rewritten by the member-facts scrape.
 // Compared like any other path, the first append would hold every
 // dispatching row for the rest of the run, and clearing it with `--record`
 // after every ruling would certify whatever stray write landed beside it.
-// So `snapshot()` leaves those three paths out, for the reason instruments.sh
+// So `snapshot()` leaves those two paths out, for the reason instruments.sh
 // leaves `docs/metrics/` out of its pin.
 // The same holds for the run records and review evidence the close-out and
 // phase 0's catch-up copy into `docs/metrics/runs/` and `docs/metrics/reviews/`
@@ -142,7 +140,7 @@ import { isPlainFile, isRunRecord } from "./run-records.mjs";
 
 export const BASELINE_FILE = "main-checkout.sha";
 export const RECORD_COMMAND = "~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run main-checkout.mjs --record";
-const RUN_METRICS = new Set(["docs/metrics/tier-outcomes.tsv", "docs/metrics/member-outcomes.tsv", "docs/metrics/ticket-features.tsv"]);
+const RUN_METRICS = new Set(["docs/metrics/tier-outcomes.tsv", "docs/metrics/member-outcomes.tsv"]);
 const isRunBookkeeping = (root, rel) => RUN_METRICS.has(rel) || (isRunRecord(rel) && isPlainFile(join(root, rel)));
 // Any change to an entry's hash or to a line's format bumps VERSION: a
 // baseline an older plugin wrote then reads `outdated` (re-record) and one a

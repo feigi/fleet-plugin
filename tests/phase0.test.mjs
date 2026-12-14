@@ -718,7 +718,7 @@ const REFUSALS = [
   ["preflight", (f) => f.control("preflight", { exit: 2, err: "preflight: cannot write the marker" }), /preflight: cannot write the marker/],
   ["tier-roles", (f) => f.control("tier-roles", { exit: 1, err: "tier-roles: no modelRoles.slow" }), /tier-roles: no modelRoles\.slow/],
   ["recursion-depth", (f) => f.recursionDepth(1), /task\.maxRecursionDepth is 1, below the required 2/],
-  ["metrics", (f) => f.control("metrics-refresh", { exit: 1, err: "metrics-refresh: drain failed" }), /metrics-refresh: drain failed/],
+  ["metrics", (f) => f.control("metrics-refresh", { exit: 1, err: "metrics-refresh: member-outcomes failed" }), /metrics-refresh: member-outcomes failed/],
   ["metrics", (f) => f.control("metrics-refresh", { exit: 2, err: "metrics-refresh: usage" }), /metrics-refresh: usage/],
   ["rotate", (f) => f.control("rotate", { exit: 2, err: "refusing to rotate: the controller that owns it is alive" }), /the controller that owns it is alive/],
   ["recipe", (f) => f.control("derive-testcmd", { by: { ". install --at origin/main": { exit: 3, err: "derive-testcmd: no node" }, ". test --at origin/main": {} } }), /derive-testcmd: no node/],
@@ -1784,30 +1784,18 @@ test("the Baseline Cell: a role that runs no level the install can run keeps the
   assert.equal(r.out.some((l) => l.startsWith("notice: the install does not run")), false);
 });
 
-test("the Baseline Cell: a run whose Baseline Cell differs from the last cost guard's says it is a switch; the same Cell says nothing", () => {
+test("the Baseline Cell: a cost-guard.json an earlier plugin left in .fleet/ is never read: a switch of Cell, or a file that is no JSON, says nothing", () => {
   const f = fixture();
   mkdirSync(join(f.repo, ".fleet"), { recursive: true });
   writeFileSync(join(f.repo, ".fleet", "cost-guard.json"), JSON.stringify({ baseline: { cell: "task-high" } }));
-  const same = f.run();
-  assert.equal(same.out.some((l) => l.includes("cost guard recorded")), false);
-  const switched = nextRun(f, ["--baseline-cell", "task-medium"]);
+  const switched = f.run(["--session", f.session, "--baseline-cell", "task-medium"]);
   assert.equal(switched.status, 0, switched.stdout + switched.err);
-  const notice = switched.out.find((l) => l.startsWith("notice: the last cost guard recorded task-high as its baseline"));
-  assert.ok(notice?.includes("this run's task-medium is a switch"), switched.stdout);
-});
-
-test("the Baseline Cell: a last cost guard that is there but cannot be read says so and claims no switch; one that records no baseline says nothing", () => {
-  const f = fixture();
-  mkdirSync(join(f.repo, ".fleet"), { recursive: true });
+  assert.equal(f.receipt().baselineCell, "task-medium");
+  assert.equal(switched.out.some((l) => l.includes("cost guard")), false, switched.stdout);
   writeFileSync(join(f.repo, ".fleet", "cost-guard.json"), "{ nope");
-  const r = f.run(["--session", f.session, "--baseline-cell", "task-medium"]);
-  assert.equal(r.status, 0, r.stdout + r.err);
-  assert.ok(r.out.some((l) => l.startsWith("notice: the last cost guard cannot be read (") && l.endsWith("is not JSON): whether this run's task-medium is a switch is not known")), r.stdout);
-  assert.equal(r.out.some((l) => l.includes("is a switch —")), false, r.stdout);
-  writeFileSync(join(f.repo, ".fleet", "cost-guard.json"), JSON.stringify({ verdict: "none" }));
-  const older = nextRun(f);
-  assert.equal(older.status, 0, older.stdout + older.err);
-  assert.equal(older.out.some((l) => l.includes("last cost guard")), false, older.stdout);
+  const broken = nextRun(f);
+  assert.equal(broken.status, 0, broken.stdout + broken.err);
+  assert.equal(broken.out.some((l) => l.includes("cost guard")), false, broken.stdout);
 });
 
 test("the Baseline Cell: implementer definitions that cannot be listed are named as the cause, ahead of the notice that refuses the value", () => {

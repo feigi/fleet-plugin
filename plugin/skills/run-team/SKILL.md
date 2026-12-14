@@ -924,10 +924,3 @@ Report as one running table, updated as events land, and end it with the queue-d
 ```
 
 Plus a queue-depth line: shortlist, supply, whether triage was suggested.
-
-**Do not read a cell early** (references/pull.md, **Do not read a cell
-early**). **Report the count the per-cell readout prints,
-never one from any other query:** `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run cell-readout.mjs`
-prints `<cell> <comparisons> <run_dates> <resolved models>` for each cell past
-that floor and a cell below it only as a count on stderr; a `mixed (…)` models
-column means the cell's history spans more than one model behind its role. See references/pull.md.

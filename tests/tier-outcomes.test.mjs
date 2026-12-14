@@ -10,9 +10,8 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, existsSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { COLUMNS, LEGACY_WIDTH, RulingError, TIER_SWITCH_DATE, deriveRuling, isDerivedNote, lastPullByTicket, parseTierOutcomes, rulingFor, rulingsByTicket } from "../plugin/scripts/tier-outcomes.mjs";
+import { COLUMNS, LEGACY_WIDTH, TIER_SWITCH_DATE, deriveRuling, isDerivedNote, parseTierOutcomes } from "../plugin/scripts/tier-outcomes.mjs";
 import { COLUMNS as MEMBER_COLUMNS } from "../plugin/scripts/member-outcomes.mjs";
-import { sessionDate } from "../plugin/scripts/ticket-router.mjs";
 import { writeExecStub } from "./support/exec-stub.mjs";
 import { ref, prUrl } from "./support/queue-gh.mjs";
 
@@ -103,6 +102,8 @@ globalThis.Date = class extends Real {
 }
 
 const col = (name) => COLUMNS.indexOf(name);
+// The UTC date an omp session id (`<ISO>_<uuid>`) starts with.
+const sessionDate = (session) => /^(\d{4}-\d{2}-\d{2})T/.exec(session)?.[1] ?? "";
 
 // ---------------------------------------------------------------------------
 // append
@@ -136,12 +137,9 @@ test("append: the ledger's tier-ok token wins over member-outcomes.tsv", (t) => 
   assert.deepEqual(f.ghCalls(), ["pr view 20 --json state", "pr view 20 --json closingIssuesReferences,url"]);
 });
 
-// A Pull's `run_date` in ticket-features.tsv is the UTC date of its session
-// id, and pull-attribution.mjs's `attribute`, which pr-cost.mjs and the fit
-// both call, joins a ruling to a Pull with `run_date >=`. A ruling dated in
-// the host's zone lands a day before a same-instant Pull west of UTC, so the
-// join drops it. Each instant below is one where the zone's date and the UTC
-// date differ.
+// `run_date` is the UTC date of the session id the run carries. A ruling dated in
+// the host's zone lands a day before a same-instant session west of UTC. Each
+// instant below is one where the zone's date and the UTC date differ.
 for (const [tz, clock] of [
   ["America/Los_Angeles", "2026-10-05T03:30:00Z"],
   ["Asia/Tokyo", "2026-10-04T20:30:00Z"],
@@ -157,11 +155,9 @@ for (const [tz, clock] of [
   });
 }
 
-// A Pull's `run_date` in ticket-features.tsv is the UTC date of its session id
-// (`sessionDate`), and the fit's join drops a ruling dated before the Pull it
-// rules. A ruling stamped with the host's zone date lands a day before a
-// same-instant Pull west of UTC, so the join drops it. At any instant, one of
-// these two zones is on a different calendar day than UTC.
+// `run_date` is the UTC date (`sessionDate`). A ruling stamped with the host's
+// zone date lands a day before a same-instant session west of UTC. At any
+// instant, one of these two zones is on a different calendar day than UTC.
 for (const tz of ["Pacific/Kiritimati", "Pacific/Pago_Pago"]) {
   test(`append: under TZ=${tz} run_date is the UTC date`, (t) => {
     const f = fixture(t, {
@@ -1000,58 +996,6 @@ test("check --live: a run ledger that does not exist is refused, not read as emp
   const r = f.run("check", "--live");
   assert.equal(r.code, 2);
   assert.match(r.stderr, /ledger/);
-});
-
-// File order is the contract for both picks; a date only sets the floor.
-test("rulingFor: of two qualifying rulings, the later row in file order wins even when it is older-dated", () => {
-  const rows = parseTierOutcomes(HEADER + [
-    tierRow({ date: "2026-10-03", pr: 20, ticket: 10, tier: "default", closed: "yes", minted: "no" }),
-    tierRow({ date: "2026-10-02", pr: 21, ticket: 10, tier: "default", closed: "no", minted: "no" }),
-  ].join("\n"));
-  const v = rulingFor(rulingsByTicket(rows), "10", "2026-10-01");
-  assert.equal(v.pr, "21", "the earlier row, dated later, was picked");
-  assert.equal(rulingFor(rulingsByTicket(rows), "10", "2026-10-03").pr, "20", "a ruling dated before the Pull still counted");
-});
-
-// Built by hand, since parseTierOutcomes refuses these verdicts before rulingFor sees them.
-const ruling = (run_date, pr, closed_own_ticket, minted_false_claim) => ({ run_date, pr: String(pr), closed_own_ticket, minted_false_claim });
-
-test("rulingFor: a malformed verdict on any ruling of the ticket is refused, not only on the picked one", () => {
-  const valid = ruling("2026-10-05", 21, "no", "yes");
-  for (const [label, rows, pr, col, value] of [
-    ["superseded by a later valid ruling", [ruling("2026-10-03", 20, "maybe", "no"), valid], 20, "closed_own_ticket", "maybe"],
-    ["dated before the Pull's floor", [ruling("2026-09-20", 20, "yes", "YES"), valid], 20, "minted_false_claim", "YES"],
-    ["with no ruling clearing the floor", [ruling("2026-09-20", 20, "", "no")], 20, "closed_own_ticket", ""],
-    ["the picked ruling itself", [valid, ruling("2026-10-06", 22, "yes", "No")], 22, "minted_false_claim", "No"],
-  ]) {
-    assert.throws(() => rulingFor(new Map([["10", rows]]), "10", "2026-10-01"),
-      (e) => e instanceof RulingError && e.message === `ticket #10 (PR #${pr}): ${col} is '${value}', expected yes or no`, label);
-  }
-});
-
-// What the refusal must ACCEPT: every yes/no pair on a superseded or pre-floor ruling.
-test("rulingFor: superseded and pre-floor rulings holding every yes/no pair leave the pick unchanged", () => {
-  const rows = [
-    ruling("2026-09-20", 19, "no", "yes"),
-    ruling("2026-10-04", 20, "yes", "yes"),
-    ruling("2026-10-03", 21, "no", "no"),
-    ruling("2026-10-02", 22, "yes", "no"),
-    ruling("2026-09-21", 23, "no", "yes"),
-  ];
-  const rulings = new Map([["10", rows]]);
-  assert.equal(rulingFor(rulings, "10", "2026-10-01"), rows[3], "the last qualifying row in file order");
-  assert.equal(rulingFor(rulings, "10", "2026-10-05"), null, "no row clears the floor");
-  assert.equal(rulingFor(rulings, "11", "2026-10-01"), null, "an unruled ticket");
-});
-
-test("lastPullByTicket: of two Pulls in reverse date order, the later row in file order is the ruling's date floor", () => {
-  const pull = (run_date, agent) => ({ run_date, session: "s1", agent, ticket: "10", chosen_cell: "slow-high" });
-  const later = pull("2026-10-01", "impl-10-2");
-  const pulls = lastPullByTicket([pull("2026-10-05", "impl-10"), later, { ...pull("2026-10-02", "impl-11"), ticket: "11" }]);
-  assert.equal(pulls.get("10"), later, "the whole later row, not the later-dated one");
-  assert.equal(pulls.get("11").agent, "impl-11", "a ticket with one Pull was dropped");
-  const rulings = rulingsByTicket(parseTierOutcomes(HEADER + tierRow({ date: "2026-10-03", pr: 20, ticket: 10, tier: "default" })));
-  assert.equal(rulingFor(rulings, "10", pulls.get("10").run_date)?.pr, "20", "the later-dated Pull set the floor");
 });
 
 // ---------------------------------------------------------------------------

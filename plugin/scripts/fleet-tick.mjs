@@ -96,12 +96,6 @@
 //             one on a conflict hold, and one a member is still at work on
 //             each still hold it), and `--apply` reaps after each PR the
 //             ledger tracks that gh reads MERGED.
-//   guard     `.fleet/cost-guard.json` beside the shortlist, pr-cost.mjs
-//             --guard's verdict on the implementer cells. Printed as the
-//             `router` row and never acted on here: a missing or unreadable
-//             file reads DEFAULT-ONLY, the way the router (not in the tree
-//             yet) is to read it. pr-cost.mjs writes the main
-//             workspace's file by default, the one read here.
 //   seen      `seen` in the heartbeat's state file, this script's own key:
 //             when it first saw each live token. The ledger records that a
 //             member was dispatched, never when, so the age of a live token
@@ -180,7 +174,6 @@ export function reconcile(s) {
     ...prClosedRows(s),
     ...dispatchHold(s, [mergeBot(s)]),
     ...shortlistRows(s),
-    ...routerRows(s),
   ];
 }
 
@@ -517,83 +510,6 @@ function shortlistRows(s) {
     role: "shortlist", action: `REFRESHED shortlist: ${r.entries} entries; ${r.lifted} lifted`, acts: r.changed,
     detail: r.changed ? r.trigger : `${r.trigger}; unchanged`,
   }];
-}
-
-// The cost guard's verdict, as pr-cost.mjs --guard wrote it: OK, DEFAULT-ONLY
-// (a cell tripped, or no readable guard file — the router then holds the
-// tripped Cells back, and with no guard runs the Baseline Cell alone), or NO VERDICT (the
-// Baseline Cell is short of its n). The
-// controller has nothing to do about any of them inside a run, so the row
-// never acts; it is here so the verdict is printed by code, not recalled.
-// Every verdict carries the guard's own `computed_at`: a refresh that failed
-// leaves the old file on disk, and only its age says the OK is not current.
-// No `router` state at all (a caller that read no guard) prints no row.
-export function routerRows(s) {
-  const g = s.router;
-  if (g === undefined) return [];
-  const row = (action, detail) => [{ role: "router", action, acts: false, detail }];
-  const run = "run pr-cost.mjs --guard";
-  if (g.status === "missing") return row("DEFAULT-ONLY", `cost-guard.json missing — ${run}`);
-  if (g.status !== "ok") return row("DEFAULT-ONLY", `cost-guard.json unreadable (${g.why}) — ${run}`);
-  const { baseline: b, cells, tripped, verdict, min_n: minN, computed_at: computed } = g.guard;
-  const age = `guard computed ${computed}`;
-  if (verdict === "none") return row("NO VERDICT", `baseline n=${b.n}/${minN}; ${age}`);
-  const pct = (x) => (x === null ? "n/a" : `${Math.round(x * 100)}%`);
-  const usd = (x) => (x === null ? "n/a" : `$${x.toFixed(2)}`);
-  const vs = (c) => `${c.cell} ${usd(c.mean_usd)} vs ${usd(b.mean_usd)}, fail ${pct(c.fail_rate)} vs ${pct(b.fail_rate)}, n=${c.n}/${b.n}`;
-  // A guard saved before work time stopped gating may name a Cell on that reason alone: it trips nothing.
-  const held = trips(tripped);
-  if (verdict === "tripped" && held.length > 0) {
-    const retired = g.guard.retire ? "; every starting Cell but the baseline tripped — the router retires" : "";
-    // Each tripped Cell with the reasons it tripped on.
-    const why = (e) => {
-      const c = cells.find((x) => x.cell === e.cell);
-      return vs(c).replace(c.cell, tripWords(e));
-    };
-    return row("DEFAULT-ONLY", `cost guard: ${held.map(why).join("; ")}${retired}; ${age}`);
-  }
-  const others = cells.filter((c) => c.cell !== b.cell);
-  return row("OK", `${others.length ? others.map(vs).join("; ") : `baseline ${b.cell} ${usd(b.mean_usd)}, n=${b.n}`}; ${age}`);
-}
-
-// What pr-cost.mjs's guard file must be for the tick to read it as a verdict, as
-// the first thing it lacks, or null for a file that is one: anything but a
-// well-formed, self-consistent verdict is not one. `guard` is the parsed file.
-export function costGuardFault(guard) {
-  if (guard === null || typeof guard !== "object" || Array.isArray(guard)) return "not a JSON object";
-  const cellShaped = (c) => c && typeof c.cell === "string" && Number.isInteger(c.n)
-    && (c.mean_usd === null || typeof c.mean_usd === "number") && (c.fail_rate === null || typeof c.fail_rate === "number");
-  const cellWords = "a Cell entry with a string `cell`, an integer `n`, and a `mean_usd` and `fail_rate` that are numbers or null";
-  if (!["ok", "tripped", "none"].includes(guard.verdict)) return "`verdict` is not ok, tripped or none";
-  if (typeof guard.computed_at !== "string") return "`computed_at` is not a string";
-  if (!cellShaped(guard.baseline)) return `\`baseline\` is not ${cellWords}`;
-  if (!Array.isArray(guard.cells)) return "`cells` is not a list";
-  if (!guard.cells.every(cellShaped)) return `a \`cells\` entry is not ${cellWords}`;
-  if (!Number.isInteger(guard.min_n)) return "`min_n` is not an integer";
-  if (!Array.isArray(guard.tripped)) return "`tripped` is not a list of Cell names";
-  // A bare name is read as the tick always has; any other entry must be one trip-reasons.mjs's tripFault
-  // accepts, the router's rule for it, so a malformed `on` is a fault rather than a throw further down.
-  const entryFault = guard.tripped.map((t) => (typeof t === "string" ? null : tripFault(t))).find((why) => why !== null);
-  if (entryFault !== undefined) return entryFault;
-  // The verdict is "tripped" exactly when a cell is named, and only a reported cell can be named.
-  if ((guard.verdict === "tripped") !== (guard.tripped.length > 0)) return "`verdict` and `tripped` disagree";
-  if (!guard.tripped.every((t) => guard.cells.some((x) => x.cell === tripEntry(t).cell))) return "`tripped` names a Cell that `cells` does not report";
-  if (!(guard.retire === undefined || typeof guard.retire === "boolean")) return "`retire` is not a boolean";
-  return null;
-}
-
-// pr-cost.mjs's guard file, read as the router is to read it.
-export function readCostGuard(path) {
-  if (path === null) return { status: "missing" };
-  let text;
-  try {
-    text = readFileSync(path, "utf8");
-  } catch (e) {
-    return e.code === "ENOENT" ? { status: "missing" } : { status: "unreadable", why: e.code ?? e.message };
-  }
-  let guard;
-  try { guard = JSON.parse(text); } catch { return { status: "unreadable", why: "not JSON" }; }
-  return costGuardFault(guard) === null ? { status: "ok", guard } : { status: "unreadable", why: "not a guard verdict" };
 }
 
 export function formatLines(rows) {
@@ -1763,7 +1679,6 @@ import { judgeRecord, ProcUnreadable } from "./proc.mjs";
 import { reportFamily, readReport, reportPath, reportsDir } from "./report-files.mjs";
 import { ownClosingIssues } from "./closing-refs.mjs";
 import { GH_LOGIN_ARGS, isOwnedPr, loginOf, ownershipReadable } from "./owned-pr.mjs";
-import { tripEntry, tripFault, tripWords, trips } from "./trip-reasons.mjs";
 
 const NAME = "fleet-tick";
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
@@ -2450,8 +2365,6 @@ function main() {
   // claimed count is unknown, never 0.
   const map = labelMapBeside(shortlist);
   const current = readShortlist(listPath);
-  // Beside the shortlist, off the same git probe rather than a second one.
-  const router = readCostGuard(listPath === null ? null : join(dirname(listPath), "cost-guard.json"));
 
   // The PRIOR run's liveness, before anything that can refuse. The gh
   // read and the ledger read below both exit 2 on failure, and a stall
@@ -2559,7 +2472,7 @@ function main() {
     // A verdict written changes the ledger, so the run is read again.
     const unchecked = tierCheckDue(reconcile({
       ...caps, ...run, merging, heads: unclaimed(current.entries, run), supply: current.scanned, dropped: current.dropped,
-      shortlistStatus: current.status, refresh: null, mainCheckout, phase0, router,
+      shortlistStatus: current.status, refresh: null, mainCheckout, phase0,
     }), run.tierUnchecked);
     if (unchecked.length && applyTierChecks(unchecked, phase0.session)) run = readRun(prs, labels["ready-to-merge"], readOpts);
   }
@@ -2618,7 +2531,7 @@ function main() {
   }
 
   const rows = reconcile({
-    ...caps, ...run, merging, heads, supply, dropped, shortlistStatus: current.status, refresh: fresh, mainCheckout, phase0, router, pulls,
+    ...caps, ...run, merging, heads, supply, dropped, shortlistStatus: current.status, refresh: fresh, mainCheckout, phase0, pulls,
   });
   const said = describe(mainCheckout, run.live);
   // The report files of the live members, read before the state file for the

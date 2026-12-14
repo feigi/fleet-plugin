@@ -19,8 +19,6 @@
 // written by `ledger.mjs review`, a result by `ledger.mjs review --result`,
 // and `ledger.mjs row` checks a write against it before it lands.
 
-import { createHash } from "node:crypto";
-
 // How an archive beside the ledger is named. `ledger.mjs rotate` files the
 // ledger as `ledger.<stamp>.md`, the two run receipts, the phase-0 one as
 // `phase0.<stamp>.json` and the end-of-run one as `closeout.<stamp>.json`,
@@ -1022,54 +1020,16 @@ export const CELL_DEF = new RegExp(`^fleet-implementer-${CELL.source.slice(1)}`)
 export const BARE_ROW_CELL = "slow-high";
 
 // The Baseline Cell a reader takes where no receipt or saved value gives one: the
-// Cell the router starts at, the cost guard compares every other Cell with and the
-// quality floor is read against. Phase 0 does not take it for a new run: it derives
+// Cell every Pull dispatches and the quality floor is read against. Phase 0 does not take it for a new run: it derives
 // the Cell from the operator's omp `task` role (task-role-baseline.mjs's taskRoleBaseline);
 // this is what a receipt that records none, and a reader with no receipt, read.
 export const DEFAULT_BASELINE_CELL = "slow-high";
 
-// The roles a starting set holds a Cell of, in the order its Cells are drawn
-// and counted: the three models.
-const STARTING_ROLES = Object.freeze(["slow", "task", "smol"]);
-
-/**
- * The starting set of a Baseline Cell: its level on each of the three models,
- * `slow` first. The Cells burn-in draws and counts, and the Cells the Fit always judges. A Cell exploration adds
- * does not end burn-in or hold it open, whatever its merged PRs; the Fit judges it beside these once it holds counted
- * Pulls. Exported so
- * ticket-router.mjs's burn-in and pr-cost.mjs's retire condition read one rule,
- * though neither script imports the other.
- * @returns {string[]}
- */
-export function startingSetOf(baseline) {
-  const level = CELL.exec(baseline)?.[2];
-  if (level === undefined) throw new TypeError(`startingSetOf: ${JSON.stringify(baseline)} is not a Cell`);
-  return STARTING_ROLES.map((role) => `${role}-${level}`);
-}
-
-// The Exploration Pull's draw: uniform over every cell but
-// `policyCell`, keyed off the row's own `session` and `ticket`, so the draw
-// is reproducible from the row and a re-dispatch of the same ticket in the
-// same session lands on the same cell. No RNG and no seed token. `k` is the
-// 1-based index into the sorted remainder, `K` its size; with every
-// non-default cell withdrawn (`K === 0`) the Pull runs at `policyCell` and
-// `k`/`K` are 0 — the caller writes no draw column then, and there is no
-// `% 0` to take.
-/** @returns {{cell: string|null, k: number, K: number}} */
-export function drawCell({ session, ticket, policyCell, cells }) {
-  const E = cells.filter((c) => c !== policyCell).sort();
-  const K = E.length;
-  if (K === 0) return { cell: policyCell, k: 0, K: 0 };
-  const k = 1 + (parseInt(createHash("sha256").update(`${session}\t${ticket}`).digest("hex").slice(0, 8), 16) % K);
-  return { cell: E[k - 1], k, K };
-}
-
 // A Pull's Routing: the Router's decision for that Pull, the one line
-// `ticket-router.mjs route` prints. A Pull no longer writes one; a ledger an
+// `ticket-router.mjs route` printed. No Pull writes one now; a ledger an
 // earlier version wrote holds them in its `## Routed` section, each after its
-// first implementer's member token, and they are read here still. One grammar
-// for the line, here, read by the router's own output and by the cockpit's
-// board card (compute-board.mjs's cellLine). Its words, in
+// first implementer's member token, and they are read here still, by the
+// cockpit's board card (compute-board.mjs's cellLine). Its words, in
 // this order, `-` for none:
 //   POLICY    the policy row's Cell        CELL      the Pull's Cell
 //   DRAW      k/K of the draw              BY        burn-in | every-5th
@@ -1171,19 +1131,6 @@ export function parseRouting(line) {
   if ((r.draw === null) !== (r.by === null) || (r.brief === null) !== (r.criteria === null)) return null;
   if (r.parent !== null && r.brief === null) return null;
   return r;
-}
-
-/** The Routing line for parsed parts; throws on parts no Routing line can carry, so nothing writes one parseRouting refuses. */
-export function formatRouting({ policy, cell, draw, by, stratum, brief, criteria, parent, sized, tripped, unrunnable, reason }) {
-  const none = (x) => (x === null ? "-" : String(x));
-  const cells = (xs) => (xs.length === 0 ? "-" : xs.join(","));
-  const line = [
-    `POLICY=${policy}`, `CELL=${cell}`, `DRAW=${draw === null ? "-" : `${draw.k}/${draw.K}`}`, `BY=${none(by)}`,
-    `STRATUM=${stratum}`, `BRIEF=${none(brief)}`, `CRITERIA=${none(criteria)}`, `PARENT=${none(parent)}`, `SIZED=${none(sized)}`,
-    `TRIPPED=${cells(tripped)}`, `UNRUNNABLE=${cells(unrunnable)}`, `REASON=${reason}`,
-  ].join(" ");
-  if (parseRouting(line) === null) throw new Error(`not a Routing: ${line}`);
-  return line;
 }
 
 /** A `## Routed` entry read into its implementer's name and Routing, or null when it is not one. */

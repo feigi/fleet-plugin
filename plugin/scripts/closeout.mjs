@@ -37,8 +37,7 @@
 //                   `NEED tier-outcomes append <n>`, and the step is pending.
 //                   The verdicts come from `tier-outcomes.mjs append`, which
 //                   works them out from the Charges; this script never writes one.
-//   metrics         `metrics-refresh.mjs --no-fit`: close-out computes no Fit,
-//                   the next run's phase 0 does. Any non-zero exit is a failed step.
+//   metrics         `metrics-refresh.mjs`. Any non-zero exit is a failed step.
 //   gather          run-records.mjs's gather(): every run archive `ledger.mjs
 //                   rotate` left in `.fleet/` (`ledger.<stamp>.md`,
 //                   `phase0.<stamp>.json`, `closeout.<stamp>.json`) into
@@ -57,7 +56,7 @@
 //                   that name exists locally or on origin), `git add` the
 //                   new and changed files under `docs/metrics/runs/` and
 //                   `docs/metrics/reviews/` that isRunRecord() allows, commit
-//                   exactly those and the three `docs/metrics/*.tsv` files,
+//                   exactly those and the two `docs/metrics/*.tsv` files,
 //                   `git fetch origin`, `git rebase origin/main`, push `-u`
 //                   with a lease, `gh pr
 //                   create --label patch` with a body naming the reason, the
@@ -178,7 +177,7 @@ const NAME = "closeout";
 const SCRIPTS = dirname(fileURLToPath(import.meta.url));
 const MAX_BUFFER = 64 * 1024 * 1024;
 const NETWORK_TIMEOUT_MS = 120_000;
-export const METRICS = Object.freeze(["docs/metrics/member-outcomes.tsv", "docs/metrics/ticket-features.tsv", "docs/metrics/tier-outcomes.tsv"]);
+export const METRICS = Object.freeze(["docs/metrics/member-outcomes.tsv", "docs/metrics/tier-outcomes.tsv"]);
 const TICK_OVER = "ACTION: run over";
 
 const script = (name) => join(SCRIPTS, name);
@@ -350,7 +349,7 @@ function stepTierOutcomes({ cwd }) {
 }
 
 function stepMetrics({ cwd }) {
-  const r = node("metrics-refresh.mjs", ["--no-fit"], { cwd });
+  const r = node("metrics-refresh.mjs", [], { cwd });
   return r.status === 0 ? ok(r.stdout) : failed(`metrics-refresh.mjs failed: ${detail(r)}`);
 }
 
