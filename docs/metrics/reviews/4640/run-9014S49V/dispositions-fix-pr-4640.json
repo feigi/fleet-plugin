@@ -1,0 +1,107 @@
+{
+ "head": "1d8f3cbaaa78c497decaf30c04000cae53af6be0",
+ "run": "run-9014S49V",
+ "entries": [
+  {
+   "bucket": "survived",
+   "index": 0,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "remedyFiles": [
+    "plugin/scripts/worktree.sh",
+    "tests/worktree-probe.test.mjs"
+   ],
+   "charge": "none",
+   "chargeReason": "defect-outside-acceptance",
+   "reason": "Applied in de1a2de8: wt_submodule_tree reads core.worktree from the git dir's files as coreWorktreeOf does, prints the declared work tree (lexically resolved when moved), and answers both wt_is_main and wt_main_tree. Charged against #4629 as dispatched: the implementer's brief carried the issue body, which has no acceptance criteria; the criteria the finding cites are in the triage comment's agent brief, which the dispatch did not paste."
+  },
+  {
+   "bucket": "unverified",
+   "index": 0,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4640/fix-V6kxWBDH/u0/verdict.json",
+   "remedyFiles": [
+    "plugin/scripts/worktree.sh",
+    "tests/worktree-probe.test.mjs"
+   ],
+   "reason": "Refuter let it survive. Settled by the survived-0 remedy (config.worktree read only under extensions.worktreeConfig) plus a core.bare refusal; pinned by rows in the rewritten bare-repository test."
+  },
+  {
+   "bucket": "unverified",
+   "index": 1,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4640/fix-V6kxWBDH/u1/verdict.json",
+   "issue": 4642,
+   "reason": "Refuted: each half (moved-tree predicate, detached call site) is pinned by an existing reap test."
+  },
+  {
+   "bucket": "unverified",
+   "index": 2,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4640/fix-V6kxWBDH/u2/verdict.json",
+   "issue": 4642,
+   "reason": "Refuted: after the survived-0 remedy wt_main_tree names the declared work tree, not the git dir; the remaining zero count is a true answer about that path."
+  },
+  {
+   "bucket": "unverified",
+   "index": 3,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4640/fix-V6kxWBDH/u3/verdict.json",
+   "issue": 4642,
+   "reason": "Refuted: a config fault kills git worktree list first, and a HEAD fault leaves no branch line, so the false 'no .git linkage' cause is unreachable end to end."
+  },
+  {
+   "bucket": "unverified",
+   "index": 4,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4640/fix-V6kxWBDH/u4/verdict.json",
+   "remedyFiles": [
+    "tests/worktree-probe.test.mjs"
+   ],
+   "reason": "Refuter let it survive. Row 'a submodule's git dir that also holds a .git entry' added; removing the guard reddens it."
+  },
+  {
+   "bucket": "unverified",
+   "index": 5,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "defer",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4640/fix-V6kxWBDH/u5/verdict.json",
+   "issue": 4642,
+   "reason": "Refuted on the pair ruling: the survived-0 remedy gives wt_submodule_tree a second caller (wt_is_main), so the single-caller premise is false."
+  },
+  {
+   "bucket": "unverified",
+   "index": 6,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "defer",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4640/fix-V6kxWBDH/u6/verdict.json",
+   "issue": 4642,
+   "reason": "Refuted: the single git-config call is not behavior-preserving (bare2/bare3 cases differ); the survived-0 remedy wins the pair."
+  },
+  {
+   "bucket": "unverified",
+   "index": 7,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4640/fix-V6kxWBDH/u7/verdict.json",
+   "remedyFiles": [
+    "tests/worktree-probe.test.mjs"
+   ],
+   "reason": "Refuter let it survive. The survived-0 remedy rewrote that test: its plain-bare and moved-submodule assertions, which repeat other tests, are gone, and so is the forged case, together with the acceptance check it pinned."
+  }
+ ]
+}

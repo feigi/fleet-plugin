@@ -1,0 +1,215 @@
+{
+  "pr": 4641,
+  "head": "ba42b24cd034eb4f2c7911b10f471ff7eb02ae5d",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "types",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — untracked docs/metrics/runs/2026-12-13T072924Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I did not create these. I only ran read-only git status and wrote nothing in that checkout."
+    },
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv` and untracked docs/metrics/runs/2026-12-13T072924Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I wrote none of these; I only read and ran git status there."
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv`, `?? docs/metrics/runs/2026-12-13T072924Z/{closeout.json,ledger.md,phase0.json,plugin-version}`. I did not create these: all my commands ran in scratch and nothing wrote under the controller checkout."
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/tier-outcomes.tsv; ?? docs/metrics/runs/2026-12-13T072924Z/closeout.json; ?? docs/metrics/runs/2026-12-13T072924Z/ledger.md; ?? docs/metrics/runs/2026-12-13T072924Z/phase0.json; ?? docs/metrics/runs/2026-12-13T072924Z/plugin-version (none written by this pass: every command here ran from the scratch dir or used absolute paths outside that checkout; these look like a close-out run's artifacts)"
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv`, `?? docs/metrics/runs/2026-12-13T072924Z/closeout.json`, `?? docs/metrics/runs/2026-12-13T072924Z/ledger.md`, `?? docs/metrics/runs/2026-12-13T072924Z/phase0.json`, `?? docs/metrics/runs/2026-12-13T072924Z/plugin-version` (fleet run close-out artifacts; this dispatch never wrote there — every command of mine after the first `pwd` cd'd into the snapshot or simplify/ — so they came from the controller's run [INFERENCE])"
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv` and untracked docs/metrics/runs/2026-12-13T072924Z/{closeout.json,ledger.md,phase0.json,plugin-version}; I made none of these (I wrote only under the scratch dir), they come from another agent's run in that checkout."
+    }
+  ],
+  "counts": {
+    "survived": 0,
+    "refuted": 0,
+    "unverified": 12,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4641/run-8pHvBse7/snapshot-ba42b24c",
+  "survived": [],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/pr-cost.mjs",
+      "line": 292,
+      "claim": "`computeReport`'s retire check reads `routerTable.rows` raw, without the `oneSet` old-shape reading the ticket requires of every reader, so a router table in the old keyed shape counts as 'adopted' and `retire` comes out false even when every starting Cell but the Baseline Cell has tripped.",
+      "evidence": "In the copy I appended a test to a copy of tests/pr-cost.test.mjs that reuses its world/addCell/parsed fixtures (slow-high clean, task-high tripped on usd, smol-high tripped on floor), then ran `node --test --test-name-pattern=PROBE tests/zz-probe-prcost.test.mjs`. It printed `PROBE retire one-set: true keyed-old-shape: false` for `routerTable: {rows:{\"*\":null}}` against `{rows:{cost:{\"*\":null},speed:{\"*\":null}}}`. Line 292 is `Object.values(routerTable?.rows ?? {}).some((c) => c !== null && c !== baselineCell)`, and each keyed set is an object, so it is never null. How often this happens: pr-cost reads `join(SCRIPT_DIR, \"router-table.json\")` at line 475, which is the table shipped in the same install, and this PR rewrites that file to the one-set shape. So [INFERENCE] a shipped install does not reach this case today; it only matters if a keyed table ends up beside the script.",
+      "suggested_fix": "Read the table through the same old-shape reader the router uses: export `oneSet` (or a small `tableRows(raw)`) from ticket-router.mjs and use `Object.values(oneSet(routerTable?.rows) ?? {})`. That makes retire agree with validateTable's reading, as ruling 1 of the ticket asks.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/skills/run-team/references/phase-0.md",
+      "line": 46,
+      "claim": "Scope creep: the PR moves the SKILL.md rule \"Merge bot is at most one, none under `no-merge`.\" out of SKILL.md into references/phase-0.md. The ticket asks for no such move; it only says to remove `[cost|speed]` from the argument hint and `$ARGUMENTS` and to add the notice.",
+      "evidence": "`grep -n 'Merge bot is at most one' -r plugin tests` finds it only at plugin/skills/run-team/references/phase-0.md:46 (plus the shape-prose fixture and test). In the diff, SKILL.md swaps that line for the new notice line, and phase-0.md gains it as a prefix to its `--merge` paragraph. Impact is small: `grep -n 'no-merge\\|merge bot' plugin/skills/run-team/SKILL.md` shows SKILL.md still says 'at most one merge bot' (line 22) and 'Under `no-merge` arm none' (line 169).",
+      "suggested_fix": "Keep the line in SKILL.md next to `$ARGUMENTS`, or say in the PR why it moved (for example a SKILL.md budget), so the change is not silent.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger-grammar.mjs",
+      "line": 1136,
+      "claim": "The rewritten parseRouting now accepts Routing shapes that no plugin version ever wrote and that the old parser refused, for example a line with UNRUNNABLE= but no PARENT=. This loosens the check ledger.mjs uses to refuse a malformed Routing.",
+      "evidence": "probe1.mjs in the copy: `parseRouting(\"POLICY=slow-high CELL=slow-high DRAW=- BY=- STRATUM=* BRIEF=10 CRITERIA=2 SIZED=- TRIPPED=- UNRUNNABLE=- REASON=ok\")` returned a full parse with `parent:null`. The old parser (shown as removed lines in the diff) only inserted PARENT=- at exactly ROUTING_KEYS.length-2 words and UNRUNNABLE=- at length-1, so this line came out misaligned and returned null. The new behaviour is deliberate: the new test 'a Routing is read by the names of its keys' checks every combination of dropped PARENT/UNRUNNABLE with and without OBJECTIVE. Bad OBJECTIVE words, an out-of-place or repeated OBJECTIVE, and a trailing space are still refused (probe: objBad, objEmpty, objDash, objAfterTripped, dupKey, trailingSpace all returned null).",
+      "suggested_fix": "If the looser check is meant, nothing to do. If not, accept only the historically written key sets: all keys; without UNRUNNABLE; without both PARENT and UNRUNNABLE; each with or without OBJECTIVE.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ticket-router.mjs",
+      "line": 340,
+      "claim": "validateTable silently discards the `speed` set of an old keyed `rows`/`reasons` table and returns only the `cost` set, with no warning or marker. The caller cannot tell that data was dropped.",
+      "evidence": "Probe in the copy: validateTable({...t, rows:{cost:{'*':'slow-high'}, speed:{'*':'fast-low'}}}) returned a table with rows={\"*\":\"slow-high\"} and no error. Keyed shapes where `cost` is missing or not an object are refused loudly (`rows` key \"speed\" is not a node of the tree), so the loss is silent only for the well-formed keyed shape. The comment documents this as intended migration.",
+      "suggested_fix": "Accept as designed, or make readFitBeside, readFit and metrics-refresh say once that a keyed table was read as its `cost` set.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/fleet-tick.mjs",
+      "line": 541,
+      "claim": "A saved guard with verdict \"tripped\" whose entries are all on retired `minutes` is shown by the tick router row as `OK`, with no hint that the file's verdict was `tripped` (or `retire: true`). parseGuard and trips() likewise drop such entries so the router treats the Cell as untripped.",
+      "evidence": "Probe: costGuardFault returned null for {verdict:'tripped', retire:true, tripped:[{cell:'smol-low',on:['minutes']}]}. routerRows then returned action \"OK\" with detail \"smol-low $0.50 vs $1.00 ...\". parseGuard on on:['minutes'] gave tripped:[]. on:['minutes','floor'] kept only ['floor']. Unknown reasons such as 'bogus' and an empty `on` are still refused.",
+      "suggested_fix": "Accept as designed (the code comment says so). Optionally have routerRows append a note when verdict is \"tripped\" but trips() is empty, so the stale file is visible.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "claim": "Every mutation I tried against the PR's changed retired-objective and keyed-shape handling was killed by a specific named test, so no surviving-mutant gap was found in this sample.",
+      "evidence": "red: node --test tests/ticket-router.test.mjs tests/split-fit.test.mjs → exit non-zero, fail 3 incl 'validateTable: a table or Fit in the keyed shape is read as its `cost` set, whatever its other set holds'; baseline: same command on unmutated copy → pass 221, fail 0 (ticket-router.test.mjs alone: 199 pass). Similar reds: metrics-refresh 'a pending file with a retired objective column drains into a corpus without it' (fail 1/35); phase0 '--objective is accepted and ignored: one notice on stderr, and the receipt records no objective' (fail 2/159); ticket-router 'a pending file an older plugin began, whose header carries `objective`...' (fail 1/221). Exit codes were not captured, since the helper piped output through grep.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/pr-cost.mjs",
+      "line": 293,
+      "claim": "`excludedCells(tripped)` in computeReport is leftover indirection from the per-Objective filter: the guard only ever pushes `{ cell, on }` entries whose `on` is a non-empty subset of floor/usd, each cell at most once, so every tripped entry is excluded and `out` is just the tripped cells.",
+      "evidence": "probe.mjs (in my copy): 5000 random guard-shaped `tripped` lists (on ⊆ [floor, usd], non-empty) → `new Set(excludedCells(tr))` deepEqual `new Set(tr.map(t => t.cell))`: 'pr-cost excludedCells(tripped) == tripped cells: ok'. With the mutant applied in the copy (alongside the other five), 48 targeted test files pass: 3527/3527.",
+      "suggested_fix": "`const out = tripped.map((t) => t.cell);` and drop `excludedCells` from pr-cost.mjs's trip-reasons import (only `tripWords` stays).",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ticket-router.mjs",
+      "line": 541,
+      "claim": "dispatchRow calls `adjust(row)` twice, once for drawPool's centre and once for `policy`. The two calls used to differ (the cost row with costOut versus the objective row with out) but now take identical arguments, so the result is redundant state.",
+      "evidence": "From the diff: `const pool = drawPool(table, adjust(row), install, baseline);` … `policy: adjust(row),`, where `adjust` is pure over `out`/`unrunnable`/`fallback`. Mutant `const policy = adjust(row); const pool = drawPool(table, policy, …); dispatch: { policy, … }` applied in the copy: 48 targeted test files, 3527 pass, 0 fail.",
+      "suggested_fix": "`const policy = adjust(row);` then `drawPool(table, policy, install, baseline)` and `dispatch: { policy, reason: …, draw: … }`.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/compute-cell-evidence.mjs",
+      "line": 365,
+      "claim": "guardHeading calls `trips(g.tripped)` twice, once for the state test and once for the heading words. fleet-tick.mjs's routerRows already does it the simpler way, computing `held` once.",
+      "evidence": "Snapshot compute-cell-evidence.mjs:365 and :368 each call `trips(g.tripped)`, while fleet-tick.mjs:545 has `const held = trips(tripped);`. Mutant `const held = g.verdict === \"tripped\" ? trips(g.tripped) : []; const state = g.verdict === \"none\" ? \"holds-nothing-back\" : held.length > 0 ? \"trips\" : \"trips-nothing\";` plus `trips ${held.map(tripWords)…}` gives the same state for verdict none/ok/tripped, and like the original it only calls trips when the verdict is tripped. Applied in the copy: 3527/3527 pass across the 48 targeted test files (they include compute-cell-evidence and cell-evidence-alerts).",
+      "suggested_fix": "Compute `const held = g.verdict === \"tripped\" ? trips(g.tripped) : [];` once and use `held.length > 0` and `held.map(tripWords)`.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/trip-reasons.mjs",
+      "line": 48,
+      "claim": "`trips` checks the reason list against TRIP_REASONS twice: `.filter(e => … e.on.some(TRIP_REASONS.includes))` and then `.map(… e.on.filter(TRIP_REASONS.includes))`. Filtering the reasons first and then dropping entries left with none does the same with one predicate.",
+      "evidence": "probe.mjs: over 20000 random guards (bare names, `on: null`, and `on` drawn from floor/usd/minutes with repeats), `entries.map(tripEntry).map(e => e.on === null ? e : { cell: e.cell, on: e.on.filter(r => TRIP_REASONS.includes(r)) }).filter(e => e.on === null || e.on.length > 0)` deepEqual `trips(entries)`: 'trips equivalent over 20000 random guards'. Applied in the copy: 3527/3527 pass.",
+      "suggested_fix": "export const trips = (entries) => entries.map(tripEntry)\n  .map((e) => (e.on === null ? e : { cell: e.cell, on: e.on.filter((r) => TRIP_REASONS.includes(r)) }))\n  .filter((e) => e.on === null || e.on.length > 0);",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ticket-router.mjs",
+      "line": 343,
+      "claim": "validateTable calls `oneSet` on each of `raw.rows` and `raw.reasons` twice, once to compute `keyed` and again to build `t`. A `keyed` flag isn't needed when the two results are bound to locals.",
+      "evidence": "Diff: `const keyed = oneSet(raw.rows) !== raw.rows || oneSet(raw.reasons) !== raw.reasons; const t = keyed ? { ...raw, rows: oneSet(raw.rows), reasons: oneSet(raw.reasons) } : raw;`. Mutant `const rows = oneSet(raw.rows); const reasons = oneSet(raw.reasons); const t = rows === raw.rows && reasons === raw.reasons ? raw : { ...raw, rows, reasons };` returns `raw` itself for a one-set table, which the identity assertions in tests/ticket-router.test.mjs (e.g. :930 `assert.equal(validateTable(DAY_ONE_TABLE), DAY_ONE_TABLE)`) require, and they pass: 3527/3527 in the copy. Making validateTable always copy is NOT behavior-preserving because those tests pin identity, so I am not suggesting it.",
+      "suggested_fix": "const rows = oneSet(raw.rows);\nconst reasons = oneSet(raw.reasons);\nconst t = rows === raw.rows && reasons === raw.reasons ? raw : { ...raw, rows, reasons };",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger-grammar.mjs",
+      "line": 1116,
+      "claim": "READ_KEYS is built by splicing \"OBJECTIVE\" into ROUTING_KEYS with two `indexOf(\"TRIPPED\")` calls and two slices. A literal 13-key array states the read order directly, which is what the comment above it describes.",
+      "evidence": "probe.mjs: the derived array deepEqual `[\"POLICY\",\"CELL\",\"DRAW\",\"BY\",\"STRATUM\",\"BRIEF\",\"CRITERIA\",\"PARENT\",\"SIZED\",\"OBJECTIVE\",\"TRIPPED\",\"UNRUNNABLE\",\"REASON\"]` → 'READ_KEYS literal equal'. Literal applied in the copy: 3527/3527 pass, including the ledger-grammar tests.",
+      "suggested_fix": "const READ_KEYS = Object.freeze([\"POLICY\", \"CELL\", \"DRAW\", \"BY\", \"STRATUM\", \"BRIEF\", \"CRITERIA\", \"PARENT\", \"SIZED\", \"OBJECTIVE\", \"TRIPPED\", \"UNRUNNABLE\", \"REASON\"]);",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

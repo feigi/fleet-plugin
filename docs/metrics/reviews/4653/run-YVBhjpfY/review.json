@@ -1,0 +1,249 @@
+{
+  "pr": 4653,
+  "head": "2edfa84201eee1a8ab62b5fb103ff0d436b5cebb",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "types",
+      "state": "clean",
+      "line": "CWD-AUDIT: clean /Users/chris/dev/fleet-plugin (not run via git status; I made no writes anywhere, so nothing in it could be dirtied by me)"
+    },
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv` and untracked docs/metrics/runs/2026-12-13T072924Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I wrote nothing there; these look like another agent's run output."
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — printed ` M docs/metrics/tier-outcomes.tsv` and untracked `docs/metrics/runs/2026-12-13T072924Z/{closeout.json,ledger.md,phase0.json,plugin-version}`. I wrote nothing there (my only writes were under silent-failure/), so they come from the controller's own run-team metrics, not from me."
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/tier-outcomes.tsv', '?? docs/metrics/runs/2026-12-13T072924Z/closeout.json', '?? docs/metrics/runs/2026-12-13T072924Z/ledger.md', '?? docs/metrics/runs/2026-12-13T072924Z/phase0.json', '?? docs/metrics/runs/2026-12-13T072924Z/plugin-version' (this review wrote none of these: every command it ran changed into the snapshot, the copy or the correctness scratch dir)."
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/tier-outcomes.tsv', '?? docs/metrics/runs/2026-12-13T072924Z/closeout.json', '?? docs/metrics/runs/2026-12-13T072924Z/ledger.md', '?? docs/metrics/runs/2026-12-13T072924Z/phase0.json', '?? docs/metrics/runs/2026-12-13T072924Z/plugin-version' (these were not written by this pass: every command I ran there was pwd or a read; every probe and write went to the scratch copy)"
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv` and `?? docs/metrics/runs/2026-12-13T072924Z/{closeout.json,ledger.md,phase0.json,plugin-version}`. These look like the controller's own run metrics, not written by me; I only wrote under the scratch dir."
+    }
+  ],
+  "counts": {
+    "survived": 0,
+    "refuted": 0,
+    "unverified": 15,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4653/run-YVBhjpfY/snapshot-2edfa842",
+  "survived": [],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/baseline-cell.mjs",
+      "line": 108,
+      "claim": "When the task role cannot form a Cell, the run's source and notices still credit the task role: the invalid-saved notice says 'this run uses task-high, from the task role', the next notice says 'the task role gives no Baseline Cell', and source reads 'the substitute for task-high, from the task role'. The invalid-saved notice also names task-high when substitution then makes the run's Cell task-medium.",
+      "evidence": "node probe.mjs in the copy: resolveBaselineCell({arg:null, saved:{state:'invalid',why:'x'}, derive: taskRoleBaseline over {task:'a/b:auto'}, substitute: task-high→task-medium}) returned source 'the substitute for task-high, from the task role' and notices ['the saved Baseline Cell is invalid (x): this run uses task-high, from the task role, and the file is left as it is', 'the task role gives no Baseline Cell (… carries the level \"auto\", which has no task-auto implementer definition): this run uses task-high', \"the install does not run task-high: this run's Baseline Cell is task-medium, the nearest level it runs\"]",
+      "suggested_fix": "Have taskRoleBaseline report whether it fell back, and set source to 'the task-high fallback' (or similar) in that case. In the invalid-saved notice, leave out the Cell or say 'the task role's Cell' without naming task-high.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/phase0.mjs",
+      "line": 874,
+      "claim": "On a fresh run with no valid argument or saved value, phase 0 runs `omp config get modelRoles` twice, once in readInstall and once in taskRoleBaseline, each with its own 10s timeout. That costs an extra omp spawn and up to 10 more seconds when omp hangs, and the two reads could in principle disagree.",
+      "evidence": "Not executed. From the code: in phase0.mjs baselineCellOf, readInstall() (ticket-router.mjs:1180, readOmpConfigValue('modelRoles', {timeout: OMP_READ_TIMEOUT_MS})) runs before resolveBaselineCell, whose derive() calls taskRoleBaseline → readModelRoles → readOmpConfigValue('modelRoles', {timeout: 10_000}).",
+      "suggested_fix": "Acceptable for now, since the ticket forbids depending on ticket-router for the role read and #4577 removes readInstall. Otherwise, read modelRoles once and pass the value to both readInstall and taskRoleBaseline via `read`.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/tier-roles.mjs",
+      "line": 136,
+      "claim": "resolveRoleLevel takes the suffix exactly as written, so an uppercase level ('…:HIGH') or trailing whitespace ('…:high ') falls back to task-high with a notice naming 'task-HIGH' / 'task-high ' instead of resolving to task-high. That is harmless only if omp itself rejects those forms.",
+      "evidence": "probe.mjs: {task:'anthropic/claude-sonnet-5-5:HIGH'} → level 'HIGH', fallback notice '…which has no task-HIGH implementer definition'; {task:'anthropic/claude-sonnet-5-5:high '} → level 'high ', notice '…no task-high  implementer definition'.",
+      "suggested_fix": "Leave as is if omp accepts only lowercase levels with no padding. Otherwise normalize with trim().toLowerCase() before forming the Cell.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/task-role-baseline.mjs",
+      "line": 34,
+      "claim": "An alias cycle in modelRoles (e.g. task:\"@a\", a:\"@task\") is reported as \"modelRoles.task is unset or names no model\", which mislabels what failed.",
+      "evidence": "probe: taskRoleBaseline with read returning {task:\"@a\",a:\"@task\"} gave {\"cell\":\"task-high\",\"notices\":[\"the task role gives no Baseline Cell (modelRoles.task is unset or names no model): this run uses task-high\"]}. The notice is still emitted and the run still gets task-high, so the fault is not silent; only the cause is misworded. resolveRole returns null both for unset roles and for chains over 8 hops.",
+      "suggested_fix": "Word the null case as \"unset, names no model, or its alias chain does not end in one\".",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/phase0.mjs",
+      "line": 872,
+      "claim": "A transient failure of `omp config get modelRoles` (timeout or non-zero exit) makes a new run take task-high and record it in the receipt as the Baseline Cell. The notice says only that the role gave no Cell and the run uses task-high, so an unreadable role is worded the same as a role that has no level.",
+      "evidence": "fake omp that sleeps: taskRoleBaseline returned task-high after 10003 ms with notice \"modelRoles cannot be read: omp config get modelRoles --json did not answer in 10000 ms\". Fake omp that printed valid JSON `{task:a/b:low}` then exited 3: task-high with \"failed: warn\". Silent exit 3: task-high with \"failed: Command failed: omp config get modelRoles --json\". In every case the failure is surfaced as a notice, nothing is swallowed, and the derived Cell is not saved. The consequence is that a flaky omp read can change the run's Baseline Cell and, by the existing guardBaseline logic, show up as a \"switch\" against the last cost guard. I did not run that end-to-end switch path (reasoned from the diff), so it is not escalated.",
+      "suggested_fix": "Optional: when the read fails, reuse the cost guard's last recorded baseline instead of task-high, or word the notice to say that task-high is a stand-in, not the role's level.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/phase0.mjs",
+      "line": 884,
+      "claim": "When the agents directory cannot be listed, the unlisted notice and the role fallback notice both print. Phase 0 says so twice and the role read is skipped by design. This is not a swallowed error.",
+      "evidence": "The diff's own test (the \"cannot be listed\" test) asserts exactly one `the task role gives no Baseline Cell` notice that blames the listing rather than the level. Probe with listed=false gave task-high plus \"the implementer definitions cannot be listed, so its level cannot be checked against them\". The unlisted path never calls omp. Informational; no fault hidden.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "claim": "No error-handling defect found in the diff: no empty catch, no new dereference moved inside an existing try, and no fallback that hides a fault. Every fallback to task-high carries a notice saying why, and the derived Cell is never saved.",
+      "evidence": "readSetting's try wraps only readOmpConfigValue (the pre-existing helper). Probes covered timeout, non-zero exit with valid stdout, silent non-zero exit, a non-record modelRoles, an array, an unset role, a dangling alias and extra colons, and all returned a notice-bearing task-high. `omp` exiting non-zero with valid JSON on stdout is correctly treated as a failed read, not trusted. The new `save` and `derive` call sites sit outside any try; `save`'s own catch (pre-existing) returns the error string as a notice.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/task-role-baseline.mjs",
+      "line": 32,
+      "claim": "Removing the `Array.isArray(modelRoles)` guard in taskRoleBaseline survives every phase0 \"Baseline Cell\" test, since no test feeds an array-valued modelRoles and checks its notice wording.",
+      "evidence": "red: node --test --test-name-pattern=\"Baseline Cell\" tests/phase0.test.mjs (mutant m2: `Array.isArray(modelRoles)` → `false`) → exit 0, fail 0 (no red, so no kill); baseline: same cmd on the unmutated tree → exit 0, tests 16 pass 16. The mutant only changes the notice text (an array falls through to the 'modelRoles.task is unset or names no model' notice); the resulting Cell is task-high either way.",
+      "suggested_fix": "Add a case with `value: []` (or a non-object value) asserting the 'modelRoles is not a record of role to model' notice, or drop the redundant branch if the wording distinction is not meant to be kept.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ticket-router.mjs",
+      "line": 38,
+      "claim": "Comments in files the diff does not touch still say the Baseline Cell is the receipt's, else the saved value, else `slow-high`. After this diff, phase 0 records a `task-<level>` derived Cell in the receipt (with no saved value) and never `slow-high`; `slow-high` survives only for a reader with no receipt or a receipt that records none.",
+      "evidence": "grep -rnI slow-high plugin/scripts: ticket-router.mjs:38 and :1214, pr-cost.mjs:36 and :501, cell-readout.mjs:24, metrics-refresh.mjs:429, compute-cell-evidence.mjs:929. The diff updated only ledger-grammar.mjs's DEFAULT_BASELINE_CELL comment, not these readers' comments.",
+      "suggested_fix": "Reword each comment to 'else slow-high (a reader with no receipt; phase 0 derives the task-role Cell)'.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/tier-roles.mjs",
+      "line": 134,
+      "claim": "The resolveRoleLevel comment says resolveRole's alias rule 'has the referring alias's level win'. resolveRole discards the alias's level (`stripLevel(raw.slice(1))`) and returns only a model identity, so it has no level rule to follow.",
+      "evidence": "tier-roles.mjs resolveRole: `if (raw.startsWith(\"@\")) return resolveRole(stripLevel(raw.slice(1)), modelRoles, depth + 1);`. It returns a model only and never a level. The level-wins rule is implemented only in resolveRoleLevel itself.",
+      "suggested_fix": "Drop the clause, or cite the actual source of the rule (omp's alias semantics or the declared-route parser) instead of resolveRole.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "claim": "PR body and commit message: the claims I checked match the diff and tree.",
+      "evidence": "Checked against the diff and snapshot: the `resolveRoleLevel` and `taskRoleBaseline` locations, the `derive` parameter replacing DEFAULT_BASELINE_CELL in resolveBaselineCell, the lazy read (phase0.mjs calls derive only on the non-resume path), the resume keeping `previous.baselineCell`, the unlisted-directory handling (`listed: unlisted === null`), the default omp.modelRoles.json fixture, and the substitution notice dropping 'stays as configured' for a derived Cell. The claim that phase0-receipt.mjs imports baseline-cell.mjs holds (readSavedBaseline). tests/fleet-tick.test.mjs, phase0-receipt.test.mjs, phase0.test.mjs and shortlist.test.mjs all reference phase0-receipt.mjs; I did not check whether they copy fixed module lists. No false assertion found.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/phase0.mjs",
+      "claim": "The `{ cell, notices }` result of taskRoleBaseline has an invariant that is only documented in a JSDoc comment: `cell` is always FALLBACK_BASELINE_CELL or a member of `defined`. Nothing in the language enforces it.",
+      "evidence": "Read the diff only. The invariant holds by construction, because every return path either calls fallback() or passes the `isBaselineCell(cell, defined)` guard. The `read` argument's `{ok, value|why}` shape is also only a comment. The `FALLBACK_BASELINE_CELL` default is not checked against `defined`, so a repo with no task-high implementer definition would get a fallback that has no definition. Phase 0's existing nearest-level resolution is described as handling a Cell the install cannot run, and I did not verify that it applies here.",
+      "suggested_fix": "None required. Optionally confirm that phase0 passes the fallback Cell through the same install-can-run resolution when `task-high` has no definition.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/phase0.mjs",
+      "line": 874,
+      "claim": "When a new run has no valid --baseline-cell or saved value, baselineCellOf reads `omp config get modelRoles --json` twice: once in readInstall() and again in taskRoleBaseline's default `read`. That is a second omp process for data the same function has just read.",
+      "evidence": "In my copy I appended a phase0 test that logs every omp argv, with modelRoles.task = 'anthropic/claude-sonnet-5-5:medium'. With no --baseline-cell it printed: PROBE argvs [\"config get modelRoles --json\",\"models --json\",\"config get modelRoles --json\",\"config get task.maxRecursionDepth --json\"] (receipt task-medium). With PROBE_ARG=slow-high (`--session <s> --baseline-cell slow-high`) it printed: [\"config get modelRoles --json\",\"models --json\",\"config get task.maxRecursionDepth --json\"]. So the second read comes from derive(). `grep -n readInstall plugin/scripts/phase0.mjs` → 871: `const { install } = readInstall();` comes right before resolveBaselineCell({... derive: () => taskRoleBaseline({ defined, listed: unlisted === null }) }).",
+      "suggested_fix": "Read modelRoles once in baselineCellOf: `const roles = readSetting(() => readOmpConfigValue(\"modelRoles\", { timeout }))`. Pass that result to taskRoleBaseline as `read: () => roles`, and give readInstall a way to take the already-read value instead of re-reading it (today it only accepts a file path for modelRoles). Both consumers then see one read with the same {ok, value|why}, which keeps the notices and the install substitution unchanged.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/baseline-cell.mjs",
+      "line": 92,
+      "claim": "The `derived` flag in resolveBaselineCell duplicates what `source` already records: it is true exactly when source was set to \"the task role\", and it is read only once, before `source` is rewritten for substitution.",
+      "evidence": "In my copy I applied this mutant with perl: deleted `let derived = false;` and `derived = true;`, and replaced `${derived ? \"\"` with `${source === \"the task role\" ? \"\"`. `grep -n derived plugin/scripts/baseline-cell.mjs` then matched only a doc comment (line 83). `node --test --test-name-pattern=\"Baseline Cell|baseline\" tests/phase0.test.mjs tests/phase0-receipt.test.mjs` → tests 18, pass 18, fail 0. That includes the case 'a task role that does not form a Cell on an install that does not run task-high...', which checks that the derived-Cell notice leaves out '(… stays as configured)'.",
+      "suggested_fix": "Delete `let derived` and `derived = true`. In the substitution notice, test `source === \"the task role\"`. Alternatively, keep the `role` object from derive() in scope and test `role !== undefined`.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/task-role-baseline.mjs",
+      "line": 15,
+      "claim": "The PR adds a third private copy of `const OMP_READ_TIMEOUT_MS = 10_000`; phase0.mjs:288 and ticket-router.mjs:89 already define the same constant for the same `omp config get` reads. Separately, line 34's inline `modelRoles === null || typeof modelRoles !== \"object\" || Array.isArray(modelRoles)` is the same predicate as tier-roles.mjs's private isJsonObject and phase0.mjs's isRecord.",
+      "evidence": "`grep -rn OMP_READ_TIMEOUT_MS plugin --include=*.mjs` → phase0.mjs:288 `const OMP_READ_TIMEOUT_MS = 10_000;`, ticket-router.mjs:89 `const OMP_READ_TIMEOUT_MS = 10_000;`, task-role-baseline.mjs:15 `const OMP_READ_TIMEOUT_MS = 10_000;`. The phase0.mjs comment at 286-287 already says it is 'the bound ticket-router.mjs gives the same read'. `grep -n isJsonObject plugin/scripts/tier-roles.mjs` → 190 `function isJsonObject(v)` (not exported), and the body shown is `typeof v === \"object\" && v !== null && !Array.isArray(v)`. phase0.mjs:284 has `const isRecord = (x) => x !== null && typeof x === \"object\" && !Array.isArray(x);`. I did not run a mutant for this one; the change only swaps in a constant of the same value and a predicate with the same body.",
+      "suggested_fix": "Export one OMP_READ_TIMEOUT_MS (and isJsonObject) from tier-roles.mjs, next to readOmpConfigValue, which already accepts the timeout. Import it in task-role-baseline.mjs instead of adding another copy, and use `!isJsonObject(modelRoles)` on line 34. The value and the notice text stay the same.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

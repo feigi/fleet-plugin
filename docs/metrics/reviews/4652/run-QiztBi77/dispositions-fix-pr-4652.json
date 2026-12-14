@@ -1,0 +1,274 @@
+{
+  "head": "7f4a0628dd39453f6033230945ca97dd8b23c77f",
+  "run": "run-QiztBi77",
+  "entries": [
+    {
+      "bucket": "survived",
+      "index": 0,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "remedyFiles": [
+        "plugin/scripts/cost-report.mjs",
+        "tests/cost-report.test.mjs"
+      ]
+    },
+    {
+      "bucket": "survived",
+      "index": 1,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "remedyFiles": [
+        "plugin/scripts/cost-report.mjs",
+        "tests/cost-report.test.mjs"
+      ]
+    },
+    {
+      "bucket": "survived",
+      "index": 2,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "remedyFiles": [
+        "tests/cost-report.test.mjs"
+      ]
+    },
+    {
+      "bucket": "survived",
+      "index": 3,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "remedyFiles": [
+        "tests/cost-report.test.mjs"
+      ]
+    },
+    {
+      "bucket": "unverified",
+      "index": 0,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4652/fix-T1Rdt53b/u0/verdict-u0.json",
+      "remedyFiles": [
+        "plugin/scripts/cost-report.mjs"
+      ],
+      "reason": "refuted: the report refuses every booked row's malformed cost or work_s alike, its documented contract; skipping nested work_s alone would be inconsistent",
+      "issue": 4657
+    },
+    {
+      "bucket": "unverified",
+      "index": 1,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4652/fix-T1Rdt53b/u1/verdict-u1.json",
+      "remedyFiles": [
+        "plugin/scripts/pr-cost.mjs",
+        "plugin/scripts/metrics-refresh.mjs",
+        "plugin/scripts/cost-report.mjs"
+      ],
+      "reason": "refuted: the ticket requires the report to read GitHub itself, never the guard's records, with pr-cost --guard unchanged; sharing the read would change the guard",
+      "issue": 4657
+    },
+    {
+      "bucket": "unverified",
+      "index": 2,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4652/fix-T1Rdt53b/u2/verdict-u2.json",
+      "remedyFiles": [
+        "plugin/scripts/cost-report.mjs"
+      ],
+      "reason": "refuted: run_date is the session's last transcript write, one value per session, so ordering by it is worse; session-first changes nothing on current data",
+      "issue": 4657
+    },
+    {
+      "bucket": "unverified",
+      "index": 3,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4652/fix-T1Rdt53b/mr-costreport/verdict-u3.json",
+      "remedyFiles": [
+        "plugin/scripts/metrics-refresh.mjs"
+      ]
+    },
+    {
+      "bucket": "unverified",
+      "index": 4,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4652/fix-T1Rdt53b/u4/verdict-u4.json",
+      "remedyFiles": [
+        "plugin/scripts/pr-cost.mjs"
+      ],
+      "reason": "refuted: the stderr loss predates this PR (listPrSlice was moved, not written), and appending stderr changes the guard's message, which the ticket keeps unchanged",
+      "issue": 4657
+    },
+    {
+      "bucket": "unverified",
+      "index": 5,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4652/fix-T1Rdt53b/u5/verdict-u5.json",
+      "remedyFiles": [
+        "plugin/scripts/cost-report.mjs",
+        "tests/cost-report.test.mjs"
+      ]
+    },
+    {
+      "bucket": "unverified",
+      "index": 6,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4652/fix-T1Rdt53b/mr-costreport/verdict-u6.json",
+      "remedyFiles": [
+        "plugin/scripts/metrics-refresh.mjs"
+      ],
+      "reason": "refuted: the remedy makes an unexpected error exit non-zero, against the ticket's rule that the cost report never sets the exit status",
+      "issue": 4657
+    },
+    {
+      "bucket": "unverified",
+      "index": 7,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4652/fix-T1Rdt53b/u7-u14/verdict-u7.json",
+      "remedyFiles": [
+        "tests/cost-report.test.mjs"
+      ]
+    },
+    {
+      "bucket": "unverified",
+      "index": 8,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4652/fix-T1Rdt53b/u8/verdict-u8.json",
+      "remedyFiles": [
+        "tests/cost-report.test.mjs"
+      ]
+    },
+    {
+      "bucket": "unverified",
+      "index": 9,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4652/fix-T1Rdt53b/u9/verdict-u9.json",
+      "remedyFiles": [
+        "tests/metrics-refresh.test.mjs"
+      ]
+    },
+    {
+      "bucket": "unverified",
+      "index": 10,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4652/fix-T1Rdt53b/u10-u11/verdict-u10.json",
+      "remedyFiles": [
+        "plugin/scripts/metrics-refresh.mjs",
+        "plugin/skills/run-team/references/phase-0.md"
+      ]
+    },
+    {
+      "bucket": "unverified",
+      "index": 11,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4652/fix-T1Rdt53b/u10-u11/verdict-u11.json",
+      "remedyFiles": [
+        "plugin/scripts/metrics-refresh.mjs"
+      ]
+    },
+    {
+      "bucket": "unverified",
+      "index": 12,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4652/fix-T1Rdt53b/u12/verdict-u12.json",
+      "remedyFiles": [],
+      "reason": "refuted by default: the finding names no false assertion and no change, so nothing applies",
+      "issue": 4657
+    },
+    {
+      "bucket": "unverified",
+      "index": 13,
+      "scope": "in",
+      "claimKind": "shape",
+      "disposition": "defer",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4652/fix-T1Rdt53b/u13/verdict-u13.json",
+      "remedyFiles": [
+        "plugin/scripts/pr-cost.mjs"
+      ],
+      "reason": "refuted: the wrapper keeps an unexpected readPrs error as a stack trace, as pr-cost main() treats other errors; the simplification would die on it in one line",
+      "issue": 4657
+    },
+    {
+      "bucket": "unverified",
+      "index": 14,
+      "scope": "in",
+      "claimKind": "shape",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4652/fix-T1Rdt53b/u7-u14/verdict-u14.json",
+      "remedyFiles": [
+        "plugin/scripts/cost-report.mjs"
+      ]
+    },
+    {
+      "bucket": "unverified",
+      "index": 15,
+      "scope": "in",
+      "claimKind": "shape",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4652/fix-T1Rdt53b/mr-costreport/verdict-u15.json",
+      "remedyFiles": [
+        "plugin/scripts/metrics-refresh.mjs",
+        "plugin/scripts/cost-report.mjs"
+      ]
+    },
+    {
+      "bucket": "unverified",
+      "index": 16,
+      "scope": "in",
+      "claimKind": "shape",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4652/fix-T1Rdt53b/u16/verdict-u16.json",
+      "remedyFiles": [
+        "plugin/scripts/cost-report.mjs"
+      ]
+    },
+    {
+      "bucket": "unverified",
+      "index": 17,
+      "scope": "in",
+      "claimKind": "shape",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4652/fix-T1Rdt53b/u17/verdict-u17.json",
+      "remedyFiles": [
+        "plugin/scripts/cost-report.mjs"
+      ]
+    },
+    {
+      "bucket": "unverified",
+      "index": 18,
+      "scope": "in",
+      "claimKind": "shape",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4652/fix-T1Rdt53b/u18/verdict-u18.json",
+      "remedyFiles": [
+        "plugin/scripts/cost-report.mjs"
+      ]
+    }
+  ]
+}

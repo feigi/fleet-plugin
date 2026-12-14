@@ -1,0 +1,465 @@
+{
+  "pr": 4652,
+  "head": "7f4a0628dd39453f6033230945ca97dd8b23c77f",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "types",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv`, `?? docs/metrics/runs/2026-12-13T072924Z/{closeout.json,ledger.md,phase0.json,plugin-version}`. I did not create or touch these; they look like another agent's run-metrics output."
+    },
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv` and untracked `docs/metrics/runs/2026-12-13T072924Z/{closeout.json,ledger.md,phase0.json,plugin-version}` (output cut at 5 lines by head). I wrote nothing there; these are other agents' or the controller's files."
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv`, `?? docs/metrics/runs/2026-12-13T072924Z/{closeout.json,ledger.md,phase0.json,plugin-version}`. I wrote nothing under that path (my writes were all under the scratch dir plus /tmp/probe_sf.mjs, /tmp/p2.mjs, /tmp/mo.bak, /tmp/nogh); these look like the controller's own run artifacts."
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/tier-outcomes.tsv; ?? docs/metrics/runs/2026-12-13T072924Z/closeout.json; ?? docs/metrics/runs/2026-12-13T072924Z/ledger.md; ?? docs/metrics/runs/2026-12-13T072924Z/phase0.json; ?? docs/metrics/runs/2026-12-13T072924Z/plugin-version (none written by this pass: my only commands run in that directory were `pwd`, `wc -l` and `sed -n` of the diff by absolute path; every other command chained `cd` into the snapshot or my scratch dir)"
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv`, `?? docs/metrics/runs/2026-12-13T072924Z/closeout.json`, `?? docs/metrics/runs/2026-12-13T072924Z/ledger.md`, `?? docs/metrics/runs/2026-12-13T072924Z/phase0.json`, `?? docs/metrics/runs/2026-12-13T072924Z/plugin-version`. None of these was written by this review: every command after `pwd` changed into the scratch dir or the copy first, and gh was only read through -R."
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv` and untracked docs/metrics/runs/2026-12-13T072924Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I ran no writes there, so these come from other agents' runs."
+    }
+  ],
+  "counts": {
+    "survived": 4,
+    "refuted": 3,
+    "unverified": 19,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4652/run-QiztBi77/snapshot-7f4a0628",
+  "survived": [
+    {
+      "severity": "critical",
+      "file": "plugin/scripts/cost-report.mjs",
+      "line": 290,
+      "claim": "The GitHub read opens at `created:>=<earliest implementer run_date>`, but GitHub's `created:` dates are UTC while run_date can be a day later. On real data, 5 merged task-high PRs (2426, 2427, 2428, 2437, 2438) are never listed: the report shows them as `unlisted_prs` and leaves them out of merged PRs, $ and the fail rate.",
+      "evidence": "`node probe4.mjs` (buildCostReport over copy/docs/metrics with a listSlice running `gh pr list -R feigi/fleet-plugin`) printed `slices: >=2026-10-03` and `task-high merged 257 {... \"unlisted_prs\":5}`, then `unlisted Cell PRs: 2437@2026-10-03 2427@2026-10-03 2428@2026-10-03 2438@2026-10-03 2426@2026-10-03`. The same data with every PR stubbed as MERGED (probe1) gives task-high 262. `gh pr view 2426 -R feigi/fleet-plugin` printed `createdAt 2026-10-02T22:56:49Z`, while its impl-2400 row has run_date 2026-10-03. `gh pr list --search created:2026-10-02` includes 2425–2428, 2437 and 2438, and `created:2026-10-03` holds none of 2425–2430.",
+      "suggested_fix": "Open the PR read at least one day before windowStartOf(members), e.g. `readPrs(listSlice, { windowStart: dayBefore(windowStart) })`. The window's run_date figure can stay as it is. Add a test where a PR's createdAt falls on the day before its implementer row's run_date.",
+      "dimension": "correctness",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Snapshot windowStartOf returns the raw earliest run_date and buildCostReport passes it to readPrs with no UTC adjustment. `gh pr view 2426` gives createdAt 2026-10-02T22:56:49Z. `gh pr list --state all --search created:>=2026-10-03 --limit 300` returned none of PRs 2425-2438, so those PRs are missed when the window opens at 2026-10-03. I did not run the full buildCostReport probe or any test. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv`, `?? docs/metrics/runs/2026-12-13T072924Z/closeout.json`, `?? docs/metrics/runs/2026-12-13T072924Z/ledger.md`. I did not write those files; they were already there from other agents."
+        },
+        {
+          "refuted": false,
+          "reason": "The code in the snapshot passes the earliest run_date straight to `created:>=` (cost-report.mjs:290 calls readPrs with windowStart, pr-cost.mjs:162 slices from it), with no UTC margin or fallback lookup. That matches the claim's mechanism, and the claim's own gh output (PR 2426 createdAt 2026-10-02T22:56Z against run_date 2026-10-03) fits it. I did not rerun probe4 or the tests, so the 5 unlisted PRs and the 257 vs 262 counts are the claim's evidence, which I did not reproduce. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv`, `?? docs/metrics/runs/2026-12-13T072924Z/closeout.json`, `?? docs/metrics/runs/2026-12-13T072924Z/ledger.md`. I did not create these, since I only read files and ran git status."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/cost-report.mjs",
+      "line": 143,
+      "claim": "book() puts every row on its PR across all sessions and never drops identical copies. member-outcomes.tsv holds 816 omp rows that are exact copies of rows in an earlier session (6 copied sessions, $397.60), so those PRs' spend and Work time are counted twice. The slow-high mean comes out at $11.40 instead of $10.78 (+5.8%) and 103.36 min instead of 98 min.",
+      "evidence": "An awk count of duplicate (agent, tokens_out, wall_s, turns, cost, work_s) keys gave `duplicate rows: 816  dup cost: 397.601`. Examples: PR 2509's impl-2371 row (tok_out 18326, cost 1.472482, work 448) appears under session 2026-10-03T16-26-55 and again under 2026-10-04T12-49-29; review-pr-3729 and its whole fan-out appear under both 2026-10-22T08-03 and 2026-10-25T09-42. `node probe2.mjs` (costReport on raw rows vs the same rows deduped) printed `slow-high claude-opus-5-5 merged 314 314 usd_mean 11.4009 10.775 min 103.36 98` and `task-high ... usd_mean 10.0064 9.8558 min 129.19 127.61`. `node probe3.mjs`, with one session copied into a later one, printed `1 original: 12 2  with copied session: 24 4`.",
+      "suggested_fix": "Book each dispatch once: skip a row that repeats an already-booked row's agent and measurements (or tokens and cost) from an earlier session, or settle and document which copy wins. Add a fixture where one session is copied into another.",
+      "dimension": "correctness",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Not refuted. book() (cost-report.mjs:141-168) pushes every omp row onto its PR with no cross-session dedupe, and its own byKey is keyed session+agent only, so a copied session's rows count twice. Running awk over the snapshot's docs/metrics/member-outcomes.tsv on omp rows, keyed on agent|tokens_out|wall_s|turns and counting rows whose key already appeared under a different session, printed 816. That matches the claimed duplicate count. I did not build a measure-copy or re-run the slow-high mean ($11.40 vs $10.78). The 816 count and the missing dedupe are the only parts I checked. CWD-AUDIT: not run; I only read files and ran read-only awk/grep, and wrote nothing in /Users/chris/dev/fleet-plugin."
+        },
+        {
+          "refuted": false,
+          "reason": "book() in snapshot cost-report.mjs (lines ~141-170) keys rows by session+agent and pushes every omp row to its PR slot. It has no dedup of identical rows across sessions. grep for seen/dedup/Set( in cost-report.mjs found nothing relevant. The only duplicate check I found is in cell-readout.mjs, which throws only on the same session+agent with different fields, so copies from different sessions aren't handled there either. The claim's data figures (816 rows, $397.60) came from the reporter's own run on real data. I did not re-run them, and I made no measure-copy or test run. CWD-AUDIT: not run; I only read files under the snapshot and made no writes, so /Users/chris/dev/fleet-plugin was untouched."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/cost-report.mjs",
+      "line": 93,
+      "claim": "No test pins dispatchOrder, which decides which Cell and generation a PR books to. Removing the session comparison, reversing the suffix-length order, or dropping the suffix tiebreak all leave every test green.",
+      "evidence": "Mutants 'cmp(a.session, b.session) ||' removed, 'x.length - y.length' reversed to 'y.length - x.length', and '|| cmp(x, y)' removed: each run of `node --test tests/cost-report.test.mjs` exited 0 with 15 pass. Baseline: same command → exit 0, 15 pass. The retry regex anchor `$` removed also survived. The rescue tests (inputs S1 and S2 already in order, 'impl-1' before 'impl-1-b') pass whatever order the sort returns.",
+      "suggested_fix": "Add a test with input rows in reverse dispatch order: S2 'opus' listed before S1 'haiku', and impl-1-b listed before impl-1 in the same session. Assert the PR books to the S1 / bare-name Cell.",
+      "dimension": "tests",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Claim holds. In my own copy at the reviewed head, baseline `env -u FORCE_COLOR node --test tests/cost-report.test.mjs` gave tests 15, pass 15, fail 0. Each of the three mutants applied alone to line 95 also gave 15 pass, 0 fail: session comparison removed, suffix-length order reversed, and the `|| cmp(x, y)` tiebreak removed. I confirmed each mutation reached the file with `git diff`. The reverse-length diff was shown only for mutants 1 and 3, but `git diff --stat` showed one changed line for mutant 2. The first loop's mutant 3 failed with 'tests 1, fail 1', which came from my bad sed/perl command and not from the mutation, so I discarded it and redid mutants 1 and 3 cleanly. I did not run the `$` anchor mutant. The suite was run narrowed to tests/cost-report.test.mjs, not the full `node --test tests/*.test.mjs`. Surviving mutants mean no test pins dispatchOrder. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/tier-outcomes.tsv' and untracked docs/metrics/runs/2026-12-13T072924Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I never wrote there; it looks like another agent's metrics output."
+        },
+        {
+          "refuted": false,
+          "reason": "Reproduced in my own extract of the snapshot. Unmutated `node --test tests/cost-report.test.mjs` gave pass 15, fail 0. Three mutants each also gave pass 15, fail 0: reversed suffix length, session comparison removed, suffix tiebreak removed. The tests never separate the keys: in the rescue tests the session order and the suffix-length order agree, so each key alone gives the right order. Removing one key is masked by the other. That backs the claim that dispatchOrder is not pinned. I did not run a positive control showing the sed edits changed the file, and I ran the single test file rather than `node --test tests/*.test.mjs`. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv` and untracked docs/metrics/runs/2026-12-13T072924Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I never wrote to that directory, so the changes are the controller's own.",
+          "inconclusive": false
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/cost-report.mjs",
+      "line": 193,
+      "claim": "The failing-Ruling predicate is only half tested: nothing makes `closed_own_ticket=no` alone fail a Ruling. Replacing that clause with `false` leaves the suite green. Two Ruling-selection mutants also survive: rulingsByPr requiring only closed_own_ticket, and `&&` changed to `||`.",
+      "evidence": "Mutant 'r.closed_own_ticket === \"no\" ||' → 'false ||': `node --test tests/cost-report.test.mjs` → exit 0, 15 pass. Mutants 't.closed_own_ticket !== \"\"' only, and '&&'→'||' in rulingsByPr: both exit 0, 15 pass. Baseline: exit 0, 15 pass. The only 'no' row is tier(102) in the 'no Ruling' test, and the mutant ignores it.",
+      "suggested_fix": "Add a Ruling {closed_own_ticket:'no', minted_false_claim:'no'} and assert failed counts it. Add a half-filled verdict row and assert it is not taken as the Ruling.",
+      "dimension": "tests",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Replacing `r.closed_own_ticket === \"no\" ||` with `false ||` in the copy (diff stat 1 line changed) leaves the suite green. Baseline `env -u FORCE_COLOR node --test tests/cost-report.test.mjs` gave 15 tests, 15 pass, 0 fail. The mutant gave the same. I did not run the two rulingsByPr mutants. The full `tests/*.test.mjs` run hit my 200s deadline, so I used the single test file, which holds the claimed tests. CWD-AUDIT: clean /Users/chris/dev/fleet-plugin"
+        },
+        {
+          "refuted": false,
+          "reason": "Reproduced the first mutant in my own copy: replacing `r.closed_own_ticket === \"no\" ||` with `false ||` at cost-report.mjs:193 leaves `node --test tests/cost-report.test.mjs` at 15 pass, 0 fail, 0 cancelled. The only `closed_own_ticket: \"no\"` row in the tests is tier(102), and a later tier(102) row with `yes` overrides it as the Ruling, so no test makes `closed_own_ticket=no` fail a Ruling. Test lines 82-83 confirm this. The `fail_rate` of failed:1 comes only from `minted_false_claim: \"yes\"` on 101. I did not run the other two mutants (`t.closed_own_ticket !== \"\"` only, and `&&`→`||` in rulingsByPr). The first mutant's survival is enough to support the claim's main point.\nI did not run a baseline on the unmutated tree, and the mutant run was narrowed to one test file. A full `node --test tests/*.test.mjs` with the mutant hung until the 300s deadline, so it gave no result. Evidence line, mutant only and with no baseline run: red-not-obtained: `node --test tests/cost-report.test.mjs` with mutant → exit 0, pass 15, fail 0.\nCWD-AUDIT: not run. I never wrote to /Users/chris/dev/fleet-plugin; all mutation happened in the scratch copy, and I reverted it with git checkout."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "refuted": [
+    {
+      "severity": "important",
+      "file": "plugin/scripts/metrics-refresh.mjs",
+      "line": 470,
+      "claim": "costReport(dirs) runs only after the drain, member-outcomes and cost-guard duties all succeed, so a failed guard skips the cost report. This happens even when the failure is in ticket-features.tsv, a file the report never reads. That contradicts the header (\"It reads none of the guard … so it is computed where they are not\") and phase-0.md (\"It needs neither the guard nor the Fit\").",
+      "evidence": "I appended a test to a copy of tests/metrics-refresh.test.mjs: the fixture with a malformed docs/metrics/ticket-features.tsv, run with `--no-fit`. `node --test --test-name-pattern PROBE` printed `STATUS 1`, stderr `metrics-refresh: cost guard failed: pr-cost.mjs --guard exited 2: … ticket-features.tsv header lacks run_date, …`, no `cost report:` line on stdout, and `REPORT EXISTS false`.",
+      "suggested_fix": "Make the duty-failure path in main() still call costReport(dirs) before returning, keeping exitCode 1. Or, if it is meant to be skipped, say in the header and in phase-0.md that a failed duty skips the report.",
+      "dimension": "correctness",
+      "verdict": "refuted",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Read the snapshot's metrics-refresh.mjs main() (lines ~442-470): a failing drain, member-outcomes or cost-guard duty does `process.exitCode = 1; return;`, and costReport(dirs) is the last statement of main(), so it is skipped on any duty failure, including a ticket-features.tsv guard failure. The header (lines 118-119, 'reads none of the guard… so it is computed where they are not') and phase-0.md line 390 ('needs neither the guard nor the Fit') conflict with that behaviour. Nothing was run, so there is no red:/baseline: evidence line. The conclusion rests on code reading and the claim's own probe output, which I did not re-run. CWD-AUDIT: not run (no git status executed on /Users/chris/dev/fleet-plugin; I only read snapshot files and wrote nothing)."
+        },
+        {
+          "refuted": true,
+          "reason": "I read the snapshot and ran nothing, so there is no red or green run. The code does `return` on a failed duty before `costReport(dirs)` (main(), lines 459-470), so the skip itself is real. The claimed contradiction is weaker than stated. The header (lines 114-128) says the cost report runs \"Last\" and that \"the duties after it did not run\" when a duty fails. \"Reads none of the guard…\" is a statement about data dependency, and it explains why a missing guard or Fit does not stop the report. It does not promise the report runs after a failed duty. phase-0.md:390 says \"needs neither the guard nor the Fit\" and \"never sets the exit status\", which is also about data and exit status. The documented \"blocks neither the guard nor the Fit\" is about the report's own failures, and that holds. An early-exit stop after a failed duty looks like the designed behaviour, so it is not a doc/code contradiction. CWD-AUDIT: not run; I wrote nothing to /Users/chris/dev/fleet-plugin."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "claim": "windowStartOf silently skips implementer rows whose run_date is blank or not YYYY-MM-DD, and parseTsv accepts a blank run_date. When the skipped row is the earliest, the window opens later than the true start, readPrs never asks GitHub for that row's PR, and the PR is counted as `unlisted_prs` (a not-merged bucket). A PR that merged is therefore left out of merged_prs, the $ figures and the fail rate, and the output carries no sign that the window was truncated.",
+      "evidence": "member-outcomes.mjs:92 writes run_date \"\" whenever there is no transcript, and a probe confirmed parseTsv returns run_date=[] without error. Probe /tmp/p2.mjs: rows impl-1 (pr 100, run_date '11/01/2026') and impl-2 (pr 101, run_date '2026-11-05'); windowStartOf printed `window 2026-11-05`, and costReport with only PR 101 listed gave not_merged {\"unlisted_prs\":1} and merged_prs 1. The new test `the window opens at the earliest run_date…` pins the skip with an `impl(4,4,'task-high',{run_date:''})` row.",
+      "file": "plugin/scripts/cost-report.mjs",
+      "suggested_fix": "Refuse (throw CostReportError) an omp implementer row naming a Cell whose run_date is not a DATE, or count and print such rows, instead of dropping them from the window computation.",
+      "dimension": "silent-failure",
+      "verdict": "refuted",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Read of snapshot cost-report.mjs: windowStartOf (l.131) does `continue` on !DATE.test(r.run_date), so a blank or non-ISO run_date row is skipped; member-outcomes.mjs:92 writes \"\" when there is no transcript; costReport l.255 counts a PR missing from the listed state as unlisted_prs (not-merged). The mechanism holds as claimed, and the docstring says the skip is intended. I did not run the probe or the tests, so the claimed output is unreproduced; this verdict rests on reading the code. CWD-AUDIT: not run (no files were written in the cwd /Users/chris/dev/fleet-plugin)."
+        },
+        {
+          "refuted": true,
+          "reason": "Code reading only, nothing run. This is documented design, and the probe's malformed-date half is unreachable. (1) cost-report.mjs:57 defines the window as opening at the earliest run_date of a row. Line 125 says windowStartOf returns null when none has a date. metrics-refresh.mjs:187 and :191 say a blank run_date means unknown, because no transcript mtime could be read. A row with no date cannot be placed in time, so skipping it is the stated contract and not a silent fault. (2) The probe's '11/01/2026' value cannot occur in practice. metrics-refresh enforces run_date as blank or YYYY-MM-DD (MEMBER_GRAMMAR), and member-outcomes.mjs:92 writes only an ISO date or blank. So only the blank case remains, and the evidence proves less than the claim: an undated row can't be ordered, so 'the true start' is unknowable for it. CWD-AUDIT: not run; this was a read-only reading of the snapshot and I wrote no files. The omp checkout at /Users/chris/dev/fleet-plugin was not audited.",
+          "inconclusive": false
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/cost-report.mjs",
+      "line": 115,
+      "claim": "The spend split's category routing is largely unpinned. Loosening review-pr, fix-pr and finish/finisher regexes, dropping the 'specialist' role fallback, and not stopping at the nearest PR-carrying anchor all survive. The nested-skip move (work_s read before the `/` check) survives too.",
+      "evidence": "Mutants /^review-pr-\\d/→/^review-pr-/, /^fix-pr-\\d/→/^fix-pr-/, /^finish(?:er)?-/→/^finisher-/, role 'specialist' branch removed, `break` after PR-anchor removed, `break` after implementer-anchor removed, and the numberOf(workS) / '/'-continue lines swapped: each exits 0 with 15 pass on `node --test tests/cost-report.test.mjs`. Baseline: exit 0, 15 pass. The only killed routing mutant was role!==reviewer.",
+      "suggested_fix": "Add rows for `finish-pr-N`, a non-numeric `review-pr-x`, and a role=specialist fan-out under a non-PR anchor. Add an implementer with a nested PR-named child so the nearest-anchor break matters. Add a nested row with a malformed work_s to pin the order of the number check and the skip.",
+      "dimension": "tests",
+      "verdict": "refuted",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Mostly confirmed, with one correction. In my own copy the baseline was `node --test tests/cost-report.test.mjs` → 15 pass, 0 fail. Mutants /^review-pr-\\d/→/^review-pr-/ and /^fix-pr-\\d/→/^fix-pr-/ each ran 15 pass, 0 fail, so they survive; the injection was confirmed by a cmp check that the file changed. I did not run the finisher, break-removal or nested-skip mutants, so those parts of the claim are unchecked. The claim's evidence that the 'specialist' role fallback survives is wrong: removing `|| anchor.role === \"specialist\"` gave 14 pass, 1 fail. I did not name the failing test, so this is not a full kill by the stated rules. The claim that routing is largely unpinned still stands on the regex mutants I did run. red: node --test tests/cost-report.test.mjs → exit not captured, fail 1 (test name not captured); baseline: same cmd → exit 0, 15 pass. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv` and untracked docs/metrics/runs/2026-12-13T072924Z/{closeout.json,ledger.md,phase0.json,plugin-version}. I did not touch these; I made no writes to that directory, and my mutants ran only in the copy.",
+          "inconclusive": false
+        },
+        {
+          "refuted": true,
+          "reason": "The claim is partly false. It says removing the 'specialist' role fallback survives. I removed it in my own copy and ran `node --test tests/cost-report.test.mjs`: 14 pass, 1 fail. The failing test is 'a merged PR books its implementer, review, fix-applier, finisher, fan-out and nested spend, split by what carried it...'. The unmutated tree passes (exit 0). red: node --test tests/cost-report.test.mjs (mutant: ` || anchor.role === \"specialist\"` removed) → fail 1 incl 'a merged PR books its implementer, review, ...'; baseline: same command → exit 0, 15 pass, that test passes. Both runs were narrowed to the one file, which is not the `tests/*.test.mjs` testCmd. A full-suite run timed out at 300s. I did not run the other claimed mutants (`break` removals, the `numberOf(workS)` / `/` swap). Three of the regex mutants I did run survived with 15 pass: /^review-pr-\\d/→/^review-pr-/, /^fix-pr-\\d/→/^fix-pr-/, and /^finish(?:er)?-/→/^finisher-/. So the claim that routing is largely unpinned holds in part, but one of its specific examples is wrong. I also ran a different mutant, replacing `anchor.role === \"reviewer\" ||` with `false ||`, and it survived with 15 pass. That differs from the claim's `role!==reviewer` mutant, which the claim says was killed, so I did not test that exact one.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/tier-outcomes.tsv` and untracked `docs/metrics/runs/2026-12-13T072924Z/{closeout.json,ledger.md,phase0.json,plugin-version}`. I never wrote there (I only read it and mutated my scratch copy), so this is probably another process's output.",
+          "counter_evidence": "red: node --test tests/cost-report.test.mjs → exit 1, fail 1 incl 'a merged PR books its implementer, review, fix-applier, finisher, fan-out and nested spend...' (specialist branch removed); baseline: same command → exit 0, 15 pass"
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/cost-report.mjs",
+      "line": 168,
+      "claim": "spendOf parses `work_s` with numberOf before it checks whether the row is nested. A malformed work_s on a nested row, which adds nothing to Work time, therefore throws CostReportError and blocks the whole report.",
+      "evidence": "`node probe3.mjs` case 2, with impl-1 (pr 100) plus nested `impl-1/impl-1.Scout` having workS 'x', printed `2 threw: member-outcomes row session … agent impl-1/impl-1.Scout: work_s 'x' is not a number`.",
+      "suggested_fix": "Move the `String(row.agent).includes(\"/\")` check before `numberOf(row, \"workS\", …)`.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/metrics-refresh.mjs",
+      "line": 470,
+      "claim": "Each phase-0 and close-out run now reads GitHub's PR list for the whole window twice: once in the pr-cost.mjs --guard subprocess and once for the report. Each slice can take up to the 120 s gh timeout, which adds latency and API calls to every run. [INFERENCE: not timed]",
+      "evidence": "The PR body says the report makes a second read, and the updated metrics-refresh test now allows more than one `pr list` call. In probe4 the report's own read was one `>=2026-10-03` slice, so with the guard's read that makes at least two per run.",
+      "suggested_fix": "Accept the cost, or have the guard write the PR states it read and let the report reuse them within the run.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/cost-report.mjs",
+      "line": 95,
+      "claim": "dispatchOrder and the newest-first generation sort both order by session id, but sessions here run for weeks (session 2026-11-20T08-53 has rows dated 2026-12-12). A row from an old long-running session can therefore sort before a later-started session's row that actually ran earlier. On current data it changes nothing (the same-PR implementer rows are all one Cell, and smol-high's generation order matches its run dates). [INFERENCE about future data]",
+      "evidence": "awk over member-outcomes.tsv showed impl-4559…impl-4619 rows from session 2026-11-20T08-53-05 dated 2026-12-12. The awk scan of PRs with more than one impl row found 24 such PRs, each at a single Cell. smol-high generations by run_date: haiku-5-5 runs 10-17..10-26 and haiku-4-5 runs 10-12..10-17, which matches the order the report gives.",
+      "suggested_fix": "Order by run_date first, then session, or record why session start is the intended order.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "claim": "metrics-refresh's costReport() decides a record is 'not found' with existsSync, which also returns false when docs/metrics is unreadable (EACCES). The report is then skipped with a line saying the files were not found, naming a different fault. The cost guard duty uses the same pattern.",
+      "evidence": "chmod 000 docs/metrics; metrics-refresh.mjs --repo R --no-fit printed `cost report: skipped, docs/metrics/member-outcomes.tsv, docs/metrics/tier-outcomes.tsv not found — .fleet/cost-report.json left as it is`, exit 0, although both files exist.",
+      "file": "plugin/scripts/metrics-refresh.mjs",
+      "line": 428,
+      "suggested_fix": "Skip only on ENOENT (statSync/readFileSync with e.code check); let any other error reach the catch so it prints `failed — EACCES…`.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "claim": "listPrSlice discards gh's stderr (stdio 'pipe', but only e.code or the exit status goes into the message). Now that a gh failure is a non-fatal one-line `cost report: failed — gh pr list failed: exit 1` on stdout with exit 0, the real reason (auth expired, rate limit, wrong repo) is never shown. The old stderr-discarding code was moved, not introduced.",
+      "evidence": "Probe: metrics-refresh.mjs --repo R --no-fit with gh failing printed only `metrics-refresh: cost report: failed — gh pr list failed: exit 1`, exit 0, and no .fleet/cost-report.json written.",
+      "file": "plugin/scripts/pr-cost.mjs",
+      "line": 194,
+      "suggested_fix": "Append the first line of e.stderr to the thrown message.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "claim": "A failed write or rename in writeCostReport leaves `.fleet/cost-report.json.tmp` behind; the run still exits 0, so the orphan file goes unnoticed. fit() does the same.",
+      "evidence": "With .fleet/cost-report.json made a directory, metrics-refresh printed `cost report: failed — EISDIR … rename '…cost-report.json.tmp' -> '…cost-report.json'`, exit 0, and `ls .fleet` showed cost-report.json.tmp left over.",
+      "file": "plugin/scripts/cost-report.mjs",
+      "line": 304,
+      "suggested_fix": "try { rename } catch { unlinkSync(tmp); throw }, or write the tmp name inside a try/finally cleanup.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "claim": "The try in metrics-refresh costReport() holds more than the report: it also wraps the summary `r.cells.reduce(...)` and `say`, and its catch takes any error, including a TypeError from a bug in costReport(), and prints it as `cost report: failed — <message>` with exit 0. A real defect in the report logic looks the same as a bad input row, the old file stays in place with no staleness marker, and the exit status never reflects it. The CLI main() does the same with `die(e.message)` for every error type.",
+      "evidence": "Read the diff (metrics-refresh.mjs costReport(), cost-report.mjs main()). The only non-input failure I triggered was the EISDIR probe above, which printed the line and exit 0. I did not trigger an internal TypeError.",
+      "file": "plugin/scripts/metrics-refresh.mjs",
+      "line": 428,
+      "suggested_fix": "Catch only CostReportError and the Errors buildCostReport/listPrSlice/writeCostReport deliberately throw, and let unexpected errors surface (stderr, non-zero), or at least keep the summary computation outside the try.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/cost-report.mjs",
+      "line": 209,
+      "claim": "These output details are unpinned: work-time minutes rounding, the sort direction of the Cell list, the tie-break by `at`, rounding of not_merged.usd, the omp-harness filters, and orphan handling for implementers with no PR.",
+      "evidence": "Each of these mutants survived `node --test tests/cost-report.test.mjs` (exit 0, 15 pass): `workS / 60, 2`→`, 0`; cell sort cmp(a,b)→cmp(b,a); removing `|| b.at - a.at`; round(c.notMerged.usd, 4) removed; `r.harness !== \"omp\" ||` removed from windowStartOf; `r.harness === \"omp\" &&` removed in book; 'if (cell === null) continue' removed for orphans. Baseline: exit 0, 15 pass. Some may be equivalent for the fixtures used. I did not prove each is not.",
+      "suggested_fix": "Add assertions with non-omp harness rows, two Cells in reverse alphabetical input order, and a fractional minutes value.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/cost-report.mjs",
+      "line": 298,
+      "claim": "Several error and format paths survive: the parse-error wrap, the CLI --json switch, the 'none'/'not on record' TSV placeholders, blank rendering of null in the TSV, and the 'cannot find the main checkout' die. Only the missing-file CLI case is tested.",
+      "evidence": "Mutants (parse `throw e`, `F.has(\"json\") ?`→`false ?`, `?? \"none\"` removed, `?? \"not on record\"` removed, null→blank removed, `die(`→`console.error(` for main checkout) all exit 0 with 15 pass on the narrowed cost-report run. The parse-error `throw e` mutant also stayed green in `node --test --test-name-pattern='cost report' tests/metrics-refresh.test.mjs` (tests 3, pass 3). Baseline for the cost-report run: exit 0, 15 pass.",
+      "suggested_fix": "Add CLI tests for --json output parsing, an unparsable TSV file, and a TSV with a null window and a null generation.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/metrics-refresh.test.mjs",
+      "line": 740,
+      "claim": "The metrics-refresh tests cover the duty well: rename, mkdir, the skip-when-missing line and the failed-line are each killed. The failure line keeps only the first line of the message, and no test pins that.",
+      "evidence": "Mutants of metrics-refresh.mjs cost-report duty, run as `node --test --test-name-pattern='cost report' tests/metrics-refresh.test.mjs`: write via tmp+rename removed → exit 1, fail incl 'the cost report is computed and written where there is no ticket-features.tsv…'; mkdir removed → exit 1, same test; `if (missing.length)` disabled → exit 1, fail incl 'a workspace with no member-outcomes or tier-outcomes yet skips the cost report…'. Baseline: exit 0, tests 3, pass 3. Removing `.split(\"\\n\")[0]` → exit 0 (survives).",
+      "suggested_fix": "Optionally assert a multi-line error message is cut to one line.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/metrics-refresh.mjs",
+      "line": 114,
+      "claim": "The header says the cost report is written 'at phase 0 and at close-out alike', and its error line 'leaves the old file in place', but costReport(dirs) is only reached after the three duties succeed. If drain, member-outcomes or cost guard fails, main() returns early and the report is not attempted, so the header's unconditional 'Last' ordering is imprecise.",
+      "evidence": "In main() of the snapshot, the duty loop does `process.exitCode = 1; return;` before the `if (!F.has(\"no-fit\")) fit(...)` and `costReport(dirs)` lines. The new header also says it 'blocks neither the guard nor the Fit', which is true: it runs after both.",
+      "suggested_fix": "Add 'when no duty failed' (or equivalent) to the COST REPORT header paragraph and to phase-0.md/close-out.md.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/metrics-refresh.mjs",
+      "line": 119,
+      "claim": "The header says 'A workspace lacking either TSV skips it'. The code tests for the TSVs under `tree` (the main checkout's docs/metrics), not under `workspace`, and in `--repo` mode they are the same directory.",
+      "evidence": "costReport({ workspace, tree }) calls `existsSync(join(tree, f))` for MEMBERS_FILE and TIERS_FILE, while `workspace` is only used for the `.fleet/cost-report.json` path.",
+      "suggested_fix": "Say 'a tree lacking either TSV' or 'a checkout whose docs/metrics lacks either TSV'.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "claim": "PR body and commit 7f4a0628dd39453f6033230945ca97dd8b23c77f: the assertions I checked all hold. pr-cost.mjs exports listPrSlice and readPrs still reads through it. pull-attribution.mjs and compute-cell-evidence.mjs are not in the diff. The reader never sets the exit status and a failure leaves the old file. The metrics-refresh guard test now asserts every gh call is a `pr list`. The `fleet-implementer-alt` and `fix-pr-<N>-b` implementer rules match IMPLEMENTER_LEAF and CELL. No false claims found, but several body assertions (the Booking rules, '9575 green via recipe-check') were not independently verified.",
+      "evidence": "git diff file list shows 7 files, none of them pull-attribution or compute-cell-evidence. grep of the snapshot shows the only readers of cost-report.json are the script itself, metrics-refresh, the docs and the tests, which matches 'read by nothing that routes'. The metrics-refresh.test.mjs diff matches the described assertion change.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/pr-cost.mjs",
+      "line": 502,
+      "claim": "The new `listSlice` wrapper in pr-cost main() (try listPrSlice / catch die) plus the outer `instanceof PrListIncomplete` die-else-rethrow catch is needless indirection: readPrs can only throw PrListIncomplete or what listPrSlice throws, and both end in `die(e.message)`, so the wrapper can go and readPrs can take listPrSlice directly.",
+      "evidence": "In copy: replaced lines 502-512 with `let prs; try { prs = readPrs(listPrSlice); } catch (e) { die(e.message); }`; `node --test tests/cost-report.test.mjs tests/metrics-refresh.test.mjs tests/pr-cost.test.mjs` → tests 130 pass 130 fail 0, including pr-cost CLI tests asserting stderr `pr-cost: gh pr list failed: exit 1` (pr-cost.test.mjs:266), `…: ETIMEDOUT` (:280) and `…cannot be split further` (:255). readPrs body (pr-cost.mjs 160-178) throws only PrListIncomplete or listSlice's errors.",
+      "suggested_fix": "let prs;\ntry { prs = readPrs(listPrSlice); }\ncatch (e) { die(e.message); }",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/cost-report.mjs",
+      "line": 238,
+      "claim": "The `order` counter and each generation's `at` field are redundant state: `at` is fixed when the generation is first inserted into `c.gens`, so it duplicates the Map's insertion order, and the `|| b.at - a.at` tiebreak equals reversing that order before a stable sort.",
+      "evidence": "In copy: removed `let order = 0`, `order++` and `at: order`, and changed the sort to `[...c.gens].reverse().sort(([, a], [, b]) => cmp(b.latest, a.latest))`; targeted tests 130/130 pass; simplify/diffprobe.mjs (3000 seeded random member sets with 1-3 sessions, 4 dispatch models, MERGED/CLOSED/OPEN/unlisted PRs) found 0 JSON or TSV differences against the snapshot module; explicit tie case (4 PRs, one session, models a,b,c,a) yields [\"c\",\"b\",\"a\"] from both.",
+      "suggested_fix": "const g = c.gens.get(gen) ?? c.gens.set(gen, { units: [], latest: \"\" }).get(gen);\n…\ngenerations: [...c.gens].reverse().sort(([, a], [, b]) => cmp(b.latest, a.latest)).map(([gen, g]) => figuresOf(gen, g.units)),",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/metrics-refresh.mjs",
+      "line": 431,
+      "claim": "metrics-refresh already defines `MEMBERS` and `TIERS` (lines 153-154) with the same paths as the newly imported `MEMBERS_FILE`/`TIERS_FILE`, so the import duplicates two existing constants; and `COST_REPORT` is rebuilt inside costReport() on each call where its siblings GUARD and FIT are module-level.",
+      "evidence": "`sed -n 150,158p plugin/scripts/metrics-refresh.mjs` shows `const MEMBERS = join(\"docs\", \"metrics\", \"member-outcomes.tsv\"); const TIERS = join(\"docs\", \"metrics\", \"tier-outcomes.tsv\"); … const FIT = join(\".fleet\", FIT_FILE);`. grep across plugin/ and tests/ finds MEMBERS_FILE/TIERS_FILE used outside cost-report.mjs only at metrics-refresh.mjs:139,431. In copy: import trimmed to `{ COST_REPORT_FILE, buildCostReport, writeCostReport }`, `[MEMBERS, TIERS]` used, `const COST_REPORT = join(\".fleet\", COST_REPORT_FILE);` hoisted beside FIT; metrics-refresh tests (incl. the 'skipped, docs/metrics/tier-outcomes.tsv not found' line assertion) pass in the 130/130 run.",
+      "suggested_fix": "import { COST_REPORT_FILE, buildCostReport, writeCostReport } from \"./cost-report.mjs\";\nconst COST_REPORT = join(\".fleet\", COST_REPORT_FILE); // beside FIT\n…\nconst missing = [MEMBERS, TIERS].filter((f) => !existsSync(join(tree, f)));\n(and MEMBERS_FILE/TIERS_FILE need no `export` in cost-report.mjs)",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/cost-report.mjs",
+      "line": 234,
+      "claim": "In `unmerged`, every row is booked with category \"other\", so summing all five CATEGORIES of `usd` is indirection: the total is exactly `usd.other` (the other four are 0, and 0+0+0+0+x === x).",
+      "evidence": "In copy: `m.usd += CATEGORIES.reduce((s, c) => s + usd[c], 0)` → `m.usd += usd.other`; targeted tests 130/130 pass; differential probe hit 1067 cells with priced not-merged spend across 3000 cases with 0 JSON differences.",
+      "suggested_fix": "m.usd += usd.other;",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/cost-report.mjs",
+      "line": 200,
+      "claim": "figuresOf computes each category's sum twice (`sum(c)` once for meanUsd and again inside the total-mean reduce); computing the per-category sums once removes the duplicated pass over `priced`.",
+      "evidence": "In copy: `const sums = CATEGORIES.map((c) => priced.reduce((s, u) => s + u.usd[c], 0));` used for both meanUsd (`sums[i]`) and the total (`sums.reduce((s, x) => s + x, 0)`), same summation order; targeted tests 130/130 pass; differential probe 0 JSON differences over 3000 cases.",
+      "suggested_fix": "const sums = CATEGORIES.map((c) => priced.reduce((s, u) => s + u.usd[c], 0));\nconst meanUsd = Object.fromEntries(CATEGORIES.map((c, i) => [c, round(mean(sums[i], priced.length), 4)]));\n…\nusd: { n: priced.length, mean: round(mean(sums.reduce((s, x) => s + x, 0), priced.length), 4), ...meanUsd },",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/cost-report.mjs",
+      "line": 321,
+      "claim": "formatReport's `cell` helper spells out `v === null || v === undefined ? \"\" : String(v)`, which is exactly `String(v ?? \"\")`.",
+      "evidence": "In copy: replaced with `const cell = (v) => String(v ?? \"\");`; differential probe compared snapshot vs copy formatReport output byte-for-byte over 3000 cases (0 differences, null usd means and null rates included); cost-report TSV test passes in the 130/130 run.",
+      "suggested_fix": "const cell = (v) => String(v ?? \"\");",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}
