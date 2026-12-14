@@ -83,6 +83,8 @@ member role.
 - The page stays one self-contained file: inline CSS and vanilla JS, no CDN,
   no build, no dependencies.
 
+*Amended (#4644): the tabs are **Board · Cell evidence · Cost · Tokens**. Cost reads only `.fleet/cost-report.json`, the report metrics-refresh writes, again on every tick, and recomputes nothing: one entry per Cell generation with the report's figures, a source line with its `computed_at`, and a mark on the run's Baseline Cell. A report that is missing, unreadable or malformed shows a state in words. No figure on it gates anything, flags the attention strip or sets an exit code.*
+
 ### 3.2 The Cell evidence tab, top to bottom
 
 1. A line of in-tab links: policy rows · the guard · declared, not measured.
@@ -720,6 +722,8 @@ Links are hash routes, a pure function of the hash:
 | an attention-strip ticket | `#board/<issue>` |
 
 *Amended (#4576, implemented by #4637): a reason from a policy row routes to `#cells/row/<stratum>`; the Objective segment is gone.*
+
+*Amended (#4644): the Cost tab is `#cost`, with no target; `#cost/<anything>` lands on its top.*
 
 - The target scrolls into view and flashes once. The browser's Back returns
   to where you were. No hash link opens a new window; the card's PR link,

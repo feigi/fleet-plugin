@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { computeCellEvidence } from "../plugin/scripts/compute-cell-evidence.mjs";
 import { computeBoard } from "../plugin/scripts/compute-board.mjs";
+import { computeCostTab } from "../plugin/scripts/compute-cost-tab.mjs";
 import { formatRouting, isRulePath } from "../plugin/scripts/ledger-grammar.mjs";
 import { identityRoles } from "./support/label-map-seed.mjs";
 import { DAY_ONE_TABLE } from "./support/day-one-router-table.mjs";
@@ -106,9 +107,11 @@ test("routeHash: a target the tab does not have lands on that tab's top", () => 
     "#board/12/3", "#board/12/", "#board//12", "#board/ 12"]) {
     assert.deepEqual(routeHash(h), { tab: "board", target: null }, h);
   }
-  // Tokens has no card to target: the tab still opens.
-  for (const h of ["#tokens/12", "#tokens/", "#tokens/a/b"]) {
-    assert.deepEqual(routeHash(h), { tab: "tokens", target: null }, h);
+  // Tokens and Cost have no target: the tab still opens.
+  for (const tab of ["tokens", "cost"]) {
+    for (const h of [`#${tab}/12`, `#${tab}/`, `#${tab}/a/b`]) {
+      assert.deepEqual(routeHash(h), { tab, target: null }, h);
+    }
   }
 });
 
@@ -120,14 +123,14 @@ const tabLinks = strip
     attrs: m[1], href: m[1].match(/href="([^"]*)"/)?.[1], text: m[2] }))
   : [];
 
-test("the tab strip reads Board · Cell evidence · Tokens, in that order, and nothing else", () => {
+test("the tab strip reads Board · Cell evidence · Cost · Tokens, in that order, and nothing else", () => {
   assert.ok(strip, "board.html no longer carries <nav id=\"tabs\"> — update this test");
-  assert.deepEqual(tabLinks.map((t) => t.text), ["Board", "Cell evidence", "Tokens"]);
-  assert.deepEqual(tabLinks.map((t) => t.href), ["#board", "#cells", "#tokens"]);
+  assert.deepEqual(tabLinks.map((t) => t.text), ["Board", "Cell evidence", "Cost", "Tokens"]);
+  assert.deepEqual(tabLinks.map((t) => t.href), ["#board", "#cells", "#cost", "#tokens"]);
 });
 
 test("every tab link routes to its own tab, and none opens a new window", () => {
-  const tabOf = { Board: "board", "Cell evidence": "cells", Tokens: "tokens" };
+  const tabOf = { Board: "board", "Cell evidence": "cells", Cost: "cost", Tokens: "tokens" };
   for (const t of tabLinks) {
     assert.equal(routeHash(t.href).tab, tabOf[t.text], t.href);
     assert.doesNotMatch(t.attrs, /target\s*=/, `${t.href} must not open a new window`);
@@ -136,9 +139,10 @@ test("every tab link routes to its own tab, and none opens a new window", () => 
 
 test("a bare URL opens Board: its tab is marked and its pane is the one not hidden", () => {
   assert.match(HTML, /<a id="tab-board" class="on" href="#board" aria-current="page">/);
-  assert.doesNotMatch(HTML, /<a id="tab-(cells|tokens)"[^>]*class="on"/);
+  assert.doesNotMatch(HTML, /<a id="tab-(cells|cost|tokens)"[^>]*class="on"/);
   assert.match(HTML, /<div id="board"><\/div>/, "Board's pane must open visible");
   assert.match(HTML, /<div id="cells" hidden><\/div>/, "Cell evidence's pane must open closed");
+  assert.match(HTML, /<div id="cost" hidden><\/div>/, "Cost's pane must open closed");
   assert.match(HTML, /<div id="spend" hidden><\/div>/, "Tokens' pane must open closed");
 });
 
@@ -151,7 +155,7 @@ test("header, banner and attention strip sit above the tabs, the footer below ev
     assert.notEqual(i, -1, `board.html no longer carries ${needle} — update this test`);
     return i;
   };
-  const order = ["<header>", 'id="stale-banner"', 'id="attention"', 'id="tabs"', 'id="board"', 'id="cells"', 'id="spend"', 'id="footer"'].map(at);
+  const order = ["<header>", 'id="stale-banner"', 'id="attention"', 'id="tabs"', 'id="board"', 'id="cells"', 'id="cost"', 'id="spend"', 'id="footer"'].map(at);
   assert.deepEqual(order, [...order].sort((a, b) => a - b), "the page's top-level order changed");
   // Every pane is closed in the same breath it opens, so nothing may nest in one.
   assert.match(HTML, /<div id="attention"><\/div>\n<nav id="tabs">/);
@@ -171,7 +175,7 @@ test("board.html's <script> still ends in a boot() call this file strips", () =>
   assert.match(HTML, /^boot\(\);\n<\/script>/m);
 });
 
-const STATIC_IDS = new Set(["heading", "age", "stale-banner", "attention", "tabs", "tab-board", "tab-cells", "tab-tokens", "board", "cells", "spend", "footer"]);
+const STATIC_IDS = new Set(["heading", "age", "stale-banner", "attention", "tabs", "tab-board", "tab-cells", "tab-cost", "tab-tokens", "board", "cells", "cost", "spend", "footer"]);
 
 class Node {
   constructor(tag) { this.tag = tag; this.children = []; this.style = {}; this.className = ""; this.attrs = {}; this.listeners = {}; this.scrollTop = 0; }
@@ -720,6 +724,58 @@ test("Cell evidence: the Board and Tokens panes are still filled on a tick while
   open("#cells");
   render(model({ cellEvidence: evidence(), tickets: [{ issue: 12, column: "POOL" }], spend: null }));
   assert.ok(document.getElementById("card-12"), "the Board is drawn behind the open tab");
+});
+
+// -- Cost: the page lays out the model ------------------------------------------------
+
+const costGen = (generation) => ({
+  generation, merged_prs: 4, usd: { n: 4, mean: 12.5, implementer: 4, review: 3, fix_applier: 3, finisher: 2, other: 0.5 },
+  fail_rate: { failed: 1, ruled: 4, merged: 4, rate: 0.25 }, work_time: { n: 4, mean_s: 1500, mean_minutes: 25 },
+  unpriced: 0, untimed: 0, rescued: 1,
+});
+const NOT_MERGED = { closed_prs: 1, no_pr_rows: 2, priced: 3, usd: 7.25, unpriced: 0, open_prs: 1, unlisted_prs: 0 };
+const cost = () => computeCostTab({
+  read: { status: "ok", report: { computed_at: "2026-12-01T08:00:00.000Z", window_start: "2026-11-01", cells: [
+    { cell: "slow-high", generations: [costGen("claude-opus-5"), costGen("claude-opus-4")], not_merged: NOT_MERGED },
+    { cell: "task-high", generations: [], not_merged: NOT_MERGED },
+  ] } },
+  baselineCell: "slow-high",
+});
+
+test("Cost: opening #cost opens its pane and its tab, and closes the others", () => {
+  const { document, open } = harness();
+  open("#cost");
+  assert.equal(document.getElementById("cost").hidden, false);
+  for (const id of ["board", "cells", "spend"]) assert.equal(document.getElementById(id).hidden, true, id);
+  assert.ok(document.getElementById("tab-cost").classList.contains("on"));
+  assert.equal(document.getElementById("tab-cost").attrs["aria-current"], "page");
+  open("#cells");
+  assert.equal(document.getElementById("cost").hidden, true, "another tab closes Cost");
+});
+
+test("Cost: the pane draws the model's words: the source line, each Cell with its mark, every generation's figures and the spend that merged nothing", () => {
+  const { document, render, model, open } = harness();
+  open("#cost");
+  const c = cost();
+  render(model({ cost: c }));
+  const text = textOf(document.getElementById("cost"));
+  const words = [c.source, "Baseline Cell", ...c.cells.flatMap((cell) => [cell.cell, ...(cell.none ? [cell.none] : []),
+    ...cell.entries.flatMap((e) => [e.title, ...e.figures.flatMap((f) => [f.label, f.text])]), ...cell.notMerged.flatMap((f) => [f.label, f.text])])];
+  for (const w of words) assert.ok(text.includes(w), `the pane draws ${JSON.stringify(w)}`);
+  assert.ok(text.indexOf("slow-high · claude-opus-5") < text.indexOf("slow-high · claude-opus-4"), "generations in the model's order");
+  assert.equal(text.split("Baseline Cell").length - 1, 1, "one Cell carries the mark");
+});
+
+test("Cost: a report the tab cannot draw shows the model's words for it, and a board.json from before the tab draws a line", () => {
+  const { document, render, model, open } = harness();
+  open("#cost");
+  for (const read of [{ status: "missing" }, { status: "unreadable", why: "EACCES" }, { status: "malformed", why: "not JSON" }]) {
+    const c = computeCostTab({ read });
+    render(model({ cost: c }));
+    assert.equal(textOf(document.getElementById("cost")).trim(), c.note, read.status);
+  }
+  assert.doesNotThrow(() => render(model()));
+  assert.equal(textOf(document.getElementById("cost")).trim(), "no cost report in this board yet");
 });
 
 // -- the card's Cell line, and links both ways ----------------------------------------

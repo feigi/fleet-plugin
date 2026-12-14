@@ -10,7 +10,7 @@
   * { box-sizing: border-box; }
   /* The page is the window's height: header, banner, attention strip, the tab
      strip and footer keep their natural height and never shrink; the open
-     tab's pane (#board, #cells or #spend, the others are hidden) takes the rest, and
+     tab's pane (#board, #cells, #cost or #spend, the others are hidden) takes the rest, and
      each board column scrolls on its own past that. The panes' min-height is
      the floor for a window too short for the fixed parts — they then overflow
      body and the PAGE scrolls, rather than squeezing the columns to nothing or
@@ -83,7 +83,7 @@
   @keyframes flash { from { box-shadow:0 0 0 2px var(--blue); background:#12233a; } to { box-shadow:0 0 0 2px transparent; } }
   footer .filed { margin-top:4px; }
   #spend { padding:14px; flex:1 1 0; min-height:200px; overflow-y:auto; }
-  #cells { padding:14px; flex:1 1 0; min-height:200px; overflow-y:auto; }
+  #cells, #cost { padding:14px; flex:1 1 0; min-height:200px; overflow-y:auto; }
   .ce-links { color:var(--dim); margin-bottom:10px; font-size:12px; }
   .ce-links a { color:var(--blue); text-decoration:none; }
   .ce-alert { border:1px solid var(--amber); border-radius:8px; padding:8px 12px; margin-bottom:12px; background:var(--panel); }
@@ -132,9 +132,10 @@
 <header><h1 id="heading">🛰 fleet cockpit</h1><span id="age"></span></header>
 <div id="stale-banner"></div>
 <div id="attention"></div>
-<nav id="tabs"><a id="tab-board" class="on" href="#board" aria-current="page">Board</a><a id="tab-cells" href="#cells">Cell evidence</a><a id="tab-tokens" href="#tokens">Tokens</a></nav>
+<nav id="tabs"><a id="tab-board" class="on" href="#board" aria-current="page">Board</a><a id="tab-cells" href="#cells">Cell evidence</a><a id="tab-cost" href="#cost">Cost</a><a id="tab-tokens" href="#tokens">Tokens</a></nav>
 <div id="board"></div>
 <div id="cells" hidden></div>
+<div id="cost" hidden></div>
 <div id="spend" hidden></div>
 <footer id="footer"></footer>
 <script>
@@ -166,7 +167,7 @@ function boardTitle(repo) { return repo ? `${TITLE} — ${repo}` : TITLE; }
 // it is liftable out of the source the way spendView is. It closes over
 // nothing, for the same reason.
 //
-// Every hash the page draws is a tab (`#board`, `#cells`, `#tokens`), a card on
+// Every hash the page draws is a tab (`#board`, `#cells`, `#cost`, `#tokens`), a card on
 // the Board (`#board/<issue>`, the issue number as a string) or a place on Cell
 // evidence: a section (`#cells/rows`, `#cells/guard`, `#cells/declared`), a policy
 // row (`#cells/row/<stratum>`, the stratum `*` or a group's rule path), a
@@ -191,7 +192,7 @@ function routeHash(hash) {
     const place = /^(rows|guard|declared|(slow|task|smol)-(minimal|low|medium|high|xhigh|max)(@[^\s/@]+)?)$/;
     return { tab, target: more.length === 0 && place.test(target ?? "") ? target : null };
   }
-  if (tab === "tokens") return { tab, target: null };
+  if (tab === "cost" || tab === "tokens") return { tab, target: null };
   return { tab: "board", target: null };
 }
 
@@ -204,7 +205,7 @@ function anchorId(tab, target) {
 }
 
 // Each tab, and the pane it opens.
-const PANES = { board: "board", cells: "cells", tokens: "spend" };
+const PANES = { board: "board", cells: "cells", cost: "cost", tokens: "spend" };
 
 // Which target is still owed a scroll. The cards are rebuilt every tick, so a
 // hash that arrives before the first render (a reload, a pasted link) cannot
@@ -542,6 +543,39 @@ function cellsTabLabel(ce) {
   return n > 0 ? `Cell evidence ⚠${n}` : "Cell evidence";
 }
 
+// One labelled figure of the Cost tab, in the model's words.
+function costFigure(f) { return ceFigure(f.label, f.text); }
+
+// The Cost tab. The model is `m.cost` (compute-cost-tab.mjs); this only lays it
+// out: the source line, the model's notes, then each Cell with its mark, one
+// entry per generation and its spend on work that merged nothing.
+function renderCost(c) {
+  const host = document.getElementById("cost");
+  if (!c) { host.replaceChildren(el("div", "spend-wrap", "no cost report in this board yet")); return; }
+  const parts = [];
+  if (c.source) parts.push(el("div", "ce-source", c.source));
+  if (c.note) parts.push(el("div", "ce-note", c.note));
+  if (c.baselineNote) parts.push(el("div", "ce-note", c.baselineNote));
+  for (const cell of c.cells || []) {
+    const box = el("div", "ce-entry");
+    const hd = el("div", "ce-hd");
+    hd.append(el("span", "ce-cell", cell.cell));
+    if (cell.mark) hd.append(el("span", "badge", cell.mark));
+    box.append(hd);
+    for (const e of cell.entries || []) {
+      const gen = el("div", "ce-gen");
+      gen.append(el("div", "ce-dim", e.title), ...e.figures.map(costFigure));
+      box.append(gen);
+    }
+    if (cell.none) box.append(el("div", "ce-gen ce-dim", cell.none));
+    const nm = el("div", "ce-gen");
+    nm.append(...(cell.notMerged || []).map(costFigure));
+    box.append(nm);
+    parts.push(box);
+  }
+  host.replaceChildren(...parts);
+}
+
 // The Cell evidence tab. The model is `m.cellEvidence`; this only lays it out.
 // Every Cell and every generation the model names is drawn, so each hash link
 // the page draws has its target.
@@ -644,6 +678,7 @@ function render(m) {
   });
   renderSpend(m.spend);
   renderCells(m.cellEvidence);
+  renderCost(m.cost);
   // Computed here, ahead of the footer, not only inside the banner
   // arm below. The banner is a single slot behind a stale/stall/ledger
   // priority chain (next section): whenever any of those also fires on the

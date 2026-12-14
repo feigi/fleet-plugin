@@ -41,6 +41,8 @@ import { readCostGuard } from "./fleet-tick.mjs";
 import { parseFrontmatter } from "./tier-roles.mjs";
 import { isImplementer } from "./member-outcomes.mjs";
 import { FIT_FILE, fitBaselineOf, startingTableOf, validateTable } from "./ticket-router.mjs";
+import { COST_REPORT_FILE } from "./cost-report.mjs";
+import { costReportFault } from "./compute-cost-tab.mjs";
 import { LabelMapUnreadable, readLabelMap } from "./label-map.mjs";
 import { FleetDirUnresolvable } from "./fleet-dir.mjs";
 // The heartbeat's liveness mark and the controller record beside it, read here
@@ -886,6 +888,24 @@ export function readFitFile(stateDir, baseline = DEFAULT_BASELINE_CELL) {
   return { status: "ok", fit: { computed_at: stringOrNull(p.computed_at), guard_computed_at: stringOrNull(p.guard_computed_at), tsv_blobs: isJsonObject(p.tsv_blobs) ? p.tsv_blobs : null, table } };
 }
 
+// The cost report metrics-refresh writes, `.fleet/cost-report.json`, for the
+// Cost tab: `{ status: "ok", report }`, `{ status: "missing" }`,
+// `{ status: "unreadable", why }` for a read that failed, or
+// `{ status: "malformed", why }` for bytes that are not the report
+// (compute-cost-tab.mjs's costReportFault). Never throws.
+export function readCostReportFile(stateDir) {
+  let text;
+  try {
+    text = readFileSync(join(stateDir, COST_REPORT_FILE), "utf8");
+  } catch (e) {
+    return e.code === "ENOENT" ? { status: "missing" } : { status: "unreadable", why: e.code ?? e.message };
+  }
+  let report;
+  try { report = JSON.parse(text); } catch { return { status: "malformed", why: "not JSON" }; }
+  const why = costReportFault(report);
+  return why === null ? { status: "ok", report } : { status: "malformed", why };
+}
+
 // A receipt's `metrics` step, `{ status, at, output }`, or null: no receipt, one
 // that will not read, or one with no such step. Both receipts, `phase0.json` and
 // `closeout.json`, carry `steps: { <name>: { status, at, output } }` and nothing
@@ -1375,6 +1395,8 @@ export async function gather({ ledgerFile, prevFile, stateFile = null, stateDir 
   const guardJson = stateDir === null ? null : readGuardJson(stateDir);
   const fit = stateDir === null ? { status: "missing" } : readFitFile(stateDir, baselineCell);
   const closeoutPr = stateDir === null ? null : readCloseoutPr(stateDir);
+  // The Cost tab's one read, again on every tick like the files above.
+  const costReport = stateDir === null ? { status: "missing" } : readCostReportFile(stateDir);
   const receipts = stateDir === null
     ? { phase0: null, closeout: null }
     : { phase0: readMetricsStep(join(stateDir, RECEIPT)), closeout: readMetricsStep(join(stateDir, CLOSEOUT_RECEIPT)) };
@@ -1387,5 +1409,6 @@ export async function gather({ ledgerFile, prevFile, stateFile = null, stateDir 
   return { ledger, issues, prs, merged, closed, closedIssues, ci, prev, repo, repoUrl, workspace, port, spend, beat, ticked, acted, controller, stallOwner: stallOwnerOf, poolOk,
     roles, labelMapError,
     poolCapped, prsOk, prsCapped, guard, guardJson, fit, receipts, closeoutPr, agents, modelRoles, catalog, mainMetrics, baselineCell, implementers: [...implementers.values()], routerTable,
+    costReport,
     now, interval };
 }
