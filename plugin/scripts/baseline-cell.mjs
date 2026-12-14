@@ -29,7 +29,7 @@ import { OMP_READ_TIMEOUT_MS, catalogEntry, implementerCell, readOmpConfigValue,
 export const BASELINE_FILE = "baseline-cell.json";
 
 // The implementer definitions the install ships: the directory the Cells a Baseline Cell may name are read from.
-export const SHIPPED_AGENTS = join(dirname(fileURLToPath(import.meta.url)), "..", "agents");
+const SHIPPED_AGENTS = join(dirname(fileURLToPath(import.meta.url)), "..", "agents");
 
 /**
  * The Cells an implementer definition exists for in `agents`: `{ cells, why }`, `cells` a Set and `why` null, or,
@@ -127,7 +127,7 @@ export function resolveBaselineCell({ arg, saved, defined, derive, substitute })
 // ── what the install runs ────────────────────────────────────────────────────
 
 /** The roles a Cell names, cheapest first. */
-export const ROLES_BY_PRICE = Object.freeze(["smol", "task", "slow"]);
+const ROLES_BY_PRICE = Object.freeze(["smol", "task", "slow"]);
 // The levels a Cell can name, by effort, lowest first: the order a role's ladder is read in.
 const LEVELS = Object.freeze(CELL.source.match(/\)-\(([^)]*)\)/)[1].split("|"));
 /** A level's place in effort order, lowest first; -1 for a string that is no level. */
@@ -140,7 +140,7 @@ export const rank = (level) => LEVELS.indexOf(level);
  * definition exists for. `definitions` is the agents directory's file names. A Cell whose level its role's ladder
  * lacks is unrunnable here (isRunnable): omp would lower the level silently.
  */
-export function installOf({ modelRoles, catalog, definitions }) {
+function installOf({ modelRoles, catalog, definitions }) {
   const models = Object.fromEntries(ROLES_BY_PRICE.map((role) => [role, resolveRole(role, modelRoles)]));
   const ladders = Object.fromEntries(ROLES_BY_PRICE.map((role) => {
     const thinking = models[role] === null ? null : catalogEntry(models[role], catalog)?.thinking;
@@ -154,7 +154,7 @@ export function installOf({ modelRoles, catalog, definitions }) {
  * install that was not read holds nothing unrunnable, so every Cell is runnable there. Throws on a string that is no
  * Cell, which no install can answer for.
  */
-export function isRunnable(install, cell) {
+function isRunnable(install, cell) {
   const parsed = CELL.exec(cell);
   if (parsed === null) throw new TypeError(`isRunnable: ${JSON.stringify(cell)} is not a Cell`);
   return install === null || install.ladders[parsed[1]].includes(parsed[2]);

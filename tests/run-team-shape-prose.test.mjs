@@ -385,13 +385,16 @@ const COMPRESS = JSON.parse(readFileSync(join(import.meta.dirname, "fixtures", "
 // The Router's retirement: a Pull dispatches the run's Baseline Cell and runs no route step, so the sentences that
 // described the step go, in tests/fixtures/run-team-moved-text/router-retired-dispositions.json, in the same shape.
 const ROUTER_RETIRED = JSON.parse(readFileSync(join(import.meta.dirname, "fixtures", "run-team-moved-text", "router-retired-dispositions.json"), "utf8"));
-const CHANGED = [
+const FIXTURED_CHANGED = [
   ...PHASE_2.changed,
   ...PHASE_3.changed,
   ...QUEUE_TIER_GUARDS.changed,
   ...STANDING_SECTIONS.changed,
   ...COMPRESS.changed,
   ...ROUTER_RETIRED.changed,
+  // The exploration draw's retirement: the rate was this one sentence of the pre-rewrite SKILL.md's,
+  // and the deliberate control it fed is no longer produced by a draw.
+  ["Restoring a cheap tier is still the maintainer's call and still a change to the dispatch rule — but the deliberate control it used to require is no longer something anyone has to authorize one ticket at a time: the exploration draw above produces one in every five Pulls by construction.", "Restoring a cheap tier is still the maintainer's call and still a change to the dispatch rule."],
   // The finisher's dispatch refuses an implementer's PR until its tier-outcomes
   // row exists, so the guard appends that row before the finisher and a NEED
   // at close-out is one that never reached it; in the finisher gate a "ruling"
@@ -729,6 +732,15 @@ const CHANGED = [
   ],
 ];
 
+// The pairs the fixtures above still carry for text the S2 prose cut changed again: each is read to
+// its new `to`, or, with null, not read as a change at all because DELETED lists it below.
+const SUPERSEDED = new Map([
+  ["A head whose Pull already ended in this run — the ticket left, or the router refused it and its claim was released — gets no row: `next` without `--head` skips it, `next --head <N>` would start the ticket over, and the next head fills the slot.", "A head whose Pull already ended in this run — the ticket left, or an earlier version's Pull released its claim — gets no row: `next` without `--head` skips it, `next --head <N>` would start the ticket over, and the next head fills the slot."],
+  ["Count them per cell, never pooled across cells, and stop until there are at least ten of them across five or more distinct `run_date`s; below that, a comparison count is a number, not evidence, and the last guard fired with n=1 on the control side.", null],
+  ["The pre-cell pair query counted pairs that are no cell's comparisons, and the query before that one counted every session whose implementers merely differed, so it cleared this floor by an order of magnitude while the controlled comparison did not exist yet.", null],
+]);
+const CHANGED = FIXTURED_CHANGED.flatMap(([from, to]) => (SUPERSEDED.has(from) ? (SUPERSEDED.get(from) === null ? [] : [[from, SUPERSEDED.get(from)]]) : [[from, to]]));
+
 // Sentences deleted outright, each named with what stands in its place.
 const DELETED = [
   ...PHASE_2.deleted,
@@ -737,6 +749,29 @@ const DELETED = [
   ...STANDING_SECTIONS.deleted,
   ...COMPRESS.deleted,
   ...ROUTER_RETIRED.deleted,
+  // The exploration draw and the readout it fed (S2): references/pull.md keeps only how a row's
+  // `tier=` and `cell=` read.
+  ...[
+    "**Every 5th Pull by ledger count goes at an exploration cell.**",
+    "**Count the rate against the ledger, because a Pull is the dispatch unit.**",
+    "One Pull is one member, so a rate counted per Pull is a rate counted per member — one implementer in five, however the Pulls fall across the run — and the ledger, not your memory, is what still holds the count after a compaction.",
+    "**The readout counts DELIBERATE comparisons.**",
+    "**Why one in five within the run, not a week of one tier then a week of the other:** tier would then be confounded with calendar date and therefore with prompt evolution, which is exactly the state the rows already on disk are in, and why they cannot answer the question they were collected for.",
+    "The raw split still favours the top tier — 3 failures in 11 `routine`/`sonnet` rows against 3 in 55 `routine`/`opus`.",
+    "**Do not read that as a tier result.**",
+    "Tier remains largely confounded with calendar date and therefore with prompt evolution: 8 of the 11 `sonnet` rows fall on 2026-08-13 to 08-17, before the window in which 54 of the 55 `opus` rows were run, and the dispatch prompts gained rules throughout.",
+    "The confound is **weakened, not resolved.**",
+    "Three `sonnet` rows now break it rather than one — a maintainer-authorized deliberate control (2026-08-20) and two more (2026-08-21) — all three run against prompts of the same vintage as the `opus` rows, and **all three passed**, which is the direction opposite the raw split.",
+    "Three is still not a result.",
+    "**What replaces this argument going forward is the within-run pairing above**: one implementer in five at the alternate tier makes tier orthogonal to date by construction, so the question stops depending on whichever rows history happened to leave.",
+    "**Orthogonal to date, and to nothing else** — the alternate member is whichever ticket the 5th Pull draws, rolling past every ticket another open one sequences after, while the top tier absorbs all of those, so the pairing trades the calendar confound for a difficulty one that runs in a known direction.",
+    "That is why the four covariates exist: condition a pair comparison on `sizing`/`profile`/`loc`/`files` before reading it as a tier result, never on the raw split.",
+    "What fixes it is the exploration draw in the dispatch rule above: one implementer in every five — every one, during burn-in — runs at a drawn cell beside the policy cell's, against the same prompts on the same day, so the comparison stops depending on which tier history happened to leave in which week.",
+    "Read each cell's comparisons, not the whole-file split, once there are enough of them.",
+    "**Do not read a cell early.**",
+    "A cell's comparison is one session holding an admissible row at that cell — its tier check passed and its resolved effort is the cell's level — and one at `slow-high` whose resolved model and effort differ.",
+    ...[...SUPERSEDED].filter(([, to]) => to === null).map(([from]) => from),
+  ].map((s) => [s, "nothing: the exploration draw is retired, and references/pull.md's \"How a row's `tier=` and `cell=` read\" says how an earlier run's rows read"]),
   [
     "**Report the count the per-cell readout prints, never one from any other query:** `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run cell-readout.mjs` prints `<cell> <comparisons> <run_dates> <resolved models>` for each cell past that floor and a cell below it only as a count on stderr; a `mixed (…)` models column means the cell's history spans more than one model behind its role.",
     "retired with cell-readout.mjs: no script counts a cell's comparisons now"

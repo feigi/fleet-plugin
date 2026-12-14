@@ -10,7 +10,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, existsSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { COLUMNS, LEGACY_WIDTH, TIER_SWITCH_DATE, deriveRuling, isDerivedNote, parseTierOutcomes } from "../plugin/scripts/tier-outcomes.mjs";
+import { COLUMNS, LEGACY_WIDTH, TIER_SWITCH_DATE, deriveRuling, isDerivedNote } from "../plugin/scripts/tier-outcomes.mjs";
 import { COLUMNS as MEMBER_COLUMNS } from "../plugin/scripts/member-outcomes.mjs";
 import { writeExecStub } from "./support/exec-stub.mjs";
 import { ref, prUrl } from "./support/queue-gh.mjs";

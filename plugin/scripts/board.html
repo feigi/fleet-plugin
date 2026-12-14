@@ -157,7 +157,7 @@ function routeHash(hash) {
   return { tab: "board", target: null };
 }
 
-// The element a route's target names: a card on Board.
+// A card's element id, which a route's target names: the one spelling of it.
 function anchorId(target) {
   return "card-" + target;
 }
@@ -559,7 +559,7 @@ function ledgerBanner(state) {
 
 function card(t) {
   const c = el("div", "card");
-  c.id = "card-" + t.issue;
+  c.id = anchorId(t.issue);
   const top = el("div", "top");
   top.append(el("span", "n", "#" + t.issue));
   top.append(el("span", "title", t.title || ""));

@@ -22,5 +22,6 @@ test("lastSegment names a nested member by its last id segment after either sepa
 
 test("EXCLUDED_MEMBER matches the merge bot, memory and the advisor, and no implementer", () => {
   for (const name of ["merge-bot", "mergebot-2", "memory", "__advisor"]) assert.equal(EXCLUDED_MEMBER.test(name), true, name);
+  for (const name of ["Merge-Bot", "MERGEBOT-3", "Memory", "__ADVISOR"]) assert.equal(EXCLUDED_MEMBER.test(name), true, `${name}: a member name in any case`);
   for (const name of ["impl-1", "memory-keeper", "review-pr-4"]) assert.equal(EXCLUDED_MEMBER.test(name), false, name);
 });

@@ -136,8 +136,8 @@ const LEDGER_SCRIPT = join(SCRIPT_DIR, "ledger.mjs");
 
 // ---------------------------------------------------------------------------
 // pure core — exercised through the CLI by its tests; only
-// COLUMNS, LEGACY_WIDTH, TIER_SWITCH_DATE, parseTierOutcomes, deriveRuling and
-// isDerivedNote are imported directly, the rest through argv
+// COLUMNS, LEGACY_WIDTH, TIER_SWITCH_DATE, deriveRuling and isDerivedNote are
+// imported directly, the rest through argv
 // ---------------------------------------------------------------------------
 
 // APPENDED TO, never inserted into: every awk read-out in the file's header
@@ -160,7 +160,7 @@ const BASE_DEFINITION = "fleet-implementer";
 // on exactly `minted_false_claim=yes` or `closed_own_ticket=no`, so any other
 // spelling would read as a pass.
 export const VERDICT = Object.freeze(["yes", "no"]);
-export const VERDICT_COLUMNS = Object.freeze(["closed_own_ticket", "minted_false_claim"]);
+const VERDICT_COLUMNS = Object.freeze(["closed_own_ticket", "minted_false_claim"]);
 
 // `fleet-implementer` -> `default`, `fleet-implementer-<x>` -> `<x>`, anything
 // else (a generic `task`, a blank subagent_type on an older row) -> null.

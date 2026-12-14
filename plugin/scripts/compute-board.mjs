@@ -368,17 +368,17 @@ export function cellLine({ row, issue, routed = [], agents = {}, members = new M
   // it rescues or retries under it. A row with no entry has its latest Pull at
   // its latest impl token, at the row's Cell: its `tier=` is rewritten to the
   // Cell each later implementer runs at, so an earlier one cannot be told off a
-  // rescue.
+  // rescue. `entries` maps each implementer with an entry to the Cell it
+  // records, null for an entry that is no Routing.
   const entries = new Map();
   for (const e of routed) {
     const sp = typeof e === "string" ? e.indexOf(" ") : -1;
     if (sp === -1 || entries.has(e.slice(0, sp))) continue;
-    entries.set(e.slice(0, sp), parseRoutedEntry(e)?.routing ?? null);
+    entries.set(e.slice(0, sp), parseRoutedEntry(e)?.routing.cell ?? null);
   }
   const start = names.findLastIndex((n) => entries.has(n));
   const under = start === -1 ? names.slice(-1) : names.slice(start);
-  const routing = start === -1 ? null : entries.get(names[start]);
-  const cell = routing?.cell ?? tierValues(row)[0] ?? cellValues(row)[0] ?? BARE_ROW_CELL;
+  const cell = (start === -1 ? null : entries.get(names[start])) ?? tierValues(row)[0] ?? cellValues(row)[0] ?? BARE_ROW_CELL;
   const level = CELL.exec(cell)?.[2] ?? null;
   const expected = `fleet-implementer-${cell}`;
 

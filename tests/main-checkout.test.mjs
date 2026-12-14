@@ -306,22 +306,24 @@ test("the run's own bookkeeping is not a stray write: the controller's metrics a
   mkdirSync(join(dir, "docs", "metrics"), { recursive: true });
   writeFileSync(join(dir, "docs", "metrics", "tier-outcomes.tsv"), "# header\n");
   writeFileSync(join(dir, "docs", "metrics", "member-outcomes.tsv"), "# header\n");
+  writeFileSync(join(dir, "docs", "metrics", "ticket-features.tsv"), "# header\n");
   git(dir, "add", "-A");
   git(dir, "commit", "-qm", "metrics");
   record(dir);
   // What the controller does mid-run: `tier-outcomes.mjs append` per ruled
-  // PR and the member-facts scrape rewriting its file. Twice, as a run does.
+  // PR and the member-facts scrape rewriting its file; and what an earlier
+  // plugin's phase 0 drain appended to the features file before a resume on
+  // this one. Twice, as a run does.
   for (const row of ["2026-10-01\t2298\n", "2026-10-01\t2302\n"]) {
     appendFileSync(join(dir, "docs", "metrics", "tier-outcomes.tsv"), row);
     writeFileSync(join(dir, "docs", "metrics", "member-outcomes.tsv"), `# header\n${row}`);
+    appendFileSync(join(dir, "docs", "metrics", "ticket-features.tsv"), row);
     assert.equal(check(dir).state, "clean", "the controller's own append held the run");
   }
-  // Two named files, never the directory, and a stray beside them is named alone: the features file an earlier
-  // plugin wrote is no run bookkeeping now.
-  writeFileSync(join(dir, "docs", "metrics", "ticket-features.tsv"), "x\n");
+  // Named files, never the directory, and a stray beside them is named alone.
   writeFileSync(join(dir, "docs", "metrics", "stray.tsv"), "x\n");
   writeFileSync(join(dir, "tracked.txt"), "a member's\n");
-  assert.deepEqual(check(dir).changed, ["docs/metrics/stray.tsv", "docs/metrics/ticket-features.tsv", "tracked.txt"]);
+  assert.deepEqual(check(dir).changed, ["docs/metrics/stray.tsv", "tracked.txt"]);
 });
 
 test("a run record the commit carries is the run's own bookkeeping; a symlink or an executable at a record's name is still audited", (t) => {

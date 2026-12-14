@@ -119,15 +119,6 @@ const CORRECTIONS = [
     "duty 1 just proved the owned worktree sits at that pin,",
     "duty 1 just proved the owned worktree holds nothing your dispatch pin lacks, though its `HEAD` may differ from it,",
   ],
-  // Past burn-in the router draws over the group's exploration Cells, around its `cost` row Cell, not the table's cells.
-  ["over `router-table.json`'s `cells` minus the policy cell", "over the group's exploration Cells this install runs and the guard has not tripped"],
-  // The Router retired (#4647): the exploration section reads as how an earlier run's rows were written.
-  ["and the router draws its cell:", "and the router drew its cell:"],
-  // Burn-in draws the starting cells, not every cell the table lists.
-  [
-    "While the table's `burn_in` is true every Pull draws, over every cell, the policy cell included.",
-    "While the table's `burn_in` is true every Pull draws, over the starting cells (the three models at `high`) the guard has not tripped, the policy cell included; a cell the table lists beyond them is never drawn.",
-  ],
   // The watcher's pass gates reserve per selected workflow file (#4534), and
   // per event with a run on the PR's head within each file (#4609).
   [
@@ -151,13 +142,21 @@ const blocksOf = (raw) =>
     .filter((b) => b !== "")
     .join("\u0000");
 const fixtureText = () => blocksOf(readFileSync(FIXTURE, "utf8"));
+// The Router retired (#4647): the exploration draw and the readout it fed are gone, so the
+// two paragraphs that carried them are no longer owed to references/. Each is named by its
+// bold lead and must be exactly one block of the fixture.
+const RETIRED = ["**Every 5th Pull by ledger count goes at an exploration cell.**", "**The readout counts DELIBERATE comparisons.**"];
 const corrected = () => {
   let f = fixtureText();
   for (const [from, to] of CORRECTIONS) {
     assert.equal(occurrences(f, from), 1, `a correction's original is not in the fixture exactly once: ${from}`);
     f = f.replace(from, to);
   }
-  return f;
+  const blocks = f.split("\u0000");
+  for (const lead of RETIRED) {
+    assert.equal(blocks.filter((b) => b.startsWith(lead)).length, 1, `a retired paragraph is not exactly one block of the fixture: ${lead}`);
+  }
+  return blocks.filter((b) => !RETIRED.some((lead) => b.startsWith(lead))).join("\u0000");
 };
 
 // A moved list item's marker and a numbered step's ordinal claim nothing, so
@@ -197,9 +196,6 @@ const MOVED = [
   ["shell-traps.md", "The inline `$(printf …)` form splits on every whitespace character", "it splits on *every* whitespace character, so it is safe only for values that cannot contain one — PR numbers cannot, branch names and paths can.", "Measured on a two-line list whose first value is `two words`:"],
   ["shell-traps.md", "`</dev/null` every command inside a `while read` loop", "**`</dev/null` every command inside a `while read` loop.**", "The loop's stdin *is* the list, and any inner command that reads stdin eats the rest of it."],
   ["shell-traps.md", "`status` is a read-only variable in zsh", "**`status` is a READ-ONLY variable in zsh**, an alias for `$?`.", "So the obvious bash idiom for reading the payload — `status=$(jq -r '.status' ci.json)` — aborts with `read-only variable: status`.", "Name the variable anything else (`ci_status`)."],
-  // The Router retired (#4647): SKILL.md gives the exploration rule as retired and keeps no clause of it.
-  ["pull.md", "Every 5th Pull goes at an exploration cell", null, "Count the `impl-` rows in `.fleet/ledger.md` at Pull time;"],
-  ["pull.md", "The readout counts deliberate comparisons", "**The readout counts DELIBERATE comparisons.**", "An earlier rule asked only for a `session`+`role` carrying more than one distinct `model`,"],
   ["reviewers.md", "A sizing verdict is a measurement only if it post-dates the run that produced it", "**A verdict is a measurement only if it post-dates the run that produced it.**", "A `Sizing:` line typed in before the skill ever ran is byte-identical to one the skill produced,"],
   ["pull.md", "Why the implementer body carries enumerate-and-declare", "Why the agent body carries what it does — read this before editing any `fleet-implementer-<cell>` file, and keep every cell's body byte-identical.", "**Enumerate-and-declare** answers a signature measured four times in one run:"],
   ["ci-and-staleness.md", "Mark the beat when there is nothing to do, and end your turn", "**Mark the beat when there is nothing to do, and end your turn.**", "Nothing outside your own process can start a turn in an idle session."],

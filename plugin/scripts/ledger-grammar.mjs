@@ -1065,7 +1065,7 @@ const RULE_PATH = new RegExp(`^(?:\\*|${RULE_TEST}(?:&${RULE_TEST})*)$`);
 const FILED_STRATA = Object.freeze(["light", "heavy", "unknown"]);
 
 /** Whether `x` is a rule path: `*`, or one or more tests joined by `&`. */
-export const isRulePath = (x) => typeof x === "string" && RULE_PATH.test(x);
+const isRulePath = (x) => typeof x === "string" && RULE_PATH.test(x);
 const DRAWN_BY = Object.freeze(["burn-in", "every-5th"]);
 export const ROUTING_REASONS = Object.freeze([
   "ok", "no-issue-json", "no-sizing", "guard-missing", "guard-tripped", "table-cell-tripped", "table-cell-unrunnable", "fit-missing", "fit-unreadable", "fit-invalid",

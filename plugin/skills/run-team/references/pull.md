@@ -412,52 +412,22 @@ no-acknowledgement line, the foreground-suite line
 reason when the Pull got one, so the member's own re-derive step knows the
 controller's probe could not look.
 
-## Every 5th Pull goes at an exploration cell
+## How a row's `tier=` and `cell=` read
 
-This assignment is retired: a Pull dispatches the run's Baseline Cell (step 7) and draws
-nothing. The rest of this section is how an earlier run's `tier=` and `cell=` rows read.
-
-**Every 5th Pull by ledger count goes at an exploration cell.** Count the `impl-`
-rows in `.fleet/ledger.md` at Pull time; the Pull that creates row 5, 10, 15 …
-is an Exploration Pull, and the router drew its cell: `k = 1 +
-(sha256("<session>\t<ticket>")[0:8] mod K)` over the group's exploration Cells
-this install runs and the guard has not tripped, in token order. They are the
-ones around the group's row Cell. While the table's `burn_in` is
-true every Pull draws, over the starting cells (the three models at `high`) the
-guard has not tripped, the policy cell included; a cell the table lists beyond
-them is never drawn. An
-Exploration Pull records `tier=<cell>` in the row, and a replacement inherits the row's tier —
-written at the Pull's row step, ahead of `ledger.mjs dispatch`, which reads it
-and prints `fleet-implementer-<cell>` as the `agent` to dispatch. A Pull the
-router routed without a draw recorded the cell it printed as `cell=<cell>`
-instead, and dispatches there the same way; `cell=` is no draw, so a row
-carrying it and no `tier=` still reads as "the draw has not happened yet",
-and a draw skipped on a chain head still passed to the next Pull. A `tier=` on the row decides over a
-`cell=`. A row with neither runs the policy cell. The Pull's cell binds the row's implementer
+A Pull dispatches the run's Baseline Cell (step 7) and draws nothing. Its row carries
+`cell=<cell>` when that Cell is not `slow-high`; a row an earlier version wrote may carry
+`cell=<cell>` for the cell its Router printed, or `tier=<cell>`, the cell an exploration
+draw picked. `ledger.mjs dispatch` reads the row's cell
+and prints `fleet-implementer-<cell>` as the `agent` to dispatch. A `tier=` on the row
+decides over a `cell=`. A row with neither runs `slow-high`. A replacement inherits the
+row's cell. The Pull's cell binds the row's implementer
 (its newest, on a resumed or re-Pulled row):
 `ledger.mjs row` and `ledger.mjs token` refuse a write that changes it until that implementer has
 settled. Once it has, a replacement may run at another cell, set with
-`ledger.mjs token <N> tier=<cell>`. The
-assignment rolls to the next Pull when another open ticket sequences after
-it — a ticket the rest of the run
-depends on; `class` is not read. Do not tell the member it is a control: a member that
-knows it is being measured is not measuring the same thing.
+`ledger.mjs token <N> tier=<cell>`.
 
 The cell is the one the row names.
 **Do not label it anywhere — the dispatch record already carries it.**
-
-## The readout counts deliberate comparisons
-
-**The readout counts DELIBERATE comparisons.** An earlier rule asked
-only for a `session`+`role` carrying more than one distinct `model`, which any
-session that happened to stage a routine ticket beside a correction one
-satisfies. Measured 2026-09-12 on one corpus: 198 keys as that query was
-literally written, 35 sessions across 21 `run_date`s once restricted to
-implementers, against 17 real pairs across 8 — so the gate below read itself
-past its floor on sessions where nothing had been controlled. Dispatch alone
-is not enough either: the two rows must actually have RUN a different model or
-effort, because a deliberate dispatch whose two sides resolve to the same model
-(a `modelRoles` override, measured on omp 2026-09-12) controls nothing.
 
 ## Accumulate per PR, never conclude a tier result inside one run
 
@@ -516,27 +486,13 @@ awk -F'\t' '!/^#/ && $4=="routine" {t[$5]++; if($6=="no") f[$5]++} \
 ```
 
 **These rows are the historical corpus, and nothing appended to them fixes the
-confound.** What fixes it is the exploration draw in the dispatch rule above:
-one implementer in every five — every one, during burn-in — runs at a drawn
-cell beside the policy cell's, against the same prompts on the same day, so
-the comparison stops depending on which tier history happened to leave in
-which week. Read each cell's comparisons, not the whole-file split, once there
-are enough of them.
+confound.** The file's split by tier stays confounded with calendar date: read it as a
+record of which tier ran in which week, never as a tier result.
 
 **So read what the guard actually established: routine tickets sometimes fail to
 close their own ticket. Not that `sonnet` caused it.** The revert is the
 pre-committed rule being honoured, not a measurement. Restoring a cheap tier is
-still the maintainer's call and still a change to the dispatch rule — but the
-deliberate control it used to require is no longer something anyone has to
-authorize one ticket at a time: the exploration draw above produces one in
-every five Pulls by construction.
-
-The last guard fired with n=1 on the control side. The pre-cell pair query
-counted pairs that are no cell's comparisons, and the query before that one
-counted every session whose implementers merely differed, so it cleared the
-cell floor **Do not read a cell early** states — at least ten comparisons across five
-or more distinct `run_date`s — by an order of magnitude while the controlled
-comparison did not exist yet.
+still the maintainer's call and still a change to the dispatch rule.
 
 ## Why the implementer body carries enumerate-and-declare
 
@@ -613,29 +569,9 @@ merge landing. An edge-triggered loop that only Pulls on completion stalls
 silently the moment the shortlist empties, because 0 implementers emit no
 completion event.
 
-## The rate counts Pulls, not members
-
-**Count the rate against the ledger, because a Pull is the dispatch unit.** One Pull is one member, so a rate counted per Pull is a rate counted per member — one implementer in five, however the Pulls fall across the run — and the ledger, not your memory, is what still holds the count after a compaction.
-
-## Why the exploration pairing is within-run
-
-**Why one in five within the run, not a week of one tier then a week of the other:** tier would then be confounded with calendar date and therefore with prompt evolution, which is exactly the state the rows already on disk are in, and why they cannot answer the question they were collected for.
-
-The raw split still favours the top tier — 3 failures in 11 `routine`/`sonnet` rows against 3 in 55 `routine`/`opus`. **Do not read that as a tier result.** Tier remains largely confounded with calendar date and therefore with prompt evolution: 8 of the 11 `sonnet` rows fall on 2026-08-13 to 08-17, before the window in which 54 of the 55 `opus` rows were run, and the dispatch prompts gained rules throughout. The confound is **weakened, not resolved.** Three `sonnet` rows now break it rather than one — a maintainer-authorized deliberate control (2026-08-20) and two more (2026-08-21) — all three run against prompts of the same vintage as the `opus` rows, and **all three passed**, which is the direction opposite the raw split. Three is still not a result. **What replaces this argument going forward is the within-run pairing above**: one implementer in five at the alternate tier makes tier orthogonal to date by construction, so the question stops depending on whichever rows history happened to leave. **Orthogonal to date, and to nothing else** — the alternate member is whichever ticket the 5th Pull draws, rolling past every ticket another open one sequences after, while the top tier absorbs all of those, so the pairing trades the calendar confound for a difficulty one that runs in a known direction. That is why the four covariates exist: condition a pair comparison on `sizing`/`profile`/`loc`/`files` before reading it as a tier result, never on the raw split.
-
 ## What minted_false_claim reads
 
 `minted_false_claim` **discriminates and no longer reads "always yes"** — 20 of the 66 `routine` rows carry `no`, 18 at `opus` and 2 at `sonnet`. Read it as a property of the TICKET before the tier: a pure code simplification need not add prose, while a correction ticket adds prose by construction. The honest summary is unchanged and is the reason this paragraph exists: the guard fired on the criterion the maintainer chose in advance, not on a demonstration that the cheaper tier is worse.
-
-## Do not read a cell early
-
-**Do not read a cell early.** A cell's
-comparison is one session holding an admissible row at that cell — its tier
-check passed and its resolved effort is the cell's level — and one at
-`slow-high` whose resolved model and effort differ. Count them per cell, never
-pooled across cells, and stop until
-there are at least ten of them across five or more distinct `run_date`s; below
-that, a comparison count is a number, not evidence.
 
 ## A Pull's entry and exits, in full
 

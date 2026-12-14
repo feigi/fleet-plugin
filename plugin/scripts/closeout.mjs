@@ -56,7 +56,9 @@
 //                   that name exists locally or on origin), `git add` the
 //                   new and changed files under `docs/metrics/runs/` and
 //                   `docs/metrics/reviews/` that isRunRecord() allows, commit
-//                   exactly those and the two `docs/metrics/*.tsv` files,
+//                   exactly those and the `docs/metrics/*.tsv` files `METRICS`
+//                   names (`ticket-features.tsv` only as the history an
+//                   earlier plugin's drain may have grown before the update),
 //                   `git fetch origin`, `git rebase origin/main`, push `-u`
 //                   with a lease, `gh pr
 //                   create --label patch` with a body naming the reason, the
@@ -177,7 +179,7 @@ const NAME = "closeout";
 const SCRIPTS = dirname(fileURLToPath(import.meta.url));
 const MAX_BUFFER = 64 * 1024 * 1024;
 const NETWORK_TIMEOUT_MS = 120_000;
-export const METRICS = Object.freeze(["docs/metrics/member-outcomes.tsv", "docs/metrics/tier-outcomes.tsv"]);
+export const METRICS = Object.freeze(["docs/metrics/member-outcomes.tsv", "docs/metrics/ticket-features.tsv", "docs/metrics/tier-outcomes.tsv"]);
 const TICK_OVER = "ACTION: run over";
 
 const script = (name) => join(SCRIPTS, name);

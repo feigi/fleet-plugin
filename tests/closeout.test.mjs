@@ -609,6 +609,20 @@ test("finish: the metrics branch carries one commit of exactly the two metrics f
   assert.equal(f.receipt().branch, BRANCH);
 });
 
+test("finish: a ticket-features.tsv an earlier plugin's drain grew before the update is committed with the run's metrics, not left on main", () => {
+  const f = fixture();
+  const features = "docs/metrics/ticket-features.tsv";
+  writeFileSync(join(f.repo, features), "run_date\tsession\n");
+  git(f.repo, "add", features);
+  git(f.repo, "commit", "-q", "-m", "features history");
+  git(f.repo, "push", "-q");
+  writeFileSync(join(f.repo, features), "run_date\tsession\n2026-10-01\ts\n");
+  const r = f.run("finish", ["--reason", "budget exhausted"]);
+  assert.equal(r.status, 0, r.err + r.stdout);
+  assert.deepEqual(git(f.repo, "show", "--name-only", "--format=", BRANCH).split("\n").sort(), [...METRICS, features].sort());
+  assert.equal(git(f.repo, "status", "--porcelain", "--", features), "", "the drained rows are not left modified on main");
+});
+
 test("finish: a first-ever close-out with no docs/metrics/ corpus stages the one file the scrape wrote, and the check and the commit pass on the two that never existed", () => {
   const f = fixture();
   git(f.repo, "rm", "-q", "--", ...METRICS);

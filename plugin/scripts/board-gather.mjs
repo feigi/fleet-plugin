@@ -28,7 +28,7 @@
 // running server; either way it has to follow the next run's receipt.
 // `--spend-dir <path>` overrides the receipt outright.
 
-import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
+import { readFileSync, existsSync, statSync } from "node:fs";
 import { computeSpend, attributeTools, mergeTools } from "./compute-spend.mjs";
 import { ompSessionTranscripts, foldOmpTranscript, ompMemberRecord } from "./member-record.mjs";
 import { baselineIn, readReceipt } from "./phase0-receipt.mjs";
