@@ -1015,7 +1015,7 @@ export const CELL = /^(slow|task|smol)-(minimal|low|medium|high|xhigh|max)$/;
 export const CELL_DEF = new RegExp(`^fleet-implementer-${CELL.source.slice(1)}`);
 
 // The Cell a row with neither `tier=` nor `cell=` runs: `slow-high`, whatever
-// Baseline Cell routed the Pull, since a Pull whose routed Cell differs from it
+// the run's Baseline Cell, since a Pull whose Baseline Cell differs from it
 // is written with `cell=<cell>`. Exported so every reader of a bare row maps it
 // to the same Cell.
 export const BARE_ROW_CELL = "slow-high";
@@ -1064,13 +1064,11 @@ export function drawCell({ session, ticket, policyCell, cells }) {
 }
 
 // A Pull's Routing: the Router's decision for that Pull, the one line
-// `ticket-router.mjs route` prints. The Pull's row step writes it to the
-// ledger's `## Routed` section in the same `ledger.mjs row` write as the row,
-// after the Pull's first implementer's member token, and it never changes
-// after: the row's `tier=`/`cell=` stay the mutable "Cell the next
-// implementer runs at". One grammar for the line, here, read by `pull.mjs` off
-// the router's stdout, by `ledger.mjs` to refuse a malformed one, and by the
-// cockpit's board card (compute-board.mjs's cellLine). Its words, in
+// `ticket-router.mjs route` prints. A Pull no longer writes one; a ledger an
+// earlier version wrote holds them in its `## Routed` section, each after its
+// first implementer's member token, and they are read here still. One grammar
+// for the line, here, read by the router's own output and by the cockpit's
+// board card (compute-board.mjs's cellLine). Its words, in
 // this order, `-` for none:
 //   POLICY    the policy row's Cell        CELL      the Pull's Cell
 //   DRAW      k/K of the draw              BY        burn-in | every-5th
@@ -1187,11 +1185,6 @@ export function formatRouting({ policy, cell, draw, by, stratum, brief, criteria
   return line;
 }
 
-/** A `## Routed` entry: the Pull's first implementer's member name, then its Routing line. */
-export function routedEntry(member, line) {
-  return `${member} ${line}`;
-}
-
 /** A `## Routed` entry read into its implementer's name and Routing, or null when it is not one. */
 export function parseRoutedEntry(entry) {
   const sp = typeof entry === "string" ? entry.indexOf(" ") : -1;
@@ -1204,9 +1197,9 @@ export function parseRoutedEntry(entry) {
 // The definition an implementer is dispatched under, off its ticket
 // row's cell token — none means `fleet-implementer-<BARE_ROW_CELL>`,
 // `tier=<x>` or `cell=<x>` means `fleet-implementer-<x>`. `tier=` is the
-// cell a draw picked (a row carrying one is a drawn Pull, which `implRow`
-// reads); `cell=` is the cell the router printed for a Pull it routed without
-// a draw, and reads as no draw. When a row carries both, `tier=` decides: it
+// cell a draw picked (a row an earlier version wrote for an exploration Pull);
+// `cell=` is the Baseline Cell a Pull dispatches when it is not the bare-row
+// Cell. When a row carries both, `tier=` decides: it
 // is the replacement's cell `ledger.mjs token` writes. The value becomes a file
 // name under `agents/`, so it is held to `[a-z0-9]` words joined by `-`
 // rather than joined into a path as written, and two different values

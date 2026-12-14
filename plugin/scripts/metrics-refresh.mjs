@@ -144,7 +144,8 @@ import { baselineIn } from "./phase0-receipt.mjs";
 import { blobId } from "./pr-cost.mjs";
 import { FEATURE_COLUMNS, RETIRED_COLUMNS, parseFeatures } from "./pull-attribution.mjs";
 import { REPORT_STATUSES } from "./report-files.mjs";
-import { DEFAULT_TABLE, FIT_FILE, INSTALL_PACKAGE, fitBaselineOf, fitTree, installVersion, readGuard, readInstall, startingCellsOf, startingTableOf, validateTable } from "./ticket-router.mjs";
+import { readInstall } from "./baseline-cell.mjs";
+import { DEFAULT_TABLE, FIT_FILE, INSTALL_PACKAGE, fitBaselineOf, fitTree, installVersion, readGuard, startingCellsOf, startingTableOf, validateTable } from "./ticket-router.mjs";
 import { parseTierOutcomes } from "./tier-outcomes.mjs";
 import { tripWords, trips } from "./trip-reasons.mjs";
 

@@ -3,8 +3,8 @@
 //
 // Every case runs the real script against a throwaway repository (a real clone
 // of a real bare origin) with a copy of the plugin's scripts directory in which
-// `inflight.sh`, `staleness.mjs`, `claim-ticket.sh`, `release-ticket.sh`,
-// `ticket-router.mjs` and `dispatch-prompt.mjs` are stubs that log their call
+// `inflight.sh`, `staleness.mjs`, `claim-ticket.sh`, `release-ticket.sh` and
+// `dispatch-prompt.mjs` are stubs that log their call
 // and answer from a control file the case writes. `ledger.mjs` stays real, so a
 // row, an exclusion and a dispatch are the ledger's own; `gh` is a stub on PATH.
 // No network, no omp.
@@ -22,7 +22,7 @@ import { submodule, submoduleWorktree, symlinkedGit } from "./support/git-layout
 import { renderBrief } from "./support/render-brief.mjs";
 import { issueMetrics } from "../plugin/scripts/ticket-router.mjs";
 import { briefPaths, briefText, outOfScope, strandedRuling } from "../plugin/scripts/ticket-text.mjs";
-import { chainHead, diffHunks, headings, implRow, parseAnswer, pathHits, relabel, sectionsOf } from "../plugin/scripts/pull.mjs";
+import { diffHunks, headings, parseAnswer, pathHits, relabel, sectionsOf } from "../plugin/scripts/pull.mjs";
 import { LABEL_ROLES } from "../plugin/scripts/label-map.mjs";
 import { pullOf } from "../plugin/scripts/fleet-tick.mjs";
 
@@ -109,14 +109,6 @@ writeFileSync(join(SCRIPTS, "stub-driver.mjs"), DRIVER);
 for (const n of ["staleness", "dispatch-prompt"]) {
   writeFileSync(join(SCRIPTS, `${n}.mjs`), `import { drive } from "./stub-driver.mjs";\ndrive(${JSON.stringify(n)}, process.argv.slice(2));\n`);
 }
-// `ticket-router.mjs` is imported by `pull.mjs` for its extractor, so the real
-// module stays importable behind the stub and only its command line is replaced.
-cpSync(join(SCRIPTS, "ticket-router.mjs"), join(SCRIPTS, "ticket-router-real.mjs"));
-writeFileSync(join(SCRIPTS, "ticket-router.mjs"), `export * from "./ticket-router-real.mjs";
-import { drive } from "./stub-driver.mjs";
-import { isCLI } from "./is-cli.mjs";
-if (isCLI(import.meta.url)) drive("ticket-router", process.argv.slice(2));
-`);
 for (const n of ["inflight", "claim-ticket", "release-ticket"]) {
   writeFileSync(join(SCRIPTS, `${n}.sh`), `#!/bin/sh\nexec node "$(dirname "$0")/stub-driver.mjs" ${n} "$@"\n`);
 }
@@ -129,14 +121,13 @@ const ISSUE = {
   labels: [{ name: "ready-for-agent" }, { name: "enhancement" }],
   createdAt: "2026-10-01T00:00:00Z",
 };
-const ROUTE_OK = "POLICY=slow-high CELL=slow-high DRAW=- BY=- STRATUM=light BRIEF=120 CRITERIA=0 SIZED=- OBJECTIVE=cost TRIPPED=- REASON=ok";
 const NOW = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/;
 
 // A main checkout cloned from a bare origin (or, with `layout`, tests/support/git-layouts.mjs's submodule, whose
 // run files are in its git dir), a home directory of its own (the scratch root lands under it), a phase-0
 // receipt naming a session, a shortlist, the Label map (the identity map unless `labels` remaps roles) and the
 // control files.
-function fixture({ issue = ISSUE, shortlist = [12], labels = {}, layout = null } = {}) {
+function fixture({ issue = ISSUE, shortlist = [12], labels = {}, layout = null, baselineCell = null } = {}) {
   const dir = layout === null ? realpathSync(tempDir("pull-")) : layout.root;
   const origin = join(dir, "origin.git");
   const repo = layout === null ? join(dir, "repo") : layout.main;
@@ -157,9 +148,8 @@ function fixture({ issue = ISSUE, shortlist = [12], labels = {}, layout = null }
   mkdirSync(fleet);
   seedLabelMap(repo, { roles: labels });
   const session = "2026-10-15T09-00-00-000Z_fixture";
-  writeFileSync(join(fleet, "phase0.json"), JSON.stringify({ run: null, session, steps: { branch: { status: "ok" } } }));
+  writeFileSync(join(fleet, "phase0.json"), JSON.stringify({ run: null, session, steps: { branch: { status: "ok" } }, ...(baselineCell === null ? {} : { baselineCell }) }));
   writeFileSync(join(fleet, "shortlist.json"), JSON.stringify({ scanned: shortlist.length, shortlist: shortlist.map((n) => ({ n, t: `ticket ${n}` })), dropped: [] }));
-  writeFileSync(join(stubs, "ticket-router.json"), JSON.stringify({ out: `${ROUTE_OK}\n` }));
 
   const f = {
     dir, repo, home, stubs, fleet, session,
@@ -260,19 +250,15 @@ test("a Pull answered clear runs every step in order and dispatches: DISPATCH pr
   const spec = JSON.parse(dispatch.slice("DISPATCH ".length));
   assert.deepEqual(Object.keys(spec), ["name", "agent", "brief"]);
   assert.equal(spec.name, "impl-12");
-  assert.equal(spec.agent, "fleet-implementer-slow-high", "no tier= on the row: the policy cell's definition");
+  assert.equal(spec.agent, "fleet-implementer-slow-high", "no cell= on the row: the bare row's definition");
   assert.equal(spec.brief, join(f.fleet, "briefs", "impl-12.md"));
 
   // The scripts ran in the Pull's order.
-  assert.deepEqual(f.order(), ["inflight", "gh", "staleness", "gh", "claim-ticket", "ticket-router", "dispatch-prompt"]);
+  assert.deepEqual(f.order(), ["inflight", "gh", "staleness", "gh", "claim-ticket", "dispatch-prompt"]);
   assert.deepEqual(f.calls("inflight")[0].args, ["12"]);
   assert.deepEqual(f.calls("claim-ticket")[0].args, ["12", "impl-12", "implementer", "--apply"]);
   assert.equal(f.calls("claim-ticket")[0].cwd, f.repo, "the claim runs from the main checkout");
   assert.deepEqual(f.calls("staleness")[0].args, ["--path", "plugin/scripts/pull.mjs", "--present", "--", "const NAME"]);
-  assert.deepEqual(f.calls("ticket-router")[0].args, [
-    "route", "--session", f.session, "--ticket", "12", "--arm", "A", "--impl-row", "1",
-    "--issue", join(f.scratch(), "impl-12", "issue.json"), "--guard", join(f.fleet, "cost-guard.json"),
-  ]);
   assert.deepEqual(ghCalls(f, /^issue view/)[0].args, ["issue", "view", "12", "--json", "title,body,comments,labels,createdAt"]);
   assert.equal(readFileSync(join(f.scratch(), "impl-12", "issue.json"), "utf8").trim(), JSON.stringify(f.issue), "issue.json holds gh's answer");
   assert.equal(ghCalls(f, /^pr list/)[0].GH_REPO, "", "gh is not retargeted by an ambient GH_REPO");
@@ -1669,60 +1655,16 @@ test("Q3: a behind-pr naming a branch is taken, behind-issue needs a number, `#`
   assert.throws(() => parseAnswer("collision", "paths", ["--path", "a"]), /paths takes no --path/);
 });
 
-test("--chain-head reaches the router exactly when another ticket's ledger row sequences behind this one", () => {
-  const f = fixture();
-  f.ledgerRow(40, "excluded · behind-issue:#12");
-  toCollision(f);
-  f.answer(12, "collision", "clear");
-  assert.equal(f.calls("ticket-router")[0].args.includes("--chain-head"), true);
+// ── steps 6 and 7: claim, row ────────────────────────────────────────────────
 
-  const g = fixture();
-  g.ledgerRow(40, "excluded · behind-issue:#120");
-  g.ledgerRow(41, "excluded · behind-pr:#12");
-  toCollision(g);
-  g.answer(12, "collision", "clear");
-  assert.equal(g.calls("ticket-router")[0].args.includes("--chain-head"), false, "#120 and a behind-pr:#12 are not behind issue 12");
-});
-
-test("chainHead and implRow read the ledger's own grammar", () => {
-  assert.equal(chainHead(["#40 excluded · behind-issue:#12"], 12), true);
-  assert.equal(chainHead(["#40 excluded · behind-issue:#12"], 4), false);
-  assert.equal(chainHead(["#40 impl-40 · behind-issue:#12"], 12), false, "only an excluded row is an exclusion");
-  const impl = (n, tier = "") => `#${n} impl-${n}${tier === "" ? "" : ` · tier=${tier}`}`;
-  assert.equal(implRow([]), 1);
-  assert.equal(implRow(["#3 excluded · behind-pr:#9", "#4 PR#8 · inherited"]), 1, "only impl rows count");
-  assert.equal(implRow([1, 2, 3, 4].map((n) => impl(n))), 5);
-  assert.equal(implRow([1, 2, 3, 4, 5].map((n) => impl(n, n === 5 ? "task-max" : ""))), 6, "row 5 explored: the next Pull counts on");
-  assert.equal(implRow([1, 2, 3, 4, 5].map((n) => impl(n))), 5, "row 5 carries no tier=: the assignment is rolling, and is row 5's");
-  assert.equal(implRow([1, 2, 3, 4, 5, 6, 7].map((n) => impl(n))), 5, "and stays on row 5 while every row after it carries none");
-  assert.equal(implRow([1, 2, 3, 4, 5, 6].map((n) => impl(n, n === 6 ? "task-max" : ""))), 7, "a tier= after row 5 ends the rolling");
-  assert.equal(implRow([1, 2, 3, 4].map((n) => impl(n, "task-max"))), 5, "below row 5 there is nothing to roll");
-  // A `cell=` is the routed Cell of a Pull the router did not draw for: it is no draw.
-  const routed = (n, cell) => `#${n} impl-${n} · cell=${cell}`;
-  assert.equal(implRow([1, 2, 3, 4, 5].map((n) => (n === 5 ? routed(n, "task-high") : impl(n)))), 5, "row 5 routed but undrawn: the draw is still row 5's");
-  assert.equal(implRow([1, 2, 3, 4, 5, 6].map((n) => (n >= 5 ? routed(n, "task-high") : impl(n)))), 5, "and stays on row 5 while every row after it is routed undrawn");
-  assert.equal(implRow([1, 2, 3, 4, 5].map((n) => (n === 5 ? `${routed(n, "task-high")} · tier=smol-high` : impl(n)))), 6, "a drawn tier= beside it ends the rolling");
-});
-
-test("--impl-row is read off the ledger", () => {
-  const f = fixture();
-  for (const n of [1, 2, 3, 4]) f.ledgerRow(n, `impl-${n}`);
-  toCollision(f);
-  f.answer(12, "collision", "clear");
-  const args = f.calls("ticket-router")[0].args;
-  assert.equal(args[args.indexOf("--impl-row") + 1], "5");
-});
-
-// ── steps 6 and 7: claim, route ──────────────────────────────────────────────
-
-test("claim-ticket.sh exit 2 is taken, exit 1; any other failure is exit 2; neither routes", () => {
+test("claim-ticket.sh exit 2 is taken, exit 1; any other failure is exit 2; neither writes a row", () => {
   const f = fixture();
   toCollision(f);
   f.control("claim-ticket", { exit: 2 });
   const r = f.answer(12, "collision", "clear");
   assert.equal(r.status, 1, r.stdout + r.err);
   assert.match(r.stdout, /^LEFT #12: taken \(claim-ticket\.sh refused the claim\) — next entry$/m);
-  assert.equal(f.calls("ticket-router").length, 0);
+  assert.deepEqual(f.ledgerRows(), []);
 
   const g = fixture();
   toCollision(g);
@@ -1730,7 +1672,7 @@ test("claim-ticket.sh exit 2 is taken, exit 1; any other failure is exit 2; neit
   const bad = g.answer(12, "collision", "clear");
   assert.equal(bad.status, 2, bad.stdout + bad.err);
   assert.match(bad.err, /claim-ticket\.sh could not claim \(exit 5\)\nclaim: odd/);
-  assert.equal(g.calls("ticket-router").length, 0);
+  assert.deepEqual(g.ledgerRows(), []);
 });
 
 test("a claim refused at exit 2 says why: the child's own words are in the reason and in the record", () => {
@@ -1753,112 +1695,23 @@ test("a Pull with no phase-0 session claims nothing and exits 2", () => {
   assert.equal(f.calls("claim-ticket").length, 0);
 });
 
-test("an odd ticket routes as arm B", () => {
-  const f = fixture({ shortlist: [13] });
-  f.next("--head", "13");
-  f.answer(13, "staleness", "done");
-  f.answer(13, "decided", "decided");
-  f.answer(13, "collision", "clear");
-  const args = f.calls("ticket-router")[0].args;
-  assert.equal(args[args.indexOf("--arm") + 1], "B");
-});
-
-test("router exit 2 releases the claim, exits 2 with the router's line, writes no row and dispatches nothing", () => {
-  const f = fixture();
-  toCollision(f);
-  f.control("ticket-router", { exit: 2, err: "ticket-router: router table unreadable" });
-  const r = f.answer(12, "collision", "clear");
-  assert.equal(r.status, 2, r.stdout + r.err);
-  assert.match(r.err, /ticket-router\.mjs refused \(exit 2\)\nticket-router: router table unreadable\nits claim is released/);
-  assert.deepEqual(f.calls("release-ticket")[0].args, ["12", "impl-12", "implementer", "--apply"]);
-  assert.deepEqual(f.order().slice(-3), ["claim-ticket", "ticket-router", "release-ticket"]);
-  assert.equal(f.calls("dispatch-prompt").length, 0);
-  assert.equal(f.ledgerRows().length, 0, "no row");
-  assert.equal(f.state().status, "released");
-  // Asked for again, the Pull starts over and claims again.
-  f.control("ticket-router", {});
-  f.control("ticket-router", { out: ROUTE_OK });
-  const again = f.next("--head", "12");
-  assert.equal(again.status, 10);
-  assert.match(again.stdout, /^PULL #12: started/m);
-});
-
-test("router exit 2 whose claim cannot be released says the claim is STILL standing, and the Pull stays to route again", () => {
-  const f = fixture();
-  toCollision(f);
-  f.control("ticket-router", { exit: 2, err: "ticket-router: no table" });
-  f.control("release-ticket", { exit: 2, err: "release: carries commits" });
-  const r = f.answer(12, "collision", "clear");
-  assert.equal(r.status, 2);
-  assert.match(r.err, /its claim is STILL STANDING: release-ticket\.sh failed \(exit 2\)\nrelease: carries commits/);
-  assert.equal(f.state().status, "running", "the claim stands, so the Pull is not over");
-  assert.equal(f.state().stage, "route");
-
-  // Not skipped as an ended Pull: the next entry is this ticket, resumed at the step that failed.
-  f.control("ticket-router", { out: ROUTE_OK });
-  f.control("release-ticket", {});
-  const again = f.next();
-  assert.equal(again.status, 0, again.stdout + again.err);
-  assert.match(again.stdout, /^PULL #12: resumed at /m, "the Pull is resumed, not started over");
-  assert.equal(f.calls("ticket-router").length, 2, "the router is asked again");
-  assert.equal(f.calls("claim-ticket").length, 1, "the claim is not made twice");
-  assert.equal(f.state().status, "dispatched");
-});
-
-test("a router that prints no routing line is a refusal and releases the claim", () => {
-  // The retired six-word line, and one without OBJECTIVE, are no Routing either.
-  for (const out of ["something else", "POLICY=slow-high CELL=slow-high DRAW=- STRATUM=light REASON=ok", "POLICY=slow-high CELL=slow-high DRAW=- STRATUM=light OBJECTIVE=cost REASON=ok"]) {
-    const f = fixture();
-    toCollision(f);
-    f.control("ticket-router", { out });
-    const r = f.answer(12, "collision", "clear");
-    assert.equal(r.status, 2);
-    assert.match(r.err, new RegExp(`ticket-router\\.mjs printed no routing line: ${out}`));
-    assert.equal(f.calls("release-ticket").length, 1);
-    assert.equal(f.ledgerRows().length, 0);
-  }
-});
-
-test("the row carries tier=<CELL> exactly when DRAW is not `-`, cell=<CELL> when it is `-` and the cell is not the policy cell, and never route=; its Routing lands in ## Routed with it", () => {
+test("the Pull dispatches the receipt's Baseline Cell: cell=<CELL> on the row unless it is the bare row's Cell, and no Routing is filed", () => {
   const cases = [
-    [ROUTE_OK, ["#12 impl-12", "fleet-implementer-slow-high"]],
-    ["POLICY=slow-high CELL=task-high DRAW=2/5 BY=every-5th STRATUM=heavy BRIEF=9658 CRITERIA=8 SIZED=- OBJECTIVE=cost TRIPPED=- REASON=ok", ["#12 impl-12 · tier=task-high", "fleet-implementer-task-high"]],
-    ["POLICY=slow-high CELL=smol-high DRAW=2/3 BY=burn-in STRATUM=light BRIEF=120 CRITERIA=0 SIZED=- OBJECTIVE=cost TRIPPED=- REASON=ok", ["#12 impl-12 · tier=smol-high", "fleet-implementer-smol-high"]],
-    ["POLICY=slow-high CELL=slow-high DRAW=1/3 BY=burn-in STRATUM=light BRIEF=120 CRITERIA=0 SIZED=- OBJECTIVE=cost TRIPPED=- REASON=ok", ["#12 impl-12 · tier=slow-high", "fleet-implementer-slow-high"]],
-    ["POLICY=task-high CELL=task-high DRAW=- BY=- STRATUM=heavy BRIEF=9658 CRITERIA=8 SIZED=- OBJECTIVE=cost TRIPPED=- REASON=ok", ["#12 impl-12 · cell=task-high", "fleet-implementer-task-high"]],
-    ["POLICY=slow-high CELL=slow-high DRAW=- BY=- STRATUM=light BRIEF=120 CRITERIA=0 SIZED=- OBJECTIVE=cost TRIPPED=- REASON=guard-missing", ["#12 impl-12", "fleet-implementer-slow-high"]],
-    ["POLICY=slow-high CELL=slow-high DRAW=- BY=- STRATUM=unknown BRIEF=- CRITERIA=- SIZED=- OBJECTIVE=cost TRIPPED=- REASON=no-issue-json", ["#12 impl-12", "fleet-implementer-slow-high"]],
-    ["POLICY=task-high CELL=task-high DRAW=- BY=- STRATUM=heavy BRIEF=120 CRITERIA=0 SIZED=heavy OBJECTIVE=cost TRIPPED=smol-high REASON=table-cell-tripped", ["#12 impl-12 · cell=task-high", "fleet-implementer-task-high"]],
-    ["POLICY=slow-high CELL=smol-high DRAW=1/1 BY=every-5th STRATUM=light BRIEF=120 CRITERIA=0 SIZED=- OBJECTIVE=speed TRIPPED=task-high REASON=guard-tripped", ["#12 impl-12 · tier=smol-high", "fleet-implementer-smol-high"]],
+    ["task-high", "#12 impl-12 · cell=task-high", "fleet-implementer-task-high"],
+    ["task-medium", "#12 impl-12 · cell=task-medium", "fleet-implementer-task-medium"],
+    ["smol-high", "#12 impl-12 · cell=smol-high", "fleet-implementer-smol-high"],
+    ["slow-high", "#12 impl-12", "fleet-implementer-slow-high"],
+    [null, "#12 impl-12", "fleet-implementer-slow-high"],
   ];
-  for (const [line, [row, agent]] of cases) {
-    const f = fixture();
-    f.control("ticket-router", { out: `${line}\n` });
-    toCollision(f);
-    const r = f.answer(12, "collision", "clear");
+  for (const [baselineCell, row, agent] of cases) {
+    const f = fixture({ baselineCell });
+    const r = pullThrough(f);
     assert.equal(r.status, 0, r.stdout + r.err);
-    assert.equal(f.ledgerRows().find((l) => l.startsWith("#12 ")).replace(/ · impl-12$/, ""), row, line);
-    assert.deepEqual(f.ledgerRouted(), [`impl-12 ${line}`], "exactly one ## Routed entry, the router's line verbatim");
-    assert.deepEqual(f.state().commands.filter((c) => c.step === "row").map((c) => c.cmd), [["ledger.mjs", "row", "12", row.slice(4), "--routing", line]], "the row and its Routing are one ledger write");
-    assert.equal(JSON.parse(r.out.find((l) => l.startsWith("DISPATCH ")).slice(9)).agent, agent, "the agent comes off the row's tier");
-  }
-});
-
-test("under the Baseline Cell task-medium, a Pull routed to task-medium with no draw writes cell=task-medium, and one routed to slow-high writes a bare row: a bare row is slow-high whatever the run's Baseline Cell", () => {
-  const cases = [
-    ["POLICY=task-medium CELL=task-medium DRAW=- BY=- STRATUM=light BRIEF=120 CRITERIA=0 SIZED=- OBJECTIVE=cost TRIPPED=- REASON=guard-missing", "#12 impl-12 · cell=task-medium", "fleet-implementer-task-medium"],
-    ["POLICY=task-medium CELL=slow-high DRAW=- BY=- STRATUM=light BRIEF=120 CRITERIA=0 SIZED=- OBJECTIVE=cost TRIPPED=- REASON=ok", "#12 impl-12", "fleet-implementer-slow-high"],
-  ];
-  for (const [line, row, agent] of cases) {
-    const f = fixture();
-    const receipt = join(f.fleet, "phase0.json");
-    writeFileSync(receipt, JSON.stringify({ ...JSON.parse(readFileSync(receipt, "utf8")), baselineCell: "task-medium" }));
-    f.control("ticket-router", { out: `${line}\n` });
-    toCollision(f);
-    const r = f.answer(12, "collision", "clear");
-    assert.equal(r.status, 0, r.stdout + r.err);
-    assert.equal(f.ledgerRows().find((l) => l.startsWith("#12 ")).replace(/ · impl-12$/, ""), row, line);
-    assert.equal(dispatchSpec(r).agent, agent, line);
+    assert.deepEqual(f.ledgerRows().filter((l) => l.startsWith("#12 ")), [row], String(baselineCell));
+    assert.equal(dispatchSpec(r).agent, agent, String(baselineCell));
+    assert.deepEqual(f.state().commands.filter((c) => c.step === "row").map((c) => c.cmd), [["ledger.mjs", "row", "12", row.slice(4)]], "the row is written with no --routing");
+    assert.deepEqual(f.ledgerRouted(), [], "no ## Routed entry");
+    assert.equal(f.state().route, undefined, "the record keeps no routing");
   }
 });
 
@@ -1896,7 +1749,7 @@ test("a name `## Retired` holds is not the Pull's member: it dispatches impl-12-
   assert.equal(renderArg(f, "--worktree"), join(f.repo, ".worktrees", "12-impl-12"), "a replacement works in the claim's worktree");
   assert.equal(renderArg(f, "--branch"), "implementer/12-impl-12");
   assert.deepEqual(f.ledgerRows().filter((x) => x.startsWith("#12 ")), ["#12 impl-12-b"]);
-  assert.deepEqual(f.ledgerRouted(), [`impl-12-b ${ROUTE_OK}`], "the Routing is filed under the member");
+  assert.deepEqual(f.ledgerRouted(), [], "no Routing is filed");
   assert.match(readFileSync(join(f.fleet, "ledger.md"), "utf8"), /## Dispatched\n\n- impl-12-b brief=[0-9a-f]{8}/);
   assert.equal(f.state().member, "impl-12-b");
 });
@@ -1910,17 +1763,6 @@ test("a name `## Dispatched` holds settled is not the Pull's member either", () 
   assert.deepEqual(f.calls("claim-ticket")[0].args, ["12", "impl-12", "implementer", "--apply"]);
 });
 
-test("a router refusal after a replacement is named releases the claim under the impl-12 pair, not the member", () => {
-  const f = fixture();
-  seedLedger(f, { retired: ["impl-12"] });
-  f.control("ticket-router", { exit: 2, err: "ticket-router: no table" });
-  const r = pullThrough(f);
-  assert.equal(r.status, 2, r.stdout + r.err);
-  assert.match(r.err, /its claim is released/);
-  assert.equal(f.state().member, "impl-12-b");
-  assert.deepEqual(f.calls("release-ticket")[0].args, ["12", "impl-12", "implementer", "--apply"], "the claim belongs to the ticket");
-});
-
 test("a name this session used on another ticket is no reason to rename this one: impl-12 is still impl-12", () => {
   const f = fixture();
   seedLedger(f, { rows: ["#13 impl-13=released"], retired: ["impl-14", "impl-120"] });
@@ -1931,15 +1773,13 @@ test("a name this session used on another ticket is no reason to rename this one
 });
 
 test("a re-Pull of a row holding a settled impl-12 token carries it and names the next member; the earlier tier= is not carried", () => {
-  const drawn = "POLICY=slow-high CELL=task-high DRAW=2/5 BY=every-5th STRATUM=heavy BRIEF=9658 CRITERIA=8 SIZED=- OBJECTIVE=cost TRIPPED=- REASON=ok";
-  const f = fixture();
-  f.control("ticket-router", { out: `${drawn}\n` });
+  const f = fixture({ baselineCell: "task-high" });
   f.ledgerRow(12, "impl-12=released · tier=smol-high");
   const r = pullThrough(f);
   assert.equal(r.status, 0, r.stdout + r.err);
   assert.equal(dispatchName(r), "impl-12-b");
-  assert.deepEqual(f.ledgerRows().filter((x) => x.startsWith("#12 ")), ["#12 impl-12=released · impl-12-b · tier=task-high"]);
-  assert.deepEqual(f.ledgerRouted(), [`impl-12-b ${drawn}`]);
+  assert.deepEqual(f.ledgerRows().filter((x) => x.startsWith("#12 ")), ["#12 impl-12=released · impl-12-b · cell=task-high"]);
+  assert.deepEqual(f.ledgerRouted(), []);
   assert.deepEqual(f.calls("claim-ticket")[0].args, ["12", "impl-12", "implementer", "--apply"]);
   assert.equal(renderArg(f, "--member"), "impl-12-b");
   assert.equal(dispatchSpec(r).agent, "fleet-implementer-task-high");
@@ -2016,7 +1856,6 @@ test("with every retry letter through -z used the Pull leaves, naming that none 
   assert.equal(r.status, 1, r.stdout + r.err);
   assert.match(r.stdout, /^LEFT #12: no retry letter is left: impl-12 was already used this session \(impl-12=released\)/m);
   assert.equal(f.calls("claim-ticket").length, 0);
-  assert.equal(f.calls("ticket-router").length, 0);
   assert.deepEqual(f.ledgerRows(), rows, "the ledger is untouched");
   assert.equal(f.state().status, "left");
 });
@@ -2034,7 +1873,6 @@ test("a render that dispatch-prompt refuses exits 2, names it, leaves the claim 
   f.control("dispatch-prompt", {});
   assert.equal(f.next("--head", "12").status, 0);
   assert.equal(f.calls("claim-ticket").length, 1, "the claim was made once");
-  assert.equal(f.calls("ticket-router").length, 1, "and the route was read once");
 });
 
 test("a dispatch the ledger refuses (no rendered brief) exits 2 and is not printed as DISPATCH", () => {
@@ -2077,8 +1915,6 @@ test("pull.json records every command, question and answer with a time, in the o
     ["ledger", "ledger.mjs", 0],
     ["claim", "claim-ticket.sh", 0],
     ["ledger", "ledger.mjs", 0],
-    ["route", "ticket-router.mjs", 0],
-    ["ledger", "ledger.mjs", 0],
     ["row", "ledger.mjs", 0],
     ["render", "dispatch-prompt.mjs", 0],
     ["dispatch", "ledger.mjs", 0],
@@ -2089,7 +1925,7 @@ test("pull.json records every command, question and answer with a time, in the o
   assert.equal(st.commands[2].stdout, '{"verdict":"live"}');
   assert.deepEqual(st.commands[4].cmd, ["git", "worktree", "list", "--porcelain", "-z"]);
   assert.deepEqual(st.commands[5].cmd, ["git", "for-each-ref", "--format=%(refname:short)%09%(upstream:track)", "refs/heads"]);
-  assert.deepEqual(st.commands[11].cmd, ["ledger.mjs", "row", "12", "impl-12", "--routing", ROUTE_OK]);
+  assert.deepEqual(st.commands[9].cmd, ["ledger.mjs", "row", "12", "impl-12"]);
   for (const c of st.commands) assert.match(c.at, NOW);
   assert.deepEqual(st.questions.map((q) => q.qid), ["staleness", "staleness", "decided", "collision"], "Q1 asked once by `next` and once more after the probe");
   assert.deepEqual(st.answers.map((a) => [a.qid, a.token, a.text, a.path ?? null, a.applied]), [
@@ -2142,32 +1978,53 @@ test("a process gone between answers resumes at the pending question with every 
 test("a process killed in the middle of a step resumes at that step, with the claim made once", async () => {
   const f = fixture();
   toCollision(f);
-  f.control("ticket-router", { out: ROUTE_OK, sleep: 20_000 });
-  const killed = await f.killOnceCalled(["answer", "12", "collision", "clear"], "ticket-router");
+  f.control("dispatch-prompt", { sleep: 20_000 });
+  const killed = await f.killOnceCalled(["answer", "12", "collision", "clear"], "dispatch-prompt");
   assert.equal(killed.signal, "SIGKILL");
   const st = f.state();
-  assert.equal(st.stage, "route", "the claim is on disk, the route is not");
+  assert.equal(st.stage, "render", "the claim and the row are on disk, the render is not");
   assert.equal(st.commands.some((c) => c.step === "claim"), true);
-  f.control("ticket-router", { out: ROUTE_OK });
+  f.control("dispatch-prompt", {});
   const r = f.next("--head", "12");
   assert.equal(r.status, 0, r.stdout + r.err);
   assert.equal(f.calls("claim-ticket").length, 1);
   assert.equal(f.calls("inflight").length, 1);
 });
 
-test("a Pull resumed at the row step after its ledger write landed rewrites the row and leaves its one Routing", () => {
+test("a Pull resumed at the row step after its ledger write landed rewrites the row and files no Routing", () => {
   const f = fixture();
   toCollision(f);
   // Stop the Pull just past the row step, then set its record back to `row`:
-  // the ledger holds the row and its Routing, pull.json never recorded the step done.
+  // the ledger holds the row, pull.json never recorded the step done.
   f.control("dispatch-prompt", { exit: 2, err: "dispatch-prompt: stopped for the test" });
   assert.equal(f.answer(12, "collision", "clear").status, 2);
   writeFileSync(f.statePath(), JSON.stringify({ ...f.state(), stage: "row" }));
   f.control("dispatch-prompt", {});
   const r = f.next("--head", "12");
   assert.equal(r.status, 0, r.stdout + r.err);
-  assert.deepEqual(f.ledgerRouted(), [`impl-12 ${ROUTE_OK}`], "still exactly one ## Routed entry");
+  assert.deepEqual(f.ledgerRows().filter((x) => x.startsWith("#12 ")), ["#12 impl-12"]);
+  assert.deepEqual(f.ledgerRouted(), []);
   assert.equal(f.state().commands.filter((c) => c.step === "row").length, 2, "the row step ran again");
+});
+
+test("a pull.json a router-era script left at the route step, or at the row step holding its route record, goes on and dispatches the receipt's Baseline Cell", () => {
+  const record = { line: "POLICY=slow-high CELL=smol-high DRAW=1/3 BY=burn-in STRATUM=light REASON=ok", cell: "smol-high", draw: "1/3", reason: "ok", implRow: 1, chainHead: false };
+  for (const stage of ["route", "row"]) {
+    const f = fixture({ baselineCell: "task-high" });
+    toCollision(f);
+    // Stop the Pull just past the row step, then put its record back as the earlier script would have left it.
+    f.control("dispatch-prompt", { exit: 2, err: "dispatch-prompt: stopped for the test" });
+    assert.equal(f.answer(12, "collision", "clear").status, 2);
+    rmSync(join(f.fleet, "ledger.md"));
+    writeFileSync(f.statePath(), JSON.stringify({ ...f.state(), stage, route: record }));
+    f.control("dispatch-prompt", {});
+    const r = f.next("--head", "12");
+    assert.equal(r.status, 0, `${stage}: ${r.stdout}${r.err}`);
+    assert.equal(dispatchSpec(r).agent, "fleet-implementer-task-high", `${stage}: the record's Cell is not read`);
+    assert.deepEqual(f.ledgerRows(), ["#12 impl-12 · cell=task-high"], stage);
+    assert.deepEqual(f.ledgerRouted(), [], stage);
+    assert.equal(f.calls("claim-ticket").length, 1, `${stage}: the claim is not made twice`);
+  }
 });
 
 test("answers that do not fit the pull are usage: exit 3, nothing recorded", () => {
@@ -2309,19 +2166,10 @@ test("an ambient GH_REPO does not reach the steps the Pull runs as scripts eithe
   assert.equal(step(f, "answer", "12", "decided", "decided").status, 10);
   const end = step(f, "answer", "12", "collision", "clear");
   assert.equal(end.status, 0, end.stdout + end.err);
-  for (const name of ["inflight", "claim-ticket", "ticket-router", "dispatch-prompt"]) {
+  for (const name of ["inflight", "claim-ticket", "dispatch-prompt"]) {
     assert.equal(f.calls(name).length > 0, true, `${name} ran`);
     for (const c of f.calls(name)) assert.equal(c.GH_REPO, "", `${name} was given an ambient GH_REPO`);
   }
-
-  const g = fixture();
-  g.control("ticket-router", { exit: 2 });
-  step(g, "next", "--head", "12");
-  step(g, "answer", "12", "staleness", "done");
-  step(g, "answer", "12", "decided", "decided");
-  assert.equal(step(g, "answer", "12", "collision", "clear").status, 2);
-  assert.equal(g.calls("release-ticket").length, 1);
-  assert.equal(g.calls("release-ticket")[0].GH_REPO, "", "release-ticket.sh was given an ambient GH_REPO");
 });
 
 test("a `gh pr list` that came back at its cap is exit 2, and the Pull stays at the collision stage", () => {
@@ -2387,7 +2235,7 @@ test("SKILL.md Phase 1 names `pull.mjs next` as the Pull's entry, and its step p
   assert.ok(flat.includes("A Pull's entry is `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run pull.mjs next --head <N>`"), "Phase 1 names pull.mjs next as the entry");
   assert.ok(flat.includes("`pull.mjs answer <N> <qid> <token> [--path <p>] [--] [<text>…]`"), "and the answer command");
   const steps = PULL_MD.replace(/\s+/g, " ");
-  for (const step of ["1. **Take the shortlist head**", "2. **In-flight check, again**", "3. **Read the ticket in full, once**", "4. **Collision scan", "5. **Sequence check**", "6. **Claim**", "7. **Route, row, then dispatch**"]) {
+  for (const step of ["1. **Take the shortlist head**", "2. **In-flight check, again**", "3. **Read the ticket in full, once**", "4. **Collision scan", "5. **Sequence check**", "6. **Claim**", "7. **Row, then dispatch**"]) {
     assert.ok(steps.includes(step), `the step paragraph stays: ${step}`);
   }
 });

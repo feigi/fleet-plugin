@@ -14,18 +14,23 @@
 // level suffix of `modelRoles.task` (task-role-baseline.mjs's taskRoleBaseline).
 // Deleting the saved file is the only way back to it once a value is saved.
 //
+// A Baseline Cell the install cannot run is replaced for the run by the nearest level
+// of its role the install runs and has a definition for (defaultCellOf), over what
+// the install runs (readInstall).
+//
 // Zero deps: node builtins and sibling modules only.
 
 import { mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CELL, CELL_DEF } from "./ledger-grammar.mjs";
+import { CELL, CELL_DEF, DEFAULT_BASELINE_CELL } from "./ledger-grammar.mjs";
+import { OMP_READ_TIMEOUT_MS, catalogEntry, implementerCell, readOmpConfigValue, readOmpModelCatalog, resolveRole } from "./tier-roles.mjs";
 
 /** The saved value's file name, in the run's `.fleet/`. */
 export const BASELINE_FILE = "baseline-cell.json";
 
 // The implementer definitions the install ships: the directory the Cells a Baseline Cell may name are read from.
-const SHIPPED_AGENTS = join(dirname(fileURLToPath(import.meta.url)), "..", "agents");
+export const SHIPPED_AGENTS = join(dirname(fileURLToPath(import.meta.url)), "..", "agents");
 
 /**
  * The Cells an implementer definition exists for in `agents`: `{ cells, why }`, `cells` a Set and `why` null, or,
@@ -76,7 +81,7 @@ export function saveBaseline(fleetDir, cell) {
  * install runs. Never refuses and never asks. `arg` is `--baseline-cell`'s value or null; `saved` is
  * readSavedBaseline's answer; `defined` is definedCells's `cells`; `derive()` is task-role-baseline.mjs's taskRoleBaseline answer, called only
  * when neither the argument nor the saved value is a valid Cell; `substitute(cell)` is the Cell the install runs in its
- * place (ticket-router.mjs's defaultCellOf over the install read), `cell` itself where it runs it.
+ * place (defaultCellOf over the install read), `cell` itself where it runs it.
  *
  * A valid argument is the configured Cell and is to be saved (`save`); an invalid one is a notice, is not saved, and
  * the run goes on to the saved value, else the Cell the `task` role derives; an invalid saved value is a notice and
@@ -118,4 +123,79 @@ export function resolveBaselineCell({ arg, saved, defined, derive, substitute })
     source = `the substitute for ${configured}, from ${source}`;
   }
   return { cell, source, save, notices };
+}
+
+// ── what the install runs ────────────────────────────────────────────────────
+
+/** The roles a Cell names, cheapest first. */
+export const ROLES_BY_PRICE = Object.freeze(["smol", "task", "slow"]);
+// The levels a Cell can name, by effort, lowest first: the order a role's ladder is read in.
+const LEVELS = Object.freeze(CELL.source.match(/\)-\(([^)]*)\)/)[1].split("|"));
+/** A level's place in effort order, lowest first; -1 for a string that is no level. */
+export const rank = (level) => LEVELS.indexOf(level);
+
+/**
+ * What this install can run: `ladders`, per role, the levels its `modelRoles` target runs at in omp's model catalog,
+ * by effort, lowest first ([] for a role that resolves to no model or to one the catalog does not list); `models`,
+ * per role, the model it resolves to (null for a role that resolves to none); `defined`, the Cells an implementer
+ * definition exists for. `definitions` is the agents directory's file names. A Cell whose level its role's ladder
+ * lacks is unrunnable here (isRunnable): omp would lower the level silently.
+ */
+export function installOf({ modelRoles, catalog, definitions }) {
+  const models = Object.fromEntries(ROLES_BY_PRICE.map((role) => [role, resolveRole(role, modelRoles)]));
+  const ladders = Object.fromEntries(ROLES_BY_PRICE.map((role) => {
+    const thinking = models[role] === null ? null : catalogEntry(models[role], catalog)?.thinking;
+    return [role, Array.isArray(thinking) ? LEVELS.filter((l) => thinking.includes(l)) : []];
+  }));
+  return { ladders, models, defined: new Set(definitions.map(implementerCell).filter((c) => c !== null)) };
+}
+
+/**
+ * Whether `install` (installOf's, or null where it was not read) runs `cell`: its level is on its role's ladder. An
+ * install that was not read holds nothing unrunnable, so every Cell is runnable there. Throws on a string that is no
+ * Cell, which no install can answer for.
+ */
+export function isRunnable(install, cell) {
+  const parsed = CELL.exec(cell);
+  if (parsed === null) throw new TypeError(`isRunnable: ${JSON.stringify(cell)} is not a Cell`);
+  return install === null || install.ladders[parsed[1]].includes(parsed[2]);
+}
+
+/**
+ * The Cell a Pull runs for `baseline`, the run's Baseline Cell: `baseline` itself while `install` (installOf's, or
+ * null) runs it, else the nearest level of its role that the install runs and has an implementer definition for —
+ * downward first, the direction omp lowers to, then upward. `baseline` again when its role has no such level.
+ */
+export function defaultCellOf(install, baseline = DEFAULT_BASELINE_CELL) {
+  if (isRunnable(install, baseline)) return baseline;
+  const [, role, level] = CELL.exec(baseline);
+  const usable = install.ladders[role].filter((l) => install.defined.has(`${role}-${l}`));
+  const at = usable.findLast((l) => rank(l) < rank(level)) ?? usable.find((l) => rank(l) > rank(level));
+  return at === undefined ? baseline : `${role}-${at}`;
+}
+
+/**
+ * What the install runs, off `modelRoles` (`omp config get modelRoles --json`, or the JSON file `modelRoles` names),
+ * omp's model catalog (`omp models --json`, or the JSON file `catalog` names) and the implementer definitions in the
+ * `agents` directory: `{ install, why: null }` with installOf's answer, or `{ install: null, why }` where a read fails
+ * or does not answer in OMP_READ_TIMEOUT_MS, `modelRoles` is no record or the catalog has no `models` list. Never
+ * throws.
+ */
+export function readInstall({ modelRoles: modelRolesPath = null, catalog: catalogPath = null, agents = SHIPPED_AGENTS } = {}) {
+  const kind = (v) => (v === undefined ? "absent" : v === null ? "null" : Array.isArray(v) ? "an array" : `a ${typeof v}`);
+  try {
+    const modelRoles = modelRolesPath === null
+      ? readOmpConfigValue("modelRoles", { timeout: OMP_READ_TIMEOUT_MS })
+      : JSON.parse(readFileSync(modelRolesPath, "utf8"));
+    const catalog = catalogPath === null
+      ? readOmpModelCatalog({ timeout: OMP_READ_TIMEOUT_MS })
+      : JSON.parse(readFileSync(catalogPath, "utf8"));
+    if (typeof modelRoles !== "object" || modelRoles === null || Array.isArray(modelRoles)) {
+      throw new Error(`modelRoles is ${kind(modelRoles)}, not a record of role to model`);
+    }
+    if (!Array.isArray(catalog?.models)) throw new Error(`omp's model catalog has no models list (models: ${kind(catalog?.models)})`);
+    return { install: installOf({ modelRoles, catalog, definitions: readdirSync(agents) }), why: null };
+  } catch (e) {
+    return { install: null, why: e.message };
+  }
 }

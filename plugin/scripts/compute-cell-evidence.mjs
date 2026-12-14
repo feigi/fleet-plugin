@@ -37,7 +37,8 @@
 import { isDeepStrictEqual } from "node:util";
 import { CELL, DEFAULT_BASELINE_CELL, startingSetOf } from "./ledger-grammar.mjs";
 import { costGuardFault } from "./fleet-tick.mjs";
-import { MIN_N, burnInCount, defaultCellOf, fitBaselineOf, installOf, parseGuard, readGuard, rowDispatch, startingCellsOf, unrunnableCells } from "./ticket-router.mjs";
+import { defaultCellOf, installOf } from "./baseline-cell.mjs";
+import { MIN_N, burnInCount, fitBaselineOf, parseGuard, readGuard, rowDispatch, startingCellsOf, unrunnableCells } from "./ticket-router.mjs";
 import { implementerCell, modelsEqual, parseModelRoute, resolveRole } from "./tier-roles.mjs";
 import { tripWords, trips } from "./trip-reasons.mjs";
 

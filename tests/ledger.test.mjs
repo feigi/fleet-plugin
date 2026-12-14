@@ -3720,7 +3720,7 @@ function tokenFixture(t, initial = [], { dispatch = false, dispatched = [] } = {
     assert.equal(readFileSync(file, "utf8"), before, `${args.join(" ")}: a refusal must leave the ledger byte-identical`);
   };
   const rows = () => JSON.parse(call("read").stdout).rows;
-  return { run, refused, rows, bytes: () => readFileSync(file, "utf8") };
+  return { run, refused, rows, file, bytes: () => readFileSync(file, "utf8") };
 }
 
 const SETTLED_ROW = "#5 impl-5=PR#9 → PR#9 · ports=16324 · ci=1:1:success";
@@ -3962,69 +3962,40 @@ test("a new row at the Pull's row step and a re-Pull over a settled implementer 
   assert.deepEqual(rows(), ["#3551 impl-3551=bailed · impl-3551-b · tier=slow-high", "#3550 impl-3550 · tier=smol-high · route=explore", "#3552 tier=task-high"]);
 });
 
-// The Pull's row step writes the row and its Routing in one `row --routing`
-// call: the line is filed verbatim in `## Routed` after the Pull's first
-// implementer's name, once, and never on the row.
+// A ledger an earlier version wrote holds Routings in `## Routed`, each after its implementer's name. They are read and
+// kept, and no write files one: `row` takes no `--routing`.
 const ROUTING = "POLICY=slow-high CELL=smol-high DRAW=2/3 BY=burn-in STRATUM=brief_chars>4047 BRIEF=9658 CRITERIA=8 SIZED=- OBJECTIVE=cost TRIPPED=- REASON=ok";
-// A Routing filed before the router table was a tree names its group by one of three words, and files as it did.
-const UNDRAWN = "POLICY=task-high CELL=task-high DRAW=- BY=- STRATUM=heavy BRIEF=4000 CRITERIA=2 SIZED=- OBJECTIVE=cost TRIPPED=smol-high REASON=table-cell-tripped";
 const routedOf = (bytes) => /\n## Routed\n\n((?:- .*\n)*)/.exec(bytes)?.[1].trimEnd().split("\n") ?? [];
 
-test("row --routing writes the row and its ## Routed entry in one write, and every later write keeps the entry", (t) => {
-  const { run, rows, bytes } = tokenFixture(t, ["#12 impl-12 · route=guard-missing"], { dispatched: ["impl-12"] });
-  const r = run("row", "3747", "impl-3747 · tier=smol-high", "--routing", ROUTING);
-  assert.deepEqual(r.payload, { ticket: "#3747", line: "#3747 impl-3747 · tier=smol-high", created: true, routed: `impl-3747 ${ROUTING}` });
-  assert.match(r.stderr, /routed impl-3747 POLICY=slow-high/);
-  assert.deepEqual(rows(), ["#12 impl-12 · route=guard-missing", "#3747 impl-3747 · tier=smol-high"], "an old row's route= still loads, and the new row carries none");
-  assert.deepEqual(routedOf(bytes()), [`- impl-3747 ${ROUTING}`]);
-  // The flag may stand anywhere after the ticket, and the entry is the line verbatim.
-  run("row", "3748", "--routing", UNDRAWN, "impl-3748 · cell=task-high");
+test("a ledger holding a ## Routed entry is read, and every later write keeps the entry", (t) => {
+  const { run, rows, bytes, file } = tokenFixture(t, ["#3747 impl-3747 · tier=smol-high"], { dispatched: ["impl-3747"] });
+  writeFileSync(file, bytes().replace("\n## Filed\n", `\n## Routed\n\n- impl-3747 ${ROUTING}\n\n## Filed\n`));
+  assert.deepEqual(JSON.parse(run("read").stdout).routed, [`impl-3747 ${ROUTING}`]);
+  const r = run("row", "3748", "impl-3748 · cell=task-high");
+  assert.deepEqual(r.payload, { ticket: "#3748", line: "#3748 impl-3748 · cell=task-high", created: true });
+  run("row", "3747", "impl-3747 · tier=smol-high · ports=163747");
   run("token", "3747", "class=routine");
   run("filed", "3800", "a filed subject");
-  run("row", "3748", "impl-3748 · cell=task-high · ports=163748");
-  assert.deepEqual(routedOf(bytes()), [`- impl-3747 ${ROUTING}`, `- impl-3748 ${UNDRAWN}`], "a write without --routing keeps every entry");
-  assert.deepEqual(JSON.parse(run("read").stdout).routed, [`impl-3747 ${ROUTING}`, `impl-3748 ${UNDRAWN}`]);
+  assert.deepEqual(routedOf(bytes()), [`- impl-3747 ${ROUTING}`]);
+  assert.equal(rows().length, 2);
   // A ledger with no Routing is written with no `## Routed` header at all.
   const bare = tokenFixture(t, ["#12 impl-12"]);
   bare.run("row", "13", "impl-13");
   assert.doesNotMatch(bare.bytes(), /## Routed/);
 });
 
-test("row --routing refuses a line that is not a Routing, a different second Routing for one member, and a row naming no single live implementer", (t) => {
-  const { run, refused, bytes } = tokenFixture(t, ["#3747 impl-3747 · tier=smol-high"], { dispatched: ["impl-3747"] });
-  for (const bad of [
-    "POLICY=slow-high CELL=smol-high DRAW=2/3 STRATUM=heavy OBJECTIVE=cost REASON=ok",
-    ROUTING.replace("REASON=ok", "REASON=explore"),
-    ROUTING.replace("BY=burn-in", "BY=-"),
-    `${ROUTING} extra`,
-    // A STRATUM that is no rule path and none of the words filed before the tree: a bare word, empty, or with whitespace in it.
-    ROUTING.replace("STRATUM=brief_chars>4047", "STRATUM=medium"),
-    ROUTING.replace("STRATUM=brief_chars>4047", "STRATUM="),
-    ROUTING.replace("STRATUM=brief_chars>4047", "STRATUM=brief_chars> 4047"),
-    ROUTING.replace("STRATUM=brief_chars>4047", "STRATUM=brief_chars>4047&"),
+test("row refuses --routing wherever it stands, and writes neither the row nor an entry", (t) => {
+  const { refused, bytes } = tokenFixture(t, ["#3747 impl-3747 · tier=smol-high"], { dispatched: ["impl-3747"] });
+  const before = bytes();
+  for (const args of [
+    ["row", "3748", "impl-3748", "--routing", ROUTING],
+    ["row", "3748", "--routing", ROUTING, "impl-3748"],
+    ["row", "3748", "impl-3748", `--routing=${ROUTING}`],
+    ["row", "3748", "impl-3748", "--routing"],
   ]) {
-    refused(["row", "3747", "impl-3747 · tier=smol-high", "--routing", bad], /is not a Routing line/);
+    refused(args, /row no longer takes --routing/);
   }
-  refused(["row", "3747", "impl-3747 · tier=smol-high", "--routing"], /--routing needs the line/);
-  refused(["row", "3747", "impl-3747 · tier=smol-high", `--routing=${ROUTING}`], /--routing needs a space-separated value/);
-  refused(["row", "3747", "excluded · behind-pr:#9 · tier=smol-high", "--routing", ROUTING], /exactly one live impl- member — it names none/);
-  refused(["row", "3747", "impl-3747=bailed · tier=smol-high", "--routing", ROUTING], /it names none/);
-  refused(["row", "3747", "impl-3747 · impl-3747-b · tier=smol-high", "--routing", ROUTING], /it names impl-3747, impl-3747-b/);
-  // A row refused for its own reasons files no Routing either: one write or none.
-  refused(["row", "3747", "impl-3747=done · tier=smol-high", "--routing", ROUTING], /malformed member token/);
-  run("row", "3747", "impl-3747 · tier=smol-high", "--routing", ROUTING);
-  const once = bytes();
-  refused(["row", "3747", "impl-3747 · tier=smol-high", "--routing", UNDRAWN], /impl-3747 already has its Routing in ## Routed .* written once/);
-  assert.equal(bytes(), once);
-  // The same Routing again is the row step re-run after its write landed: the
-  // entry is left as it was and the row is still rewritten.
-  const again = run("row", "3747", "impl-3747 · tier=smol-high · ports=163747", "--routing", ROUTING);
-  assert.deepEqual(again.payload, { ticket: "#3747", line: "#3747 impl-3747 · tier=smol-high · ports=163747", created: false, routed: `impl-3747 ${ROUTING}` });
-  assert.match(again.stderr, /routed impl-3747 POLICY=slow-high .* \(already filed; left as it was\)/);
-  assert.deepEqual(routedOf(bytes()), [`- impl-3747 ${ROUTING}`]);
-  // Another attempt on the ticket is another member, with an entry of its own.
-  run("row", "3747", "impl-3747-b · tier=smol-high", "--routing", ROUTING);
-  assert.deepEqual(routedOf(bytes()), [`- impl-3747 ${ROUTING}`, `- impl-3747-b ${ROUTING}`]);
+  assert.equal(bytes(), before);
 });
 
 // `dispatch` refuses these rows and sends the caller to `row` to fix them; a

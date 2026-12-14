@@ -9,10 +9,9 @@
 // while the row's implementer has not settled. `filed` and `ruled` are
 // append-only, because their whole purpose is to outlive the reasoning that
 // produced them; `filed` appends at most one row per issue. `## Routed` is
-// append-only too: `row --routing <line>` files a Pull's Routing under its
-// first implementer in the same write as the row, at most once per member,
-// and a rotate carries an entry exactly when it carries a row naming that
-// member.
+// read-only: a ledger an earlier version wrote holds its entries, and a rotate
+// carries an entry exactly when it carries a row naming its member; nothing
+// writes one now.
 //
 // `dispatch`, `settle`, `review` and `drain` exist so a reader can derive
 // every liveness count from this file alone, rather than from row text a
@@ -74,7 +73,7 @@ import { spawnSync, execFileSync } from "node:child_process";
 import { makeDie, isFlagLike, hasEqualsForm, isDigits, writeAll } from "./arg.mjs";
 import { fleetFile, FleetDirUnresolvable } from "./fleet-dir.mjs";
 import { readReceipt } from "./phase0-receipt.mjs";
-import { parseMember, parseToken, memberTokens, nextMergeBot, sessionMemberNames, priorUse, replacementName, liveOnLedger, settledOnLedger, retiredOnLedger, retiredName, readRetired, agentDefinition, expectedDefinition, CELL, BARE_ROW_CELL, tierValues, cellValues, decidingCell, rowPr, rowNums, rowWriteRefusal, isReviewToken, addedReviewToken, isDispositionsWord, gateVerdictWriter, gateVerdictRefusal, settledMemberRefusal, newSplitRow, splitRowClause, added, premisesOf, MEMBER_FAMILIES, HALT_CAUSES, ROWS, DISPATCHED, ROUTED, FILED, RULED, DRAIN, RETIRED, RECEIPT, archiveStamp, receiptArchiveName, CLOSEOUT_RECEIPT, closeoutArchiveName, BRIEFS, briefsArchiveName, memberRole, parseDispatchedEntry, dispatchedEntry, parseRouting, parseRoutedEntry, routedEntry, headerRe, escapeText, ledgerSection, nextReviewerName, isOmpSessionDirName } from "./ledger-grammar.mjs";
+import { parseMember, parseToken, memberTokens, nextMergeBot, sessionMemberNames, priorUse, replacementName, liveOnLedger, settledOnLedger, retiredOnLedger, retiredName, readRetired, agentDefinition, expectedDefinition, CELL, BARE_ROW_CELL, tierValues, cellValues, decidingCell, rowPr, rowNums, rowWriteRefusal, isReviewToken, addedReviewToken, isDispositionsWord, gateVerdictWriter, gateVerdictRefusal, settledMemberRefusal, newSplitRow, splitRowClause, added, premisesOf, MEMBER_FAMILIES, HALT_CAUSES, ROWS, DISPATCHED, ROUTED, FILED, RULED, DRAIN, RETIRED, RECEIPT, archiveStamp, receiptArchiveName, CLOSEOUT_RECEIPT, closeoutArchiveName, BRIEFS, briefsArchiveName, memberRole, parseDispatchedEntry, dispatchedEntry, parseRoutedEntry, headerRe, escapeText, ledgerSection, nextReviewerName, isOmpSessionDirName } from "./ledger-grammar.mjs";
 import { deriveRun, foldLedger, liveFixers, LedgerError, labelOffMember, CONFLICT_HOLD, PARKED } from "./fleet-tick.mjs";
 import { stateFileIn, readState, writeState, assessBeat, stallsAt } from "./fleet-state.mjs";
 import { processSource, ancestry, controllerOf, judgeController, ProcUnreadable } from "./proc.mjs";
@@ -558,9 +557,8 @@ function dispatchedOf(entries) {
 // that is draining. `## Retired` likewise: only an `ancestor` rotate writes
 // it (runRotate()), as the bare names of the members this omp session has
 // already run and the new ledger does not carry, so a ledger without it is
-// a session's first run. `## Routed` likewise, once a Pull's row step has
-// recorded a Routing (`row --routing`), so a ledger holding none is written
-// exactly as before that section existed.
+// a session's first run. `## Routed` likewise, so a ledger holding none is
+// written exactly as before that section existed.
 function save(d) {
   const list = (entries) => entries.map((r) => `- ${escapeText(r)}`).join("\n");
   const out =
@@ -758,15 +756,10 @@ let data = cmd === "rotate" ? null : load();
 if (cmd === "read") {
   console.log(JSON.stringify(data));
 } else if (cmd === "row") {
-  // `--routing <line>` records the Pull's Routing in `## Routed` in this same
-  // write, so the row and the Routing the router printed for it land together
-  // or not at all.
-  if (hasEqualsForm("routing", rest)) die("--routing needs a space-separated value, not --routing=");
-  const routingIdx = rest.indexOf("--routing");
-  const routing = routingIdx === -1 ? null : rest[routingIdx + 1];
-  if (routingIdx !== -1 && isFlagLike(routing)) die("--routing needs the line `ticket-router.mjs route` printed");
-  const [ticket, ...textParts] = routingIdx === -1 ? rest : rest.toSpliced(routingIdx, 2);
-  if (!ticket || textParts.length === 0) die("usage: ledger.mjs row <ticket> <text> [--routing <line>]");
+  // `--routing` is retired: it would otherwise be written into the row as text.
+  if (rest.some((w) => w === "--routing" || w.startsWith("--routing="))) die("row no longer takes --routing: a Pull writes no Routing");
+  const [ticket, ...textParts] = rest;
+  if (!ticket || textParts.length === 0) die("usage: ledger.mjs row <ticket> <text>");
   // A stray flag here becomes the row KEY, which is what the rewrite-in-place
   // lookup below matches on — so the real ticket's next `row` call finds no
   // match and appends a second row instead of rewriting the first.
@@ -835,30 +828,6 @@ if (cmd === "read") {
   // re-judged. Local only.
   const refusal = rowWriteRefusal(data.rows, after, oldRow, line);
   if (refusal !== null) die(`row ${key}: ${refusal}`);
-  // The Routing is filed under the Pull's first implementer, the one live
-  // `impl-` member the row names, and written once: a second, different entry
-  // for that member would give the cockpit two answers to why the Pull ran on
-  // its Cell. The same entry again is the row step re-run after its write
-  // landed — a `pull.mjs` stopped before it recorded the step done — so it is
-  // left as it was and the row is still rewritten.
-  let routed = null;
-  let routedAlready = false;
-  if (routing !== null) {
-    if (parseRouting(routing) === null) die(`row ${key}: --routing '${routing}' is not a Routing line — the one \`ticket-router.mjs route\` prints`);
-    const impls = memberTokens(line).filter((t) => t.family === "impl" && t.outcome === null);
-    if (impls.length !== 1) {
-      die(`row ${key}: --routing is filed under the Pull's implementer, so the row must name exactly one live impl- member — it names ${impls.length === 0 ? "none" : impls.map((t) => t.name).join(", ")}`);
-    }
-    routed = routedEntry(impls[0].name, routing);
-    const prior = data.routed.find((e) => e.split(" ")[0] === impls[0].name);
-    if (prior === undefined) {
-      data.routed = [...data.routed, routed];
-    } else if (prior === routed) {
-      routedAlready = true;
-    } else {
-      die(`row ${key}: ${impls[0].name} already has its Routing in ${ROUTED} ('${prior}') — a Pull's Routing is written once`);
-    }
-  }
   data.rows = after;
   // Logged only after save() returns — a failed write must not claim a row
   // was recorded when it never made it to disk.
@@ -872,8 +841,7 @@ if (cmd === "read") {
     const dropped = droppedTokens(oldRow, line);
     console.error(`    rewrote row ${key}${dropped.length === 0 ? "" : `; dropped: ${dropped.join(" ")}`}`);
   }
-  if (routed !== null) console.error(`    routed ${routed}${routedAlready ? " (already filed; left as it was)" : ""}`);
-  console.log(JSON.stringify({ ticket: key, line, created, ...(routed === null ? {} : { routed }) }));
+  console.log(JSON.stringify({ ticket: key, line, created }));
 } else if (cmd === "filed") {
   const [issue, ...subjectParts] = rest;
   if (!issue || subjectParts.length === 0) die("usage: ledger.mjs filed <issue> <subject>");

@@ -47,7 +47,7 @@ Amended by #4576 (ruled 2026-12-13 by the maintainer, from a grilling session): 
 speed Objective retires; one row set, judged on Spend per merged PR. The guard's
 `minutes` reason and the per-Objective exclusion retire with it, and a tripped Cell
 is excluded. This retires #3680's run Objective and #4463's `minutes` reason and
-per-Objective exclusion.
+per-Objective exclusion. Amended by #4577: the Router retires; the implementer Cell is the Baseline Cell.
 
 ## Context
 

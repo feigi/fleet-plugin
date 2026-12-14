@@ -76,15 +76,21 @@ const ALREADY_IN_REFERENCES = new Set([
 const CORRECTED_SINCE = [
   // The Routing line no longer names an objective.
   [" SIZED=… OBJECTIVE=… TRIPPED=…", " SIZED=… TRIPPED=…"],
+  // No router reads the Pull's one read of the ticket.
+  ["; step 7's router reads the same file.", "."],
 ];
+// What the Router's retirement took out of the reference file: the sentences that described the route step, which a
+// Pull no longer has. The fixture is never rewritten, so each is owed here, and no reference file carries it.
+const RETIRED_SINCE = new Set(JSON.parse(readFileSync(join(import.meta.dirname, "fixtures", "run-team-moved-text", "router-retired-dispositions.json"), "utf8")).removedFromPullReference);
 const asReferencesSayIt = (sentence) => CORRECTED_SINCE.reduce((s, [was, now]) => s.replaceAll(was, now), sentence);
 
 test("every sentence removed from phases 1 and 2 is found across references/ as often as the removed text said it", () => {
   const sentences = removedSentences();
   assert.ok(sentences.length > 100, `the fixture read as ${sentences.length} sentences — the fixture or the splitter is broken`);
   assert.ok(CORRECTED_SINCE.every(([was]) => sentences.some((s) => s.includes(was))), "a correction owed here names text the fixture no longer holds");
+  assert.ok([...RETIRED_SINCE].every((r) => sentences.includes(r)), "a retired sentence the fixture no longer says");
   const owed = new Map();
-  for (const s of sentences.map(asReferencesSayIt)) owed.set(s, (owed.get(s) ?? 0) + 1);
+  for (const s of sentences.filter((x) => !RETIRED_SINCE.has(x)).map(asReferencesSayIt)) owed.set(s, (owed.get(s) ?? 0) + 1);
   for (const s of ALREADY_IN_REFERENCES) {
     assert.ok(owed.has(s), `the fixture no longer says: ${s}`);
     owed.set(s, owed.get(s) + 1);

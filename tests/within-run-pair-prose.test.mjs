@@ -153,43 +153,21 @@ test("the exploration section counts the rate off the ledger's impl- rows, and a
   );
 });
 
-// The Pull's own write: the router's line decides the row, and `tier=` is
-// the draw's record — on a row exactly when the router drew. Written for a
-// row the router did not draw for, `ledger.mjs dispatch` would print a cell
-// nothing chose.
-const pullStep7 = () => PULL_MD.between("7. **Route, row, then dispatch**", "**The Pull table**", "run-team references/pull.md Pull step 7").text;
+// The Pull's own write: the run's Baseline Cell decides the row, and `cell=` is on it exactly when that Cell is not
+// the one a bare row runs. No Routing is filed.
+const pullStep7 = () => PULL_MD.between("7. **Row, then dispatch**", "**The Pull table**", "run-team references/pull.md Pull step 7").text;
 
-test("Pull step 7 routes through ticket-router.mjs and writes tier= exactly when it drew", () => {
+test("Pull step 7 writes the receipt's Baseline Cell as cell= unless it is the bare row's Cell, and files no Routing", () => {
   const slice = pullStep7();
-  assert.match(slice, /ticket-router\.mjs\s+route\s+--session\s+<session>\s+--ticket\s+<N>\s+--arm\s+<A\|B>\s+--impl-row\s+<k>/, "step 7 no longer calls the router");
-  assert.match(slice, /--issue\s+<scratch>\/impl-<N>\/issue\.json/, "step 7 no longer hands the router the Pull's own read");
-  assert.match(slice, /`tier=<CELL>`\s+exactly\s+when\s+`DRAW`\s+is\s+not\s+`-`/, "step 7 no longer ties tier= to the draw");
-  assert.match(slice, /Router\s+exit\s+2\s+→\s+no\s+row\s+and\s+no\s+dispatch/, "step 7 dispatches on a router usage error");
-  assert.match(slice, /--impl-row\s+<k>\[\s+--chain-head\]/, "step 7 no longer passes --chain-head for a ticket another sequences after");
-  assert.match(slice, /--guard\s+\.fleet\/cost-guard\.json/, "step 7 no longer hands the router the cost guard");
-  assert.match(slice, /ledger\.mjs\s+row\s+<N>\s+"<member>\[\s+·\s+tier=<CELL>\]"\s+--routing\s+"<that\s+line>"/, "step 7 no longer files the router's line with the row");
+  assert.match(slice, /ledger\.mjs\s+row\s+<N>\s+"<member>\[\s+·\s+cell=<CELL>\]"/, "step 7 no longer writes cell= on the row");
   assert.match(slice, /`<member>`\s+the\s+name\s+the\s+Pull\s+printed/, "step 7 no longer says which name the row carries");
-  assert.match(slice, /in\s+`## Routed`\s+in\s+one\s+write/, "step 7 no longer writes the row and its Routing in one write");
-  assert.match(slice, /a\s+second,\s+different\s+Routing\s+for\s+that\s+name;/, "step 7 no longer refuses a second Routing under the row's member name");
-  assert.doesNotMatch(slice, /route=<REASON>\]/, "step 7 writes the retired route= token on the row again");
-  assert.match(slice, /release\s+the\s+claim\s+\(`release-ticket\.sh`/, "step 7 no longer releases the claim on a router exit 2");
-  // The Pull's one read is what the router reads: a second fetch would be a
-  // second network call per Pull.
+  assert.match(slice, /phase-0\s+receipt\s+records\s+it\s+\(`baselineCell`;/, "step 7 no longer takes the Cell from the receipt");
+  assert.match(slice, /written\s+only\s+when\s+it\s+is\s+not\s+`slow-high`/, "step 7 no longer leaves the bare row's Cell off the row");
+  assert.match(slice, /writes\s+no\s+`## Routed`\s+entry,\s+and\s+`ledger\.mjs\s+row`\s+takes\s+no\s+`--routing`/, "step 7 no longer says the Pull files no Routing");
+  assert.doesNotMatch(slice, /ticket-router|--impl-row|--chain-head|release-ticket/, "step 7 names the retired router step again");
+  // The Pull's one read is the file the brief is judged from.
   const step3 = PULL_MD.between("3. **Read the ticket in full, once**", "Record the ticket's real", "run-team references/pull.md Pull step 3").text;
-  assert.match(step3, /--json\s+title,body,comments,labels,createdAt`\s+written\s+to\s+`<scratch>\/impl-<N>\/issue\.json`/, "step 3 no longer writes the file the router reads");
-});
-
-const routerArgs = () =>
-  PULL_MD.between("**The router's arguments, and nothing past its line.**", "**The Pull table**", "run-team references/pull.md router arguments").text;
-
-test("the router's arguments paragraph pins the roll, the arm parity and the single source of CELL", () => {
-  const slice = routerArgs();
-  assert.match(slice, /row\s+5k\s+and\s+every\s+row\s+after\s+it\s+carry\s+no\s+`tier=`/, "the --impl-row rolling definition is gone");
-  assert.match(slice, /`--chain-head`\s+marks\s+a\s+ticket\s+another\s+open\s+ticket\s+sequences\s+after/, "--chain-head is no longer defined");
-  assert.match(slice, /`A`\s+for\s+an\s+even\s+ticket\s+number\s+and\s+`B`\s+for\s+an\s+odd/, "the --arm parity rule changed");
-  assert.match(slice, /never\s+re-derive\s+`CELL`/, "the router's line is no longer the whole decision");
-  assert.match(slice, /`REASON=guard-missing`/, "the guard-missing route is no longer named");
-  assert.match(slice, /the\s+whole\s+line,\s+`REASON`\s+with\s+it,\s+is\s+the\s+Pull's\s+`## Routed`\s+entry;\s+a\s+row\s+carries\s+no\s+`route=`/, "REASON no longer lands in ## Routed, or a row carries route= again");
+  assert.match(step3, /--json\s+title,body,comments,labels,createdAt`\s+written\s+to\s+`<scratch>\/impl-<N>\/issue\.json`/, "step 3 no longer writes the Pull's one read");
 });
 
 // The difficulty caveat lives in pull.md's rate rationale, past the dispatch
