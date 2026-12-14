@@ -10,7 +10,8 @@
 //
 // A run that has neither a valid argument nor a valid saved value starts from
 // the Cell its operator's omp `task` role carries: `task-<level>`, <level> the
-// level suffix of `modelRoles.task` (task-role-baseline.mjs's taskRoleBaseline).
+// level suffix of `modelRoles.task`, an omp abbreviation of a level (`:med`) counting as the
+// full level it runs at (task-role-baseline.mjs's taskRoleBaseline).
 // Deleting the saved file is the only way back to it once a value is saved.
 //
 // A Baseline Cell the install cannot run is replaced for the run by the nearest level

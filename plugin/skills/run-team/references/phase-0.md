@@ -25,8 +25,9 @@ whatever the value, is read without comment.
 `--baseline-cell <cell>` names the repository's Baseline Cell, the Cell every Pull
 dispatches and the quality floor reads.
 Until a repository names its own it is `task` at the level the operator's omp `task`
-role carries (`task-<level>`, the level suffix of `modelRoles.task`, never the
-`default` role). Phase 0 records the one it works out
+role carries (`task-<level>`, the level suffix of `modelRoles.task`, an omp
+abbreviation of a level such as `:med` counting as the full level it runs at,
+never the `default` role). Phase 0 records the one it works out
 in its receipt as `baselineCell` and prints it with where it came from. A valid
 argument (a Cell with an implementer definition) is saved in
 `.fleet/baseline-cell.json` and binds every later run until a run names another;
