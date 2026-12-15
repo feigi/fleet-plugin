@@ -14,7 +14,7 @@ PRs**, because the two causes live at different levels — the budget is one
 account, the payload is one PR:
 
 ```sh
-budget_out= hidden_out= list_out= cap_out= blind= # seed the latches: set -u reads each below before tick 1 ever assigns one
+budget_out= hidden_out= list_out= cap_out= blind= seen= # seed the latches and the seen-set: set -u reads each below before tick 1 ever assigns one
 pr_cap=200                                   # the open-PR read's --limit; gh stops there with exit 0 and no warning
 while :; do                                   # one tick
   rl=$(gh api rate_limit --jq '.resources.core.remaining' 2>/dev/null || echo ERR)
@@ -94,7 +94,9 @@ while :; do                                   # one tick
               echo "WATCHER RECOVERED: ci-state reading #$pr again — CI polling resumed"
               keep=; for b in $(printf '%s\n' "$blind"); do [ "$b" = "$pr" ] || keep="$keep $b"; done; blind=$keep ;;
             esac
-            : # your normal handling of $st for this PR; a run at a terminal state is the CI wake: fleet-event.mjs ci "$pr"
+            for key in $(printf '%s' "$st" | jq -r '.runs[]? | select(.status == "completed") | "\(.runId):\(.attempt):\(.conclusion)"'); do
+              case " $seen " in *" $key "*) ;; *) seen="$seen $key"; echo "CI TERMINAL #$pr $key" ;; esac
+            done
           done
         fi
       fi
@@ -103,6 +105,8 @@ while :; do                                   # one tick
   sleep 120                                   # the block's only pacing, once per tick
 done
 ```
+
+The line `CI TERMINAL #<pr> <runId>:<attempt>:<conclusion>` is the CI wake: the controller answers it with `fleet-event.mjs ci <pr>`, which the block never runs. `ci-state` prints `{pr, branch, prHead, selector, runs[], behind, verdict, reasons}`, plus `jobs[]`, `missing[]` and `dropped[]` unless `--quiet` or no CI is configured; a rate-limited payload is `{pr, verdict, reasons}` only, which is why the loop reads `.runs[]?`. Each `runs[]` entry is `{workflowFile, event, runId, attempt, runHeadSha, status, conclusion}`, and the payload has no top-level `.status`, `.runId` or `.conclusion`: a watcher that reads those matches nothing and fires no CI edge while its verdict latch still looks healthy (measured 2026-12-11: six CI-terminal edges arrived about five hours late after the extraction path was fixed). Only `status == "completed"` is terminal — a run still going reports `conclusion: ""` and a workflow with no run on the head yields an all-null entry, and neither may fire. `seen` starts empty, so a run already terminal when the watcher arms fires once on tick 1; `fleet-event.mjs` is idempotent, so that replay after a re-arm costs only a wake.
 
 **It has to latch** — one line entering the degraded state, one leaving it,
 never one per tick. **Latch each cause at the level its cause lives
