@@ -1044,7 +1044,10 @@ if (noCi) {
 
 let behind = null;
 try {
-  const cmpJson = tryRun("gh", ["api", "--hostname", host, `repos/${repoView.nameWithOwner}/compare/${base}...${prHead}`]);
+  // `-q` has gh print only the two fields read here, so the child's stdout stays
+  // small whatever the diff size: the full compare reply on a large diff
+  // outgrows execFileSync's 1 MiB default and would read as unknown.
+  const cmpJson = tryRun("gh", ["api", "--hostname", host, `repos/${repoView.nameWithOwner}/compare/${base}...${prHead}`, "-q", "{behind_by, status}"]);
   if (cmpJson !== null) {
     const cmp = JSON.parse(cmpJson);
     // Shaped like every other gh read here, but fail-SOFT: a compare

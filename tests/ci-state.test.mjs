@@ -60,6 +60,8 @@ case "$1 $2" in
     if [ -n "$wf" ] && [ -f "$RUN_LIST_DIR/$wf.json" ]; then cat "$RUN_LIST_DIR/$wf.json"; else [ -f "$RUN_LIST_FILE" ] && cat "$RUN_LIST_FILE" || fail; fi ;;
   "run view") if [ -f "$RUN_VIEW_DIR/$3.json" ]; then cat "$RUN_VIEW_DIR/$3.json"; else [ -f "$RUN_VIEW_FILE" ] && cat "$RUN_VIEW_FILE" || fail; fi ;;
   "repo view") [ -f "$REPO_VIEW_FILE" ] && cat "$REPO_VIEW_FILE" || fail ;;
+  "api --hostname") case "$*" in *" -q "*) f="$COMPARE_Q_FILE" ;; *) f="$COMPARE_FILE" ;; esac
+    [ -f "$f" ] && cat "$f" || fail ;;
   *) fail ;;
 esac
 `;
@@ -138,10 +140,12 @@ const protectionReply = (contexts) =>
 // subcommand fail (exit 1) if reached, so an unexpected call surfaces as a
 // crash rather than silently serving the wrong fixture. `prView` is the
 // pullRequest object inside the first GraphQL reply; null fails that read.
+// compareRaw / compareQRaw: the behind-count compare's full reply, and the reply
+// to the same call with `-q`; null, the default, makes that call fail.
 // `repoView` is gh's own resolution of the cwd's repository, which is where
 // the script takes the host from; `remotes` ({ name: url }) are added to the
 // fixture's git repository, which the script must never read a host from.
-function run(args, { repoFiles = {}, headFiles = null, baseFiles = null, tipFiles = null, baseEntryRaw, baseTip = BASE_OID, baseReadOid = BASE_OID, headOid = PR_HEAD, prErrors = [], rules = [], classic = [], rulesRaw, protectionRaw, cwd = ".", localFiles = {}, pr = "42", prView = PR_VIEW, runList = RUN_LIST, runView = RUN_VIEW, ghFailMsg = "", tolerateUnparsedStdout = false, readOnlyStdout = false, nonBlockingStdout = false, repoView = REPO_VIEW, remotes = {}, spawnEnv = {}, selected = "all", selectorRaw, candidates = null, runLists = null, runViews = null } = {}) {
+function run(args, { repoFiles = {}, headFiles = null, baseFiles = null, tipFiles = null, baseEntryRaw, baseTip = BASE_OID, baseReadOid = BASE_OID, headOid = PR_HEAD, prErrors = [], rules = [], classic = [], rulesRaw, protectionRaw, cwd = ".", localFiles = {}, pr = "42", prView = PR_VIEW, runList = RUN_LIST, runView = RUN_VIEW, ghFailMsg = "", tolerateUnparsedStdout = false, readOnlyStdout = false, nonBlockingStdout = false, repoView = REPO_VIEW, remotes = {}, spawnEnv = {}, selected = "all", selectorRaw, candidates = null, runLists = null, runViews = null, compareRaw = null, compareQRaw = null } = {}) {
   const repoDir = mkdtempSync(join(tmpdir(), "ci-state-repo-"));
   spawnSync("git", ["init", "-q", repoDir], { stdio: "ignore" });
   for (const [name, url] of Object.entries(remotes)) spawnSync("git", ["remote", "add", name, url], { cwd: repoDir, stdio: "ignore" });
@@ -219,6 +223,8 @@ function run(args, { repoFiles = {}, headFiles = null, baseFiles = null, tipFile
     RUN_LIST_DIR: keyedFixtures("run-lists", runLists),
     RUN_VIEW_DIR: keyedFixtures("run-views", runViews),
     REPO_VIEW_FILE: fixtureFile("repo-view.json", repoView),
+    COMPARE_FILE: fixtureFile("compare.json", compareRaw),
+    COMPARE_Q_FILE: fixtureFile("compare-q.json", compareQRaw),
     // Last, so a test can deliberately put back a var spawn()'s gitEnv()
     // scrub removes — that is the whole point of the ambient GIT_DIR test
     // below.
@@ -2204,6 +2210,43 @@ test("a behind-count compare that never answers is unknown at the bound, and the
   assert.equal(r.payload.behind, null);
   assert.match(r.stderr, /gh failed: ETIMEDOUT/);
 });
+
+// The behind-count's `-q` projection keeps the child's stdout small: a full
+// compare reply past execFileSync's 1 MiB default must still read behind_by,
+// and the projection must name the fields the script reads.
+test("a behind-count compare whose full reply outgrows the 1 MiB default still reads behind_by", () => {
+  const r = run([], {
+    repoFiles: GREEN_REPO,
+    compareRaw: JSON.stringify({ commits: [{ message: "x".repeat(1024 * 1024) }], behind_by: 3, status: "behind" }),
+    compareQRaw: JSON.stringify({ behind_by: 3, status: "behind" }),
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.payload.verdict, "green");
+  assert.equal(r.payload.behind, 3);
+  // The fake serves the projected fixture for any `-q`, so what the projection
+  // selects is pinned here: real gh answers only the fields it names.
+  const compare = r.log.split("\n").find((l) => /^api --hostname \S+ repos\/\S+\/compare\//.test(l));
+  const projection = compare?.match(/ -q (\{.*\})$/)?.[1];
+  assert.ok(projection, `the compare read passes no -q projection: ${compare}`);
+  for (const field of ["behind_by", "status"]) assert.match(projection, new RegExp(`\\b${field}\\b`), `the -q projection drops ${field}: ${projection}`);
+});
+
+// A null behind_by is what gh's projection prints for a reply lacking the
+// field. A projection with no behind_by key would read as `undefined`, which
+// JSON.stringify drops from the payload, so the number guard is what turns
+// that case into null.
+for (const [what, projection] of [
+  ["has a null behind_by", { behind_by: null, status: "behind" }],
+  ["has no behind_by key", { status: "behind" }],
+  ["has a behind_by that is not a number", { behind_by: "3", status: "behind" }],
+]) {
+  test(`a behind-count compare whose projection ${what} leaves behind null, and the verdict stands`, () => {
+    const r = run([], { repoFiles: GREEN_REPO, compareQRaw: JSON.stringify(projection) });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.payload.verdict, "green");
+    assert.equal(r.payload.behind, null);
+  });
+}
 
 // What the bound must ACCEPT: a gh that answers slowly, inside it, is read.
 test("a slow gh that answers inside the bound is read as usual", () => {
