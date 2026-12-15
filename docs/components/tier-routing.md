@@ -2,9 +2,9 @@
 
 ## What it is for
 
-Deciding which model tier builds a given ticket, and proving after the
-fact that the harness actually ran it there — the model/effort routing
-layer underneath the [Implementer](implementer.md) role.
+Deciding which model tier builds a ticket, and proving after the fact
+that the harness actually ran it there — the model/effort layer
+underneath the [Implementer](implementer.md) role.
 
 ## How it works
 1. **Declare.** Every fleet agent declares a **Declared tier** in its
@@ -15,24 +15,19 @@ layer underneath the [Implementer](implementer.md) role.
    ([ADR 0011](../adr/0011-omp-tier-routes-through-roles.md)).
 2. **Route.** Each implementer cell `<role>-<level>` is one definition,
    `fleet-implementer-<cell>.agent.md`, declaring `@<role>:<level>`
-   (`CELL` in `ledger-grammar.mjs`). A row with neither `tier=` nor
-   `cell=` runs at the policy cell, `slow-high`. A Pull the router
-   routes without a draw records the cell it printed as `cell=<cell>`
-   (nothing when that is the policy cell) and runs at it; every 5th Pull
-   (counted off `.fleet/ledger.md`'s `impl-` rows) records `tier=<cell>`
-   and runs at that exploration cell — the router's draw over the
-   group's exploration Cells around its `cost` row Cell (its role one
-   level up and one down, the bigger model one level lower, the smaller
-   one level higher) that this install runs and the guard has not
-   tripped — as a running, unconfounded comparison.
+   (`CELL` in `ledger-grammar.mjs`). Every Pull dispatches the run's
+   [Baseline Cell](../../CONTEXT.md), which phase 0 works out once and
+   records in the receipt, and draws nothing. Its row records
+   `cell=<cell>` when that is not `slow-high`; a row with neither
+   `tier=` nor `cell=` runs `slow-high`.
 3. **Check statically.**
    [`tier-roles.mjs`](../../plugin/scripts/tier-roles.mjs) `--check`
    validates that every role a definition uses resolves to a
    `modelRoles.<role>` entry, that each definition's level is one the
    role's target runs at (omp's model catalog) — except an implementer
-   definition, which the router routes around and `--check` reports as a
-   notice unless `slow` runs at no level — with no leftover
-   per-agent override.
+   definition, which phase 0 replaces for the run by the nearest level
+   its role runs and `--check` reports as a notice unless `slow` runs at
+   no level — with no leftover per-agent override.
 4. **Verify at dispatch.**
    [`tier-check.mjs`](../../plugin/scripts/tier-check.mjs) reads back
    what the harness resolved — `session_init.resolvedModel` plus
@@ -65,15 +60,11 @@ layer underneath the [Implementer](implementer.md) role.
   deliberately never one "trust the frontmatter" step, because a
   member dispatched with an explicit `model` override on the call was
   measured to silently *not* get the declared tier back.
-- **The cells and the Router are built; the Admissible row is decided but
-  not yet.** The model-effort-router design
+- **One Cell per run, not a choice per ticket.** Every implementer runs
+  the Baseline Cell. The per-ticket model-effort router
   ([`docs/specs/2026-09-28-model-effort-router-design.md`](../specs/2026-09-28-model-effort-router-design.md),
-  [ADR 0016](../adr/0016-per-ticket-model-effort-routing.md)) is what
-  [`ticket-router.mjs`](../../plugin/scripts/ticket-router.mjs) builds,
-  replacing today's fixed exploration cell.
-  *Amended (#4247): `ticket-router.mjs` builds that design as
-  [`docs/specs/2026-11-01-self-refining-router-design.md`](../specs/2026-11-01-self-refining-router-design.md)
-  amends it: it routes by the repository's own Fit, recomputed at each phase 0
-  whose cost guard duty writes a guard and kept in `.fleet/`, or by the
-  starting table while there is none, and each group of the table's tree
-  explores around its own `cost` row Cell (§ 2.3, § 2.6).*
+  [`docs/specs/2026-11-01-self-refining-router-design.md`](../specs/2026-11-01-self-refining-router-design.md))
+  is retired: no table, fit, cost guard or exploration draw picks a Cell.
+  The cost report (`cost-report.mjs`, shown on the cockpit's Cost tab) is
+  read-only: it shows what each merged PR cost and whether its review
+  passed, by the Cell that first took it, and nothing reads it to route.

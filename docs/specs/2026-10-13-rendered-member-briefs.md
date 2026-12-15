@@ -175,6 +175,7 @@ from a modified template.
   `briefs/implementer.md`.
 - Member tier for `fleet-fix-applier`: ships at `@slow:high`, the tier the
   conflict fix-applier ran at; a cell for it is a router question.
+  *Amended (#4577, implemented by #4645): the Router retires, so no router decides a cell for it.*
 
 ## Open Questions
 

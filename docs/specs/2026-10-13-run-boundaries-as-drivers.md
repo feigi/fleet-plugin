@@ -116,6 +116,7 @@ close-out moved, is not told apart from this run's by the tick until
 `ticket-router.mjs` read from here when their own flag is omitted; `scratch`
 is what `scratch-root.mjs` printed. `ledger.mjs rotate` archives
 `phase0.json` and `closeout.json` beside the ledger under the same timestamp.
+*Amended (#4577, implemented by #4645): `ticket-router.mjs` no longer exists to read it.*
 
 **D3. The tick gates on it.** Before its rows, the tick reads
 `.fleet/phase0.json`. Missing, unreadable, `run` not equal to the current

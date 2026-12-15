@@ -12,6 +12,7 @@ Cells are omp roles paired with a thinking level, never vendor model names,
 in any token, definition, or prose this spec or its tickets write. The
 model behind a role is read from `member-outcomes.tsv`'s `model` column,
 never written into a cell's name.
+*Amended (#4577, implemented by #4645): the Router retires. `ticket-router.mjs`, its table, the Fit, the cost guard and the exploration draw are removed from the plugin, and every Pull dispatches the run's Baseline Cell. The cost report (`cost-report.mjs`) shows, read-only, what each merged PR cost and whether its review passed, by Cell. What follows records the design as it was built.*
 
 ## 1. G1 — Inputs
 
@@ -210,6 +211,8 @@ at the measured ~170 omp implementer rows/month that is ~34 Exploration
 Pulls/month, ~8.5 per non-default cell). Every other Pull dispatches
 `fleet-implementer-<policy_cell>`; `policy_cell` is `slow-high` on every
 Pull until the router (§ 4) exists.
+*Amended (#4575, implemented by #4643): a Pull dispatches the Baseline Cell, `task` at the level the operator's `task` role carries until the repository names its own, not `slow-high`; only a ledger row with neither `tier=` nor `cell=` still reads as `slow-high`.*
+*Amended (#4577, implemented by #4645): there are no Exploration Pulls and no `policy_cell`.*
 
 **Draw.** Let E be `router-table.json.cells` at dispatch time, minus
 `policy_cell`, sorted lexicographically by token; K = |E|. Then:
@@ -507,6 +510,8 @@ into a tracked file.
 1, now that there are no stages
 (`docs/specs/2026-11-01-self-refining-router-design.md` § 2.7).*
 *Amended (#4576, implemented by #4637): the guard's `on` lists `floor` and `usd` only; a saved guard's `minutes` is still read, and a Cell whose only reason is `minutes` is not tripped. `retire` is judged over the table's one row set, and a tripped Cell is excluded. `mean_minutes` stays in each `cells[]` entry as reported data that gates nothing.*
+*Amended (#4575, implemented by #4643): `baseline.cell` is `task` at the level the operator's `task` role carries until the repository names its own, not `slow-high`.*
+*Amended (#4577, implemented by #4645): the cost guard retires: `.fleet/cost-guard.json` is no longer written and nothing trips a Cell. `.fleet/cost-report.json` replaces it, with no verdict, and nothing reads it to route.*
 
 **`fleet-tick.mjs` row**, following the existing `HOLD (tier mismatch …)`
 pattern (`#1111`'s carrier requirement), `acts:false`:

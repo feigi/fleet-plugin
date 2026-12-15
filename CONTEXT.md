@@ -603,27 +603,6 @@ dispatched after it settles as landed. Merge-time, never claim-time: distinct fr
 Exclusion.
 _Avoid_: exclusion, held-behind, blocked
 
-**Exploration Pull**:
-A Pull whose implementer cell is drawn rather than dispatched at the
-policy cell — every Pull during the router's burn-in, afterwards every 5th
-`impl-` row by ledger count, drawn within the Pull's Stratum from its Cell
-with one effort level more and less, the bigger model one level less and the
-smaller model one level more. Recorded as `exploration_draw = <k>/<K>` in
-`ticket-features.tsv`; the member is never told. A Pull the Router routes
-without a draw still dispatches at the Cell the Router printed, and is no
-Exploration Pull.
-_Avoid_: alt-tier, A/B pull
-
-**Exploration draw**:
-The pure function (`drawCell`) that picks a cell uniformly from the
-eligible cells on an Exploration Pull — during burn-in the starting table's
-Cells, afterwards the Stratum's exploration Cells — deterministic from the
-session id and ticket number, no RNG, no seed. Each Pull's probability of the
-Cell it got is known at the draw, recorded as `assignment_prob` in
-`ticket-features.tsv` (blank on a row written before the column: unknown), and
-the Fit weighs the Pull by it.
-_Avoid_: random draw, coin flip
-
 **Ending**:
 How one implementer dispatch finished, read from its own transcript and the
 reports it wrote, never from a verdict: a PR, a bail and its cause, a block
@@ -669,7 +648,7 @@ identity plus the `thinking_level_change.thinkingLevel` event — never the
 `:suffix`, which is absent when resolution came from an agent's own
 frontmatter rather than a `modelRoles` alias. It is judged against the
 definition the member's dispatch recorded — for a Pull's first
-implementer, that of the Cell the Router printed, drawn or not.
+implementer, that of the Cell the Pull dispatched.
 _Avoid_: effective tier, actual model
 
 **Tier route**:
@@ -679,8 +658,8 @@ definition; no per-agent override record exists (ADR 0014).
 _Avoid_: mapping, override, translation
 
 **Cell**:
-An implementer routing target, `<role>-<level>` — a Declared tier scoped
-to the exploration grid and the Router below. One definition per cell
+An implementer target, `<role>-<level>` — a Declared tier scoped to the
+implementer. One definition per cell
 (`plugin/agents/fleet-implementer-<cell>.agent.md`); never a vendor model
 name in any cell token, definition, or prose. Which model a Cell ran on is
 data, kept per Cell generation.
@@ -690,147 +669,48 @@ _Avoid_: tier (bare), alt-tier, model
 A Cell whose level its role's model does not run: `omp models --json` lists no
 such effort for the model `modelRoles.<role>` resolves to, or the role is unset,
 the model unlisted or its `thinking` null. omp lowers an unsupported level
-silently, so a Pull dispatched at one would run at another and every row it
-produced would be inadmissible. The Router works it out afresh on each Pull
-from `modelRoles` and the catalog and keeps it in neither the cost guard nor
-the table; only the Pull's Routing names the Cells it found unrunnable then. A
-row naming one routes the default Cell, it is drawn in no draw, and burn-in
-counts only the starting Cells the install runs. It lifts by itself once the
-role resolves to a model that runs the level. Not a tripped Cell — that is the
-cost guard's judgement from evidence, kept in its record; a Cell can be both,
-and the Routing then says unrunnable.
+silently, so a Pull dispatched at one would run at another. A Baseline Cell that
+is one is replaced for the run by the nearest level of its role the install runs
+and has a definition for, downward first, then upward, with a phase-0 notice;
+where its role runs no such level, it stays. It lifts by itself once the role
+resolves to a model that runs the level.
 _Avoid_: disabled, unsupported, clamped
 
 **Cell generation**:
-One Cell on one model: the Pulls whose first Admissible row's Resolved tier
-names that model. The model is fixed at dispatch, so a fallback later in the
-run does not move it. A Cell is judged on its newest generation; an older one
-is reported beside it and never pooled with it, because each model generation
+One Cell on one model: the merged PRs whose Cell's first implementer row names
+that model as its `dispatch_model`. The model is fixed at dispatch, so a fallback
+later in the run does not move it. The cost report (`cost-report.mjs`) books a PR
+to its Cell's generation and shows a Cell's newest generation first, with each
+older one beside it and never pooled with it, because each model generation
 prices and fails differently. A role that returns to an earlier model rejoins
 that generation.
 _Avoid_: model (bare), cell version, tier generation
 
-**Router**:
-The per-repository **Fit** (or the **Starting table**, while there is none)
-plus the script that reads it (`ticket-router.mjs`), mapping a ticket's
-Stratum to a Cell, with one row set, judged on Spend per merged PR.
-Not a dispatched member — no `fleet-router` agent definition exists; sizing a
-ticket for the table is one `judge()` call in the controller's own eval.
-_Avoid_: fleet-router, sizer
-
-**Routing**:
-The Router's decision for one Pull at its route step: the policy Cell and the
-Pull's Cell, the draw and what made it (burn-in or every 5th Pull), the Stratum
-and the numbers that set it, a Slice's parent, the Cells the
-guard had tripped, the Cells the install did not run, and the reason.
-`ticket-router.mjs route` prints it. The Pull's row step keeps
-it in the run ledger's `## Routed` section, and the Pull's board card shows it
-(compute-board.mjs's cellLine).
-_Avoid_: route (bare: the Tier route is the `modelRoles` mapping), routing
-line, verdict (that word belongs to a Ruling)
-
-**Fit**:
-The Router's table recomputed from the repository's own records, at each phase
-0 whose cost guard duty writes a guard, and kept beside the cost guard
-(`.fleet/`); never committed, with the blob id of each metrics file it read and
-the guard it used recorded so it can be recomputed. It routes that run; each
-close-out's evidence routes the next. A run
-whose Fit fails routes by the last Fit that computed, else by the **Starting
-table**. It holds the tree of Strata, each Stratum's rows and every candidate
-Cell's verdict, and what the split gate found at this Fit — what passed, what
-stands and a digest of the Pulls it searched — the one thing the next Fit reads
-of it: a Fit that failed leaves that as it was, and a Fit over the same Pulls
-keeps it, so neither is a look at the gate.
-_Avoid_: Preview fit (it was only displayed, beside a table fitted elsewhere),
-re-fit (a Fit changes no checked-in table), shadow table, readout
-
-**Starting table**:
-The table every repository routes by until its first Fit: one Stratum for every
-ticket, the **Baseline Cell**'s level on each of the three models (the table
-names no Cell; they are filled in wherever it is read), every row the Baseline
-Cell, no estimates, in burn-in. It ships with the plugin and changes only when
-the starting point itself does, never by a Fit; nothing from this repository's
-own runs is in it.
-_Avoid_: default table, seed table, shipped table (it stops routing once a Fit
-exists)
-
 **Baseline Cell**:
-The Cell a repository names as the one the Router starts from, the cost guard
-compares every Cell with and the **Quality floor** reads. Until the repository
-names its own (`/fleet-ctl:run-team --baseline-cell <cell>`, saved in
+The Cell every implementer runs on. Until the repository names its own
+(`/fleet-ctl:run-team --baseline-cell <cell>`, saved in
 `.fleet/baseline-cell.json` and binding every later run until a run names
 another; deleting the file is the only way back) it is `task` at the level the
 operator's omp `task` role carries, `task-high` where that level cannot form a
 Cell. Phase 0 works it out once and records it in the receipt as
-`baselineCell`; its **Starting set** — its level on each of `slow`, `task` and
-`smol` — is what burn-in draws and counts and the Cells the Fit always judges;
-the Fit judges any other Cell beside them for as long as the records hold
-counted Pulls of its newest generation. A Cell a ledger row names with neither
-`tier=` nor `cell=` is `slow-high` whatever the Baseline Cell. Changing it
-resets nothing: the guard and the Fit compare a Cell with it only over the
-stretches both were drawn in.
+`baselineCell`. A Cell a ledger row names with neither `tier=` nor `cell=` is
+`slow-high` whatever the Baseline Cell.
 _Avoid_: default cell, anchor
-
-**Cell evidence**:
-What the cockpit's Cell evidence tab shows about why each implementer Cell is
-used: one view of the Fit that routes the run — the tree of Strata, each row's
-Cell with every candidate's verdict and interval, burn-in progress, what each
-Stratum is exploring, the Cells the cost guard has tripped, the Cells the
-install does not run (**Unrunnable Cell**: each with its role, the model the
-role resolves to and the levels that model runs), a notice when a
-role's model changed and burn-in restarted, and a flag when the Fit failed and
-the last good one routes; per Cell, what the cost guard holds it to; and,
-through each board card, every live Pull's Routing. Every figure is read from a
-record, never recomputed by the cockpit, and shown beside its trust status.
-_Avoid_: tier outcomes, router stats, readout
-
-**Stratum**:
-A group of tickets that shares a row, and so a Cell: a leaf of the Router's tree
-of readable splits on inputs recorded at dispatch, such as brief length,
-criteria, kind or the paths a brief names. It is learned per repository from its
-own Pulls: the tree starts as one Stratum, and a split stands only after the
-evidence shows it pays at two consecutive Fits, to a depth of two splits, and
-merges back on one failure. No fixed rule such as light or heavy defines one.
-The table's `*` row covers every ticket together: the only Stratum before any
-split, and the row a ticket follows when it lacks a split's input.
-_Avoid_: cluster, class, size, difficulty, bucket
 
 **Slice**:
 A ticket cut from another issue, its parent, which holds its design: its body
 opens `Spec: #<N>`, or opens with a `## Parent` section naming the parent. Its
-brief is short because the parent holds the design, so its length does not
-say what the ticket costs. The body decides, so a later Agent Brief leaves a
-Slice a Slice; `Spec #<N>` without the colon, a `## Parent` section naming no
-issue and a `Part of #<N>` line make none. Its Routing names the parent.
+brief is short because the parent holds the design. The body decides, so a
+later Agent Brief leaves a Slice a Slice; `Spec #<N>` without the colon, a `## Parent` section naming no
+issue and a `Part of #<N>` line make none.
 _Avoid_: spec ticket, sub-issue, child ticket
-
-**Quality floor**:
-How far a Cell's fail rate (false claims over claims) may rise above
-`slow-high`'s before the Cell is refused: under 15 points. Both holders read
-the two Cells only over the stretches in which both were drawn — a stretch is
-a UTC calendar week of run date, cut where the recorded plugin version
-changes — each stretch on its own and the stretches pooled. The cost guard
-holds it over every ticket together and trips the Cell. The Router's Fit also
-holds it within each Stratum's rows, afresh at every Fit, and refuses the Cell
-only for that row; the Cell still takes Exploration Pulls.
-_Avoid_: veto, quality gate
-
-**As-routed**:
-How a Pull is booked: as one unit, to the Pull's Cell (`chosen_cell`), the Cell
-the Router gave it — drawn on an Exploration Pull, else its policy row's. Its
-merge, its Ruling and its Spend are booked there, every implementer dispatched
-under it at any Cell included, so a rescue at another Cell still books to the
-Pull's Cell. A ticket Pulled twice is two units, and nothing splits across
-Cells. Both the cost guard and the Router's fit read Pulls this way, through
-`pull-attribution.mjs`.
-_Avoid_: as-run, rescuer's cell
 
 **Spend**:
 What a Pull cost: the recorded `cost` of every member booked to it — each
 implementer dispatched under it, at any cell, the review, fix and finisher
 members of its PR, and every member nested under one of those. Merge-bot,
-memory and advisor members and the Router's own sizing are no Pull's spend:
-they cost the same whatever the Cell. A Pull with a booked member whose cost
+memory and advisor members are no Pull's spend: they cost the same whatever the
+Cell. A Pull with a booked member whose cost
 went unrecorded is unpriced, never free.
 _Avoid_: price, usd, cost (a member's figure, not a Pull's)
 
@@ -846,22 +726,13 @@ controller's own turns are no Pull's. A Pull with one of those members' time
 unrecorded is untimed.
 _Avoid_: wall time, duration, latency, elapsed time, ticket time
 
-**Admissible row**:
-A member-outcomes row whose `subagent_type` is `fleet-implementer-<cell>` for
-the Pull's Cell (`chosen_cell`: the Cell the Router gave it, drawn on an
-Exploration Pull, else its policy row's), whose recorded effort equals that
-cell's level, and which has a resolved model on record — the only rows the
-readout script (`cell-readout.mjs`) counts. Whether the Resolved tier matched
-the Declared tier is the run ledger's check; the readout never makes it.
-_Avoid_: verified row, valid row
-
 **Ruling**:
 The verdict on one implementer PR, kept as that PR's row in
 `docs/metrics/tier-outcomes.tsv`: whether the work closed its own ticket and
 whether it minted a false claim. `tier-outcomes.mjs append` works it out from the
 Charges on the PR's first review, before the finisher runs; only a merged PR's
-Ruling is given by hand. The Router counts a ticket as merged only through its
-Ruling; a decision on an issue, or a reply owed to a member, is not one.
+Ruling is given by hand. A decision on an issue, or a reply owed to a member,
+is not one.
 It judges the work as first submitted, so it does not decide the PR's closing
 reference: an implementer PR closes its own ticket whatever its Ruling.
 _Avoid_: verdict row, tier outcome

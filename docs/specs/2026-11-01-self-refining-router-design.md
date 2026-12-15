@@ -16,6 +16,7 @@ Cells are model roles paired with a thinking level. No model name is written int
 In every repository that installs fleet-ctl, the Router learns from that repository's own Pulls how to group its tickets, serves each group with one Cell, and keeps refining the grouping and each group's Cell as the evidence grows, for the run's Objective (`cost` or `speed`), with no human step. The inputs it reads come from the ticket at dispatch and from the evidence the repository's own runs left; the groups are a tree of readable splits; the Fit that holds them is computed at every phase 0, lives in `.fleet/` and is never committed; and every record the learning rests on is committed, so no run's learnings are lost. This repository is one more consumer.
 *Amended (#4327): the Fit is computed at each phase 0 whose cost guard duty writes a guard, not at every phase 0.*
 *Amended (#4576, implemented by #4637): the Router serves each group with one Cell for Spend per merged PR; the Objective (`cost` or `speed`) retires.*
+*Amended (#4577, implemented by #4645): the Router retires. No Fit, starting table, split gate, exploration draw, cost guard or Cell evidence tab remains, and every Pull dispatches the run's Baseline Cell. The cost report (`cost-report.mjs`, shown on the cockpit's Cost tab) shows what each merged PR cost by Cell, read-only, and nothing reads it to route. The decisions below record the design as it was built.*
 
 Every decision below was made with the maintainer on 2026-11-01 unless noted. The last `## Resolution` comment on each ticket is authoritative; this spec merges them and adds only what § 2.12 lists.
 
@@ -72,6 +73,7 @@ The shipped `plugin/scripts/router-table.json` **reduces to the starting table**
   *Amended (#4463): the starting table names no Cell; its `cells` are the Baseline Cell's starting set (its level on each of `slow`, `task` and `smol`) and every row and `*` reason is the Baseline Cell, filled in wherever the table is read. The Baseline Cell is the repository's setting (`--baseline-cell`, saved in `.fleet/baseline-cell.json`), `slow-high` until it names its own.*
   *Amended (#4370): the router table and the Fit's prior no longer carry `fitted_commit`; no fit records a commit since `--check` was removed.*
   *Amended (#4576, implemented by #4637): the starting table's `rows` and `reasons` are one set each, with no `cost` and `speed` sets.*
+  *Amended (#4575, implemented by #4643): the Baseline Cell is `task` at the level the operator's `task` role carries until the repository names its own, not `slow-high`, so a clean start is no longer all `slow-high`.*
 
 That is the literal already kept at `tests/support/day-one-router-table.mjs:30-47` (`DAY_ONE_TABLE`). It changes only when the starting point itself changes, through an ordinary change, never by a Fit and never by a re-fit PR. Nothing from this repository's rows, trips or estimates routes, excludes or seeds anything at a consumer (#4124).
 
