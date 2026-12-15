@@ -33,6 +33,7 @@ The script owns the comment templates, the relabel, the close, the claim,
 the router call, the ledger row and the brief render, and prints one
 dispatch spec at the end. The controller's whole contribution to a Pull is
 three answers and one `task` call.
+*Amended (#4577, implemented by #4645): the Pull makes no router call: it dispatches the run's Baseline Cell, so there is no route step and no router exit 2.*
 
 ## User Stories
 
@@ -47,6 +48,7 @@ three answers and one `task` call.
   is an answer to evidence rather than a scan I run by hand.
 - As the controller, I want a router exit 2 to release the claim and emit
   the event itself, so that a refused route never leaves a claim behind.
+  *Amended (#4577, implemented by #4645): there is no router to refuse a route, so no claim is released for one.*
 - As a maintainer, I want every Pull's answers recorded with timestamps in
   `<scratch>/impl-<N>/pull.json`, so that a wrong admission is traceable
   to the answer that admitted it.
@@ -94,6 +96,7 @@ relabelled, excluded) with the reason, next head; 2 could not look, named;
    `--impl-row` count read off the ledger, `--chain-head` from Q3's
    `behind-issue` history; exit 2 → `release-ticket.sh --apply`, exit 2
    named.
+   *Amended (#4577, implemented by #4645): this step is removed: the Pull routes nothing and the row step follows the claim.*
 8. `ledger.mjs row`, `dispatch-prompt.mjs render implementer --member
    impl-<N> …` (spec 1), then `ledger.mjs dispatch`, which reads the
    rendered brief's sidecar and refuses without it (spec 1 D3). Prints

@@ -7,10 +7,10 @@ open PR. It runs as `fleet-implementer-<cell>.agent.md`: one definition
 per cell, every role (`slow`, `task`, `smol`) at every thinking level
 from `low` to `max` (`slow-low` … `smol-max`), byte-identical bodies,
 each declaring the route its name derives. A row with neither `tier=`
-nor `cell=` runs at the policy cell,
+nor `cell=` runs
 [`fleet-implementer-slow-high.agent.md`](../../plugin/agents/fleet-implementer-slow-high.agent.md);
-every 5th Pull by ledger count runs at an exploration cell — see
-[Tier routing](tier-routing.md) for why.
+a Pull dispatches the run's Baseline Cell — see
+[Tier routing](tier-routing.md).
 
 ## How it works
 1. **Dispatch.** One implementer per Pull, never batched: the

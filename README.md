@@ -195,8 +195,8 @@ No batching and no maintainer queue: the controller keeps an ordered
 **Shortlist** and performs a **Pull** the instant the In-flight count is below the bound —
 one ticket judged, then claimed, relabelled by cause, or excluded
 ([Supply & Shortlist](docs/components/supply-and-shortlist.md),
-[Pull & Claim](docs/components/pull-and-claim.md)). Every 5th Pull dispatches
-at an exploration cell as a running comparison
+[Pull & Claim](docs/components/pull-and-claim.md)). Every Pull dispatches at
+the run's Baseline Cell
 ([Tier routing](docs/components/tier-routing.md)). Reviews and the merge bot
 run off the controller's own turn, as background members it reacts to
 rather than waits on

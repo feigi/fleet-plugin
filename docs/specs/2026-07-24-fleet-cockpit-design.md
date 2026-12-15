@@ -50,6 +50,7 @@ router table's — so multi-run figures are in scope, read from those records
 and never recomputed by the cockpit; see
 `docs/specs/2026-10-27-cockpit-tabs-design.md`. A run-by-run history, and
 trends of Cell figures across fits, stay non-goals.)
+*Amended (#4577, implemented by #4645): the Cell evidence tab is removed, so the cost guard's, the Preview fit's and the installed router table's figures are no longer shown. The Cost tab reads the cost report over the metrics window.*
 
 ## Rejected alternatives
 
@@ -220,6 +221,7 @@ source, and it can never move a ticket.
 implementer card, and the carried `modelRoles` and `mainMetrics` reads — see
 `docs/specs/2026-10-27-cockpit-tabs-design.md` § 10.5. The tickets that add
 them update the shape below.)
+*Amended (#4577, implemented by #4645): the model no longer carries `cellEvidence`, the carried `modelRoles` and `mainMetrics` reads, or the guard that each card's `cellLine` linked to; `cellLine` stays.*
 
 ```jsonc
 {
@@ -384,6 +386,7 @@ them update the shape below.)
   headings reading "tokens" and "by member role". Each implementer card gains
   a two-line Cell line (that spec's § 7).
 - *Amended (#4644): the page has four tabs, **Board · Cell evidence · Cost · Tokens**; Cost is `#cost` and lays out the model's `cost`.*
+  *Amended (#4577, implemented by #4645): the Cell evidence tab is removed: the page has three tabs, **Board · Cost · Tokens**.*
 - Polls `/board.json` on its own interval; renders `generatedAt` age. If that age
   exceeds ~2× `interval`, shows a banner "data stale — server/controller
   stopped?" so a dead feed is visible, never a silently frozen board.

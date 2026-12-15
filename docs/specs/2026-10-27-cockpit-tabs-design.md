@@ -32,6 +32,7 @@ The cockpit (`board.mjs serve`) gains a tab strip: **Board · Cell evidence · T
     against `slow-high`;
   - per live Pull: why it ran on its Cell. That answer sits on the Pull's
     board card (§ 7); the tab lists each Cell's Pulls and links to them.
+  *Amended (#4577, implemented by #4645): the Cell evidence tab is removed with the Router that it explained. The page's tabs are **Board · Cost · Tokens**, and the Cost tab (#4644) is the one place the cockpit shows a Cell's figures.*
 - **Tokens** is today's token panel (cache-write by member role and by tool),
   moved to its own tab.
 - Every implementer card from IMPLEMENTING to MERGED gains a Cell line (§ 7).
@@ -84,6 +85,7 @@ member role.
   no build, no dependencies.
 
 *Amended (#4644): the tabs are **Board · Cell evidence · Cost · Tokens**. Cost reads only `.fleet/cost-report.json`, the report metrics-refresh writes, again on every tick, and recomputes nothing: one entry per Cell generation with the report's figures, a source line with its `computed_at`, and a mark on the run's Baseline Cell. A report that is missing, unreadable or malformed shows a state in words. No figure on it gates anything, flags the attention strip or sets an exit code.*
+*Amended (#4577, implemented by #4645): the Cell evidence tab is removed, so the tabs are **Board · Cost · Tokens** and no alert's `⚠n` rides a tab label.*
 
 ### 3.2 The Cell evidence tab, top to bottom
 
@@ -200,6 +202,8 @@ which answers 404 (measured in diagram-docs' checkout).
   § 2.8).*
 
 ## 5. The Cell evidence tab
+
+**Amended (#4577, implemented by #4645): the Cell evidence tab is removed.** The cockpit reads no cost guard, Preview fit, Fit or router table, and has no policy rows, no guard section and no alerts; the Cost tab reads `.fleet/cost-report.json` only.
 
 ### 5.1 States the whole tab passes through
 
@@ -595,6 +599,8 @@ heading label or a footnote.
 
 ## 7. The card's Cell line
 
+**Amended (#4577, implemented by #4645): a Pull writes no Routing.** The card's Cell line reads the Cell its row names (`tier=`, `cell=`, else `slow-high`), and still reads a `## Routed` entry a ledger an earlier version wrote.
+
 ### 7.1 What it says
 
 Every card whose ledger row has an `impl` token, from IMPLEMENTING to MERGED,
@@ -740,6 +746,8 @@ becomes "tokens", and "by role" becomes "by member role". Every outcome of
 today's board.
 
 ## 10. Producer changes
+
+**Amended (#4577, implemented by #4645): `ticket-router.mjs` and the guard and Preview fit files it fed are removed, so §§ 10.1–10.4 describe producers that no longer exist.**
 
 ### 10.1 `ticket-router.mjs`
 
