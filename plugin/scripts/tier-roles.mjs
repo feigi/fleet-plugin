@@ -122,20 +122,40 @@ export function resolveRole(role, modelRoles, depth = 0) {
   return stripLevel(raw);
 }
 
+// The thinking levels omp accepts as a `:<level>` suffix, in omp 19.6.0. A
+// suffix may also be written as an abbreviation (see expandLevel), so adding a
+// level here can make a prefix ambiguous.
+const OMP_LEVELS = ["inherit", "off", "minimal", "low", "medium", "high", "xhigh", "max", "persistent"];
+
+// A level suffix read the way omp reads it: the exact word `auto` or an exact
+// level is itself; otherwise a case-sensitive prefix of 2 or more characters
+// that begins exactly one level is that level; anything else (one character,
+// another case, a leading space, an unknown word, an ambiguous prefix) stays
+// as written.
+function expandLevel(suffix) {
+  if (suffix === "auto" || OMP_LEVELS.includes(suffix)) return suffix;
+  if (suffix.length < 2) return suffix;
+  const matches = OMP_LEVELS.filter((l) => l.startsWith(suffix));
+  return matches.length === 1 ? matches[0] : suffix;
+}
+
 // One role's `modelRoles` entry -> the level suffix it carries (`:high` ->
-// `high`), the suffix as written: omp's own `auto` is returned as `auto`, and
+// `high`), expanded as omp reads it (`:med` -> `medium`; see expandLevel), else
+// as written: omp's own `auto` is returned as `auto`, and
 // whether it is a level a Cell can name is the caller's to say. An `@other-role`
 // alias with no suffix of its own carries the level its target does; one with
 // an explicit suffix (`@slow:xhigh`) keeps it over the target's, by the alias
-// rule this file's header states: the referring alias's level wins. `null` when the
+// rule this file's header states: the referring alias's level wins, and the
+// expansion applies to whichever suffix wins. `null` when the
 // role is unset, empty or non-string, no entry on the chain carries a suffix,
 // or the chain is longer than 8 hops.
 export function resolveRoleLevel(role, modelRoles, depth = 0) {
   if (depth > 8) return null;
   const raw = modelRoles?.[role];
   if (typeof raw !== "string" || raw === "") return null;
-  const own = /:([^:/]+)$/.exec(raw)?.[1] ?? null;
-  if (own !== null || !raw.startsWith("@")) return own;
+  const suffix = /:([^:/]+)$/.exec(raw)?.[1] ?? null;
+  if (suffix !== null) return expandLevel(suffix);
+  if (!raw.startsWith("@")) return null;
   return resolveRoleLevel(stripLevel(raw.slice(1)), modelRoles, depth + 1);
 }
 

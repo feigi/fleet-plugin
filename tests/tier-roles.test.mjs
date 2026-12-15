@@ -135,6 +135,25 @@ test("resolveRoleLevel: a role's own suffix is its level, as written", () => {
   assert.equal(resolveRoleLevel("task", { task: "anthropic/claude-sonnet-5-5:auto" }), "auto");
 });
 
+test("resolveRoleLevel: an omp abbreviation of a level is the full level, and only a unique prefix of 2+ characters is", () => {
+  const level = (suffix) => resolveRoleLevel("task", { task: `anthropic/claude-sonnet-5-5:${suffix}` });
+  for (const [suffix, full] of [
+    ["me", "medium"], ["med", "medium"], ["mediu", "medium"], ["hi", "high"], ["hig", "high"], ["xh", "xhigh"], ["xhi", "xhigh"],
+    ["lo", "low"], ["ma", "max"], ["mi", "minimal"], ["min", "minimal"], ["of", "off"], ["in", "inherit"], ["pe", "persistent"], ["per", "persistent"],
+  ]) assert.equal(level(suffix), full, suffix);
+});
+
+test("resolveRoleLevel: an exact level and `auto` are themselves; anything omp rejects stays as written", () => {
+  const level = (suffix) => resolveRoleLevel("task", { task: `anthropic/claude-sonnet-5-5:${suffix}` });
+  for (const exact of ["inherit", "off", "minimal", "low", "medium", "high", "xhigh", "max", "persistent", "auto"]) assert.equal(level(exact), exact);
+  for (const kept of ["m", "h", "Med", "MED", " med", "au", "aut", "mx", "bogus"]) assert.equal(level(kept), kept, JSON.stringify(kept));
+});
+
+test("resolveRoleLevel: an abbreviation is expanded on whichever alias suffix wins", () => {
+  assert.equal(resolveRoleLevel("task", { task: "@slow:med", slow: "anthropic/claude-opus-5-5:low" }), "medium");
+  assert.equal(resolveRoleLevel("task", { task: "@slow", slow: "anthropic/claude-opus-5-5:xhi" }), "xhigh");
+});
+
 test("resolveRoleLevel: an alias's explicit level wins over its target's; one with none carries the target's", () => {
   const roles = { task: "@slow:xhigh", bare: "@slow", slow: "anthropic/claude-opus-5-5:low" };
   assert.equal(resolveRoleLevel("task", roles), "xhigh");

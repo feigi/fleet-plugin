@@ -16,7 +16,8 @@ const readModelRoles = () => readSetting(() => readOmpConfigValue("modelRoles", 
 
 /**
  * The Baseline Cell the operator's omp `task` role gives, `{ cell, notices }`: `task-<level>`, <level> the level suffix of
- * `modelRoles.task` (an alias value resolves with resolveRoleLevel's rule), when `defined` (definedCells's `cells`)
+ * `modelRoles.task`, an omp abbreviation of a level (`:med`) counting as the full level it runs at (an alias value
+ * resolves with resolveRoleLevel's rule), when `defined` (definedCells's `cells`)
  * holds an implementer definition for it. Never refuses: a role that cannot form a Cell is FALLBACK_BASELINE_CELL and
  * a notice saying why — an `auto`, missing or `minimal` level, any level with no definition, no role, a read of `omp`
  * that fails or times out. `listed` is false where the agents directory could not be listed, so that no definition can

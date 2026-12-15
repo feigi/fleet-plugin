@@ -1629,6 +1629,55 @@ test("the Baseline Cell: with none saved and none named it is task at the level 
   }
 });
 
+test("the Baseline Cell: an omp abbreviation of the task role's level is the full level it runs at", () => {
+  for (const [suffix, cell] of [["med", "task-medium"], ["xhi", "task-xhigh"], ["hi", "task-high"], ["lo", "task-low"], ["ma", "task-max"]]) {
+    const f = fixture();
+    taskRole(f, `anthropic/claude-sonnet-5-5:${suffix}`);
+    const r = f.run();
+    assert.equal(r.status, 0, r.stdout + r.err);
+    assert.equal(f.receipt().baselineCell, cell, suffix);
+    assert.ok(r.out.includes(`baseline cell ${cell} (from the task role)`), r.stdout);
+    assert.deepEqual(noticesOf(r), [], `${suffix}: an abbreviation that forms a Cell says nothing`);
+  }
+});
+
+test("the Baseline Cell: an abbreviation of a level with no Cell names the full level in the notice", () => {
+  for (const [suffix, level] of [["min", "minimal"], ["pe", "persistent"]]) {
+    const f = fixture();
+    taskRole(f, `anthropic/claude-sonnet-5-5:${suffix}`);
+    const r = f.run();
+    assert.equal(r.status, 0, r.stdout + r.err);
+    assert.equal(f.receipt().baselineCell, "task-high", suffix);
+    assert.ok(noticesOf(r).some((l) => l.includes(`carries the level "${level}", which has no task-${level} implementer definition`)), `${suffix}: ${r.stdout}`);
+  }
+});
+
+test("the Baseline Cell: a suffix omp does not read as a level stays as written and gives task-high with a notice", () => {
+  for (const suffix of ["m", "Med", "MED", " med"]) {
+    const f = fixture();
+    taskRole(f, `anthropic/claude-sonnet-5-5:${suffix}`);
+    const r = f.run();
+    assert.equal(r.status, 0, r.stdout + r.err);
+    assert.equal(f.receipt().baselineCell, "task-high", JSON.stringify(suffix));
+    assert.ok(noticesOf(r).some((l) => l.includes(`carries the level ${JSON.stringify(suffix)}, which has no task-${suffix} implementer definition`)), `${JSON.stringify(suffix)}: ${r.stdout}`);
+  }
+});
+
+test("the Baseline Cell: an abbreviation is expanded on whichever alias suffix wins, and --baseline-cell and the saved value still beat it", () => {
+  const f = fixture();
+  f.control("omp.modelRoles", { value: { slow: "anthropic/claude-opus-5-5:low", task: "@slow:med" } });
+  assert.equal(f.run().status, 0);
+  assert.equal(f.receipt().baselineCell, "task-medium", "the referring alias's abbreviation");
+  f.control("omp.modelRoles", { value: { slow: "anthropic/claude-opus-5-5:xhi", task: "@slow" } });
+  assert.equal(nextRun(f).status, 0);
+  assert.equal(f.receipt().baselineCell, "task-xhigh", "the target's abbreviation");
+  const named = nextRun(f, ["--baseline-cell", "slow-high"]);
+  assert.equal(named.status, 0);
+  assert.equal(f.receipt().baselineCell, "slow-high", "--baseline-cell beats the role");
+  assert.equal(nextRun(f).status, 0);
+  assert.equal(f.receipt().baselineCell, "slow-high", "the saved value beats the role");
+});
+
 test("the Baseline Cell: the task role is always the one read, and an alias value's own level wins over its target's", () => {
   const f = fixture();
   f.control("omp.modelRoles", { value: { default: "anthropic/claude-opus-5-5:xhigh", slow: "anthropic/claude-opus-5-5:low", task: "@slow:medium" } });

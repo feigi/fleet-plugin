@@ -173,7 +173,8 @@
 // quality floor reads, worked out once, when the receipt is written: `--baseline-cell` when it is valid
 // (a Cell with an implementer definition), else the value saved in
 // `.fleet/baseline-cell.json`, else `task-<level>`, <level> the level suffix of
-// the operator's omp `modelRoles.task` (task-role-baseline.mjs's taskRoleBaseline;
+// the operator's omp `modelRoles.task`, an omp abbreviation of a level (`:med`)
+// counting as the full level it runs at (task-role-baseline.mjs's taskRoleBaseline;
 // always the `task` role, never `default`), read only when neither of the first
 // two gives a Cell. A role whose level cannot form a Cell — `auto`, no suffix,
 // no `task-<level>` implementer definition, an absent role, an `omp` that
