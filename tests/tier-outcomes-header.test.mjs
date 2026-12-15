@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Pin } from "./support/prose-pin.mjs";
-import { GATE, readout } from "../plugin/scripts/cell-readout.mjs";
 import { COLUMNS } from "../plugin/scripts/tier-outcomes.mjs";
 
 // #472: this file's header has never been pinned, while SKILL.md's guard tells
@@ -19,8 +18,6 @@ import { COLUMNS } from "../plugin/scripts/tier-outcomes.mjs";
 const REPO = join(import.meta.dirname, "..");
 const TSV = readFileSync(join(REPO, "docs", "metrics", "tier-outcomes.tsv"), "utf8");
 const RUN_TEAM = Pin.file(join(REPO, "plugin", "skills", "run-team", "SKILL.md"));
-// The per-cell floor's numbers moved with **Do not read a cell early** (#3545).
-const PULL_MD = Pin.file(join(REPO, "plugin", "skills", "run-team", "references", "pull.md"));
 
 // The header is the LEADING comment block. Slicing it — rather than grepping
 // `#` lines from anywhere — is what stops a stray comment among the data rows
@@ -414,18 +411,13 @@ test("the ruling step records a sizing verdict only from a report that dates it,
 });
 
 // `run_date` is DERIVED in `member-outcomes.tsv` (a transcript mtime) and
-// STAMPED AT RULING here, and phase 2's per-cell gate counts distinct
-// `run_date`s — ten comparisons across five dates — over the other file, never
-// this one. Read as a count over THIS file, it answers a different question,
-// and nothing in this header used to say so.
+// STAMPED AT RULING here, and nothing in this header used to say so.
 //
-// The paragraph that now says it makes claims about files this one does not
+// The paragraph that now says it makes claims about a file this one does not
 // contain, which is the shape that rots silently: it stays true only while
-// cell-readout.mjs keeps dating comparisons off member-outcomes.tsv,
-// `member-outcomes.mjs` keeps stamping dates off an mtime, and SKILL.md keeps
-// the floor's numbers. So the pins below DERIVE each claim from its real
-// source — the same reason the `profile` pin above derives the enum instead of
-// restating it.
+// `member-outcomes.mjs` keeps stamping dates off an mtime. So the pins below
+// DERIVE the claim from its real source — the same reason the `profile` pin
+// above derives the enum instead of restating it.
 const MEMBER_SRC = Pin.file(join(REPO, "plugin", "scripts", "member-outcomes.mjs"));
 
 // Bounded at both ends, for `between`'s own stated reason: this header is 140
@@ -433,22 +425,10 @@ const MEMBER_SRC = Pin.file(join(REPO, "plugin", "scripts", "member-outcomes.mjs
 // the provenance block above the paragraph or the column legend below it. The
 // end bound is the column line's tab-separated shape, which no prose line has.
 const runDateSources = () =>
-  Pin.of(HEADER, "HEADER").between("WHICH FILE'S `run_date` SUPPLIES", "# run_date\t", "the header").stripGutter("#").text;
+  Pin.of(HEADER, "HEADER").between("THE TWO `run_date` COLUMNS", "# run_date\t", "the header").stripGutter("#").text;
 
-test("the header says which file each distinct-`run_date` count is read from, and that the two columns differ", () => {
+test("the header says the two `run_date` columns differ, and how each is stamped", () => {
   const block = runDateSources();
-
-  // The floor bound to its file in ONE span. Split into a mention of the
-  // number and a separate mention of the file, a reader counting the ten/five
-  // floor over this file satisfies both halves and is wrong anyway — which is
-  // the defect, not a wording preference.
-  assert.match(
-    block,
-    Pin.phrase(
-      "at least ten comparisons across five or more distinct `run_date`s, the floor that forbids reading a cell early — is NOT read here at all. It comes from `plugin/scripts/cell-readout.mjs`, which dates each comparison by its session's `run_date` in `docs/metrics/member-outcomes.tsv`",
-    ),
-    "the header no longer says the per-cell gate's distinct-date count is read from member-outcomes.tsv through cell-readout.mjs, not here",
-  );
 
   // The definitional halves, each joined to what it makes the column MEAN. A
   // reader told only that the two are "different" still has to guess which way.
@@ -484,27 +464,10 @@ test("the header says which file each distinct-`run_date` count is read from, an
   );
 });
 
-test("the header's `run_date` source claims still hold against the readout, the scraper and the guard", () => {
+test("the header's `run_date` source claims still hold against the scraper", () => {
   const block = runDateSources();
 
-  // The gate half: the count lives in cell-readout.mjs and dates each
-  // comparison off the OTHER file's `run_date`. Run, not read: one comparison
-  // whose ticket-features date and member-outcomes date differ, and the date
-  // the readout counts must be the member-outcomes one. If the readout ever
-  // keys its dates elsewhere, "it comes from there" stops being true.
-  const session = "s-tier-hdr";
-  const pull = (agent, chosen_cell) => ({ run_date: "2026-01-01", session, agent, chosen_cell });
-  const member = (agent, cell, model) => ({
-    session, agent, run_date: "2026-02-02", model, dispatchModel: model, effort: "high", subagentType: `fleet-implementer-${cell}`,
-  });
-  const { cells: [task] } = readout({
-    features: [pull("impl-1", "task-high"), pull("impl-2", "slow-high")],
-    members: [member("impl-1", "task-high", "m-task"), member("impl-2", "slow-high", "m-slow")],
-  });
-  assert.deepEqual([task.cell, task.comparisons, task.runDates], ["task-high", 1, 1]);
-  assert.deepEqual([...task.dates], ["2026-02-02"], "cell-readout.mjs no longer dates a comparison by member-outcomes.tsv's `run_date`");
-  assert.match(block, /`plugin\/scripts\/cell-readout\.mjs`/);
-  assert.match(block, /`docs\/metrics\/member-outcomes\.tsv`/);
+  assert.match(block, /`member-outcomes\.tsv`/);
 
   // The DERIVED half as code, not prose: the date comes off a transcript
   // mtime. A scraper switched to a clock read would make this header's
@@ -532,19 +495,4 @@ test("the header's `run_date` source claims still hold against the readout, the 
   // The STAMPED-AT-RULING half is the writer's behaviour since #2207, not a
   // SKILL.md duty: tier-outcomes.test.mjs runs `append` and pins the date it
   // writes to the day it ran.
-
-  // The floor's numbers, as the paragraph quotes them. It names figures it
-  // does not own; a threshold changed in SKILL.md or in the readout alone
-  // leaves this header quietly citing the old one.
-  assert.match(
-    Pin.unemphasized(PULL_MD.text),
-    Pin.phrase("there are at least ten of them across five or more distinct `run_date`s"),
-    "references/pull.md's per-cell floor is no longer ten comparisons across five dates — the header quotes those numbers",
-  );
-  assert.deepEqual({ ...GATE }, { comparisons: 10, runDates: 5 }, "cell-readout.mjs's gate is no longer ten across five — the header quotes those numbers");
-  assert.match(
-    block,
-    Pin.phrase("at least ten comparisons across five or more"),
-    "the header no longer states the per-cell floor it attributes to the other file",
-  );
 });

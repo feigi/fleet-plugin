@@ -2,9 +2,8 @@
 // title,body,comments,…`: its brief, its `Out of scope` section, the paths it
 // names, a ruling posted outside its brief, and the text a member is
 // dispatched with. A module of its own, importing nothing, because
-// ticket-router.mjs, pull.mjs and dispatch-prompt.mjs each read a ticket this
-// way, and the renderer has no use for the router's fit or anything it
-// imports.
+// pull.mjs and dispatch-prompt.mjs each read a ticket this way, and the
+// renderer has no use for anything either imports.
 
 /** An `## Agent Brief` heading line: what marks the comment the brief is taken from. */
 const AGENT_BRIEF = /^## Agent Brief/m;

@@ -67,13 +67,8 @@ export const withTimeout = (pr, ms, what) => Promise.race([
 
 // A rig `bin` for a spawn of `board.mjs build`/`serve` that keeps the inherited
 // PATH behind it (the run needs the real git and node): a `gh` and an `omp`
-// that both fail at once. gather() reads the Cell evidence tab's modelRoles by
-// spawning `omp config get modelRoles --json` whenever it resolves a state
-// directory, so a bin without an `omp` lets that read reach the host's own omp
-// and config — a board whose modelRoles the host decided, and seconds of its
-// startup. With the stub every such board carries a null modelRoles value and
-// a read error naming this failure ("omp config get modelRoles --json failed
-// (exit 1)"). The directory is returned for the caller to add its own stubs
+// that both fail at once, so no read a board makes reaches the host's own
+// GitHub session or omp config. The directory is returned for the caller to add its own stubs
 // (a `node`, a launcher) beside these two, and to put ahead of the inherited
 // PATH: `${bin}:${process.env.PATH}`.
 export function offlineBoardBin(prefix) {

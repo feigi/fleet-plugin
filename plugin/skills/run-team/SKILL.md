@@ -479,7 +479,7 @@ Pull, and each head a free slot Pulls gets its own row, read off that head's
 ### How a Pull ends
 
 A head whose Pull already ended in this run — the ticket left, or an earlier
-version's router refused it and its claim was released — gets no row: `next` without `--head`
+version's Pull released its claim — gets no row: `next` without `--head`
 skips it, `next --head <N>` would start the ticket over, and the next head
 fills the slot. A lifted exclusion's head (reason `excluded ·`) is the exception: it is counted and Pulled again.
 
@@ -493,7 +493,7 @@ worktree re-created for an already-open PR is in references/isolation.md.
 
 | `pull.mjs` | At the Pull | Then |
 |---|---|---|
-| 0 `DISPATCH {…}` | decided, live, free, claimed, routed; row, brief and dispatch recorded | the `task` call (**Dispatching the Pull's member**) |
+| 0 `DISPATCH {…}` | decided, live, free, claimed; row, brief and dispatch recorded | the `task` call (**Dispatching the Pull's member**) |
 | 1 `LEFT #N: taken …` | in-flight hit, an in-flight check that could not answer, or `claim-ticket.sh` exit 2 | next entry |
 | 1 `LEFT #N: relabelled elsewhere` | no longer labelled `ready-for-agent` | next entry |
 | 1 `LEFT #N: closed: fixed by …` | `close` answered `yes` | next entry |
@@ -511,7 +511,7 @@ A dispatch is done when its `task` call is made, in the background, with the `ag
 - **One claim, one dispatch, no queue.** Claim one ticket, then dispatch one new member at once, under a name no member has held; nothing holds a queue. Record `ledger.mjs dispatch` before the call.
 - **The implementer.** Dispatch with the printed `agent`, omit `model`, keep the `name` `DISPATCH` printed. **No per-call tier or effort anywhere on this path**: tier stays the agent definition's own frontmatter, whichever `fleet-implementer-<cell>` definition the Pull names, and a member's Resolved tier stays readable from its transcript. The prompt carries only what varies, and the Pull's own read of the ticket is pasted, never a request to re-fetch. A member settling with nothing is not a bail. Confirm death first, exactly as the Member-killed row does (Failure handling, below) — its mtime discriminator, never silence alone. Only the member's own bail report counts. A confirmed-dead member recovers exactly as the Member-killed row says — new member, new name, the SAME ticket — never a demotion.
 - **The tier check.** **Run the check right after the dispatch, and never reinstall the plugin or change `modelRoles` while any member is unchecked.** `tick --apply`, or `tier-check.mjs --batch <path>`, runs it. Dispatch nothing on top of an unchecked or mismatched member. **The tick holds the next Pull until that verdict exists.** Clear a mismatch by fixing the definition or the dispatch and dispatching the replacement at the right tier. A mismatch on a ticket whose issue is already CLOSED holds nothing. **After `/resume`, a carried implementer can hold the whole tick** with `HOLD (tier unchecked impl-<N>)` until it settles; reconcile its carried token meanwhile. See references/member-lifecycle.md.
-- **The exploration rule is retired.** No Pull draws an exploration cell; references/pull.md says how an earlier run's `tier=` and `cell=` rows read. The Pull dispatches the run's Baseline Cell: never label a cell anywhere — the dispatch record already carries it. **The readout counts DELIBERATE comparisons.** See references/pull.md.
+- **The exploration rule is retired.** No Pull draws an exploration cell; references/pull.md says how an earlier run's `tier=` and `cell=` rows read. The Pull dispatches the run's Baseline Cell: never label a cell anywhere — the dispatch record already carries it.
 
 Pointers: the `/resume` rules are in `references/phase-0.md`; the tick HOLD tier rules are in `references/tick-rows.md`; shell traps are in `references/shell-traps.md`. Rationale for these rules: `references/member-lifecycle.md`.
 
@@ -924,10 +924,3 @@ Report as one running table, updated as events land, and end it with the queue-d
 ```
 
 Plus a queue-depth line: shortlist, supply, whether triage was suggested.
-
-**Do not read a cell early** (references/pull.md, **Do not read a cell
-early**). **Report the count the per-cell readout prints,
-never one from any other query:** `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run cell-readout.mjs`
-prints `<cell> <comparisons> <run_dates> <resolved models>` for each cell past
-that floor and a cell below it only as a count on stderr; a `mixed (…)` models
-column means the cell's history spans more than one model behind its role. See references/pull.md.

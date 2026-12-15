@@ -11,7 +11,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
-import { parseMember, parseToken, memberTokens, rowPr, premisesOf, nextMergeBot, nextRetry, liveOnLedger, settledOnLedger, retiredOnLedger, isRetirable, readRetired, escapeText, unescapeText, expectedDefinition, agentDefinition, MEMBER_FAMILIES, CELL, CELL_DEF, drawCell, REVIEW, isReviewToken, parseDispatchedEntry, dispatchedEntry, memberRole, firstReview, prTokens, ledgerSection, ROUTED, ROUTING_REASONS, parseRouting, formatRouting, parseRoutedEntry, dispositionsToken, escalationAnswerToken, escalationAnswers, isDispositionsWord, isGateVerdict, gateVerdictRefusal, settledMemberRefusal, gateVerdictWriter, failedReviewLaunches } from "../plugin/scripts/ledger-grammar.mjs";
+import { parseMember, parseToken, memberTokens, rowPr, premisesOf, nextMergeBot, nextRetry, liveOnLedger, settledOnLedger, retiredOnLedger, isRetirable, readRetired, escapeText, unescapeText, expectedDefinition, agentDefinition, MEMBER_FAMILIES, CELL, CELL_DEF, REVIEW, isReviewToken, parseDispatchedEntry, dispatchedEntry, memberRole, firstReview, prTokens, ledgerSection, ROUTED, ROUTING_REASONS, parseRouting, parseRoutedEntry, dispositionsToken, escalationAnswerToken, escalationAnswers, isDispositionsWord, isGateVerdict, gateVerdictRefusal, settledMemberRefusal, gateVerdictWriter, failedReviewLaunches } from "../plugin/scripts/ledger-grammar.mjs";
+import { formatRouting } from "./support/routing-line.mjs";
 
 // Every outcome word the spec names, per family, verbatim — the must-ACCEPT
 // half. A parser that refused everything would pass every refusal below.
@@ -410,41 +411,6 @@ test("CELL is <role>-<level> over omp's three roles and six levels; CELL_DEF is 
   assert.ok(!CELL_DEF.test("xfleet-implementer-slow-high"));
 });
 
-const GRID = ["slow-high", "slow-medium", "task-high", "task-max", "smol-high"];
-const SESSION = "01a0815e-e141-716c-b2d8-2adf310fbe55";
-
-test("drawCell with every non-default cell withdrawn runs the policy cell at k = K = 0", () => {
-  assert.deepEqual(drawCell({ session: SESSION, ticket: 2129, policyCell: "slow-high", cells: ["slow-high"] }), { cell: "slow-high", k: 0, K: 0 });
-  assert.deepEqual(drawCell({ session: SESSION, ticket: 2129, policyCell: "slow-high", cells: [] }), { cell: "slow-high", k: 0, K: 0 });
-});
-
-test("drawCell is sha256(session\\tticket)[0:8] mod K over the sorted non-policy cells", () => {
-  // Golden: sha256("<SESSION>\t2129") starts 6b9befca; 0x6b9befca % 4 = 2, so
-  // k = 3 over [slow-medium, smol-high, task-high, task-max].
-  assert.deepEqual(drawCell({ session: SESSION, ticket: 2129, policyCell: "slow-high", cells: GRID }), { cell: "task-high", k: 3, K: 4 });
-  // The input order of `cells` is not an input: the draw sorts by token.
-  assert.deepEqual(drawCell({ session: SESSION, ticket: 2129, policyCell: "slow-high", cells: [...GRID].reverse() }), { cell: "task-high", k: 3, K: 4 });
-});
-
-test("drawCell never draws the policy cell, reaches every other one, and with no policy cell draws over all", () => {
-  const drawn = new Set();
-  for (let ticket = 1; ticket <= 200; ticket++) {
-    const { cell, k, K } = drawCell({ session: "s", ticket, policyCell: "slow-high", cells: GRID });
-    assert.equal(K, 4);
-    assert.ok(k >= 1 && k <= K, `k=${k}`);
-    drawn.add(cell);
-  }
-  assert.deepEqual([...drawn].sort(), ["slow-medium", "smol-high", "task-high", "task-max"]);
-  // Burn-in (spec § 4 R4) calls it with `policyCell: null`: nothing withheld.
-  const burnIn = new Set();
-  for (let ticket = 1; ticket <= 200; ticket++) {
-    const { cell, K } = drawCell({ session: "s", ticket, policyCell: null, cells: GRID });
-    assert.equal(K, 5);
-    burnIn.add(cell);
-  }
-  assert.deepEqual([...burnIn].sort(), [...GRID].sort());
-});
-
 // `ledger.mjs token` writes every row token that is neither a member's, the
 // review pair's nor a Gate verdict. The grammar claims those three kinds and
 // no other, so the must-ACCEPT half is every other family a real row carries:
@@ -716,7 +682,7 @@ test("ledgerSection reads a section's entries unescaped, and none for a section 
   assert.deepEqual(ledgerSection(text, "## Filed"), []);
 });
 
-// The Routing: one line `ticket-router.mjs route` prints, `pull.mjs` reads,
+// The Routing: one line an earlier version's Router printed, which a ledger holds in `## Routed`,
 // `ledger.mjs` validates and files in `## Routed`, and the cockpit's board card reads (compute-board.mjs's cellLine).
 const SPEC_ROUTING = "POLICY=slow-high CELL=smol-high DRAW=2/3 BY=burn-in STRATUM=heavy BRIEF=9658 CRITERIA=8 PARENT=- SIZED=- TRIPPED=- UNRUNNABLE=- REASON=ok";
 const routingWith = (over) => SPEC_ROUTING.split(" ").map((w) => {

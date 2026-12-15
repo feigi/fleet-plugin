@@ -169,9 +169,8 @@
 // is the In-flight bound this run used — `--in-flight`, or its default.
 // A receipt written before the Objective retired may record an `objective`;
 // a resume reads it without comment, compares it with nothing and writes none.
-// `baselineCell` is the run's Baseline Cell, the Cell the router starts from, the
-// cost guard compares every other Cell with and the quality floor reads, worked
-// out once, when the receipt is written: `--baseline-cell` when it is valid
+// `baselineCell` is the run's Baseline Cell, the Cell every Pull dispatches and the
+// quality floor reads, worked out once, when the receipt is written: `--baseline-cell` when it is valid
 // (a Cell with an implementer definition), else the value saved in
 // `.fleet/baseline-cell.json`, else `task-<level>`, <level> the level suffix of
 // the operator's omp `modelRoles.task` (task-role-baseline.mjs's taskRoleBaseline;
@@ -190,14 +189,9 @@
 // replaced for the run by the nearest level of its role the install runs and
 // has a definition for (baseline-cell.mjs's defaultCellOf), a notice naming
 // both Cells, a saved value unchanged. Every phase 0 prints the Baseline Cell it runs and where it
-// came from, and a notice when it differs from the one the last cost guard
-// recorded: a switch, after which the guard and the Fit compare a Cell with the
-// Baseline Cell only over the stretches both were drawn in; a last cost guard
-// that is there but cannot be read is a notice that whether it is a switch is
-// not known. A resumed receipt keeps its `baselineCell` — `slow-high` when it
+// came from. A resumed receipt keeps its `baselineCell` — `slow-high` when it
 // records none, even after the `task` role's level changes — for the
-// rest of the run, since the guard and the Fit its `metrics` step computed
-// stand; a valid argument is still saved, and a notice says it applies from the
+// rest of the run; a valid argument is still saved, and a notice says it applies from the
 // next run. A resumed receipt recording a value that is no Cell exits 3 naming it.
 // `merge` is whether the run's merge bot merges: `false` under `--no-merge`,
 // `true` under `--merge` or with neither (MERGE_DEFAULT in
@@ -817,29 +811,12 @@ function writeReceipt(path, receipt) {
 
 const capped = (s) => (s.length > OUTPUT_MAX ? `…${s.slice(-(OUTPUT_MAX - 1))}` : s);
 
-// The Cell the last cost guard recorded as its baseline: `{ cell, why }`, `cell` null when there is no guard or it
-// records none, and `why` saying so when the guard is there but cannot be read or parsed.
-function guardBaseline(fleetDir) {
-  const file = join(fleetDir, "cost-guard.json");
-  let text;
-  try {
-    text = readFileSync(file, "utf8");
-  } catch (e) {
-    return { cell: null, why: e.code === "ENOENT" ? null : `${file} cannot be read (${e.code ?? e.message})` };
-  }
-  let guard;
-  try { guard = JSON.parse(text); } catch { return { cell: null, why: `${file} is not JSON` }; }
-  const cell = guard?.baseline?.cell;
-  return { cell: typeof cell === "string" ? cell : null, why: null };
-}
-
 /**
  * The run's Baseline Cell, worked out once: `{ cell, source, notices }`. A new run resolves it
  * (baseline-cell.mjs's resolveBaselineCell) off `named`, `--baseline-cell`'s value or null, the value saved in
  * `fleetDir`, the `task` role's level and what the install runs, and saves a valid argument. A resumed run keeps its receipt's
- * (`slow-high` when it records none), since the guard and the Fit its `metrics` step computed stand; a valid
- * argument is still saved, and a notice says it applies from the next run. Never refuses and never asks: what it
- * has to say is a notice, among them that the Cell differs from the one the last cost guard recorded, a switch.
+ * (`slow-high` when it records none); a valid argument is still saved, and a notice says it applies from the
+ * next run. Never refuses and never asks: what it has to say is a notice.
  */
 function baselineCellOf({ resumed, previous, named, fleetDir }) {
   const { cells: defined, why: unlisted } = definedCells();
@@ -878,12 +855,6 @@ function baselineCellOf({ resumed, previous, named, fleetDir }) {
   }
   // Listed first: the notices after it blame a value for what is the install's.
   if (unlisted !== null) result.notices.unshift(`the implementer definitions cannot be listed (${unlisted}): no Cell counts as having one, so this run takes no --baseline-cell or saved value`);
-  const last = guardBaseline(fleetDir);
-  if (last.why !== null) {
-    result.notices.push(`the last cost guard cannot be read (${last.why}): whether this run's ${result.cell} is a switch is not known`);
-  } else if (last.cell !== null && last.cell !== result.cell) {
-    result.notices.push(`the last cost guard recorded ${last.cell} as its baseline: this run's ${result.cell} is a switch — no trip carries across it, every Cell not drawn beside ${result.cell} is unjudged, and burn-in resumes until the starting set is judged against it`);
-  }
   return result;
 }
 

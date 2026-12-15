@@ -55,10 +55,9 @@ const BASE = {
   "docs/notes.txt": "notes\n",
   "docs/member-outcomes.tsv": "x\n",
   "docs/metrics/member-outcomes.tsv": "x\n",
-  "docs/metrics/ticket-features.tsv": "x\n",
   "docs/metrics/tier-outcomes.tsv": "x\n",
   "docs/metrics/pricing.json": "{}\n",
-  "plugin/scripts/router-table.json": "{}\n",
+  "plugin/scripts/frontmatter-allowlist.json": "{}\n",
   "docs/agents/triage-labels.md": "labels\n",
   ".out-of-scope/x.md": "record\n",
   ".out-of-scope/gone.md": "record\n",
@@ -136,17 +135,15 @@ test("exit 0: plain markdown in a glossary, a spec and a research record is iner
   });
 });
 
-test("exit 0: the three METRICS files alone are inert, every path data", () => {
+test("exit 0: the two METRICS files alone are inert, every path data", () => {
   const f = fixture();
   const r = verdictFor(f, (wt) => {
     write(wt, "docs/metrics/member-outcomes.tsv", "y\n");
-    write(wt, "docs/metrics/ticket-features.tsv", "y\n");
     write(wt, "docs/metrics/tier-outcomes.tsv", "y\n");
   });
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(classes(r.out), {
     "docs/metrics/member-outcomes.tsv": "data",
-    "docs/metrics/ticket-features.tsv": "data",
     "docs/metrics/tier-outcomes.tsv": "data",
   });
 });
@@ -191,17 +188,17 @@ test("exit 1: a METRICS file plus pricing.json is not inert, and pricing.json is
   assert.match(r.out.paths.find((p) => p.path === "docs/metrics/pricing.json").why, /not prose or data/);
 });
 
-test("exit 1: a METRICS file plus router-table.json is not inert", () => {
+test("exit 1: a METRICS file plus a shipped data file is not inert", () => {
   const f = fixture();
   const r = verdictFor(f, (wt) => {
     write(wt, "docs/metrics/tier-outcomes.tsv", "y\n");
-    write(wt, "plugin/scripts/router-table.json", "{\"x\":1}\n");
+    write(wt, "plugin/scripts/frontmatter-allowlist.json", "{\"x\":1}\n");
   });
   assert.equal(r.status, 1, r.stderr);
-  assert.equal(classes(r.out)["plugin/scripts/router-table.json"], null);
+  assert.equal(classes(r.out)["plugin/scripts/frontmatter-allowlist.json"], null);
 });
 
-test("exit 1: a metrics-looking file that is not one of the three METRICS paths is not data", () => {
+test("exit 1: a metrics-looking file that is not one of the two METRICS paths is not data", () => {
   const f = fixture();
   const r = verdictFor(f, (wt) => write(wt, "docs/metrics/Tier-outcomes-2.tsv", "y\n"));
   assert.equal(r.status, 1, r.stderr);

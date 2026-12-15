@@ -452,108 +452,6 @@ test("no refresh, no shortlist row", () => {
   assert.deepEqual(reconcile(state()).map((r) => r.role), ["implementers", "reviewers", "merge-bot"]);
 });
 
-// ---------------------------------------------------------------------------
-// The router row: pr-cost.mjs --guard's verdict, read off a guard file the way
-// the tick reads it. One case per state, each against a fixture file.
-
-import { routerRows, readCostGuard } from "../plugin/scripts/fleet-tick.mjs";
-
-const BASE = { cell: "slow-high", n: 31, mean_usd: 31, fail_rate: 0.29 };
-const guardJson = (over = {}) => JSON.stringify({
-  computed_at: "2026-10-03T00:00:00.000Z", window_start: "2026-10-03", baseline: BASE,
-  cells: [{ cell: "slow-high", n: 31, mean_usd: 31, fail_rate: 0.29 }, { cell: "task-high", n: 24, mean_usd: 12.3, fail_rate: 0.25 }],
-  tripped: [], verdict: "ok", retire: false, min_n: 20, ...over,
-});
-function routerRowOf(text) {
-  const dir = mkdtempSync(join(tmpdir(), "fleet-tick-guard-"));
-  try {
-    const path = join(dir, "cost-guard.json");
-    if (text !== null) writeFileSync(path, text);
-    const rows = reconcile(state({ router: readCostGuard(path) }));
-    assert.equal(actionable(rows), false, "no router state is work for the controller");
-    const r = rows.filter((x) => x.role === "router");
-    assert.equal(r.length, 1);
-    assert.equal(rows.at(-1), r[0], "the router row prints last");
-    return { ...r[0], line: formatLines(rows).at(-1) };
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-test("router: a guard with no cell tripped is OK, naming each cell against the baseline", () => {
-  const r = routerRowOf(guardJson());
-  assert.equal(r.action, "OK");
-  assert.equal(r.acts, false);
-  assert.equal(r.line, "router       → OK   (task-high $12.30 vs $31.00, fail 25% vs 29%, n=24/31; guard computed 2026-10-03T00:00:00.000Z)");
-});
-
-test("router: the row carries the guard's own computed_at, so a stale OK reads as old", () => {
-  const r = routerRowOf(guardJson({ computed_at: "2026-09-01T08:00:00.000Z" }));
-  assert.equal(r.action, "OK");
-  assert.match(r.detail, /; guard computed 2026-09-01T08:00:00\.000Z$/);
-});
-
-test("router: a tripped cell is DEFAULT-ONLY, naming the cost guard and the cell it tripped", () => {
-  const r = routerRowOf(guardJson({
-    verdict: "tripped", tripped: ["smol-high"],
-    cells: [{ ...BASE }, { cell: "smol-high", n: 21, mean_usd: 9.5, fail_rate: 0.45 }, { cell: "task-high", n: 24, mean_usd: 12.3, fail_rate: 0.25 }],
-  }));
-  assert.equal(r.action, "DEFAULT-ONLY");
-  assert.equal(r.detail, "cost guard: smol-high $9.50 vs $31.00, fail 45% vs 29%, n=21/31; guard computed 2026-10-03T00:00:00.000Z");
-  const retired = routerRowOf(guardJson({ verdict: "tripped", tripped: ["task-high"], retire: true }));
-  assert.match(retired.detail, /^cost guard: task-high .*; every starting Cell but the baseline tripped — the router retires; guard computed /);
-});
-
-test("router: each tripped Cell names the reasons it tripped on; a retired `minutes` is read and never printed, and a Cell tripped on it alone is no trip", () => {
-  const cells = [{ ...BASE }, { cell: "smol-high", n: 21, mean_usd: 9.5, fail_rate: 0.45, mean_minutes: 80 }, { cell: "task-high", n: 24, mean_usd: 12.3, fail_rate: 0.25, mean_minutes: 40 }];
-  const both = routerRowOf(guardJson({ verdict: "tripped", cells, tripped: [{ cell: "smol-high", on: ["floor", "minutes"] }, { cell: "task-high", on: ["usd"] }] }));
-  assert.equal(both.action, "DEFAULT-ONLY");
-  assert.equal(both.detail, "cost guard: smol-high (floor) $9.50 vs $31.00, fail 45% vs 29%, n=21/31; task-high (usd) $12.30 vs $31.00, fail 25% vs 29%, n=24/31; guard computed 2026-10-03T00:00:00.000Z");
-  assert.doesNotMatch(both.detail, /minutes|min\b/, "no minutes figure is printed beside a trip");
-  // A guard saved when work time gated: its only trip is on `minutes`. The tick reads it, and nothing is held back.
-  const old = routerRowOf(guardJson({ verdict: "tripped", cells, tripped: [{ cell: "smol-high", on: ["minutes"] }] }));
-  assert.equal(old.action, "OK");
-  assert.doesNotMatch(old.detail, /smol-high \(|tripped|minutes/);
-  // A reason that is none of the guard's and not the retired one is still a guard the tick does not read.
-  const bogus = routerRowOf(guardJson({ verdict: "tripped", cells, tripped: [{ cell: "smol-high", on: ["speed"] }] }));
-  assert.equal(bogus.detail, "cost-guard.json unreadable (not a guard verdict) — run pr-cost.mjs --guard");
-});
-
-test("router: a baseline short of its n is NO VERDICT, with the count and the n it needs", () => {
-  const r = routerRowOf(guardJson({ verdict: "none", baseline: { ...BASE, n: 7 } }));
-  assert.equal(r.action, "NO VERDICT");
-  assert.equal(r.line, "router       → NO VERDICT   (baseline n=7/20; guard computed 2026-10-03T00:00:00.000Z)");
-});
-
-test("router: no guard file is DEFAULT-ONLY, naming the command that writes one", () => {
-  const r = routerRowOf(null);
-  assert.equal(r.line, "router       → DEFAULT-ONLY   (cost-guard.json missing — run pr-cost.mjs --guard)");
-});
-
-test("router: a guard file that is not a verdict reads DEFAULT-ONLY too — deleting or breaking it cannot evade the guard", () => {
-  const cell = { cell: "task-high", n: 24, mean_usd: 1, fail_rate: 0 };
-  for (const [text, why] of [["{", "not JSON"], [guardJson({ verdict: "maybe" }), "not a guard verdict"],
-    [guardJson({ tripped: "smol-high" }), "not a guard verdict"], [guardJson({ min_n: undefined }), "not a guard verdict"],
-    [guardJson({ computed_at: undefined }), "not a guard verdict"],
-    [guardJson({ cells: [{ ...cell, n: "24" }] }), "not a guard verdict"],
-    [guardJson({ cells: [{ ...cell, mean_usd: "12" }] }), "not a guard verdict"],
-    [guardJson({ cells: [{ ...cell, fail_rate: "0.2" }] }), "not a guard verdict"],
-    [guardJson({ baseline: { ...BASE, mean_usd: "31" } }), "not a guard verdict"],
-    // Self-contradicting files: a verdict that disagrees with tripped[], a tripped cell the file never reports, a non-boolean retire.
-    [guardJson({ verdict: "ok", tripped: ["task-high"] }), "not a guard verdict"],
-    [guardJson({ verdict: "tripped", tripped: [] }), "not a guard verdict"],
-    [guardJson({ verdict: "tripped", tripped: ["ghost"] }), "not a guard verdict"],
-    [guardJson({ retire: "yes" }), "not a guard verdict"]]) {
-    const r = routerRowOf(text);
-    assert.equal(r.action, "DEFAULT-ONLY", text);
-    assert.equal(r.detail, `cost-guard.json unreadable (${why}) — run pr-cost.mjs --guard`, text);
-  }
-});
-
-test("router: with no guard state read at all, no router row", () => {
-  assert.deepEqual(routerRows(state()), []);
-});
-
 test("formatLines prints role, actual/target and the ACTION on one line each", () => {
   assert.deepEqual(
     formatLines(reconcile(state({
@@ -2239,7 +2137,7 @@ const SCRIPT = fileURLToPath(new URL("../plugin/scripts/fleet-tick.mjs", import.
 // or transitive — and ledger.mjs with its own, because the tick reads the
 // ledger through `ledger.mjs read`. An unlisted sibling is a module-not-found
 // at startup: exit 1, a shape no case below expects.
-const SIBLING_MODULES = ["arg.mjs", "baseline-cell.mjs", "closing-refs.mjs", "fleet-dir.mjs", "fleet-state.mjs", "gh-aliased-read.mjs", "git-env.mjs", "is-cli.mjs", "label-map.mjs", "ledger.mjs", "ledger-grammar.mjs", "main-checkout.mjs", "owned-pr.mjs", "phase0-receipt.mjs", "pid-lock.mjs", "proc.mjs", "release-labels.mjs", "report-files.mjs", "report-schema.mjs", "run-records.mjs", "ticketless.mjs", "tier-roles.mjs", "trip-reasons.mjs"].map(
+const SIBLING_MODULES = ["arg.mjs", "baseline-cell.mjs", "closing-refs.mjs", "fleet-dir.mjs", "fleet-state.mjs", "gh-aliased-read.mjs", "git-env.mjs", "is-cli.mjs", "label-map.mjs", "ledger.mjs", "ledger-grammar.mjs", "main-checkout.mjs", "owned-pr.mjs", "phase0-receipt.mjs", "pid-lock.mjs", "proc.mjs", "release-labels.mjs", "report-files.mjs", "report-schema.mjs", "run-records.mjs", "ticketless.mjs", "tier-roles.mjs"].map(
   (m) => [m, fileURLToPath(new URL(`../plugin/scripts/${m}`, import.meta.url))],
 );
 
@@ -2556,16 +2454,17 @@ test("CLI: runCli with keep: true hands back a fixture dir that still exists", (
   assert.equal(existsSync(runCli([]).dir), false, "without keep the dir is gone on return");
 });
 
-test("CLI: the router row reads the run's .fleet/cost-guard.json, and prints DEFAULT-ONLY without one", () => {
-  const none = runCli([], { shortlist: shortlistText([]) });
-  assert.equal(none.status, 0, none.stderr);
-  assert.deepEqual(lineOf(none, "router"), ["router       → DEFAULT-ONLY   (cost-guard.json missing — run pr-cost.mjs --guard)"]);
-  const ok = runCli([], {
+test("CLI: the tick prints no router row, and a cost-guard.json an earlier plugin left in .fleet/ changes nothing", () => {
+  const without = runCli([], { shortlist: shortlistText([]) });
+  assert.equal(without.status, 0, without.stderr);
+  assert.deepEqual(lineOf(without, "router"), []);
+  const left = runCli([], {
     shortlist: shortlistText([]),
-    beforeRun: (repo) => writeFileSync(join(repo, ".fleet", "cost-guard.json"), guardJson({ verdict: "none", baseline: { ...BASE, n: 12 } })),
+    beforeRun: (repo) => writeFileSync(join(repo, ".fleet", "cost-guard.json"), "{\"verdict\":\"tripped\",\"tripped\":[\"task-high\"]}\n"),
   });
-  assert.equal(ok.status, 0, ok.stderr);
-  assert.deepEqual(lineOf(ok, "router"), ["router       → NO VERDICT   (baseline n=12/20; guard computed 2026-10-03T00:00:00.000Z)"]);
+  assert.equal(left.status, 0, left.stderr);
+  assert.deepEqual(lineOf(left, "router"), []);
+  assert.equal(left.stdout, without.stdout, "the tick's answer is the same with or without it");
 });
 
 test("CLI: the #1692 shape, read off the ledger — two live implementers at bound 2 pull nothing", () => {

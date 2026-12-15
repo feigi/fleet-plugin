@@ -16,14 +16,14 @@ it — `~/.omp/agent/sessions/<encoded-cwd>`, which holds every session of the
 checkout — names no session: phase 0 exits 2 naming the path and where it
 came from, and writes no receipt.
 
-`--objective <word>` is accepted and ignored: the router minimises Spend per
-merged PR in every run, so phase 0 prints the one-line notice "the Objective is
+`--objective <word>` is accepted and ignored: every run minimises Spend per
+merged PR, so phase 0 prints the one-line notice "the Objective is
 retired; every run minimises Spend per merged PR" on stderr and goes on. It
 records no objective in its receipt, and a resumed receipt that records one,
 whatever the value, is read without comment.
 
-`--baseline-cell <cell>` names the repository's Baseline Cell, the Cell the router
-starts from, the cost guard compares every Cell with and the quality floor reads.
+`--baseline-cell <cell>` names the repository's Baseline Cell, the Cell every Pull
+dispatches and the quality floor reads.
 Until a repository names its own it is `task` at the level the operator's omp `task`
 role carries (`task-<level>`, the level suffix of `modelRoles.task`, never the
 `default` role). Phase 0 records the one it works out
@@ -41,12 +41,7 @@ saved, and the run goes on to the saved value; an invalid saved value is a notic
 the run uses the role-derived Cell; a Cell the install cannot run, a role-derived one
 included, is replaced for the run by the
 nearest level of its role it does run, a notice naming both Cells; implementer
-definitions that cannot be listed are a notice naming that as the cause. It also
-notices when the run's Baseline Cell differs from the one the last cost guard recorded:
-a switch, which resets nothing — a Cell is compared with the Baseline Cell only over
-the stretches both were drawn in, so trips judged against the old one lift and burn-in
-resumes until the starting set is judged. A last cost guard that is there but cannot
-be read is a notice that whether the run is a switch is not known.
+definitions that cannot be listed are a notice naming that as the cause.
 A resumed receipt keeps its `baselineCell`; an argument that would replace the saved
 value is saved, and a notice says it applies from the next run. A resumed receipt
 recording a value that is no Cell exits 3 naming it.
@@ -134,8 +129,8 @@ holds dispatch on any change: the backstop for the stray member
 writes `member-write-guard` cannot see — an `eval` cell, a `bash` that
 `cd`s or `git -C`s into this checkout. `.fleet/`, `.worktrees/` and
 `.agent-brain/` are gitignored and never trip it. Nor does this run's own
-bookkeeping: `docs/metrics/tier-outcomes.tsv`,
-`docs/metrics/member-outcomes.tsv` and `docs/metrics/ticket-features.tsv`,
+bookkeeping: `docs/metrics/tier-outcomes.tsv` and
+`docs/metrics/member-outcomes.tsv`,
 which you write mid-run, are left out by name — anything else under
 `docs/metrics/` still trips it. **The same
 command is the clear, and it overwrites; it never compares.** On `MAIN-CHECKOUT-DIRTY`
@@ -351,52 +346,22 @@ setting lowered or an omp upgrade mid-run is seen. This is a step of its own, no
 a pre-flight check (its pass is cached and would go stale when the setting
 changes) and not a `tier-roles` notice (a notice never holds).
 
-## Drain the pending ticket-features rows and refresh the cost guard
+## Widen the member-outcomes corpus and write the cost report
 
-**Drain the pending ticket-features rows and refresh the cost guard, after
-the fast-forward and before the first Pull is routed.**
-`~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run metrics-refresh.mjs` moves
-`.fleet/ticket-features.pending.tsv` into `docs/metrics/ticket-features.tsv`,
-deduped on `session`+`agent` — this recovers the rows of a run that crashed
-before its close-out — and then runs `pr-cost.mjs --guard`, rewriting
-`.fleet/cost-guard.json`, which the router reads and fails closed without
-(no file: the default cell only). The guard has to be fresh before the
-first Pull is routed, so the verdict reflects any rows just recovered. Exit
-0: both ran. The guard's own exit 3 (a cell tripped) and 4 (no verdict yet)
-are verdicts the router and `fleet-tick.mjs` read, never failures; the
-script absorbs them. A workspace that lacks one of the three metrics TSVs
-has no corpus to guard yet — its first run: the script prints a line naming
-the missing file, skips the guard and exits 0. Exit 1 or 2 stops the run
-before its first Pull: report the line the script printed on stderr, fix
-the cause and run it again — each duty is safe to repeat. Between the drain
-and the guard the script also widens a `docs/metrics/member-outcomes.tsv`
-written before the newest columns: each row gains them, `ending` reads
-`unknown` on an implementer's row, and nothing else changes. Without that,
-phase 0, the close-out scrape and `tier-outcomes.mjs append` refuse the file.
-After a guard it wrote, the script computes the Fit — the router's table fitted
-over the three metrics files and that guard, with the starting table beside the
-scripts as its prior — and writes it to `.fleet/router-fit.json`, which every
-Pull of this run routes by. Nothing commits it. One Fit per run: close-out
-computes none, so each close-out's rows route the next run. The Fit also grows
-the tree of groups: it searches the dispatch-time inputs of the Pulls that
-recorded an assignment probability for a split, and a split joins the tree only
-after it has passed the shuffled null and the off-policy bound at two
-consecutive Fits on the same input or inputs, and leaves it at the first Fit
-it fails. What passed, what stands and a digest of the Pulls the gate searched
-are kept in the Fit file for the next Fit to read, which is the only state a
-Fit carries: a Fit over the same Pulls as the last one — phase 0 run again
-before a close-out added any — finds what that one found, so it is no look at
-the gate and keeps what that one kept. A
-`metrics-refresh: fit: failed — <why>` line leaves the previous file as it
-was and the exit at 0, so it never stops the run: the run routes by the last
-Fit that computed, else by the starting table, and a Fit that failed is no look
-at the gate — it neither advances a split's count nor resets it. A skipped
-guard skips the Fit too, and both files are left as they are.
+**Widen the member-outcomes corpus and write the cost report, after the
+fast-forward and before the first Pull.**
+`~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run metrics-refresh.mjs` widens a
+`docs/metrics/member-outcomes.tsv` written before the newest columns: each row
+gains them, `ending` reads `unknown` on an implementer's row, and nothing else
+changes. Without that, phase 0, the close-out scrape and
+`tier-outcomes.mjs append` refuse the file. Exit 0: it ran. Exit 1 or 2 stops
+the run before its first Pull: report the line the script printed on stderr,
+fix the cause and run it again — it is safe to repeat.
 
 Last, the script writes the cost report, `.fleet/cost-report.json`: cost and
 quality per merged PR by implementer Cell, from `docs/metrics/member-outcomes.tsv`,
-`tier-outcomes.tsv` and GitHub, read by nothing that routes. It needs neither the guard
-nor the Fit, though a duty that failed ends the run before it; it never sets the exit status, and a
+`tier-outcomes.tsv` and GitHub, read by nothing that routes. A widen that failed
+ends the run before it; the report never sets the exit status, and a
 `metrics-refresh: cost report: failed — <why>` line leaves the previous file as it
 was. `cost-report.mjs` prints the same report.
 

@@ -54,7 +54,10 @@ const occurrences = (haystack, needle) => {
 
 // The removed text as sentences. A bullet's marker stays on its sentence, as it
 // does in the reference file the bullet moved to.
-const removedSentences = (name) => Pin.sentences(flat(fixture(name))).filter((s) => s !== "");
+// Sentences of the metrics duties the Router retired — the drain, the cost guard and the Fit — that no reference
+// file carries now (tests/support/metrics-duties-retired.json), so they are neither owed nor looked for.
+const RETIRED = new Set(JSON.parse(readFileSync(join(import.meta.dirname, "support", "metrics-duties-retired.json"), "utf8")));
+const removedSentences = (name) => Pin.sentences(flat(fixture(name))).filter((s) => s !== "" && !RETIRED.has(s));
 
 // How many times the removed text, both fixtures together, says a sentence. The
 // two metrics paragraphs each said "Exit 0: both ran." when they moved — once in
@@ -292,7 +295,7 @@ test("phase-0.md has one heading per moved step, in the order phase0.mjs runs th
     "## Run the pre-flight",
     "## Check the merge gate against its spec",
     "## Check omp's recursion depth",
-    "## Drain the pending ticket-features rows and refresh the cost guard",
+    "## Widen the member-outcomes corpus and write the cost report",
     "## Launch the cockpit",
     "## Rotate the ledger",
     "## Catch up the run records",
@@ -308,7 +311,7 @@ test("phase-0.md has one heading per moved step, in the order phase0.mjs runs th
 test("close-out.md has one heading per moved metrics step, then one for undoing a drain", () => {
   assert.deepEqual(CLOSE_OUT.split("\n").filter((l) => /^## /.test(l)), [
     "## Scrape the member facts and check the tier rows",
-    "## Drain the pending ticket-features rows and refresh the cost guard",
+    "## Widen the member-outcomes corpus and write the cost report",
     "## Gather the run records and the review evidence",
     "## Commit the metrics files and open a PR",
     "## Move the phase-0 receipt",

@@ -49,8 +49,8 @@ export { normalizeModel, parseMemberName };
 // transcript carried no `session_init` agent to read (no such line, or one
 // without a string `agent`); an untyped dispatch is not that shape, since the
 // omp reader records the generic `task` for it. That closed reading is what
-// cell-readout.mjs's admissibility test depends on: a blank is never any
-// cell's definition.
+// an Admissible row's test (pull-attribution.mjs's admissibleRow) depends on: a
+// blank is never any cell's definition.
 //
 // A member is never torn in the sense this file historically tracked (no
 // fold-back to tear mid-turn); `false` says so plainly rather than leaving

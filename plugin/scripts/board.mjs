@@ -299,8 +299,8 @@ async function main() {
       // worktree names the run's real beat instead of a file that is not
       // there.
       stateFile: stateFileIn(instance.stateDir),
-      // The cost guard, the receipts and the carried `modelRoles` the Cell
-      // evidence tab reads, from the same directory.
+      // The receipts and the cost report the Cost tab reads, from the same
+      // directory.
       stateDir: instance.stateDir,
       // The Label map in that directory too, so the reader runs no git probe
       // of its own: the instance has already settled where `.fleet` is.

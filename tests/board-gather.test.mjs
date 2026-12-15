@@ -1558,7 +1558,7 @@ else process.exit(1);
 `);
   const driver = `import { gather } from ${JSON.stringify(GATHER_URL)};
 const r = await gather({ ledgerFile: ${JSON.stringify(join(cwd, "ledger.md"))}, prevFile: null, scriptDir: ${JSON.stringify(scriptDir)}, interval: 15, spendDir: null, cwd: ${JSON.stringify(cwd)} });
-process.stdout.write(JSON.stringify({ poolOk: r.poolOk, issues: r.issues.map((i) => i.number), prsOk: r.prsOk, merged: r.merged, repo: r.repo }));`;
+process.stdout.write(JSON.stringify({ poolOk: r.poolOk, issues: r.issues.map((i) => i.number), merged: r.merged, repo: r.repo }));`;
   const r = spawnSync(process.execPath, ["--input-type=module", "-e", driver], {
     cwd, encoding: "utf8",
     env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GH_HANG: hang, GH_HANG_S: String(seconds), BOARD_GH_TIMEOUT: String(budget) },
@@ -1576,7 +1576,6 @@ test("#4431: a gh issue list that never answers is an unread pool at the bound, 
 
 test("#4431: a gh pr list that never answers is an unread PR list at the bound", () => {
   const r = gatherStalled("pr list", 30, 1);
-  assert.equal(r.prsOk, false);
   assert.match(r.stderr, /board: gh pr list .* failed: timed out after 1s/);
 });
 

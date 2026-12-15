@@ -2,7 +2,7 @@
 
 Label names in this file are roles; the Label map gives the string to type; a member never derives the map.
 
-`closeout.mjs finish` runs the scrape, the tier-outcomes check, the metrics refresh, the gather of the run records and the review evidence, the commit of the metrics and record files, and the phase-0 receipt move, and SKILL.md's **End of run** says how to drive it. This file is how each of those works, for the controller to read when a step refuses, and how `closeout.mjs reopen` undoes a drain. The verdict rules — what `closed_own_ticket` and `minted_false_claim` mean, and that a value not in hand is left blank — stay in SKILL.md under **Guard: accumulate per PR**, because the controller still rules them.
+`closeout.mjs finish` runs the scrape, the tier-outcomes check, the metrics refresh (the widen and the cost report), the gather of the run records and the review evidence, the commit of the metrics and record files, and the phase-0 receipt move, and SKILL.md's **End of run** says how to drive it. This file is how each of those works, for the controller to read when a step refuses, and how `closeout.mjs reopen` undoes a drain. The verdict rules — what `closed_own_ticket` and `minted_false_claim` mean, and that a value not in hand is left blank — stay in SKILL.md under **Guard: accumulate per PR**, because the controller still rules them.
 
 - **The run ends, or the maintainer says drain** → `fleet-event.mjs drain --reason "<reason>"`
   first (below). The marker is on disk, so the tick
@@ -26,7 +26,7 @@ Label names in this file are roles; the Label map gives the string to type; a me
   3. `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run closeout.mjs finish --reason "<reason>"` — scrapes
      the run's member facts, checks the tier-outcomes rows, refreshes the
      metrics, gathers the earlier runs' records and the review evidence,
-     commits them with the three metrics files and opens their PR, sets the
+     commits them with the two metrics files and opens their PR, sets the
      phase-0 receipt aside as `.fleet/phase0.previous.json`, records
      `fleet-heartbeat.mjs --stop`, because every reader takes a recorded stop
      as the end of the run, and then merges the Close-out PR. On `NEED
@@ -106,29 +106,20 @@ that such tokens name but that `append` would refuse says why. A line
 saying the PR's closing references could not be read — a reference with no
 issue number among the reasons — comes before that PR's WARNING and says why.
 
-## Drain the pending ticket-features rows and refresh the cost guard
+## Widen the member-outcomes corpus and write the cost report
 
-**Drain the pending ticket-features rows and refresh the cost guard, after
-the member-outcomes scrape and every `tier-outcomes.mjs append`, before the
-metrics files are committed.** `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run metrics-refresh.mjs --no-fit`
-moves `.fleet/ticket-features.pending.tsv` — the row the router script
-appended for each Pull at dispatch — into `docs/metrics/ticket-features.tsv`,
-deduped on `session`+`agent`, so this run's own rows are in the file that gets
-committed; that file is a run artifact too and is committed with the other
-two. It then widens a `docs/metrics/member-outcomes.tsv` written before the
-newest columns, as at phase 0 — a file already at the current width is left
-as it is — and then runs `pr-cost.mjs --guard`, which rewrites
-`.fleet/cost-guard.json` from all three files. `--no-fit` computes no Fit:
-one Fit per run, at phase 0, so the rows this close-out commits route the
-next run, and `.fleet/router-fit.json` is left as it is; the cost report,
-`.fleet/cost-report.json`, is rewritten as at phase 0, never failing the run. Exit 0: every duty ran. The guard's own exit 3 (a cell tripped) and 4 (no verdict yet, baseline too thin) are
-verdicts the router and `fleet-tick.mjs` read, never failures; the script
-absorbs them. Exit 1 names the duty that failed on stderr and the duties after it
-did not run; exit 2 is a usage error. At close-out a failure fails the
-`metrics` step of `closeout.mjs finish`, so `commit-and-pr` stays pending: fix
-the cause and run `finish` again — the pending file stays in `.fleet/` and the
-next run's phase-0 pass drains it — and never commit the metrics files with a
-drain that failed claiming the corpus is complete.
+**Widen the member-outcomes corpus and write the cost report, after the
+member-outcomes scrape and every `tier-outcomes.mjs append`, before the
+metrics files are committed.** `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run metrics-refresh.mjs`
+widens a `docs/metrics/member-outcomes.tsv` written before the newest columns,
+as at phase 0 — a file already at the current width is left as it is — and then
+rewrites the cost report, `.fleet/cost-report.json`, as at phase 0, never
+failing the run. Exit 0: the widen ran. Exit 1 names the duty that failed on
+stderr and the report after it did not run; exit 2 is a usage error. At
+close-out a failure fails the `metrics` step of `closeout.mjs finish`, so
+`commit-and-pr` stays pending: fix the cause and run `finish` again, and never
+commit the metrics files with a widen that failed claiming the corpus is
+complete.
 
 ## Gather the run records and the review evidence
 
@@ -167,7 +158,7 @@ a data row loses it: `member-outcomes.tsv` is regenerated from harness
 transcripts the fleet does not own, so re-running the scrape later is worth
 only what the harness still holds.
 
-The commit carries the run records and the review evidence beside the three
+The commit carries the run records and the review evidence beside the two
 metrics files, because a review's evidence is deleted from scratch once its PR
 has merged and main holds it, and a run's ledger and receipts otherwise stay on
 one machine. Only the files `isRunRecord()` in `run-records.mjs` allows are

@@ -207,7 +207,7 @@ test("the run's Baseline Cell carries the mark and no other Cell does; a Baselin
   assert.equal(computeCostTab({ read, baselineCell: "slow-high" }).baselineNote, null);
 });
 
-// The board as computeBoard builds it with no guard, no Fit and no features read: the inputs Cell evidence takes left out.
+// The board as computeBoard builds it: a cost report and a Baseline Cell are its only cost inputs.
 // Its Baseline Cell is not the default one, so the mark shows the run's own reached the tab.
 const board = (costRead) => computeBoard({
   ledger: { rows: ["#332 impl-332=PR#344", "#340 impl-340"], filed: [], ruled: [] },

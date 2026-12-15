@@ -1,10 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { COLUMNS } from "../plugin/scripts/member-outcomes.mjs";
-import { GATE } from "../plugin/scripts/cell-readout.mjs";
 
 const REPO = join(import.meta.dirname, "..");
 const TSV = readFileSync(join(REPO, "docs", "metrics", "member-outcomes.tsv"), "utf8");
@@ -86,39 +84,18 @@ test("the header's awk read-out indexes the column it names", () => {
   assert.equal(COLUMNS[/\{n\[\$(\d+)\]\+\+\}/.exec(byModel)[1] - 1], "model");
 });
 
-// The comparison count is cell-readout.mjs's, and the header only points at it:
-// a second copy of the definition as a runnable query is two countings free to
-// drift apart, which is how the pre-cell pair query came to count pairs no cell
-// owns once the cell grid replaced the two definitions it keyed on.
-test("the header points at cell-readout.mjs for a cell's comparisons and carries no query of its own", () => {
-  const invocation = headerLines.find((l) => /^#\s+node \S*cell-readout\.mjs\s*$/.test(l));
-  assert.ok(invocation, "header lost its `node plugin/scripts/cell-readout.mjs` pointer");
-  const script = invocation.replace(/^#\s+node\s+/, "").trim();
-  assert.equal(script, "plugin/scripts/cell-readout.mjs");
-  assert.ok(existsSync(join(REPO, script)), `the header points at ${script}, which does not exist`);
-  // The pointer is runnable as written, from the repo root, against this
-  // repo's own metrics files.
-  const r = spawnSync(process.execPath, [script], { cwd: REPO, encoding: "utf8" });
-  assert.equal(r.status, 0, r.stderr);
-
+// The per-cell comparison count went with ticket-features.tsv: the header says
+// what an admissible row is, keeps no query over `subagent_type` of its own and
+// points at no script that no longer exists.
+test("the header defines an admissible row, carries no query of its own and points at no retired script", () => {
+  assert.doesNotMatch(HEADER, /cell-readout/, "the header still points at the retired readout");
   assert.doesNotMatch(HEADER, /fleet-implementer-alt\$\//, "the header still carries the pre-cell pair query");
   const subagentType = new RegExp(`\\$${COLUMNS.indexOf("subagent_type") + 1}(?!\\d)`);
   assert.ok(
     !headerLines.some((l) => subagentType.test(l)),
     "an awk read-out over `subagent_type` is a second counting of comparisons",
   );
-
-  // The definition the header states is the one the script applies.
-  const block = flat(HEADER);
-  assert.match(block, /a comparison is one session holding an ADMISSIBLE row at X and an admissible slow-high row whose resolved \(`model`, `effort`\) differ from the X row's/);
-  assert.match(block, /admissible only when its `subagent_type` is `fleet-implementer-<chosen_cell>` and its `effort` is the cell's level/);
-  assert.match(block, /joined to its row here on `session`\+`agent`/);
-  const gate = /at least (\w+) comparisons across (\w+) or more distinct `run_date`s/.exec(block);
-  assert.ok(gate, "the header no longer states the gate");
-  const words = { five: 5, ten: 10 };
-  assert.deepEqual({ comparisons: words[gate[1]], runDates: words[gate[2]] }, { ...GATE }, "the header's gate is not cell-readout.mjs's GATE");
-  assert.match(block, /`<cell> <comparisons> <run_dates> <resolved models>`/);
-  assert.match(block, /`mixed \(<model-a> n=…, <model-b> n=…\)`/);
+  assert.match(flat(HEADER), /admissible for a cell X only when its `subagent_type` is `fleet-implementer-<X>` and its `effort` is the cell's level/);
 });
 
 test("the header names a producer script that exists", () => {

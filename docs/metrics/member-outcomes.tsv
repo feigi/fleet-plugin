@@ -166,22 +166,13 @@
 # indistinguishable here. Whether the work was any good is a verdict, and
 # verdicts live in tier-outcomes.tsv, joined on `pr`.
 #
-# A CELL'S COMPARISONS — the only unconfounded comparison — are counted by
-# plugin/scripts/cell-readout.mjs, not by a query in this header. A Pull is a
-# ticket-features.tsv row, joined to its row here on `session`+`agent`; its
-# `chosen_cell` names the cell. For a cell X other than slow-high, a comparison
-# is one session holding an ADMISSIBLE row at X and an admissible slow-high row
-# whose resolved (`model`, `effort`) differ from the X row's. A row is
-# admissible only when its `subagent_type` is `fleet-implementer-<chosen_cell>`
-# and its `effort` is the cell's level — so no `fleet-implementer` or
-# `fleet-implementer-alt` row from before the cell grid is any cell's
-# comparison. A cell is read only once it has at least ten comparisons across
-# five or more distinct `run_date`s, this file's own `run_date`:
-#   node plugin/scripts/cell-readout.mjs
-# prints `<cell> <comparisons> <run_dates> <resolved models>` for each cell past
-# that gate — `mixed (<model-a> n=…, <model-b> n=…)` when the cell's admissible
-# rows span more than one model — and nothing that identifies a comparison,
-# because run-team's gate forbids reading them early.
+# A CELL'S COMPARISONS — the only unconfounded comparison — were once counted
+# off ticket-features.tsv, a Pull's row there joined to its row here on
+# `session`+`agent`, its `chosen_cell` naming the cell. That file is no longer
+# written and nothing counts comparisons now. A row is admissible for a cell X
+# only when its `subagent_type` is `fleet-implementer-<X>` and its `effort` is
+# the cell's level — so no `fleet-implementer` or `fleet-implementer-alt` row
+# from before the cell grid is any cell's.
 #
 # Both sides are named by the DISPATCH, never by the role classifier, and
 # never by "these two models differ" alone. The role classifier cannot name a

@@ -28,19 +28,16 @@
 // running server; either way it has to follow the next run's receipt.
 // `--spend-dir <path>` overrides the receipt outright.
 
-import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
+import { readFileSync, existsSync, statSync } from "node:fs";
 import { computeSpend, attributeTools, mergeTools } from "./compute-spend.mjs";
 import { ompSessionTranscripts, foldOmpTranscript, ompMemberRecord } from "./member-record.mjs";
 import { baselineIn, readReceipt } from "./phase0-receipt.mjs";
-import { RECEIPT, RECEIPT_HELD, CLOSEOUT_RECEIPT, DEFAULT_BASELINE_CELL, isOmpSessionDirName } from "./ledger-grammar.mjs";
+import { RECEIPT, RECEIPT_HELD, isOmpSessionDirName } from "./ledger-grammar.mjs";
 import { lastSegment } from "./pull-attribution.mjs";
 import { NAME, warnOnce, execRead } from "./board-common.mjs";
 import { ghBudget } from "./arg.mjs";
 import { mergedReadPrs, issuesOfPrs } from "./compute-board.mjs";
-import { readCostGuard } from "./fleet-tick.mjs";
-import { parseFrontmatter } from "./tier-roles.mjs";
 import { isImplementer } from "./member-outcomes.mjs";
-import { FIT_FILE, fitBaselineOf, startingTableOf, validateTable } from "./ticket-router.mjs";
 import { COST_REPORT_FILE } from "./cost-report.mjs";
 import { costReportFault } from "./compute-cost-tab.mjs";
 import { LabelMapUnreadable, readLabelMap } from "./label-map.mjs";
@@ -80,7 +77,7 @@ function jsonKind(v) {
   return v === null ? "null" : Array.isArray(v) ? "array" : typeof v;
 }
 
-// The `gh` reads below pass this bound (readMainMetrics keeps its own), so a
+// The `gh` reads below pass this bound, so a
 // `gh` that never answers is a failed read on that read's own path — tryRun's
 // null, readStates' `none` — never a gather that does not return. 30 s: the
 // lists are capped at a hundred rows (OPEN_PR_LIMIT, POOL_LIMIT).
@@ -809,85 +806,6 @@ function damagedRecord(file, folded) {
   }
 }
 
-// The installed router table, `router-table.json` beside the scripts, filled in for `baseline`, the run's
-// Baseline Cell, when `validateTable` accepts it, else null: a card words a policy row that has no
-// row for its Stratum ("follows *") only off a table it could read. The table
-// ships beside the scripts, so one that is missing, will not parse or is
-// refused is a broken install, said once on stderr per fault rather than
-// passed off as "no table".
-export function readRouterTable(scriptDir, baseline = DEFAULT_BASELINE_CELL) {
-  const file = join(scriptDir, "router-table.json");
-  let why;
-  try {
-    const t = validateTable(startingTableOf(JSON.parse(readFileSync(file, "utf8")), baseline));
-    if (!(t instanceof Error)) return t;
-    why = t.message;
-  } catch (e) {
-    why = String(e.message);
-  }
-  warnOnce("router-table", `${file}\0${why}`, `router table not read, so no card says "follows *": ${file}: ${why}`);
-  return null;
-}
-
-// The Cell evidence tab's reads. Each is the whole of one input, kept apart from
-// gather() so a test drives it alone; none of them throws, and a failure is
-// reported in the value, which the tab words.
-
-// The guard in the cockpit's own state directory, through the reader the tick
-// judges the file by: only a guard it accepts shows figures.
-export function readGuardFile(stateDir) {
-  return readCostGuard(join(stateDir, "cost-guard.json"));
-}
-
-// The guard file as parsed, for the one alert that compares what the router's
-// reader and the tick's make of the same bytes (`parseGuard`, `costGuardFault`):
-// null when it is missing or will not parse, which both readers refuse alike.
-export function readGuardJson(stateDir) {
-  try { return JSON.parse(readFileSync(join(stateDir, "cost-guard.json"), "utf8")); } catch { return null; }
-}
-
-// The last close-out's metrics PR, off `.fleet/closeout.json`: `{ number, at }`,
-// `at` the time its `commit-and-pr` step finished (null when the step has none),
-// or null for no receipt, one that will not read or one with no PR. The receipt
-// keeps the PR as `gh pr create` printed it, its url.
-export function readCloseoutPr(stateDir) {
-  let receipt;
-  try { receipt = JSON.parse(readFileSync(join(stateDir, CLOSEOUT_RECEIPT), "utf8")); } catch { return null; }
-  if (!isJsonObject(receipt) || typeof receipt.pr !== "string") return null;
-  const number = /(?:\/pull\/|^#?)(\d+)\s*$/.exec(receipt.pr.trim())?.[1];
-  if (number === undefined) return null;
-  const at = isJsonObject(receipt.steps) && isJsonObject(receipt.steps["commit-and-pr"]) ? receipt.steps["commit-and-pr"].at : null;
-  return { number: Number(number), at: typeof at === "string" ? at : null };
-}
-
-// The Fit metrics-refresh.mjs writes beside the guard,
-// `.fleet/router-fit.json`: `{ status: "ok", fit }`, `{ status: "missing" }`
-// or `{ status: "unreadable", why }`. It is read as `route` reads it
-// (ticket-router.mjs's readFitBeside): the Fit is read whenever its `table`
-// passes `validateTable` and was computed under `baseline`, the run's Baseline Cell, so the tab never says the
-// starting table routes while `route` routes by the Fit, nor the Fit while it does not. The fields only the tab
-// reads decide nothing:
-// `computed_at` and `guard_computed_at` are null where they are no string and
-// `tsv_blobs` null where it is no object, and the tab says each is not checked,
-// as it says of an `n_rows` that is no count.
-export function readFitFile(stateDir, baseline = DEFAULT_BASELINE_CELL) {
-  let text;
-  try {
-    text = readFileSync(join(stateDir, FIT_FILE), "utf8");
-  } catch (e) {
-    return e.code === "ENOENT" ? { status: "missing" } : { status: "unreadable", why: e.code ?? e.message };
-  }
-  let p;
-  try { p = JSON.parse(text); } catch { return { status: "unreadable", why: "not JSON" }; }
-  if (!isJsonObject(p)) return { status: "unreadable", why: "not a JSON object" };
-  const table = validateTable(p.table);
-  if (table instanceof Error) return { status: "unreadable", why: table.message };
-  const under = fitBaselineOf(table);
-  if (under !== baseline) return { status: "unreadable", why: `it was computed under the Baseline Cell ${under}, not this run's ${baseline}` };
-  const stringOrNull = (v) => (typeof v === "string" ? v : null);
-  return { status: "ok", fit: { computed_at: stringOrNull(p.computed_at), guard_computed_at: stringOrNull(p.guard_computed_at), tsv_blobs: isJsonObject(p.tsv_blobs) ? p.tsv_blobs : null, table } };
-}
-
 // The cost report metrics-refresh writes, `.fleet/cost-report.json`, for the
 // Cost tab: `{ status: "ok", report }`, `{ status: "missing" }`,
 // `{ status: "unreadable", why }` for a read that failed, or
@@ -904,209 +822,6 @@ export function readCostReportFile(stateDir) {
   try { report = JSON.parse(text); } catch { return { status: "malformed", why: "not JSON" }; }
   const why = costReportFault(report);
   return why === null ? { status: "ok", report } : { status: "malformed", why };
-}
-
-// A receipt's `metrics` step, `{ status, at, output }`, or null: no receipt, one
-// that will not read, or one with no such step. Both receipts, `phase0.json` and
-// `closeout.json`, carry `steps: { <name>: { status, at, output } }` and nothing
-// else in common (phase0-receipt.mjs's readReceipt requires a `run` and a
-// `session` that close-out's does not have), so only that is read.
-export function readMetricsStep(path) {
-  let receipt;
-  try { receipt = JSON.parse(readFileSync(path, "utf8")); } catch { return null; }
-  const step = isJsonObject(receipt) && isJsonObject(receipt.steps) ? receipt.steps.metrics : null;
-  if (!isJsonObject(step) || typeof step.status !== "string") return null;
-  return { status: step.status, at: step.at, output: typeof step.output === "string" ? step.output : "" };
-}
-
-// The installed definitions, `../agents/*.agent.md` from the script's directory:
-// `{ list: [{ file, model }], error }`. `model` is the file's own `model:` value,
-// null where it has none. A directory that cannot be listed is `error`, not an
-// empty list: no definitions read is not no definitions.
-export function readAgents(scriptDir) {
-  const dir = join(scriptDir, "..", "agents");
-  let files;
-  try {
-    files = readdirSync(dir).filter((f) => f.endsWith(".agent.md"));
-  } catch (e) {
-    return { list: [], error: `${dir}: ${e.code ?? e.message}` };
-  }
-  const list = [];
-  for (const file of files) {
-    try {
-      list.push({ file, model: parseFrontmatter(readFileSync(join(dir, file), "utf8")).model });
-    } catch (e) {
-      return { list: [], error: `${join(dir, file)}: ${e.code ?? e.message}` };
-    }
-  }
-  return { list, error: null };
-}
-
-// The `docs/metrics` contents call is read at most once in this many
-// milliseconds, as `modelRoles` is: it is one more child spawn and a network
-// round trip per read.
-export const MAIN_METRICS_EVERY_MS = 60_000;
-
-// A contents call that has not answered in this many milliseconds is killed and
-// reported as a failed read, for `MODEL_ROLES_TIMEOUT_MS`'s reason.
-export const MAIN_METRICS_TIMEOUT_MS = 10_000;
-
-// The blob id of each file main holds under `docs/metrics`:
-// `gh api --hostname <host> repos/<owner>/<name>/contents/docs/metrics`, with
-// `id` the workspace's `{ host, name }` (repoIdentity of `repoUrl`). Never the
-// `repos/{owner}/{repo}` placeholder: in a checkout whose remote is on a
-// GitHub Enterprise host `gh api` sends that to api.github.com, which answers
-// 404. `{ ok: true, value: { blobs } }`, `blobs` null when the host answers 404
-// (main holds no metrics yet), or `{ ok: false, why }`.
-export async function readMainMetrics(id, timeout = MAIN_METRICS_TIMEOUT_MS) {
-  const argv = ["api", "--hostname", id.host, `repos/${id.name}/contents/docs/metrics`];
-  const r = await execRead("gh", argv, { timeout });
-  if (r.error) {
-    const message = String(r.error.message ?? "");
-    if (/\(HTTP 404\)/.test(message)) return { ok: true, value: { blobs: null } };
-    const how = r.code ?? (r.signal ? `killed by ${r.signal}` : `exit ${r.status}`);
-    const said = message.split("\n").slice(1).find((l) => l.trim() !== "");
-    return { ok: false, why: `gh ${argv.join(" ")} failed (${how}${said ? `: ${said.trim()}` : ""})` };
-  }
-  let listing;
-  try { listing = JSON.parse(r.stdout); } catch { return { ok: false, why: `gh ${argv.join(" ")} printed non-JSON` }; }
-  if (!Array.isArray(listing)) return { ok: false, why: `gh ${argv.join(" ")} printed no directory listing` };
-  const blobs = {};
-  for (const f of listing) {
-    if (isJsonObject(f) && f.type === "file" && typeof f.path === "string" && typeof f.sha === "string") blobs[f.path] = f.sha;
-  }
-  return { ok: true, value: { blobs } };
-}
-
-// `modelRoles` is read at most once in this many milliseconds: it is one more
-// child spawn per read, and a role changes rarely.
-export const MODEL_ROLES_EVERY_MS = 60_000;
-
-// A `modelRoles` read that has not answered in this many milliseconds is killed
-// and reported as a failed read: gather() awaits it inside the tick, so a hung
-// `omp` would otherwise hold every tick after it, not just this tab's.
-export const MODEL_ROLES_TIMEOUT_MS = 10_000;
-
-// One `omp <argv>` whose stdout is JSON, in the cockpit's own environment:
-// `{ ok: true, cmd, json }` with the command in words and what it printed, or
-// `{ ok: false, why }`. Each reader adds only its own shape check.
-async function readOmpJson(argv, timeout) {
-  const cmd = `omp ${argv.join(" ")}`;
-  const r = await execRead("omp", argv, { timeout });
-  if (r.error) {
-    const how = r.code ?? (r.signal ? `killed by ${r.signal}` : `exit ${r.status}`);
-    return { ok: false, why: `${cmd} failed (${how})` };
-  }
-  try { return { ok: true, cmd, json: JSON.parse(r.stdout) }; } catch { return { ok: false, why: `${cmd} printed non-JSON` }; }
-}
-
-// `omp config get modelRoles --json`, in the cockpit's own environment, which can
-// differ from the controller's. `{ ok: true, value }` with the record, or
-// `{ ok: false, why }`.
-export async function readModelRoles(timeout = MODEL_ROLES_TIMEOUT_MS) {
-  const r = await readOmpJson(["config", "get", "modelRoles", "--json"], timeout);
-  if (!r.ok) return r;
-  const value = r.json?.value;
-  if (!isJsonObject(value)) return { ok: false, why: `${r.cmd} printed no modelRoles record` };
-  return { ok: true, value };
-}
-
-// A carried `{ value, readAt, error }` read, as a previous board.json holds it, or
-// null when it is anything else: the file can be hand-edited or older than this
-// shape, and a carried value nobody validated is a value the page would trust.
-// `error` is `{ at, message }` or null.
-function heldRead(c) {
-  if (!isJsonObject(c)) return null;
-  const okValue = c.value === null || isJsonObject(c.value);
-  const okAt = c.readAt === null || Number.isFinite(c.readAt);
-  const okError = c.error === null || (isJsonObject(c.error) && Number.isFinite(c.error.at) && typeof c.error.message === "string");
-  return okValue && okAt && okError ? { value: c.value, readAt: c.readAt, error: c.error } : null;
-}
-
-// A carried read, read again only when its last attempt, a success or a
-// failure, is `every` milliseconds old or more. A failed read keeps the value
-// carried, with the failure beside it: `readAt` stays the time the value was read.
-async function carry(held, now, read, every) {
-  const lastTried = Math.max(held.readAt ?? -Infinity, held.error?.at ?? -Infinity);
-  const age = now - lastTried;
-  if (age >= 0 && age < every) return held;
-  const r = await read();
-  return r.ok ? { value: r.value, readAt: now, error: null } : { ...held, error: { at: now, message: r.why } };
-}
-
-const NO_READ = Object.freeze({ value: null, readAt: null, error: null });
-
-// The carried `modelRoles` read, read again only when its last attempt, a
-// success or a failure, is a minute old or more.
-export async function carryModelRoles(carried, now, read = readModelRoles) {
-  return carry(heldRead(carried) ?? NO_READ, now, read, MODEL_ROLES_EVERY_MS);
-}
-
-// `omp models --json`, omp's model catalog, in the cockpit's own environment:
-// `{ ok: true, value }` with `{ models: [{ selector, thinking }] }` — every
-// listed model that has a selector, in the catalog's order, so a role's model
-// matches the entry route's own catalog read matches it to; `thinking` the
-// efforts it runs at, what a role's ladder is read off for the exploration
-// Cells, or null where it names none, and nothing else, so the carried read
-// stays small — or `{ ok: false, why }`, also for a list in which no model names
-// its efforts: a catalog with no ladder in it is a read that failed, never an
-// install whose exploration Cells are all tripped.
-export async function readCatalog(timeout = MODEL_ROLES_TIMEOUT_MS) {
-  const r = await readOmpJson(["models", "--json"], timeout);
-  if (!r.ok) return r;
-  if (!isJsonObject(r.json) || !Array.isArray(r.json.models)) return { ok: false, why: `${r.cmd} printed no model list` };
-  const models = r.json.models
-    .filter((m) => isJsonObject(m) && typeof m.selector === "string")
-    .map((m) => ({ selector: m.selector, thinking: Array.isArray(m.thinking) ? m.thinking.filter((t) => typeof t === "string") : null }));
-  if (r.json.models.length > 0 && !models.some((m) => m.thinking !== null)) return { ok: false, why: `${r.cmd} printed no model with a thinking list` };
-  return { ok: true, value: { models } };
-}
-
-// The carried model catalog read, the same way as `modelRoles`.
-export async function carryCatalog(carried, now, read = readCatalog) {
-  return carry(heldRead(carried) ?? NO_READ, now, read, MODEL_ROLES_EVERY_MS);
-}
-
-// A repository's host and `owner/name` off its url — `gh repo view`'s, or any
-// shape a `package.json` `repository` takes: an npm shorthand, a scp-style
-// address or a URL — or null when it names none. A `#ref` pin and a `www.` host
-// name the same repository; a segment of dots only names none.
-export function repoIdentity(url) {
-  if (typeof url !== "string") return null;
-  const s = url.trim().replace(/^git\+/, "").replace(/#.*$/, "");
-  let host;
-  let path;
-  const short = /^(github|gitlab|bitbucket):([^/\s]+\/[^/\s]+)$/.exec(s);
-  const scp = /^[^@/\s]+@([^:/\s]+):(.+)$/.exec(s);
-  if (short) {
-    host = `${short[1]}.${short[1] === "bitbucket" ? "org" : "com"}`;
-    path = short[2];
-  } else if (scp) {
-    [, host, path] = scp;
-  } else if (/^[\w.-]+\/[\w.-]+$/.test(s)) {
-    host = "github.com";
-    path = s;
-  } else {
-    try { ({ hostname: host, pathname: path } = new URL(s)); } catch { return null; }
-  }
-  const [owner, rest] = path.split("/").filter(Boolean);
-  const name = rest?.replace(/\.git$/, "");
-  if (!host || !owner || !name || /^\.+$/.test(owner) || /^\.+$/.test(name)) return null;
-  return { host: host.toLowerCase().replace(/^www\./, ""), name: `${owner}/${name}` };
-}
-
-// The carried `docs/metrics` contents call, the same way: `value` is `{ blobs }`,
-// `blobs` null for a 404 and otherwise main's blob id by path. A workspace whose
-// repository the cockpit cannot name has nothing to ask `gh api` about, and says
-// so as a failed read, with no call.
-export async function carryMainMetrics(carried, now, repoUrl, read = readMainMetrics) {
-  let held = heldRead(carried);
-  const blobs = held?.value?.blobs;
-  if (held !== null && held.value !== null && !(blobs === null || (isJsonObject(blobs) && Object.values(blobs).every((s) => typeof s === "string")))) held = null;
-  held ??= NO_READ;
-  const id = repoIdentity(repoUrl);
-  if (id === null) return { ...held, error: { at: now, message: "this workspace's repository is not known" } };
-  return carry(held, now, () => read(id), MAIN_METRICS_EVERY_MS);
 }
 
 // `workspace`/`port` are the caller's answers, never read in here:
@@ -1135,10 +850,10 @@ export async function carryMainMetrics(carried, now, repoUrl, read = readMainMet
 // note in board-common.mjs for what the synchronous version cost. `build` awaits it and is
 // otherwise unchanged: one gather per process, nothing else waiting on it.
 //
-// `stateDir` is the workspace's `.fleet` directory, where the cost guard and the
-// receipts the Cell evidence tab reads live. Null, as with `stateFile`, says no
-// caller named one: that tab is then built from no guard and no receipt, and the
-// cockpit's `omp` is not asked for `modelRoles` or its model catalog.
+// `stateDir` is the workspace's `.fleet` directory, where the receipts and the
+// cost report the Cost tab reads live. Null, as with `stateFile`, says no caller
+// named one: the Cost tab is then built from no report, and no receipt names an
+// implementer's transcript.
 //
 // `cwd` is the checkout whose Label map is read, once per gather, through
 // label-map.mjs's reader; it defaults to this process's cwd, where every `gh`
@@ -1281,15 +996,10 @@ export async function gather({ ledgerFile, prevFile, stateFile = null, stateDir 
   // only consumer is `pr.state === "OPEN"` (compute-board.mjs), already false
   // for `undefined` exactly as it was for the old "UNKNOWN" sentinel, so the
   // default was inert — pure indirection with no behaviour to show for it.
-  // A null fallback for the same reason as the pool read's: the Cell evidence
-  // tab must tell a failed read from no open PRs, or a close-out receipt's open
-  // PR reads as not open and the records-not-on-main alert states a cause it
-  // never checked (`prsOk`). Everything else here takes a failed read as no
-  // open PRs, as before.
+  // A failed read is taken as no open PRs.
   const prsParsed = tryParse(prsJson, null, "gh pr list");
-  const prsOk = prsParsed !== null;
   const prsCapped = hitLimit(prsParsed, OPEN_PR_LIMIT);
-  const prs = withNumber(prsOk ? prsParsed : [], "gh pr list").map((p) => ({
+  const prs = withNumber(prsParsed ?? [], "gh pr list").map((p) => ({
     number: p.number,
     state: p.state,
     title: p.title,
@@ -1356,7 +1066,6 @@ export async function gather({ ledgerFile, prevFile, stateFile = null, stateDir 
     readStampedImplementers(stateDir, ledger.sessions, implementers);
   }
   const baselineCell = stateDir === null ? null : baselineIn(stateDir).cell;
-  const routerTable = readRouterTable(scriptDir, baselineCell ?? DEFAULT_BASELINE_CELL);
   // The heartbeat's mark, raw. readState() never throws — an absent
   // file is the ordinary state of a run whose heartbeat has not beaten yet,
   // and an unreadable or corrupt one announces itself on stderr and degrades
@@ -1384,31 +1093,11 @@ export async function gather({ ledgerFile, prevFile, stateFile = null, stateDir 
   // stalled, so a healthy board reads none. computeBoard() words it.
   const now = Date.now();
   const stallOwnerOf = isStalled(assessBeat({ beat, ticked, acted, controller, now })) ? stallOwner(controller, NAME) : null;
-  // The Cell evidence tab's inputs. Every file again on every tick, nothing
-  // cached, the rule of every read here; the exceptions are `modelRoles` and the
-  // model catalog, one child spawn each, carried from the previous board and read
-  // again at most once a minute. `stateDir` is the workspace's `.fleet`: a caller
-  // that names none names no workspace, so it reads none of the workspace's
-  // records and spawns no `omp` either (a guard that reads as missing, no
-  // receipts, the reads carried as they were).
-  const guard = stateDir === null ? { status: "missing" } : readGuardFile(stateDir);
-  const guardJson = stateDir === null ? null : readGuardJson(stateDir);
-  const fit = stateDir === null ? { status: "missing" } : readFitFile(stateDir, baselineCell);
-  const closeoutPr = stateDir === null ? null : readCloseoutPr(stateDir);
-  // The Cost tab's one read, again on every tick like the files above.
+  // The Cost tab's one read, again on every tick like the files here.
   const costReport = stateDir === null ? { status: "missing" } : readCostReportFile(stateDir);
-  const receipts = stateDir === null
-    ? { phase0: null, closeout: null }
-    : { phase0: readMetricsStep(join(stateDir, RECEIPT)), closeout: readMetricsStep(join(stateDir, CLOSEOUT_RECEIPT)) };
-  const agents = readAgents(scriptDir);
-  // Read side by side: each has its own 10 s timeout, and one after the other a
-  // tick on which every one hangs would stall once for each.
-  const [modelRoles, catalog, mainMetrics] = stateDir === null
-    ? [heldRead(prev?.modelRoles), heldRead(prev?.catalog), null]
-    : await Promise.all([carryModelRoles(prev?.modelRoles, now), carryCatalog(prev?.catalog, now), carryMainMetrics(prev?.mainMetrics, now, repoUrl)]);
   return { ledger, issues, prs, merged, closed, closedIssues, ci, prev, repo, repoUrl, workspace, port, spend, beat, ticked, acted, controller, stallOwner: stallOwnerOf, poolOk,
     roles, labelMapError,
-    poolCapped, prsOk, prsCapped, guard, guardJson, fit, receipts, closeoutPr, agents, modelRoles, catalog, mainMetrics, baselineCell, implementers: [...implementers.values()], routerTable,
+    poolCapped, prsCapped, baselineCell, implementers: [...implementers.values()],
     costReport,
     now, interval };
 }

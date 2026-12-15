@@ -2,9 +2,8 @@
 // The cost report: what each merged PR cost and whether its review passed, by
 // the implementer Cell that first took it, from the committed records and GitHub.
 // It advises a human and decides nothing: no verdict, no exit status carries a
-// finding, and nothing reads it to route. It reads none of the Router's records
-// (`ticket-features.tsv`, `router-fit.json`, `cost-guard.json`) and applies none
-// of the guard's filters: no Ruling gate, no attribution filter.
+// finding, and nothing reads it to route. It applies no Ruling gate and no
+// attribution filter.
 //
 //   cost-report.mjs [--repo <dir>] [--json]
 //

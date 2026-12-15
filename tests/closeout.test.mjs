@@ -45,7 +45,7 @@ const git = (cwd, ...args) => {
   return r.stdout.trim();
 };
 
-const METRICS = ["docs/metrics/member-outcomes.tsv", "docs/metrics/ticket-features.tsv", "docs/metrics/tier-outcomes.tsv"];
+const METRICS = ["docs/metrics/member-outcomes.tsv", "docs/metrics/tier-outcomes.tsv"];
 const TICK_OVER = 'ACTION: run over → fleet-heartbeat.mjs --stop "<reason>"\n';
 const SESSION = "2026-10-01T10-00-00-000Z_0a1b2c3d-0000-4000-8000-000000000001";
 const SESSION_B = "2026-10-02T10-00-00-000Z_0a1b2c3d-0000-4000-8000-000000000002";
@@ -171,10 +171,10 @@ const HEADER = `# ${COLUMNS.join("\t")}\n`;
 const tierRow = (pr, ticket) => [new Date().toISOString().slice(0, 10), pr, ticket, "routine", "", "", "", "a note", "", "", "", ""].join("\t");
 const ledgerText = (rows = []) => `# Fleet run ledger\n\n## Rows\n${rows.map((r) => `- ${r}\n`).join("")}\n## Dispatched\n\n## Filed\n\n## Ruled\n`;
 
-// A main checkout cloned from a bare origin with the three metrics files
+// A main checkout cloned from a bare origin with the two metrics files
 // committed, a home directory of its own holding one omp session directory for
 // the checkout, and control files that make every stub answer as a run that is
-// over, whose metrics refresh grew all three files, and whose Close-out PR is
+// over, whose metrics refresh grew both files, and whose Close-out PR is
 // CLEAN on green CI and reads MERGED once merged.
 function fixture() {
   const dir = realpathSync(tempDir("closeout-"));
@@ -190,8 +190,7 @@ function fixture() {
   writeFileSync(join(repo, "README"), "x\n");
   writeFileSync(join(repo, ".gitignore"), ".fleet/\n");
   writeFileSync(join(repo, METRICS[0]), "# member facts\n");
-  writeFileSync(join(repo, METRICS[1]), "run_date\tsession\n");
-  writeFileSync(join(repo, METRICS[2]), HEADER);
+  writeFileSync(join(repo, METRICS[1]), HEADER);
   git(repo, "add", "-A");
   git(repo, "commit", "-q", "-m", "root");
   git(repo, "push", "-q", "-u", "origin", "main");
@@ -399,7 +398,7 @@ test("finish: runs the steps in order, one status line each, heartbeat --stop be
   assert.deepEqual(statusOf(f.receipt(), FINISH_STEPS), allOk(FINISH_STEPS));
   assert.deepEqual(f.order(), ["fleet-tick", "member-outcomes", "metrics-refresh", "gh", "fleet-heartbeat", "gh", "ci-state", "gh", "gh"], "pr create, the stop, then pr view, ci-state, pr merge and the pr view that confirms it");
   assert.deepEqual(f.calls("fleet-heartbeat")[0].args, ["--stop", "wrap up"]);
-  assert.deepEqual(f.calls("metrics-refresh")[0].args, ["--no-fit"], "close-out computes no Fit: the next run's phase 0 does");
+  assert.deepEqual(f.calls("metrics-refresh")[0].args, [], "close-out runs the metrics refresh with no flag");
   assert.equal(git(f.repo, "branch", "--show-current"), "main", "the checkout is back on main");
 });
 
@@ -498,7 +497,7 @@ const REVIEWED = [
 
 test("finish: exits 4 naming each reviewed= PR without a tier-outcomes row, and a re-run after the rows are appended proceeds from that step", () => {
   const f = fixture();
-  writeFileSync(join(f.repo, METRICS[2]), HEADER + tierRow(20, 10) + "\n");
+  writeFileSync(join(f.repo, METRICS[1]), HEADER + tierRow(20, 10) + "\n");
   git(f.repo, "commit", "-q", "-am", "a row");
   git(f.repo, "push", "-q");
   f.setLedger(REVIEWED);
@@ -510,7 +509,7 @@ test("finish: exits 4 naming each reviewed= PR without a tier-outcomes row, and 
   assert.deepEqual(f.ghCalls().filter((l) => !l.startsWith("pr view ")), [], "the step only reads PRs; nothing was created or edited");
   assert.deepEqual(statusOf(f.receipt(), FINISH_STEPS), { tick: "ok", scrape: "ok", "tier-outcomes": "pending", metrics: "pending", gather: "pending", "commit-and-pr": "pending", "phase0-receipt": "pending", "heartbeat-stop": "pending", merge: "pending" });
 
-  writeFileSync(join(f.repo, METRICS[2]), HEADER + [tierRow(20, 10), tierRow(23, 13), tierRow(30, 30)].join("\n") + "\n");
+  writeFileSync(join(f.repo, METRICS[1]), HEADER + [tierRow(20, 10), tierRow(23, 13), tierRow(30, 30)].join("\n") + "\n");
   const again = f.run("finish", ["--reason", "wrap up"]);
   assert.equal(again.status, 0, again.err + again.stdout);
   assert.deepEqual(statusOf(f.receipt(), FINISH_STEPS), allOk(FINISH_STEPS));
@@ -522,7 +521,7 @@ test("finish: exits 4 naming each reviewed= PR without a tier-outcomes row, and 
 // (a `Refs`-only step) takes no tier-outcomes row, so it never holds the close-out up.
 test("finish: reviewed= PRs that close no issue and name no implementer need no tier-outcomes row, and the run closes", () => {
   const f = fixture();
-  writeFileSync(join(f.repo, METRICS[2]), HEADER + tierRow(20, 10) + "\n");
+  writeFileSync(join(f.repo, METRICS[1]), HEADER + tierRow(20, 10) + "\n");
   git(f.repo, "commit", "-q", "-am", "a row");
   git(f.repo, "push", "-q");
   f.setLedger([REVIEWED[0], "#13 PR#23 · reviewed=abcdef2:1/0/0:run-abcdef2r", REVIEWED[2]]);
@@ -538,7 +537,7 @@ test("finish: reviewed= PRs that close no issue and name no implementer need no 
 // names (a fold-in of review deferrals) takes no row either, and the run closes.
 test("finish: reviewed= PRs that close several issues and name no implementer need no tier-outcomes row, and the run closes", () => {
   const f = fixture();
-  writeFileSync(join(f.repo, METRICS[2]), HEADER + tierRow(20, 10) + "\n");
+  writeFileSync(join(f.repo, METRICS[1]), HEADER + tierRow(20, 10) + "\n");
   git(f.repo, "commit", "-q", "-am", "a row");
   git(f.repo, "push", "-q");
   f.setLedger([REVIEWED[0], "#13 PR#23 · reviewed=abcdef2:1/0/0:run-abcdef2r", REVIEWED[2]]);
@@ -553,7 +552,7 @@ test("finish: reviewed= PRs that close several issues and name no implementer ne
 // append takes its ticket from that token.
 test("finish: a reviewed= PR that closes no issue and that a settled impl token names is a NEED", () => {
   const f = fixture();
-  writeFileSync(join(f.repo, METRICS[2]), HEADER + tierRow(20, 10) + "\n");
+  writeFileSync(join(f.repo, METRICS[1]), HEADER + tierRow(20, 10) + "\n");
   git(f.repo, "commit", "-q", "-am", "a row");
   git(f.repo, "push", "-q");
   f.setLedger(REVIEWED);
@@ -565,7 +564,7 @@ test("finish: a reviewed= PR that closes no issue and that a settled impl token 
 
 test("finish: a tier-outcomes table the check refuses fails the step and prints what it said", () => {
   const f = fixture();
-  writeFileSync(join(f.repo, METRICS[2]), HEADER + "not\ta row\n");
+  writeFileSync(join(f.repo, METRICS[1]), HEADER + "not\ta row\n");
   const r = f.run("finish", ["--reason", "wrap up"]);
   assert.equal(r.status, 3, r.err + r.stdout);
   assert.match(r.stdout, /closeout: tier-outcomes: failed\n\s+tier-outcomes\.mjs check --live failed: .*malformed row/);
@@ -575,10 +574,10 @@ test("finish: a tier-outcomes table the check refuses fails the step and prints 
 test("finish: a metrics refresh that exits 1 or 2 fails the step with its own words, and --stop never runs", () => {
   for (const exit of [1, 2]) {
     const f = fixture();
-    f.control("metrics-refresh", { exit, err: "metrics-refresh: cost guard failed: pr-cost.mjs --guard exited 1\n" });
+    f.control("metrics-refresh", { exit, err: "metrics-refresh: member-outcomes failed: malformed row\n" });
     const r = f.run("finish", ["--reason", "wrap up"]);
     assert.equal(r.status, 3, r.err + r.stdout);
-    assert.match(r.stdout, /closeout: metrics: failed\n\s+metrics-refresh\.mjs failed: metrics-refresh: cost guard failed: pr-cost\.mjs --guard exited 1/);
+    assert.match(r.stdout, /closeout: metrics: failed\n\s+metrics-refresh\.mjs failed: metrics-refresh: member-outcomes failed: malformed row/);
     assert.deepEqual(f.calls("fleet-heartbeat"), [], "heartbeat-stop is the last step and is not run after a failed one");
     assert.deepEqual(f.ghCalls(), []);
     assert.equal(git(f.repo, "branch", "--list", "chore/*"), "", "no branch was made");
@@ -587,7 +586,7 @@ test("finish: a metrics refresh that exits 1 or 2 fails the step with its own wo
 
 // ── commit and PR ────────────────────────────────────────────────────────────
 
-test("finish: the metrics branch carries one commit of exactly the three metrics files, is pushed, and the PR names the reason and the rows", () => {
+test("finish: the metrics branch carries one commit of exactly the two metrics files, is pushed, and the PR names the reason and the rows", () => {
   const f = fixture();
   writeFileSync(join(f.repo, "README"), "staged and unrelated\n");
   git(f.repo, "add", "README");
@@ -610,13 +609,27 @@ test("finish: the metrics branch carries one commit of exactly the three metrics
   assert.equal(f.receipt().branch, BRANCH);
 });
 
+test("finish: a ticket-features.tsv an earlier plugin's drain grew before the update is committed with the run's metrics, not left on main", () => {
+  const f = fixture();
+  const features = "docs/metrics/ticket-features.tsv";
+  writeFileSync(join(f.repo, features), "run_date\tsession\n");
+  git(f.repo, "add", features);
+  git(f.repo, "commit", "-q", "-m", "features history");
+  git(f.repo, "push", "-q");
+  writeFileSync(join(f.repo, features), "run_date\tsession\n2026-10-01\ts\n");
+  const r = f.run("finish", ["--reason", "budget exhausted"]);
+  assert.equal(r.status, 0, r.err + r.stdout);
+  assert.deepEqual(git(f.repo, "show", "--name-only", "--format=", BRANCH).split("\n").sort(), [...METRICS, features].sort());
+  assert.equal(git(f.repo, "status", "--porcelain", "--", features), "", "the drained rows are not left modified on main");
+});
+
 test("finish: a first-ever close-out with no docs/metrics/ corpus stages the one file the scrape wrote, and the check and the commit pass on the two that never existed", () => {
   const f = fixture();
   git(f.repo, "rm", "-q", "--", ...METRICS);
   git(f.repo, "commit", "-q", "-m", "no corpus yet");
   git(f.repo, "push", "-q", "origin", "main");
   mkdirSync(join(f.repo, "docs", "metrics"), { recursive: true });
-  assert.equal(existsSync(join(f.repo, METRICS[2])), false);
+  assert.equal(existsSync(join(f.repo, METRICS[1])), false);
   f.control("metrics-refresh", { write: [{ file: METRICS[0], text: "# member facts\n" }] });
   const r = f.run("finish", ["--reason", "stalled in phase 0"]);
   assert.equal(r.status, 0, r.err + r.stdout);
@@ -628,17 +641,17 @@ test("finish: a first-ever close-out with no docs/metrics/ corpus stages the one
 
 test("finish: a tracked metrics file deleted from disk is committed as its deletion, not left unstaged on main", () => {
   const f = fixture();
-  f.control("metrics-refresh", { write: [{ file: METRICS[0], text: "a\tb\n" }] });
-  rmSync(join(f.repo, METRICS[1]));
+  f.control("metrics-refresh", { write: [{ file: METRICS[1], text: HEADER + tierRow(20, 10) + "\n" }] });
+  rmSync(join(f.repo, METRICS[0]));
   const r = f.run("finish", ["--reason", "budget exhausted"]);
   assert.equal(r.status, 0, r.err + r.stdout);
-  assert.deepEqual(git(f.repo, "show", "--name-status", "--format=", BRANCH).split("\n").sort(), [`D\t${METRICS[1]}`, `M\t${METRICS[0]}`]);
-  assert.equal(git(f.repo, "status", "--porcelain", "--", METRICS[1]), "");
+  assert.deepEqual(git(f.repo, "show", "--name-status", "--format=", BRANCH).split("\n").sort(), [`D\t${METRICS[0]}`, `M\t${METRICS[1]}`]);
+  assert.equal(git(f.repo, "status", "--porcelain", "--", METRICS[0]), "");
 });
 
 test("finish: a tracked tier-outcomes.tsv deleted from disk fails the tier-outcomes step instead of passing 0 rows", () => {
   const f = fixture();
-  rmSync(join(f.repo, METRICS[2]));
+  rmSync(join(f.repo, METRICS[1]));
   const r = f.run("finish", ["--reason", "budget exhausted"]);
   assert.equal(r.status, 3, r.err + r.stdout);
   assert.match(r.stdout, /closeout: tier-outcomes: failed/);
@@ -897,14 +910,14 @@ test("finish: the pushed branch's one commit sits on the origin/main tip fetched
   const f = fixture();
   f.control("metrics-refresh", { write: [{ file: METRICS[0], text: "a\tb\n" }] });
   const localMain = git(f.repo, "rev-parse", "main");
-  const tip = moveOriginMain(f, METRICS[2], tierRow(20, 10) + "\n");
+  const tip = moveOriginMain(f, METRICS[1], tierRow(20, 10) + "\n");
   const r = f.run("finish", ["--reason", "wrap up"]);
   assert.equal(r.status, 0, r.err + r.stdout);
   const pushed = originRev(f, BRANCH);
   assert.equal(originRev(f, `${BRANCH}^`), tip, "its parent is the tip origin/main had at push time");
   assert.equal(git(f.dir, "--git-dir", f.origin, "rev-list", "--count", `main..${BRANCH}`), "1");
   assert.equal(git(f.dir, "--git-dir", f.origin, "show", "--name-only", "--format=", BRANCH), METRICS[0]);
-  assert.ok(git(f.dir, "--git-dir", f.origin, "show", `${BRANCH}:${METRICS[2]}`).includes(tierRow(20, 10).trimEnd()), "the row main gained during the run is on the branch");
+  assert.ok(git(f.dir, "--git-dir", f.origin, "show", `${BRANCH}:${METRICS[1]}`).includes(tierRow(20, 10).trimEnd()), "the row main gained during the run is on the branch");
   assert.equal(git(f.repo, "rev-parse", "main"), localMain, "local main did not move");
   assert.equal(f.receipt().pin, pushed, "the pin is the head pushed");
   assert.equal(f.receipt().rebase, null);
@@ -917,7 +930,7 @@ test("finish: a rebase that conflicts is aborted, the branch pushed as it was an
   moveOriginMain(f, METRICS[1], "x\ty\n");
   const r = f.run("finish", ["--reason", "wrap up"]);
   assert.equal(r.status, 0, r.err + r.stdout);
-  const line = "left open: PR #7 — rebase conflict: docs/metrics/ticket-features.tsv";
+  const line = "left open: PR #7 — rebase conflict: docs/metrics/tier-outcomes.tsv";
   assert.equal(leftOpenLine(r), line);
   assert.equal(f.receipt().mergeOutcome, line);
   assert.deepEqual(statusOf(f.receipt(), FINISH_STEPS), allOk(FINISH_STEPS));
@@ -1254,10 +1267,10 @@ test("finish: moves phase0.json to the name phase0.mjs holds a previous run's re
 test("finish: a step that fails or waits before the move leaves phase0.json where it was", () => {
   const arrangements = [
     ["tick", 3, (f) => f.control("fleet-tick", { out: "ACTION: dispatch\n" })],
-    ["metrics", 3, (f) => f.control("metrics-refresh", { exit: 1, err: "metrics-refresh: cost guard failed\n" })],
+    ["metrics", 3, (f) => f.control("metrics-refresh", { exit: 1, err: "metrics-refresh: member-outcomes failed\n" })],
     ["commit-and-pr", 3, (f) => f.control("metrics-refresh", {})],
     ["tier-outcomes", 4, (f) => {
-      writeFileSync(join(f.repo, METRICS[2]), HEADER + tierRow(20, 10) + "\n");
+      writeFileSync(join(f.repo, METRICS[1]), HEADER + tierRow(20, 10) + "\n");
       git(f.repo, "commit", "-q", "-am", "a row");
       git(f.repo, "push", "-q");
       f.setLedger(REVIEWED);

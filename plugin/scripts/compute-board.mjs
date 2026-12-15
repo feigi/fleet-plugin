@@ -33,9 +33,8 @@
 // fleet-tick.mjs's I/O and main() never run here, main() being guarded on
 // argv[1].
 import { assessBeat, isStalled, isReported, stallReport, NO_OWNER } from "./fleet-state.mjs";
-import { parseToken, rowPr, premisesOf, HALT_CAUSES, REVIEW, CELL, BARE_ROW_CELL, parseRoutedEntry, tierValues, cellValues, isRulePath } from "./ledger-grammar.mjs";
+import { parseToken, rowPr, premisesOf, HALT_CAUSES, REVIEW, CELL, BARE_ROW_CELL, parseRoutedEntry, tierValues, cellValues } from "./ledger-grammar.mjs";
 import { latestFinisherAttempts, foldLedger, reviewOwed as reviewOwedState } from "./fleet-tick.mjs";
-import { computeCellEvidence, routingTable } from "./compute-cell-evidence.mjs";
 import { computeCostTab } from "./compute-cost-tab.mjs";
 import { admissibleRow, lastSegment } from "./pull-attribution.mjs";
 import { dispatchModel } from "./member-outcomes.mjs";
@@ -308,14 +307,14 @@ export function deriveFlags(parsed, ctx) {
 const isBadge = (flag) => flag === "excluded" || flag.startsWith("excluded:");
 
 // ---------------------------------------------------------------------------
-// The card's Cell line: which Cell the card's latest Pull ran on, and why.
+// The card's Cell line: which Cell the card's latest Pull ran on.
 // ---------------------------------------------------------------------------
 
 // A part of a Cell line: its words, whether they are a hole drawn dim and
-// italic ("not on record"), the hash it links to, and the separator the page
-// puts before it (" · " unless said otherwise).
+// italic ("not on record"), and the separator the page puts before it
+// (" · " unless said otherwise).
 const NOT_ON_RECORD = "not on record";
-const part = (text, o = {}) => ({ text, dim: false, href: null, sep: " · ", ...o });
+const part = (text, o = {}) => ({ text, dim: false, sep: " · ", ...o });
 const hole = (o = {}) => part(NOT_ON_RECORD, { dim: true, ...o });
 
 // A transcript's member record, as gather() keeps it, put the way the figures
@@ -343,105 +342,43 @@ function implementersOf(row, issue) {
     .map((t) => t.name);
 }
 
-// The policy row a Routing links to: its group's, else the `*` row — for a group the table holds no row for, and for
-// a word filed before the table was a tree (`light`, `heavy`, `unknown`), which names no place on Cell evidence. With
-// no table read, a rule path is linked as filed.
-function rowHref(r, table) {
-  const own = isRulePath(r.stratum) && (table === null || Object.hasOwn(table.rows, r.stratum));
-  return `#cells/row/${own ? r.stratum : "*"}`;
-}
-
-// The words of a recorded reason, after the draw's, and whether they name the
-// policy row. `REASON` keeps only the first thing that went wrong, and nothing
-// here guesses the rest. `routedBy` is the table `route` routes by (cellLine's).
-function reasonWords(r, table, routedBy) {
-  const drawn = r.draw !== null;
-  const row = "policy row";
-  switch (r.reason) {
-    case "ok": {
-      if (drawn) return [];
-      const follows = table !== null && !Object.hasOwn(table.rows, r.stratum);
-      return [part(`${row}, ${r.stratum}`, { href: rowHref(r, table) }), ...(follows ? [part("follows *")] : [])];
-    }
-    case "table-cell-tripped": {
-      const named = r.tripped.length === 1 ? `${row}'s ${r.tripped[0]}` : `${row}'s Cell (one of ${r.tripped.join(", ")})`;
-      return [part(`${named} tripped${drawn ? "" : ": default Cell"}`, { href: rowHref(r, table) })];
-    }
-    case "table-cell-unrunnable": {
-      // The Routing keeps the Cells the install does not run, not which Cell the row named, and a row Cell with no
-      // definition is in no list: the group's row in the table `route` routes by says, when one was read. That is
-      // the table read now, so a Fit refitted since the Routing names its own row's Cell. With none, the one listed
-      // Cell is the row's.
-      const rows = routedBy?.rows;
-      const cell = rows !== undefined ? (rows[r.stratum] ?? rows["*"]) : r.unrunnable.length === 1 ? r.unrunnable[0] : null;
-      const named = cell !== null ? `${row}'s ${cell}` : r.unrunnable.length === 0 ? `${row}'s Cell` : `${row}'s Cell (one of ${r.unrunnable.join(", ")})`;
-      return [part(`${named} unrunnable here${drawn ? "" : ": default Cell"}`, { href: rowHref(r, table) })];
-    }
-    case "guard-tripped":
-      return [part(drawn ? `left out as tripped: ${r.tripped.join(", ")}` : "every other Cell tripped: no draw")];
-    case "guard-missing": return [part("no cost guard yet: default Cell only")];
-    case "no-issue-json": return [part("issue unreadable when routed")];
-    case "no-sizing": return [part("no sizing")];
-    case "fit-missing": return [part("no Fit: starting table")];
-    case "fit-unreadable": return [part("Fit unreadable: starting table")];
-    case "fit-invalid": return [part("Fit invalid: starting table")];
-    default: return [part(`recorded as ${r.reason}`)];
-  }
-}
-
-// The Stratum — the group's rule path — with what is known of how the Pull came by it: the sizing label arm B gave
-// it, no brief read, no sizing, or the Slice it is a part of. Else the rule path alone.
-function stratumWords(r) {
-  if (r.sized !== null) return `${r.stratum}: sized ${r.sized}`;
-  if (r.brief === null) return `${r.stratum}: no brief read`;
-  if (r.reason === "no-sizing") return `${r.stratum}: no sizing`;
-  if (r.parent !== null) return `${r.stratum}: Slice of #${r.parent}`;
-  return r.stratum;
-}
-
 // "<model> · <level>" off a dispatch record, holes where it carries none.
 function modelParts(rec, sep) {
   if (rec === null) return [hole({ sep })];
   return [rec.dispatchModel ? part(rec.dispatchModel, { sep }) : hole({ sep }), rec.effort ? part(rec.effort) : hole()];
 }
 
-const cellHref = (cell, generation) => `#cells/${cell}${generation ? `@${generation}` : ""}`;
-
 /**
  * The Cell line of a card whose ledger row has an impl token, or
- * null when it has none: `{ cell, generation, lines: [why, stratum], mark,
- * targets }`. `generation` is the Pull's (its first Admissible implementer's
- * dispatch model), null when none is on record; `targets` is every guard entry
- * the line links to, `{ cell, generation }`, its Cell's and a rescue's.
- * `lines` are lists of parts (`part` above); `mark` is null or `{ text,
- * severity }`, severity `amber` or `red` (red: the Pull counts in no Cell's
- * figures). `routed` is the ledger's `## Routed` entries, `agents` its
- * `## Dispatched` member → `agent=` map, `members` each implementer's member
- * record by name (`{ model, resolvedModelIdentity, thinking, subagent_type }`),
- * `table` the installed router table, or null, and `routedBy` the table `route`
- * routes by — the Fit read, else the installed table — or null. Pure: the
- * Routing is shown as recorded and never re-checked against today's guard.
+ * null when it has none: `{ cell, lines: [cell, model], mark }`. `lines` are
+ * lists of parts (`part` above): the Cell and any rescue, then the model and
+ * level of the Pull's first implementer at its Cell. `mark` is null or `{ text,
+ * severity }`, severity `amber` or `red` (red: the Pull has no Admissible row).
+ * `routed` is the ledger's `## Routed` entries, which a ledger an earlier
+ * version wrote holds: they say where the latest Pull begins and its Cell.
+ * `agents` is the ledger's `## Dispatched` member → `agent=` map and `members`
+ * each implementer's member record by name (`{ model, resolvedModelIdentity,
+ * thinking, subagent_type }`).
  */
-export function cellLine({ row, issue, routed = [], agents = {}, members = new Map(), table = null, routedBy = null }) {
+export function cellLine({ row, issue, routed = [], agents = {}, members = new Map() }) {
   const names = implementersOf(row, issue);
   if (names.length === 0) return null;
 
   // The latest Pull: the last implementer with a `## Routed` entry, those after
-  // it rescues or retries under it. A row with no entry predates the Routing,
-  // and its latest Pull is its latest impl token, at the row's Cell: its
-  // `tier=` is rewritten to the Cell each later implementer runs at, so an
-  // earlier one cannot be told off a rescue.
+  // it rescues or retries under it. A row with no entry has its latest Pull at
+  // its latest impl token, at the row's Cell: its `tier=` is rewritten to the
+  // Cell each later implementer runs at, so an earlier one cannot be told off a
+  // rescue. `entries` maps each implementer with an entry to the Cell it
+  // records, null for an entry that is no Routing.
   const entries = new Map();
   for (const e of routed) {
     const sp = typeof e === "string" ? e.indexOf(" ") : -1;
     if (sp === -1 || entries.has(e.slice(0, sp))) continue;
-    entries.set(e.slice(0, sp), { routing: parseRoutedEntry(e)?.routing ?? null, raw: e.slice(sp + 1) });
+    entries.set(e.slice(0, sp), parseRoutedEntry(e)?.routing.cell ?? null);
   }
   const start = names.findLastIndex((n) => entries.has(n));
   const under = start === -1 ? names.slice(-1) : names.slice(start);
-  const recorded = start === -1 ? null : entries.get(names[start]);
-  const routing = recorded?.routing ?? null;
-  const cell = routing?.cell ?? tierValues(row)[0] ?? cellValues(row)[0] ?? BARE_ROW_CELL;
+  const cell = (start === -1 ? null : entries.get(names[start])) ?? tierValues(row)[0] ?? cellValues(row)[0] ?? BARE_ROW_CELL;
   const level = CELL.exec(cell)?.[2] ?? null;
   const expected = `fleet-implementer-${cell}`;
 
@@ -450,36 +387,17 @@ export function cellLine({ row, issue, routed = [], agents = {}, members = new M
   const ranAs = (n, i) => (Object.hasOwn(agents, n) ? agents[n] : null) ?? tierOk(n) ?? (recs[i]?.subagentType || null);
   const admissible = recs.map((rec) => (rec === null ? null : admissibleRow(rec, cell)));
   const firstAdmissible = admissible.indexOf(true);
-  const generation = firstAdmissible === -1 ? null : recs[firstAdmissible].dispatchModel;
 
-  // Line 1: the Cell, then why. A `tier=` that names no Cell (a hand-edited
-  // row) has no guard entry to land on, so it links nowhere and books nothing.
-  const isCell = CELL.test(cell);
-  const why = [part(cell, { href: isCell ? cellHref(cell, generation) : null, sep: "" })];
-  const targets = isCell ? [{ cell, generation }] : [];
-  if (routing !== null) {
-    if (routing.draw !== null) why.push(part(`drawn ${routing.draw.k} of ${routing.draw.K}: ${routing.by === "burn-in" ? "burn-in" : "every 5th Pull"}`));
-    why.push(...reasonWords(routing, table, routedBy));
-  } else if (recorded !== null) {
-    why.push(part(`recorded as ${recorded.raw}`));
-  } else {
-    const route = row.split(/\s+/).find((w) => w.startsWith("route="));
-    why.push(route ? part(`recorded as ${route.slice("route=".length)}`) : hole());
-  }
+  // Line 1: the Cell, then a rescue at another Cell with its own model and level.
+  const line = [part(cell, { sep: "" })];
   const rescue = under.map((n, i) => ({ i, at: i === 0 ? null : implementerCell(ranAs(n, i) ?? "") })).findLast((x) => x.at !== null && x.at !== cell);
-  if (rescue !== undefined) {
-    const rec = recs[rescue.i];
-    const gen = rec !== null && admissibleRow(rec, rescue.at) ? rec.dispatchModel : null;
-    why.push(part(`rescue at ${rescue.at}`, { href: cellHref(rescue.at, gen) }), ...modelParts(rec, " "));
-    targets.push({ cell: rescue.at, generation: gen });
-  }
+  if (rescue !== undefined) line.push(part(`rescue at ${rescue.at}`), ...modelParts(recs[rescue.i], " "));
 
-  // Line 2: the Stratum, the group's rule path, then the model and level of the
-  // Pull's first implementer at its Cell.
+  // Line 2: the model and level of the Pull's first implementer at its Cell.
   const shown = recs[firstAdmissible === -1 ? 0 : firstAdmissible];
-  const stratum = [routing !== null ? part(stratumWords(routing), { sep: "" }) : hole({ sep: "" }), ...modelParts(shown, " · ")];
+  const model = modelParts(shown, "");
   if (shown !== null && shown.model !== null && shown.resolved !== null && !modelsEqual(shown.model, shown.resolved)) {
-    stratum.push(part(`fell back to ${shown.model}`));
+    model.push(part(`fell back to ${shown.model}`));
   }
 
   // The mark: the first implementer, the one the Pull's Cell binds, ran off it.
@@ -505,7 +423,7 @@ export function cellLine({ row, issue, routed = [], agents = {}, members = new M
     else mark = { text: `⚑ ${off.alone}: no Admissible row, so it counts in no Cell's figures`, severity: "red" };
   }
 
-  return { cell, generation, lines: [why, stratum], mark, targets };
+  return { cell, lines: [line, model], mark };
 }
 
 // Internal helpers — not exported; covered through computeBoard's tests.
@@ -701,8 +619,7 @@ export function computeBoard(inputs) {
   // previous run's.
   const members = new Map((inputs.implementers || []).map((m) => [lastSegment(m.member), m]));
   const lineInputs = {
-    routed: ledger.routed || [], agents: ledger.agents || {}, members, table: inputs.routerTable,
-    routedBy: routingTable(inputs.fit, inputs.routerTable ?? null).table,
+    routed: ledger.routed || [], agents: ledger.agents || {}, members,
   };
   // The ticket row each PR's latest attempt settled to, first row wins.
   const claimedBy = new Map();
@@ -866,45 +783,9 @@ export function computeBoard(inputs) {
       owner: inputs.stallOwner ?? NO_OWNER,
     }, now),
     attention,
-    // The Cell evidence tab's model (compute-cell-evidence.mjs), built from the
-    // guard (through the tick's reader, and as parsed, for the readers alert),
-    // the receipts' metrics steps and the close-out's PR beside the open PRs, the
-    // definitions, the Fit, the starting router table
-    // and the carried `modelRoles`, model catalog and `docs/metrics` reads
-    // gather() answered, and this run's Pulls: each card's
-    // Cell line, booked As-routed to its Cell. A caller that read none of them
-    // (every hand-built input in this suite) gets the tab's no-guard state:
-    // computeCellEvidence reads an input left out as nothing read. The open PRs
-    // are null where gather() says the read failed (`prsOk` false), so the tab
-    // reads them as not read rather than as none open; `prsOk` defaults to true
-    // absent a signal, as `poolOk` does above.
-    cellEvidence: computeCellEvidence({
-      guard: inputs.guard,
-      guardJson: inputs.guardJson,
-      fit: inputs.fit,
-      receipts: inputs.receipts,
-      closeoutPr: inputs.closeoutPr,
-      openPrs: inputs.prsOk === false ? null : { numbers: (inputs.prs ?? []).map((p) => p.number), capped: inputs.prsCapped === true },
-      agents: inputs.agents,
-      modelRoles: inputs.modelRoles,
-      catalog: inputs.catalog,
-      mainMetrics: inputs.mainMetrics,
-      table: inputs.routerTable,
-      baselineCell: inputs.baselineCell,
-      pulls: tickets.filter((t) => t.cellLine).map((t) => ({ issue: t.issue, cell: t.cellLine.cell, mark: t.cellLine.mark, targets: t.cellLine.targets })),
-    }),
     // The Cost tab's model (compute-cost-tab.mjs), off gather()'s read of
     // `.fleet/cost-report.json` and the run's Baseline Cell. A caller that read
     // no report gets the tab's missing state.
     cost: computeCostTab({ read: inputs.costReport, baselineCell: inputs.baselineCell }),
-    // The `omp config get modelRoles` read, carried tick to tick the way `ci`
-    // and `repo` are: `{ value, readAt, error }`, read at most once a minute.
-    modelRoles: inputs.modelRoles ?? null,
-    // The `omp models` catalog read, carried the same way: `{ value: { models },
-    // readAt, error }`, read at most once a minute.
-    catalog: inputs.catalog ?? null,
-    // The `docs/metrics` contents call, carried the same way: `{ value: { blobs },
-    // readAt, error }`, main's blob id by path, read at most once a minute.
-    mainMetrics: inputs.mainMetrics ?? null,
   };
 }

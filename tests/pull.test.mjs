@@ -20,7 +20,6 @@ import { seedLabelMap } from "./support/label-map-seed.mjs";
 import { writeExecStub } from "./support/exec-stub.mjs";
 import { submodule, submoduleWorktree, symlinkedGit } from "./support/git-layouts.mjs";
 import { renderBrief } from "./support/render-brief.mjs";
-import { issueMetrics } from "../plugin/scripts/ticket-router.mjs";
 import { briefPaths, briefText, outOfScope, strandedRuling } from "../plugin/scripts/ticket-text.mjs";
 import { diffHunks, headings, parseAnswer, pathHits, relabel, sectionsOf } from "../plugin/scripts/pull.mjs";
 import { LABEL_ROLES } from "../plugin/scripts/label-map.mjs";
@@ -360,11 +359,9 @@ test("the distilled brief is printed: title, the LAST Agent Brief comment over t
   assert.equal(lines.slice(oos + 1, lines.indexOf("PATHS: plugin/scripts/pull.mjs tests/pull.test.mjs")).includes("later"), false, "Out of scope ends at the next heading of its level");
 });
 
-test("the paths printed are the router's own extractor's, and it is exported", () => {
+test("the paths printed are briefPaths' own, and it is exported", () => {
   const brief = "see `a/b.mjs`, `c.sh`, `two words.txt`, `plain`, `a/b.mjs`";
   assert.deepEqual(briefPaths(brief), ["a/b.mjs", "c.sh"]);
-  const m = issueMetrics({ ...ISSUE, body: brief });
-  assert.equal(m.paths, "2", "the router's own metric counts what the extractor finds");
 });
 
 // ── step 2: a ruling or triage comment newer than the brief ──────────────────
@@ -511,13 +508,10 @@ test("strandedRuling reads a missing or non-array comments field, or a null comm
   assert.deepEqual(strandedRuling({ comments: [said(1, RULING), null] }), { heading: "## Ruling — 2026-10-18 grilling", url: commentUrl(1) });
 });
 
-test("briefText and the router's brief metrics are unchanged by a ruling or triage comment, in every case above", () => {
-  const isRuling = (x) => /^## (Ruling|Triage)/m.test(x.body) && !/^## Agent Brief/m.test(x.body);
+test("briefText is unchanged by a ruling or triage comment, in every case above", () => {
   for (const c of STRANDED_CASES) {
     const issue = withComments(c.comments);
     assert.equal(briefText(issue), c.brief, c.name);
-    const without = withComments(c.comments.filter((x) => !isRuling(x)));
-    assert.deepEqual(issueMetrics(issue, 0), { ...issueMetrics(without, 0), comments: String(c.comments.length) }, c.name);
     const found = strandedRuling(issue);
     assert.equal(found === null ? null : found.url, c.stranded === null ? null : commentUrl(c.stranded), c.name);
   }
@@ -537,7 +531,6 @@ test("briefPaths skips the Out of scope section, its heading at any level and in
   ].join("\n");
   assert.deepEqual(briefPaths(brief), ["a/in.mjs", "a/after.mjs", "a/out.mjs"], "a path the section names is still scanned where the brief names it outside it");
   assert.deepEqual(briefPaths("Change `a/in.mjs`.\n\n# out of scope\n\n- `a/out.mjs`\n"), ["a/in.mjs"], "a section that runs to the end is skipped to the end");
-  assert.equal(issueMetrics({ ...ISSUE, body: brief }).paths, "3", "the router's metric counts what the extractor keeps");
 });
 
 test("pathHits: a brief path names its file from below the repository root, and with a line reference; a slash command names none", () => {

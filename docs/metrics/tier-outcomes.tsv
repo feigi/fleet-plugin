@@ -490,23 +490,12 @@
 # wrong, and a pushed commit body cannot be edited, so this paragraph is where
 # that record lives.
 #
-# WHICH FILE'S `run_date` SUPPLIES WHICH DISTINCT-DATE COUNT. run-team/SKILL.md
-# states a floor that counts distinct `run_date`s, and it is not counted over
-# this file.
-#   * The per-cell gate — at least ten comparisons across five or more
-#     distinct `run_date`s, the floor that forbids reading a cell early — is
-#     NOT read here at all. It comes from `plugin/scripts/cell-readout.mjs`,
-#     which dates each comparison by its session's `run_date` in
-#     `docs/metrics/member-outcomes.tsv` and prints a cell's comparison count
-#     beside the number of dates those comparisons span; that file's header
-#     points there. Recounting it over this file answers a different question.
-#
-# AND THE TWO `run_date` COLUMNS DO NOT MEAN THE SAME THING. Here it is STAMPED
+# THE TWO `run_date` COLUMNS DO NOT MEAN THE SAME THING. Here it is STAMPED
 # AT RULING — `tier-outcomes.mjs append` reads the clock when the controller
 # rules a PR's review, where before 2026-09-29 the controller typed it at that
 # same moment — so it records WHICH RUN THE PR BELONGS TO. `append` writes
-# that clock's UTC date, as `member-outcomes.mjs` and `ticket-router.mjs` date
-# theirs; rows appended before it did carry the host's local date. In
+# that clock's UTC date, as `member-outcomes.mjs` dates its own; rows
+# appended before it did carry the host's local date. In
 # `member-outcomes.tsv` it is DERIVED in code: `member-outcomes.mjs` stamps
 # every row of a session from the NEWEST TRANSCRIPT MTIME in that session
 # directory rather than a clock read, so

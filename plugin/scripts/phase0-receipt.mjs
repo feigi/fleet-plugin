@@ -1,7 +1,7 @@
 // The phase-0 receipt, read. `.fleet/phase0.json` is written by phase0.mjs
 // after every step (its header gives the shape); this module is its readers'
 // half: the tick's dispatch gate, the session directory tier-check.mjs
-// and ticket-router.mjs take when their own flag is omitted, the In-flight
+// and pull.mjs take when their own flag is omitted, the In-flight
 // bound the drivers hand the tick, with its default, and whether the run's
 // merge bot merges, which the tick reads from the receipt alone. One reading
 // of the file, so the gate and the session readers cannot disagree about what
@@ -147,8 +147,8 @@ export function sessionFromReceipt(opts) {
   throw new Error(`no session given and none in the phase-0 receipt ${path} (${why}) — give one, or run ${phase0Command(null)} first`);
 }
 
-// A run once chose what the router minimises with `--objective`. The router
-// now minimises Spend per merged PR alone, so the flag is accepted, ignored and
+// A run once chose what the Router minimised with `--objective`. Every run now
+// minimises Spend per merged PR alone, so the flag is accepted, ignored and
 // answered with this notice, once on stderr.
 export const OBJECTIVE_RETIRED_NOTICE = "the Objective is retired; every run minimises Spend per merged PR";
 

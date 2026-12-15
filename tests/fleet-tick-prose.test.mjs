@@ -473,7 +473,7 @@ test("phase-0.md lists the recursion-depth step in the intro after tier-roles an
   assert.match(text.replace(/\s+/g, " "), /ruleset, tier-roles, recursion-depth, metrics, cockpit/);
   const at = (h) => text.indexOf(h);
   assert.ok(at("## Check the merge gate against its spec") < at("## Check omp's recursion depth"));
-  assert.ok(at("## Check omp's recursion depth") < at("## Drain the pending ticket-features rows"));
+  assert.ok(at("## Check omp's recursion depth") < at("## Widen the member-outcomes corpus"));
 });
 
 test("CONTEXT.md and the README name two install-time preconditions, task.maxRecursionDepth the second", () => {
