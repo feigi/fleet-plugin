@@ -2212,7 +2212,8 @@ test("a behind-count compare that never answers is unknown at the bound, and the
 });
 
 // The behind-count's `-q` projection keeps the child's stdout small: a full
-// compare reply past execFileSync's 1 MiB default must still read behind_by.
+// compare reply past execFileSync's 1 MiB default must still read behind_by,
+// and the projection must name the fields the script reads.
 test("a behind-count compare whose full reply outgrows the 1 MiB default still reads behind_by", () => {
   const r = run([], {
     repoFiles: GREEN_REPO,
@@ -2222,10 +2223,21 @@ test("a behind-count compare whose full reply outgrows the 1 MiB default still r
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.payload.verdict, "green");
   assert.equal(r.payload.behind, 3);
+  // The fake serves the projected fixture for any `-q`, so what the projection
+  // selects is pinned here: real gh answers only the fields it names.
+  const compare = r.log.split("\n").find((l) => /^api --hostname \S+ repos\/\S+\/compare\//.test(l));
+  const projection = compare?.match(/ -q (\{.*\})$/)?.[1];
+  assert.ok(projection, `the compare read passes no -q projection: ${compare}`);
+  for (const field of ["behind_by", "status"]) assert.match(projection, new RegExp(`\\b${field}\\b`), `the -q projection drops ${field}: ${projection}`);
 });
 
+// A null behind_by is what gh's projection prints for a reply lacking the
+// field. A projection with no behind_by key would read as `undefined`, which
+// JSON.stringify drops from the payload, so the number guard is what turns
+// that case into null.
 for (const [what, projection] of [
   ["has a null behind_by", { behind_by: null, status: "behind" }],
+  ["has no behind_by key", { status: "behind" }],
   ["has a behind_by that is not a number", { behind_by: "3", status: "behind" }],
 ]) {
   test(`a behind-count compare whose projection ${what} leaves behind null, and the verdict stands`, () => {
