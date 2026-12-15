@@ -19,6 +19,7 @@ The cockpit (`board.mjs serve`) gains a tab strip: **Board · Cell evidence · T
 
 - **Cell evidence** explains, from the records, why each implementer Cell is
   used. It answers three questions, each figure with its trust status:
+  *Amended (#4577, implemented by #4645): the Cell evidence tab is removed with the Router that it explained. The page's tabs are **Board · Cost · Tokens**, and the Cost tab (#4644) is the one place the cockpit shows a Cell's figures.*
   - per Objective × Stratum row: the Cell routes now gives and why, beside the
     Cell the evidence favours, with each candidate's verdict and interval;
     *Amended (#4247): the tab shows one view of the Fit that routes the run,
@@ -32,7 +33,6 @@ The cockpit (`board.mjs serve`) gains a tab strip: **Board · Cell evidence · T
     against `slow-high`;
   - per live Pull: why it ran on its Cell. That answer sits on the Pull's
     board card (§ 7); the tab lists each Cell's Pulls and links to them.
-  *Amended (#4577, implemented by #4645): the Cell evidence tab is removed with the Router that it explained. The page's tabs are **Board · Cost · Tokens**, and the Cost tab (#4644) is the one place the cockpit shows a Cell's figures.*
 - **Tokens** is today's token panel (cache-write by member role and by tool),
   moved to its own tab.
 - Every implementer card from IMPLEMENTING to MERGED gains a Cell line (§ 7).

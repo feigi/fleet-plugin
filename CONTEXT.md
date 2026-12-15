@@ -671,8 +671,9 @@ such effort for the model `modelRoles.<role>` resolves to, or the role is unset,
 the model unlisted or its `thinking` null. omp lowers an unsupported level
 silently, so a Pull dispatched at one would run at another. A Baseline Cell that
 is one is replaced for the run by the nearest level of its role the install runs
-and has a definition for, downward first, then upward, with a phase-0 notice. It
-lifts by itself once the role resolves to a model that runs the level.
+and has a definition for, downward first, then upward, with a phase-0 notice;
+where its role runs no such level, it stays. It lifts by itself once the role
+resolves to a model that runs the level.
 _Avoid_: disabled, unsupported, clamped
 
 **Cell generation**:

@@ -16,9 +16,8 @@ underneath the [Implementer](implementer.md) role.
 2. **Route.** Each implementer cell `<role>-<level>` is one definition,
    `fleet-implementer-<cell>.agent.md`, declaring `@<role>:<level>`
    (`CELL` in `ledger-grammar.mjs`). Every Pull dispatches the run's
-   Baseline Cell and draws nothing: the cell `--baseline-cell` names,
-   else the one `.fleet/baseline-cell.json` saves, else `task` at the
-   level the operator's omp `task` role carries. Its row records
+   [Baseline Cell](../../CONTEXT.md), which phase 0 works out once and
+   records in the receipt, and draws nothing. Its row records
    `cell=<cell>` when that is not `slow-high`; a row with neither
    `tier=` nor `cell=` runs `slow-high`.
 3. **Check statically.**
