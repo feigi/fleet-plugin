@@ -737,7 +737,7 @@ const FIXTURED_CHANGED = [
   ],
   [
     "printf '%s' \"$st\" | jq -e '.verdict and .verdict != \"rate-limited\"' >/dev/null 2>&1; then case \" $blind \" in *\" $pr \"*) ;; *) # latch keyed BY PR: this cause is per-PR echo \"WATCHER DEGRADED: no usable ci-state reading for #$pr — silence is NOT green\" blind=\"$blind $pr\" ;; esac continue # inner continue — still reaches the tick sleep fi case \" $blind \" in *\" $pr \"*) echo \"WATCHER RECOVERED: ci-state reading #$pr again — CI polling resumed\" keep=; for b in $(printf '%s\\n' \"$blind\"); do [ \"$b\" = \"$pr\" ] || keep=\"$keep $b\"; done; blind=$keep ;; esac : # your normal handling of $st for this PR; a run at a terminal state is the CI wake: fleet-event.mjs ci \"$pr\" done fi fi fi fi sleep 120 # the block's only pacing, once per tick done ```",
-    "| select(.status == \"completed\") | \"\\(.runId):\\(.attempt):\\(.conclusion)\"'); do case \" $seen \" in *\" $key \"*) ;; *) seen=\"$seen $key\"; echo \"CI TERMINAL #$pr $key\" ;; esac done done fi fi fi fi sleep 120 # the block's only pacing, once per tick done ```",
+    "| select(.status == \"completed\") | \"\\(.runId):\\(.attempt):\\(.conclusion)\"'); do case \" $seen \" in *\" $pr:$key \"*) ;; *) seen=\"$seen $pr:$key\"; echo \"CI TERMINAL #$pr $key\" ;; esac done done fi fi fi fi sleep 120 # the block's only pacing, once per tick done ```",
   ],
 ];
 

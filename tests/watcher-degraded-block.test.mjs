@@ -757,9 +757,25 @@ test("each open PR's terminal run fires under its own PR number", () => {
   }
 });
 
+test("a run two open PRs share fires under each PR's number, once each", () => {
+  // Two open PRs from one head branch into different bases list the same runs:
+  // ci-state reads runs by branch. `seen` is keyed by PR as well, so one PR's
+  // edge never silences the other's.
+  for (const shell of shells) {
+    const shared = runsTick(RUN(101, 1, "completed", "success"));
+    const seq = edgeSeq(runsTick());
+    writeFileSync(`${seq}.7`, `${shared}\n${shared}\n`);
+    writeFileSync(`${seq}.9`, `${shared}\n${shared}\n`);
+    const out = run({ SEQ: seq, PRS: "7 9" }, 2, shell, { strict: true });
+    assert.deepEqual(edges(out), ["CI TERMINAL #7 101:1:success", "CI TERMINAL #9 101:1:success"], `${shell}: got:\n${out}`);
+  }
+});
+
 test("a payload with no runs at all fires nothing, writes nothing to stderr, and raises no degraded line", () => {
-  // A not-green payload without `runs` is what a no-ci repository, or a quiet
-  // reading, prints; `.runs[]?` must not turn the missing field into an error.
+  // Defensive: every ci-state payload carries `runs` except the rate-limited
+  // one, which the verdict guard skips first. A payload missing `runs` must
+  // still fire nothing, and `.runs[]?` must not turn the missing field into
+  // an error.
   for (const shell of shells) {
     const { stdout, stderr } = runFull({ MODE: "normal", PRS: "7" }, 2, shell, { strict: true });
     assert.deepEqual(edges(stdout), [], `${shell}: got:\n${stdout}`);

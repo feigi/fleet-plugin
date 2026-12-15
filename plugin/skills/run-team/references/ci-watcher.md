@@ -95,7 +95,7 @@ while :; do                                   # one tick
               keep=; for b in $(printf '%s\n' "$blind"); do [ "$b" = "$pr" ] || keep="$keep $b"; done; blind=$keep ;;
             esac
             for key in $(printf '%s' "$st" | jq -r '.runs[]? | select(.status == "completed") | "\(.runId):\(.attempt):\(.conclusion)"'); do
-              case " $seen " in *" $key "*) ;; *) seen="$seen $key"; echo "CI TERMINAL #$pr $key" ;; esac
+              case " $seen " in *" $pr:$key "*) ;; *) seen="$seen $pr:$key"; echo "CI TERMINAL #$pr $key" ;; esac
             done
           done
         fi
@@ -106,7 +106,7 @@ while :; do                                   # one tick
 done
 ```
 
-The line `CI TERMINAL #<pr> <runId>:<attempt>:<conclusion>` is the CI wake: the controller answers it with `fleet-event.mjs ci <pr>`, which the block never runs. `ci-state` prints `{pr, branch, prHead, selector, runs[], behind, verdict, reasons}`, plus `jobs[]`, `missing[]` and `dropped[]` unless `--quiet` or no CI is configured; a rate-limited payload is `{pr, verdict, reasons}` only, which is why the loop reads `.runs[]?`. Each `runs[]` entry is `{workflowFile, event, runId, attempt, runHeadSha, status, conclusion}`, and the payload has no top-level `.status`, `.runId` or `.conclusion`: a watcher that reads those matches nothing and fires no CI edge while its verdict latch still looks healthy (measured 2026-12-11: six CI-terminal edges arrived about five hours late after the extraction path was fixed). Only `status == "completed"` is terminal — a run still going reports `conclusion: ""` and a workflow with no run on the head yields an all-null entry, and neither may fire. `seen` starts empty, so a run already terminal when the watcher arms fires once on tick 1; `fleet-event.mjs` is idempotent, so that replay after a re-arm costs only a wake.
+The line `CI TERMINAL #<pr> <runId>:<attempt>:<conclusion>` is the CI wake: the controller answers it with `fleet-event.mjs ci <pr>`, which the block never runs. `ci-state` prints `{pr, branch, prHead, selector, runs[], behind, verdict, reasons}`, plus `jobs[]`, `missing[]` and `dropped[]` unless `--quiet` or no CI is configured; a rate-limited payload is `{pr, verdict, reasons}` only, and the verdict guard skips it before the extraction runs. The loop reads `.runs[]?` so that any payload without `runs` fires nothing instead of failing in `jq`. Each `runs[]` entry is `{workflowFile, event, runId, attempt, runHeadSha, status, conclusion}`, and the payload has no top-level `.status`, `.runId` or `.conclusion`: a watcher that reads those matches nothing and fires no CI edge while its verdict latch still looks healthy (measured 2026-12-11: six CI-terminal edges arrived about five hours late after the extraction path was fixed). Only `status == "completed"` is terminal — a run still going reports `conclusion: ""` and a workflow with no run on the head yields an all-null entry, and neither may fire. `seen` is keyed by PR as well as by run, because two open PRs from one head branch list the same runs and each needs its own wake. `seen` starts empty, so a run already terminal when the watcher arms fires once on tick 1; `fleet-event.mjs` is idempotent, so that replay after a re-arm costs only a wake.
 
 **It has to latch** — one line entering the degraded state, one leaving it,
 never one per tick. **Latch each cause at the level its cause lives
