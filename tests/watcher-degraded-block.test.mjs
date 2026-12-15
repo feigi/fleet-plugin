@@ -10,14 +10,17 @@
 //
 // THE CEILING: the stubs cover only the four probes the block makes, and
 // `sleep` is counted rather than taken, so this measures the block's control
-// flow and nothing about real GitHub, real timing, or the "your normal handling
-// of $st" line the block leaves as a placeholder. It also assumes the block
-// stays a `while :; do` tick loop — that string is how the harness caps the run,
-// and a rewrite to another loop form must update this test rather than the
-// document.
+// flow and nothing about real GitHub or real timing. The CI-edge extraction is
+// measured only against `runs[]` payloads this file writes by hand in the shape
+// the document states — a drift of `ci-state.mjs`'s real payload from that
+// shape is not seen here — and what the controller does with the `CI TERMINAL`
+// line (running `fleet-event.mjs ci <pr>`) is outside the block and outside
+// this file. It also assumes the block stays a `while :; do` tick loop — that
+// string is how the harness caps the run, and a rewrite to another loop form
+// must update this test rather than the document.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { tempDir } from "./support/temp-dir.mjs";
 import { join } from "node:path";
@@ -110,6 +113,7 @@ case "$mode" in
   ratelimited) printf '{"pr":%s,"verdict":"rate-limited","reasons":["refused"]}\\n' "$pr"; exit 1 ;;
   emptyobj) echo '{}'; exit 1 ;;
   nulldoc) echo 'null'; exit 1 ;;
+  runs:*) printf '{"pr":%s,"verdict":"not-green","runs":%s}\\n' "$pr" "\${mode#runs:}"; exit 1 ;;
   nullverdict) printf '{"pr":%s,"verdict":null}\\n' "$pr"; exit 1 ;;
   blind42) [ "$pr" = 42 ] && exit 1; printf '{"pr":%s,"verdict":"not-green"}\\n' "$pr"; exit 1 ;;
   *) printf '{"pr":%s,"verdict":"not-green"}\\n' "$pr"; exit 1 ;;
@@ -138,7 +142,7 @@ echo "SLEEP $1"
 const TICK_LOOP = "while :; do";
 assert.ok(BLOCK.includes(TICK_LOOP), `the block no longer opens with '${TICK_LOOP}'; the harness caps the run on that line — update this test`);
 
-function run(env, ticks, shell = "sh", { strict = false } = {}) {
+function runFull(env, ticks, shell = "sh", { strict = false } = {}) {
   const harness = BLOCK
     .replace("~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run ci-state.mjs", "ci-state.mjs")
     .replace("~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run ci-workflows.mjs", "ci-workflows.mjs")
@@ -149,11 +153,17 @@ function run(env, ticks, shell = "sh", { strict = false } = {}) {
   // under -e by ci-state.mjs's ordinary non-zero not-green exit) fails LOUD
   // here instead of shipping silent again.
   writeFileSync(path, strict ? `set -eu\n${harness}` : harness);
-  return execFileSync(shell, [path], {
+  const res = spawnSync(shell, [path], {
     encoding: "utf8",
     env: { ...process.env, ...env, PATH: `${BIN}:${process.env.PATH}` },
   });
+  if (res.error || res.status !== 0) {
+    throw new Error(`${shell} exited ${res.status} (${res.error ?? "no spawn error"})\n--- stdout\n${res.stdout}\n--- stderr\n${res.stderr}`);
+  }
+  return { stdout: res.stdout, stderr: res.stderr };
 }
+
+const run = (...args) => runFull(...args).stdout;
 
 const hasShell = (s) => {
   try {
@@ -646,4 +656,130 @@ test("a list outage followed by a tick whose pass runs recovers on that very tic
   writeFileSync(seq, "err\nok\n");
   const out = run({ LISTSEQ: seq, MODE: "normal", PRS: "7" }, 2);
   assert.deepEqual(perTick(out), [["D:list"], ["R:list"]], out);
+});
+
+// The CI edge. `ci-state` prints `runs[]` entries, never a top-level status, so
+// the block must read terminal runs out of that array; a watcher reading
+// `.status` off the payload matches nothing and fires no edge at all while its
+// verdict latch looks healthy. One MODE value is one tick's payload: `runs:` and
+// the array, which the stub prints as the payload's `runs` field.
+const RUN = (runId, attempt, status, conclusion) => ({
+  workflowFile: "ci.yml",
+  event: "pull_request",
+  runId,
+  attempt,
+  runHeadSha: "abc123",
+  status,
+  conclusion,
+});
+// What `ci-state` records for a workflow file that has no run on the head.
+const NO_RUN = { workflowFile: "ci.yml", event: null, runId: null, attempt: null, runHeadSha: null, status: null, conclusion: null };
+const runsTick = (...runs) => `runs:${JSON.stringify(runs)}`;
+const EDGE = "CI TERMINAL";
+const edges = (out) => out.split("\n").filter((l) => l.includes(EDGE));
+let edgeSeqs = 0;
+// One payload per tick, written one per line. A fresh file per call: the stub's
+// counter lives beside it and a reused file would resume mid-sequence.
+const edgeSeq = (...ticks) => {
+  const seq = join(DIR, `seq-edge-${(edgeSeqs += 1)}`);
+  writeFileSync(seq, `${ticks.join("\n")}\n`);
+  return seq;
+};
+const shells = ["sh", "bash", "zsh"].filter(hasShell);
+
+test("a completed run fires its CI edge once, and not again on the next tick", () => {
+  for (const shell of shells) {
+    for (const strict of [false, true]) {
+      const done = runsTick(RUN(101, 1, "completed", "success"));
+      const out = run({ SEQ: edgeSeq(done, done, done), PRS: "7" }, 3, shell, { strict });
+      assert.deepEqual(edges(out), ["CI TERMINAL #7 101:1:success"], `${shell}${strict ? " under set -eu" : ""}: expected the edge once across three ticks, got:\n${out}`);
+      assert.equal(count(out, "SLEEP"), 3, `${shell}: the edge path lost a tick's sleep:\n${out}`);
+    }
+  }
+});
+
+test("the CI edge line is not a WATCHER line, so it cannot be read as a latch event", () => {
+  const out = run({ SEQ: edgeSeq(runsTick(RUN(101, 1, "completed", "failure"))), PRS: "7" }, 1);
+  assert.deepEqual(edges(out), ["CI TERMINAL #7 101:1:failure"]);
+  assert.equal(count(out, "WATCHER"), 0, out);
+  assert.equal(count(out, "RECOVERED"), 0, out);
+});
+
+test("a run that is not completed never fires, and neither does the all-null entry of a file with no run", () => {
+  for (const shell of shells) {
+    const inProgress = runsTick(RUN(101, 1, "in_progress", ""), NO_RUN, RUN(102, 1, "queued", ""));
+    const out = run({ SEQ: edgeSeq(inProgress, inProgress), PRS: "7" }, 2, shell, { strict: true });
+    assert.deepEqual(edges(out), [], `${shell}: a non-terminal entry fired an edge:\n${out}`);
+  }
+});
+
+test("a run that completes after being seen in progress fires on the tick it completes, once", () => {
+  const out = run(
+    {
+      SEQ: edgeSeq(
+        runsTick(RUN(101, 1, "in_progress", "")),
+        runsTick(RUN(101, 1, "completed", "success")),
+        runsTick(RUN(101, 1, "completed", "success")),
+      ),
+      PRS: "7",
+    },
+    3,
+  );
+  assert.deepEqual(edges(out), ["CI TERMINAL #7 101:1:success"], out);
+  // Tick 2's edge sits between the second and third sleeps, not before the first.
+  assert.ok(out.indexOf("SLEEP") < out.indexOf(EDGE), `the edge fired on tick 1, while the run was still in progress:\n${out}`);
+});
+
+test("a rerun — the same run id, a higher attempt — fires again", () => {
+  const first = runsTick(RUN(101, 1, "completed", "failure"));
+  const rerun = runsTick(RUN(101, 2, "completed", "success"));
+  const out = run({ SEQ: edgeSeq(first, first, rerun, rerun), PRS: "7" }, 4, "sh", { strict: true });
+  assert.deepEqual(edges(out), ["CI TERMINAL #7 101:1:failure", "CI TERMINAL #7 101:2:success"], out);
+});
+
+test("every completed run in one payload fires, each once, under zsh as under sh", () => {
+  // Two workflow files, or two events, finish on one head: the loop splits the
+  // jq output per run, never once over the whole blob.
+  for (const shell of shells) {
+    const both = runsTick(RUN(101, 1, "completed", "success"), RUN(102, 1, "completed", "failure"));
+    const out = run({ SEQ: edgeSeq(both, both), PRS: "7" }, 2, shell, { strict: true });
+    assert.deepEqual(edges(out), ["CI TERMINAL #7 101:1:success", "CI TERMINAL #7 102:1:failure"], `${shell}: got:\n${out}`);
+  }
+});
+
+test("each open PR's terminal run fires under its own PR number", () => {
+  for (const shell of shells) {
+    const seq = edgeSeq(runsTick());
+    writeFileSync(`${seq}.7`, `${runsTick(RUN(101, 1, "completed", "success"))}\n`);
+    writeFileSync(`${seq}.9`, `${runsTick(RUN(202, 1, "completed", "failure"))}\n`);
+    const out = run({ SEQ: seq, PRS: "7 9" }, 2, shell, { strict: true });
+    assert.deepEqual(edges(out), ["CI TERMINAL #7 101:1:success", "CI TERMINAL #9 202:1:failure"], `${shell}: got:\n${out}`);
+  }
+});
+
+test("a run two open PRs share fires under each PR's number, once each", () => {
+  // Two open PRs from one head branch into different bases list the same runs:
+  // ci-state reads runs by branch. `seen` is keyed by PR as well, so one PR's
+  // edge never silences the other's.
+  for (const shell of shells) {
+    const shared = runsTick(RUN(101, 1, "completed", "success"));
+    const seq = edgeSeq(runsTick());
+    writeFileSync(`${seq}.7`, `${shared}\n${shared}\n`);
+    writeFileSync(`${seq}.9`, `${shared}\n${shared}\n`);
+    const out = run({ SEQ: seq, PRS: "7 9" }, 2, shell, { strict: true });
+    assert.deepEqual(edges(out), ["CI TERMINAL #7 101:1:success", "CI TERMINAL #9 101:1:success"], `${shell}: got:\n${out}`);
+  }
+});
+
+test("a payload with no runs at all fires nothing, writes nothing to stderr, and raises no degraded line", () => {
+  // Defensive: every ci-state payload carries `runs` except the rate-limited
+  // one, which the verdict guard skips first. A payload missing `runs` must
+  // still fire nothing, and `.runs[]?` must not turn the missing field into
+  // an error.
+  for (const shell of shells) {
+    const { stdout, stderr } = runFull({ MODE: "normal", PRS: "7" }, 2, shell, { strict: true });
+    assert.deepEqual(edges(stdout), [], `${shell}: got:\n${stdout}`);
+    assert.equal(count(stdout, "WATCHER"), 0, `${shell}: a runs-less payload raised a WATCHER line:\n${stdout}`);
+    assert.equal(stderr, "", `${shell}: a runs-less payload wrote to stderr:\n${stderr}`);
+  }
 });
