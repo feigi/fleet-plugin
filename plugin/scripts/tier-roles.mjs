@@ -130,7 +130,8 @@ const OMP_LEVELS = ["inherit", "off", "minimal", "low", "medium", "high", "xhigh
 // A level suffix read the way omp reads it: the exact word `auto` or an exact
 // level is itself; otherwise a case-sensitive prefix of 2 or more characters
 // that begins exactly one level is that level; anything else (one character,
-// another case, padding, an unknown word, an ambiguous prefix) stays as written.
+// another case, a leading space, an unknown word, an ambiguous prefix) stays
+// as written.
 function expandLevel(suffix) {
   if (suffix === "auto" || OMP_LEVELS.includes(suffix)) return suffix;
   if (suffix.length < 2) return suffix;

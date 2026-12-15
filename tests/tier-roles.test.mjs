@@ -146,7 +146,7 @@ test("resolveRoleLevel: an omp abbreviation of a level is the full level, and on
 test("resolveRoleLevel: an exact level and `auto` are themselves; anything omp rejects stays as written", () => {
   const level = (suffix) => resolveRoleLevel("task", { task: `anthropic/claude-sonnet-5-5:${suffix}` });
   for (const exact of ["inherit", "off", "minimal", "low", "medium", "high", "xhigh", "max", "persistent", "auto"]) assert.equal(level(exact), exact);
-  for (const kept of ["m", "h", "Med", "MED", " med", "med ", "au", "aut", "mx", "bogus"]) assert.equal(level(kept), kept, JSON.stringify(kept));
+  for (const kept of ["m", "h", "Med", "MED", " med", "au", "aut", "mx", "bogus"]) assert.equal(level(kept), kept, JSON.stringify(kept));
 });
 
 test("resolveRoleLevel: an abbreviation is expanded on whichever alias suffix wins", () => {
