@@ -111,13 +111,16 @@ export function stripLevel(selector) {
 
 // One role's `modelRoles` entry -> the model identity it ultimately names,
 // following an `@other-role` alias chain (a role may point at another role,
-// omp://models.md) until a bare model is reached. `null` when the role is
-// unset, empty, non-string, or the chain is longer than 8 hops (a cycle a
+// omp://models.md) until a bare model is reached. Each hop's value is trimmed
+// first, as omp trims it. `null` when the role is unset, empty or
+// whitespace-only, non-string, or the chain is longer than 8 hops (a cycle a
 // human config could otherwise hang this on).
 export function resolveRole(role, modelRoles, depth = 0) {
   if (depth > 8) return null;
-  const raw = modelRoles?.[role];
-  if (typeof raw !== "string" || raw === "") return null;
+  const value = modelRoles?.[role];
+  if (typeof value !== "string") return null;
+  const raw = value.trim();
+  if (raw === "") return null;
   if (raw.startsWith("@")) return resolveRole(stripLevel(raw.slice(1)), modelRoles, depth + 1);
   return stripLevel(raw);
 }
@@ -146,13 +149,16 @@ function expandLevel(suffix) {
 // alias with no suffix of its own carries the level its target does; one with
 // an explicit suffix (`@slow:xhigh`) keeps it over the target's, by the alias
 // rule this file's header states: the referring alias's level wins, and the
-// expansion applies to whichever suffix wins. `null` when the
-// role is unset, empty or non-string, no entry on the chain carries a suffix,
-// or the chain is longer than 8 hops.
+// expansion applies to whichever suffix wins. Each hop's value is trimmed
+// first, as omp trims it; a space inside the suffix (`: med`) is not trimmed.
+// `null` when the role is unset, empty or whitespace-only, non-string, no entry
+// on the chain carries a suffix, or the chain is longer than 8 hops.
 export function resolveRoleLevel(role, modelRoles, depth = 0) {
   if (depth > 8) return null;
-  const raw = modelRoles?.[role];
-  if (typeof raw !== "string" || raw === "") return null;
+  const value = modelRoles?.[role];
+  if (typeof value !== "string") return null;
+  const raw = value.trim();
+  if (raw === "") return null;
   const suffix = /:([^:/]+)$/.exec(raw)?.[1] ?? null;
   if (suffix !== null) return expandLevel(suffix);
   if (!raw.startsWith("@")) return null;

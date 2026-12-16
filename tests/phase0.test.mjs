@@ -1641,6 +1641,18 @@ test("the Baseline Cell: an omp abbreviation of the task role's level is the ful
   }
 });
 
+test("the Baseline Cell: a task role value padded with whitespace is read as omp reads it, trimmed", () => {
+  for (const [value, cell] of [["anthropic/claude-sonnet-5-5:med ", "task-medium"], ["anthropic/claude-sonnet-5-5:low ", "task-low"], ["anthropic/claude-sonnet-5-5:max ", "task-max"], [" anthropic/claude-sonnet-5-5:medium", "task-medium"]]) {
+    const f = fixture();
+    taskRole(f, value);
+    const r = f.run();
+    assert.equal(r.status, 0, r.stdout + r.err);
+    assert.equal(f.receipt().baselineCell, cell, JSON.stringify(value));
+    assert.ok(r.out.includes(`baseline cell ${cell} (from the task role)`), r.stdout);
+    assert.deepEqual(noticesOf(r), [], `${JSON.stringify(value)}: a padded value that forms a Cell says nothing`);
+  }
+});
+
 test("the Baseline Cell: an abbreviation of a level with no Cell names the full level in the notice", () => {
   for (const [suffix, level] of [["min", "minimal"], ["pe", "persistent"]]) {
     const f = fixture();
