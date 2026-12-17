@@ -154,6 +154,29 @@ test("resolveRoleLevel: an abbreviation is expanded on whichever alias suffix wi
   assert.equal(resolveRoleLevel("task", { task: "@slow", slow: "anthropic/claude-opus-5-5:xhi" }), "xhigh");
 });
 
+test("resolveRoleLevel: a value is trimmed whole, at every alias hop, as omp trims it; a space after the colon is not trimmed", () => {
+  const level = (value) => resolveRoleLevel("task", { task: value });
+  assert.equal(level("anthropic/claude-sonnet-5-5:med "), "medium");
+  assert.equal(level("anthropic/claude-sonnet-5-5:high "), "high");
+  assert.equal(level("  anthropic/claude-sonnet-5-5:low\t"), "low");
+  assert.equal(level("anthropic/claude-sonnet-5-5 "), null);
+  assert.equal(level("anthropic/claude-sonnet-5-5: med "), " med");
+  assert.equal(level("   "), null);
+  assert.equal(resolveRoleLevel("task", { task: "@slow ", slow: "anthropic/claude-opus-5-5:low " }), "low");
+  assert.equal(resolveRoleLevel("task", { task: " @slow", slow: "anthropic/claude-opus-5-5:low" }), "low");
+  assert.equal(resolveRoleLevel("task", { task: " @slow:high", slow: "anthropic/claude-opus-5-5:low" }), "high");
+});
+
+test("resolveRole: a value is trimmed whole at every alias hop; a whitespace-only value is unset", () => {
+  const bare = "anthropic/claude-opus-5-5";
+  assert.equal(resolveRole("slow", { slow: `${bare}:high ` }), bare);
+  assert.equal(resolveRole("slow", { slow: `${bare} ` }), bare);
+  assert.equal(resolveRole("slow", { slow: ` ${bare}:high` }), bare);
+  assert.equal(resolveRole("task", { task: "@slow ", slow: bare }), bare);
+  assert.equal(resolveRole("task", { task: " @slow:high", slow: `${bare} ` }), bare);
+  assert.equal(resolveRole("task", { task: "   " }), null);
+});
+
 test("resolveRoleLevel: an alias's explicit level wins over its target's; one with none carries the target's", () => {
   const roles = { task: "@slow:xhigh", bare: "@slow", slow: "anthropic/claude-opus-5-5:low" };
   assert.equal(resolveRoleLevel("task", roles), "xhigh");
@@ -230,6 +253,11 @@ const routes = (files, modelRoles = MODEL_ROLES, overrides = {}, catalog = CATAL
 
 test("checkRoutes: every definition routed and every role resolvable -> no violations or notices", () => {
   assert.deepEqual(routes({ "fleet-a": "@slow:xhigh", "fleet-b": "@smol:low" }), { violations: [], notices: [] });
+});
+
+test("checkRoutes: a padded unsuffixed role value resolves, and yields no violation", () => {
+  const padded = { slow: " anthropic/claude-opus-5 ", task: "anthropic/claude-sonnet-5 ", smol: "anthropic/claude-haiku-4-5\t" };
+  assert.deepEqual(routes({ "fleet-a": "@slow:xhigh", "fleet-b": "@smol:low" }, padded), { violations: [], notices: [] });
 });
 
 test("checkRoutes: an agents directory holding no *.agent.md definition is a violation naming the directory, never a vacuous pass", () => {
