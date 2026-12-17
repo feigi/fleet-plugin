@@ -163,6 +163,7 @@ test("resolveRoleLevel: a value is trimmed whole, at every alias hop, as omp tri
   assert.equal(level("anthropic/claude-sonnet-5-5: med "), " med");
   assert.equal(level("   "), null);
   assert.equal(resolveRoleLevel("task", { task: "@slow ", slow: "anthropic/claude-opus-5-5:low " }), "low");
+  assert.equal(resolveRoleLevel("task", { task: " @slow", slow: "anthropic/claude-opus-5-5:low" }), "low");
   assert.equal(resolveRoleLevel("task", { task: " @slow:high", slow: "anthropic/claude-opus-5-5:low" }), "high");
 });
 
