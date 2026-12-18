@@ -172,7 +172,9 @@ never asks.
   Either fails the step, as does any other exit and an exit 3 that printed no
   question to ask (no `certain` record, an empty `uncertain` list, or an
   entry naming no `role`): show the maintainer what the step printed and
-  stop. Neither is a question. Once the cause is fixed, run phase 0 again.
+  stop. Neither is a question. A `gh` `dial tcp … i/o timeout` while the shell
+  uses a proxy means the eval kernel lacks the proxy variables: list them in
+  omp's `eval.envPassthrough.names`. Once the cause is fixed, run phase 0 again.
 
 **Ask once, as one question, and wait.** The payload holds `certain`, the
 roles already settled (role → string), `uncertain`, one entry per role to

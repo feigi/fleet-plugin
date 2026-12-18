@@ -44,6 +44,20 @@ task:
 
 or with `omp config set task.maxRecursionDepth 2`.
 
+A third applies only behind a proxy and needs omp 19.4.3 or later: `eval.envPassthrough.names`
+listing every proxy variable your shell sets, in upper and lower case. Phase 0 runs
+from an omp eval cell, and omp starts that kernel with a reduced environment that
+drops the shell's proxy variables, so without them the first `gh` call fails with
+`dial tcp … i/o timeout`. Add `SSL_CERT_FILE` and `NODE_EXTRA_CA_CERTS` only if the
+proxy re-signs TLS. `env | grep -i '_proxy='` prints the variables the shell sets;
+each name it prints must appear in `omp config get eval.envPassthrough.names`:
+
+```yaml
+eval:
+  envPassthrough:
+    names: [HTTPS_PROXY, https_proxy, HTTP_PROXY, http_proxy, NO_PROXY, no_proxy, ALL_PROXY, all_proxy]
+```
+
 ```
 omp plugin install @feigi/fleet-ctl
 ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run tier-roles.mjs --check --in-flight 5
