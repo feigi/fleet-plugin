@@ -200,6 +200,16 @@ candidates no longer match the base tip; `no-ci` means no workflow file at the
 base, never an empty selection (ADR 0041). Absent means "ask", never "infer".
 _Avoid_: CI config, workflow name, `ci-workflows.json` (as a term)
 
+**Local ticket id**:
+The identity of a ticket that is a markdown file in a local tracker rather than a
+GitHub issue: `L<n>`, written on an `Id:` line in the file. The prefix keeps it
+apart from every GitHub issue and PR number, so a ledger row keyed `#L<n>` never
+collides with a PR's row. Whoever files the ticket allocates the id, one past
+both the tracker's high-water mark and the highest id in its files. The tracker
+can be a different repository from the code it tickets, and each code repository
+reads exactly one tracker.
+_Avoid_: local issue number, ticket path, feature number (`<NN>` in a ticket's file name)
+
 **Valid green**:
 A test run that completed — the command returned on its own, with no signal and no
 timeout, deadline or kill having fired — with exit 0, `tests` above 0 and `cancelled` 0.
