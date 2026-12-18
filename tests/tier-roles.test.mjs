@@ -477,6 +477,10 @@ test("checkRoutes: an implementer definition whose role's model runs no level is
   const some = routes({ "fleet-implementer-slow-high": "@slow:high" }, MODEL_ROLES, {}, THINKING_OF("claude-opus-5", ["low", "medium"]));
   assert.deepEqual(some.violations, []);
   assert.deepEqual(some.notices, ["cell slow-high unrunnable: modelRoles.slow → anthropic/claude-opus-5 runs low, medium"]);
+  // A slow model running exactly one level is still a notice; only zero levels is a violation.
+  const one = routes({ "fleet-implementer-slow-high": "@slow:high" }, MODEL_ROLES, {}, THINKING_OF("claude-opus-5", ["low"]));
+  assert.deepEqual(one.violations, []);
+  assert.deepEqual(one.notices, ["cell slow-high unrunnable: modelRoles.slow → anthropic/claude-opus-5 runs low"]);
 });
 
 test("checkRoutes: a definition that is not an implementer cell keeps the violation for a level its role's model lacks", () => {
