@@ -44,12 +44,14 @@ task:
 
 or with `omp config set task.maxRecursionDepth 2`.
 
-A third applies only behind a proxy and needs omp 19.4.3 or later: `eval.envPassthrough.names`
+Behind a proxy, set one more, on omp 19.4.3 or later: `eval.envPassthrough.names`
 listing every proxy variable your shell sets, in upper and lower case. Phase 0 runs
 from an omp eval cell, and omp starts that kernel with a reduced environment that
-drops the shell's proxy variables, so without them the first `gh` call fails with
+drops the shell's proxy variables, so without them a `git fetch` from an HTTPS
+`origin` cannot connect and the first `gh` call fails with
 `dial tcp … i/o timeout`. Add `SSL_CERT_FILE` and `NODE_EXTRA_CA_CERTS` only if the
-proxy re-signs TLS. `env | grep -i '_proxy='` prints the variables the shell sets;
+proxy re-signs TLS. `env | cut -d= -f1 | grep -i '_proxy$'` prints the names of the
+variables the shell sets, without their values;
 each name it prints must appear in `omp config get eval.envPassthrough.names`:
 
 ```yaml

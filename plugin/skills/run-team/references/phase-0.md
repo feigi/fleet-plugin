@@ -95,7 +95,11 @@ as the run's own. The rules
 come from the installed package, which a fast-forward does not touch, so
 nothing you read is stale after it and no re-run follows. The usual cause of
 a stale checkout is the PREVIOUS run's own close-out PR, which lands the
-metrics and docs THIS run builds on and nothing pulls them.
+metrics and docs THIS run builds on and nothing pulls them. A
+`git fetch origin failed:` refusal that could not connect, while the shell
+uses a proxy and `origin` is an HTTPS URL, means the eval kernel lacks the
+proxy variables: list them in omp's `eval.envPassthrough.names`, then run
+phase 0 again.
 
 ## Pin the instruments
 
