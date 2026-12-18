@@ -209,3 +209,21 @@ yourself, `persistent: true`, seeded before the loop so handled PRs do not
 re-fire. **One rebase per PR, at merge time.** Any behind-count you hand a bot
 is expired on arrival; say so.
 Under `no-merge` there is no bot, so arm no watcher.
+
+## A new omp process ends both controller watchers
+
+Measured 2026-12-17 on omp 19.7.1, in a run in a different repository and not
+re-run here: after a restart of the controller's omp process the CI watcher's job
+showed `exited` and the `ready-to-merge` watcher's `failed:143`, and nothing
+re-armed either. So once phase 0 exits 0, re-arm the CI watcher from the block in
+references/ci-watcher.md and, unless `no-merge`, the `ready-to-merge` watcher as
+**You own the watcher, not the bot** says, then run the tick.
+
+**Replay nothing by hand.** The re-armed CI block starts with an empty `seen`
+set, so its first pass prints `CI TERMINAL #<pr> <runId>:<attempt>:<conclusion>`
+for every completed run of every open PR, one that finished while the watcher was
+down included, and each is answered with `fleet-event.mjs ci <pr>`, which writes
+no token the PR's row already carries. The re-armed `ready-to-merge` watcher is
+seeded before its loop with the labelled PRs open when it arms, so a label added
+while it was down fires nothing; the tick reads every open PR's labels from
+GitHub, so with merging on it still prints `DISPATCH merge-bot` for that queue.
