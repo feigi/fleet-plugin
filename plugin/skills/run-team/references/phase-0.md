@@ -95,7 +95,11 @@ as the run's own. The rules
 come from the installed package, which a fast-forward does not touch, so
 nothing you read is stale after it and no re-run follows. The usual cause of
 a stale checkout is the PREVIOUS run's own close-out PR, which lands the
-metrics and docs THIS run builds on and nothing pulls them.
+metrics and docs THIS run builds on and nothing pulls them. A
+`git fetch origin failed:` refusal that could not connect, while the shell
+uses a proxy and `origin` is an HTTPS URL, means the eval kernel lacks the
+proxy variables: list them in omp's `eval.envPassthrough.names`, then run
+phase 0 again.
 
 ## Pin the instruments
 
@@ -172,7 +176,9 @@ never asks.
   Either fails the step, as does any other exit and an exit 3 that printed no
   question to ask (no `certain` record, an empty `uncertain` list, or an
   entry naming no `role`): show the maintainer what the step printed and
-  stop. Neither is a question. Once the cause is fixed, run phase 0 again.
+  stop. Neither is a question. A `gh` `dial tcp … i/o timeout` while the shell
+  uses a proxy means the eval kernel lacks the proxy variables: list them in
+  omp's `eval.envPassthrough.names`. Once the cause is fixed, run phase 0 again.
 
 **Ask once, as one question, and wait.** The payload holds `certain`, the
 roles already settled (role → string), `uncertain`, one entry per role to
