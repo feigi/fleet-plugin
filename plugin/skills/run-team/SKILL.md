@@ -582,7 +582,8 @@ fix-applier, if one was dispatched, has sent its report**, dispatch a
 with `dispatch-prompt.mjs render finisher --kind fresh --member finisher-pr-<pr#> …`
 (`--kind repair` once an earlier finisher reported `labelled` without the label landing), record it with
 `ledger.mjs dispatch <pr#> finisher-pr-<pr#>` before the call, then **dispatch
-it with the `agent` that command printed and omit `model` on the call**. **Never dispatch
+it with the `agent` that command printed and omit `model` on the call**. The
+brief's `--repo` is this main checkout's absolute path. **Never dispatch
 one while you still owe the fix-applier a reply. The test is your OUTBOX, not the
 member's last message** — anything you have decided that it has not received,
 including a reply you have since **withdrawn or reversed**, a withdrawal

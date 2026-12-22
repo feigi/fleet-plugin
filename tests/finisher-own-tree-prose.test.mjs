@@ -265,7 +265,7 @@ test("duty 1 is one script, called through the Resolver with both flags, its exi
     "duty 1 no longer opens by running one script whose exit code is the verdict — it is back to being steps a finisher follows by hand",
   );
   assert.ok(
-    said(/`cd <abs-path> && ~\/\.omp\/plugins\/node_modules\/@feigi\/fleet-ctl\/scripts\/fleet-run finisher-audit\.mjs --worktree <abs-path> --pin <your dispatch pin>` \(the path you were dispatched with, and the full SHA\)/),
+    said(/`cd <repo> && ~\/\.omp\/plugins\/node_modules\/@feigi\/fleet-ctl\/scripts\/fleet-run finisher-audit\.mjs --worktree <abs-path> --pin <your dispatch pin>` \(the path you were dispatched with, and the full SHA\)/),
     "duty 1 no longer gives the script's call with the dispatched path as --worktree and the full dispatch SHA as --pin",
   );
   assert.ok(

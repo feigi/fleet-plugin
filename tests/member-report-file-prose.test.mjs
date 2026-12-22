@@ -61,7 +61,7 @@ const BRIEFS = [
   })),
   ...["fresh", "repair"].map((kind) => ({
     role: "finisher", kind, family: "finisher", name: "<your name>", outcome: "<outcome>",
-    args: { worktree: "/abs/wt", pin: PIN, pr: "3295", testCmd: "T", scratch: "/abs/scratch" },
+    args: { repo: "/abs/repo", worktree: "/abs/wt", pin: PIN, pr: "3295", testCmd: "T", scratch: "/abs/scratch" },
   })),
   { role: "merge-bot", kind: null, family: "merge-bot", name: "merge-bot-17", outcome: "done", args: { n: "17", repo: "/abs/repo", scratch: "/abs/scratch" } },
 ];

@@ -32,7 +32,7 @@ absolute worktree path on every call.** No `cd` reaches them, so shell
 discipline does not either: a member whose every command is correctly scoped
 with `cd` or `git -C` still leaks through `edit`/`read` alone, and the rev-parse check above
 settles only where your SHELL is. Your worktree is the `<abs-path>` you were
-handed; the main checkout is what `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run main-checkout.mjs --root`
+handed; the main checkout is what `cd <abs-path> && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run main-checkout.mjs --root`
 prints from your worktree, which you run yourself — nothing substitutes it
 for you.
 

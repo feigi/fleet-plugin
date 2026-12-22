@@ -21,7 +21,7 @@ export const CONTROLLER_CHECKOUT = "your shell otherwise starts in the controlle
 // report contract is an audit nobody can read. `from` is the directory the
 // agent may `cd` into, `dir` the inherited one it audits.
 export const auditCommand = (from, dir) =>
-  `\`cd ${from} && git -C ${dir} status --porcelain -uall\` — the explicit untracked mode, never bare \`--porcelain\`, which a \`status.showUntrackedFiles=no\` config silences into a false clean.`;
+  `\`cd ${from} && git -C "${dir}" status --porcelain -uall\` — the explicit untracked mode, never bare \`--porcelain\`, which a \`status.showUntrackedFiles=no\` config silences into a false clean.`;
 // The report contract. The field name is a capture group so a caller EXTRACTS
 // it from the rendered prompt rather than transcribing it, and checks it
 // against the schema that must carry it. Gaps are `\s+`, never literal spaces

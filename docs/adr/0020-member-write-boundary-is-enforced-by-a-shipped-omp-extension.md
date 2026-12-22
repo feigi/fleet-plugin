@@ -13,7 +13,8 @@ Amended by #4702: §2 and §4 — the `bash` rule reads command text. omp 19.4.0
 dropped `bash`'s `cwd` argument, so §4's `input.cwd ?? ctx.cwd` judged a
 directory the command does not run in. Every agent §2 guards now opens a `bash`
 command with `cd <dir> &&`, `<dir>` a literal existing directory; `input.cwd` is
-ignored; a `fleet-implementer-<cell>` and a fix-applier are also refused when
+ignored; an implementer and a fix-applier, each by its definition name or its
+own id, are also refused when
 `<dir>` is in the main checkout outside `.worktrees/`. The three groups §4
 withheld the rule from are held to the form, and may name the checkout. The
 leading `cd` is all of the text that is read — a drift guard, not a sandbox — and

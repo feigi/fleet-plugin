@@ -131,8 +131,9 @@ symbolic ref and commit. Your own
 uncommitted work is fine — it is in the baseline and holds nothing. From
 then on every `fleet-tick.mjs` compares the main checkout against it and
 holds dispatch on any change: the backstop for the stray member
-writes `member-write-guard` cannot see — an `eval` cell, a `bash` that
-`cd`s or `git -C`s into this checkout. `.fleet/`, `.worktrees/` and
+writes `member-write-guard` cannot see — an `eval` cell, `bash` text that
+reaches this checkout past its leading `cd`, or `bash` from a member whose
+leading `cd` may name it. `.fleet/`, `.worktrees/` and
 `.agent-brain/` are gitignored and never trip it. Nor does this run's own
 bookkeeping: `docs/metrics/tier-outcomes.tsv` and
 `docs/metrics/member-outcomes.tsv`,

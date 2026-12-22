@@ -1335,7 +1335,7 @@ would pick for any command run in that checkout — 'origin', unless an
 'upstream' remote or 'gh repo set-default' names another:
 
     cd "${worktree}" &&
-    REPO=$( { cd ${worktree} && gh repo view --json url -q .url; } 2>"$RUN"/repo.err )
+    REPO=$(gh repo view --json url -q .url 2>"$RUN"/repo.err)
     if [ -n "$REPO" ]; then
       gh pr diff ${pr} -R "$REPO" > "$RUN"/pr.diff
       gh pr view ${pr} -R "$REPO" --json body,commits -q '"=== PR body ===\\n" + .body + "\\n" + ([.commits[] | "=== commit " + .oid + " ===\\n" + .messageHeadline + "\\n" + .messageBody + "\\n"] | join(""))' > "$RUN"/pr-messages.md || { rm -f "$RUN"/pr-messages.md; echo SNAPSHOT_MESSAGES_FAILED; }
@@ -1401,7 +1401,7 @@ it again because it is a separate command; the capture block above already
 reported why when it could not:
 
     cd "${worktree}" &&
-    REPO=$(cd ${worktree} && gh repo view --json url -q .url 2>/dev/null)
+    REPO=$(gh repo view --json url -q .url 2>/dev/null)
     if [ -n "$REPO" ]; then ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run diff-stats.mjs --pr ${pr} --repo "$REPO"; else echo SNAPSHOT_REPO_UNRESOLVED; fi
 
 If that printed SNAPSHOT_REPO_UNRESOLVED, omit \`diffStats\`.
@@ -1607,7 +1607,7 @@ in 'suggestion', not 'critical'. State your search scope for every negative
 claim.
 
 Then audit the directory this dispatch inherited, ${process.cwd()},
-before you return: \`cd ${snap.path} && git -C ${process.cwd()} status --porcelain -uall\` — the explicit untracked mode,
+before you return: \`cd ${snap.path} && git -C "${process.cwd()}" status --porcelain -uall\` — the explicit untracked mode,
 never bare \`--porcelain\`, which a \`status.showUntrackedFiles=no\` config
 silences into a false clean. Report the result in \`scope_searched\` as one line
 beginning \`CWD-AUDIT:\` — \`CWD-AUDIT: clean <path>\` when it printed nothing,
@@ -1719,7 +1719,7 @@ your shell otherwise starts in the controller's own checkout, the tree it reads
 every gate decision out of. A directory must exist before you \`cd\` into it, so
 make your scratch dir first: \`cd ${snap.path} && mkdir -p ${snap.runRoot}/verify-${d.key}/f${fi + 1}-l${i + 1}\`.
 Then audit the directory this dispatch inherited, ${process.cwd()}, before you
-return: \`cd ${snap.path} && git -C ${process.cwd()} status --porcelain -uall\` — the explicit untracked mode, never bare \`--porcelain\`,
+return: \`cd ${snap.path} && git -C "${process.cwd()}" status --porcelain -uall\` — the explicit untracked mode, never bare \`--porcelain\`,
 which a \`status.showUntrackedFiles=no\` config silences into a false clean.
 Report it in \`reason\` as one line beginning \`CWD-AUDIT:\` —
 \`CWD-AUDIT: clean <path>\` when it printed nothing, \`CWD-AUDIT: dirty <path> —

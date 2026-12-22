@@ -45,10 +45,11 @@
 //     link a checkout, whose Install root is then that checkout's `plugin/`.
 //   - `bash`: the command must open `cd <dir> &&` over a literal directory that
 //     exists, because omp runs a `bash` call in the session cwd - the
-//     controller's checkout - and ignores `input.cwd` (19.4.0 on). For a
-//     `fleet-implementer-<cell>` (ledger-grammar.mjs's `CELL_DEF`) and a
-//     fix-applier's own id (`fix-pr-<n>`, its definition `fleet-fix-applier`
-//     being no Cell), `<dir>` may not lie inside the main checkout outside
+//     controller's checkout - and ignores `input.cwd` (19.4.0 on). For
+//     an implementer (its definition a `fleet-implementer-<cell>`, which
+//     ledger-grammar.mjs's `CELL_DEF` matches, or its own id `impl-<n>`) and a
+//     fix-applier (its definition `fleet-fix-applier`, or its own id
+//     `fix-pr-<n>`), `<dir>` may not lie inside the main checkout outside
 //     `.worktrees/`; every other guarded agent may name the checkout. That
 //     leading `cd` is all of the command text that is read: a drift guard, not a
 //     sandbox, so `git -C`, a later `cd` and a redirect pass.
@@ -96,11 +97,13 @@ import { CELL_DEF } from "./ledger-grammar.mjs";
 
 /** The task names the controller gives fleet members; a subagent whose parent carries one is a member's child, and a member whose own id matches this is caught directly, whatever definition name its dispatch gave it. */
 const MEMBER_TASK_NAME = /^(impl|fix-pr|review-pr|finisher-pr)-\d+(-[a-z])?$/;
-const FIX_APPLIER_ID = /^fix-pr-\d+(-[a-z])?$/;
+/** The ids of the members whose own tree is a worktree, never the main checkout. End-anchored: a member's child (`impl-42.Probe`) is not one. */
+const OWN_TREE_ID = /^(impl|fix-pr)-\d+(-[a-z])?$/;
 const PATH_WRITERS = new Set(["write", "edit", "ast_edit"]);
 // `cd <word> &&`, the word literal: quoted and unquoted runs with no expansion,
-// no glob and no shell operator.
-const LEADING_CD = /^cd[ \t]+((?:'[^'$`]*'|"[^"$`\\]*"|[^\s'"$`\\*?[{();&|<>])+)[ \t]*&&/;
+// no glob and no shell operator. A leading `#` starts a comment, leaving a bare
+// `cd`; a leading `-` is an option or `$OLDPWD`.
+const LEADING_CD = /^cd[ \t]+(?![#-])((?:'[^'$`]*'|"[^"$`\\]*"|[^\s'"$`\\*?[{();&|<>])+)[ \t]*&&/;
 const GIT_TIMEOUT_MS = 10_000;
 const REISSUE = "Re-issue it with an absolute path under your worktree `.worktrees/<n>-<slug>/`.";
 /** What a refusal for an unresolvable Install root says instead of REISSUE: no path the member picks clears it. */
@@ -120,8 +123,7 @@ function applies(agent, toolName) {
 /** The directory a command's leading `cd <dir> &&` names, quotes removed, or null when the command does not open that way over a literal directory. */
 function cdTarget(command) {
   const word = typeof command === "string" ? LEADING_CD.exec(command)?.[1] : undefined;
-  // `#` starts a comment, leaving a bare `cd`; `-` is an option or `$OLDPWD`.
-  if (word === undefined || word.startsWith("#") || word.startsWith("-")) return null;
+  if (word === undefined) return null;
   const dir = word.replace(/'([^']*)'|"([^"]*)"/g, "$1$2");
   // `~user`, `~+` and `~-` name directories only the shell knows.
   return dir === "" || /^~[^/]/.test(dir) ? null : dir;
@@ -201,18 +203,18 @@ const inMainTree = (mainRoot, at) => within(mainRoot, at) && !at.startsWith(join
 /** The `bash` half of the policy. */
 function decideBash({ input, cwd, agent, mainRoot, isDirectory, canonical }) {
   if (mainRoot === null) return undefined;
-  const ownTreeOnly = CELL_DEF.test(agent.name ?? "") || FIX_APPLIER_ID.test(agent.id ?? "");
-  if (typeof mainRoot !== "string" || mainRoot === "") {
-    return ownTreeOnly ? unusable("bash", `the main checkout from ${cwd}`, mainRoot) : undefined;
-  }
+  const ownTreeOnly = CELL_DEF.test(agent.name ?? "") || agent.name === "fleet-fix-applier" || OWN_TREE_ID.test(agent.id ?? "");
+  const cannot = unusable("bash", `the main checkout from ${cwd}`, mainRoot);
+  if (cannot) return ownTreeOnly ? cannot : undefined;
   const where = ownTreeOnly ? "your worktree `.worktrees/<n>-<slug>/`, or your scratch directory" : "the directory it is to run in";
   const refuse = (why) => ({
     block: true,
     reason: `member-write-guard: refused bash — ${why} Start the command with \`cd <dir> && \`, <dir> ${where}, written out literally: quotes and \`~\` are fine, \`$\`, backticks, globs and \`~user\` are not.`,
   });
   const named = cdTarget(input?.command);
-  const abs = named === null ? null : fsPath(named, cwd);
-  if (abs === null) return refuse("the command does not open with `cd <dir> &&` over a literal directory.");
+  if (named === null) return refuse("the command does not open with `cd <dir> &&` over a literal directory.");
+  const abs = fsPath(named, cwd);
+  if (abs === null) return refuse(`it opens with a \`cd\` into ${named}, which is not a filesystem path.`);
   let at;
   try {
     if (!isDirectory(abs)) return refuse(`it opens with a \`cd\` into ${abs}, which is not a directory.`);

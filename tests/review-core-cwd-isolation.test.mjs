@@ -31,7 +31,7 @@ import assert from "node:assert/strict";
 import { Pin } from "./support/prose-pin.mjs";
 import { promptRenderer } from "./support/prompt-renderer.mjs";
 import { AUDIT_STATES, CD_FIRST, CONTROLLER_CHECKOUT, CWD_AUDIT_MARKER, EVERY_RUN, REPORT_FIELD, auditCommand, auditLine } from "./support/cwd-isolation-pins.mjs";
-import { FINDINGS_SCHEMA, VERDICT_SCHEMA, cwdAuditFrom, runReview } from "../plugin/scripts/review-core.mjs";
+import { FINDINGS_SCHEMA, VERDICT_SCHEMA, copyRule, cwdAuditFrom, runReview } from "../plugin/scripts/review-core.mjs";
 import { decide } from "../plugin/scripts/member-write-guard.mjs";
 
 const FILE = "scripts/review-core.mjs";
@@ -40,16 +40,17 @@ const SNAP = { path: "/scr/run-1/snapshot-abc1234", head: "abc1234", runRoot: "/
 // One specialist's, one refuter's and the snapshot agent's prompt. Every
 // argument is fixed: these pins are about what the prompts SAY, not about how
 // they vary, so nothing here needs to. `sharedRunNote`/`readRules`/
-// `usable`/`environmentNote`/`copyRule` are stubs for the sibling pins' reason —
+// `usable`/`environmentNote` are stubs for the sibling pins' reason —
 // binding them keeps a render that stops passing one throwing a
-// ReferenceError instead of dropping a paragraph silently.
+// ReferenceError instead of dropping a paragraph silently. `copyRule` is the
+// real one: it carries a command the agent runs.
 const specialist = promptRenderer({
   file: FILE,
   start: "`Review PR #${pr} (branch ${branch}) for: ",
   end: "label: `review:",
   scope: ["pr", "branch", "d", "snap", "worktree", "scratch", "stats", "sharedRunNote", "sharedRun", "failureOwner", "readRules", "usable", "environmentNote", "copyRule", "PATTERN_KILL_RULE"],
   what: "review-core.mjs's specialist prompt (opening `Review PR #${pr} (branch ${branch}) for: `, labelled `review:`)",
-})(7, "feature/x", { key: "correctness", prompt: "does it do what it says" }, SNAP, "/repo/.worktrees/7-x", "/scr", null, () => "SHARED RUN NOTE", {}, "correctness", () => "READ RULES", null, () => "TEST ENVIRONMENT", () => "COPY RULE", "PATTERN KILL RULE");
+})(7, "feature/x", { key: "correctness", prompt: "does it do what it says" }, SNAP, "/repo/.worktrees/7-x", "/scr", null, () => "SHARED RUN NOTE", {}, "correctness", () => "READ RULES", null, () => "TEST ENVIRONMENT", copyRule, "PATTERN KILL RULE");
 
 const refuter = promptRenderer({
   file: FILE,
@@ -57,7 +58,7 @@ const refuter = promptRenderer({
   end: "{ label: `verify:",
   scope: ["pr", "f", "snap", "worktree", "scratch", "stats", "d", "i", "fi", "readRules", "usable", "environmentNote", "testCmd", "KILL_RULES", "copyRule", "PATTERN_KILL_RULE"],
   what: "review-core.mjs's refuter prompt (opening `Try to REFUTE this finding from PR #`, labelled `verify:`)",
-})(7, { claim: "the guard fails open", file: "a.js", line: 12, evidence: "line 12 has no else" }, SNAP, "/repo/.worktrees/7-x", "/scr", null, { key: "correctness" }, 0, 0, () => "READ RULES", null, () => "TEST ENVIRONMENT", "node --test", "KILL RULES", () => "COPY RULE", "PATTERN KILL RULE");
+})(7, { claim: "the guard fails open", file: "a.js", line: 12, evidence: "line 12 has no else" }, SNAP, "/repo/.worktrees/7-x", "/scr", null, { key: "correctness" }, 0, 0, () => "READ RULES", null, () => "TEST ENVIRONMENT", "node --test", "KILL RULES", copyRule, "PATTERN KILL RULE");
 
 const snapshot = promptRenderer({
   file: FILE,
@@ -183,24 +184,36 @@ test("the rendered snapshot prompt says every command opens with cd and the rest
   );
 });
 
-// The blocks are what the agent actually runs, so each has to pass the guard as
-// written: handed to `decide()`, not pattern-matched.
+// The commands are what the agent actually runs, so each has to pass the guard
+// as written: handed to `decide()`, not pattern-matched.
+const guardRefusal = (command) => decide({
+  toolName: "bash",
+  input: { command },
+  cwd: "/repo",
+  agent: { kind: "sub", id: "review-pr-7.Snapshot", name: "fleet-review-snapshot" },
+  mainRoot: "/repo",
+  isDirectory: () => true,
+});
+
 test("every command block in the snapshot prompt is one member-write-guard lets through", async () => {
   const blocks = snapshot.match(/(?:^ {4} *\S.*(?:\n|$))+/gm) ?? [];
   assert.ok(blocks.length >= 4, `only ${blocks.length} command blocks found in the snapshot prompt — the block was reshaped past what this pin scans`);
   for (const block of blocks) {
     const command = block.replace(/^ {4}/gm, "");
-    const refusal = await decide({
-      toolName: "bash",
-      input: { command },
-      cwd: "/repo",
-      agent: { kind: "sub", id: "review-pr-7.Snapshot", name: "fleet-review-snapshot" },
-      mainRoot: "/repo",
-      isDirectory: () => true,
-    });
-    assert.equal(refusal, undefined, `a snapshot block is refused: ${command.split("\n")[0]}`);
+    assert.equal(await guardRefusal(command), undefined, `a snapshot block is refused: ${command.split("\n")[0]}`);
   }
 });
+
+for (const [name, prompt] of [
+  ["specialist", specialist],
+  ["refuter", refuter],
+]) {
+  test(`the copy command in the rendered ${name} prompt is one member-write-guard lets through`, async () => {
+    const commands = prompt.split("\n").filter((l) => l.includes("fleet-run measure-copy.mjs --worktree"));
+    assert.equal(commands.length, 1, `the ${name} prompt no longer gives the copy command on one line of its own`);
+    assert.equal(await guardRefusal(commands[0]), undefined, `the ${name} prompt's copy command is refused: ${commands[0]}`);
+  });
+}
 
 // Past the leading `cd`, nothing is relative: the block really is anchored.
 // Command lines are the 4-space-indented ones.

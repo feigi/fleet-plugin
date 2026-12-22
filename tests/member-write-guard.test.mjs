@@ -100,9 +100,10 @@ const MAIN = { kind: "main", id: "Main", name: "main", depth: 0 };
 // same member under a generic `task` definition, which only its own id names.
 const FIX_APPLIER = { kind: "sub", id: "fix-pr-2246", name: "fleet-fix-applier", depth: 0, parentId: "Main" };
 const FIX_APPLIER_UNTYPED = { ...FIX_APPLIER, name: "task" };
+const IMPL_UNTYPED = { ...IMPL, name: "task" };
 const MERGE_BOT = { kind: "sub", id: "merge-bot-3", name: "fleet-merge-bot", depth: 1, parentId: "Main" };
 // Every guarded role, and the two the main checkout is closed to.
-const OWN_TREE = [IMPL, FIX_APPLIER, FIX_APPLIER_UNTYPED, ...OTHER_CELLS];
+const OWN_TREE = [IMPL, IMPL_UNTYPED, FIX_APPLIER, FIX_APPLIER_UNTYPED, ...OTHER_CELLS];
 const GUARDED = [...OWN_TREE, FINISHER, MERGE_BOT, REVIEWER, CHILD];
 
 let handler;
@@ -191,7 +192,7 @@ test("only fleet members and their children are guarded — nothing else in the 
   }
 });
 
-test("a fix-applier is guarded whether or not its definition name says so: bash by its own id, path writers by name or id", async () => {
+test("a fix-applier is guarded by its definition name or by its own id, whichever says so", async () => {
   for (const [agent, label] of [[FIX_APPLIER, "a fleet-fix-applier"], [FIX_APPLIER_UNTYPED, "an untyped fix-applier"]]) {
     await refused(agent, "write", { path: "plugin/tool.mjs" }, ROOT, `${label}'s relative write`);
     await refused(agent, "edit", { input: "[plugin/tool.mjs#ABCD]\nPUT 1.=1:\n+x\n" }, ROOT, `${label}'s edit`);
@@ -204,6 +205,9 @@ test("a fix-applier is guarded whether or not its definition name says so: bash 
   for (const id of ["fix-pr-88-b", "fix-pr-88-z"]) {
     await refusedBash({ ...FIX_APPLIER_UNTYPED, id }, `cd ${ROOT} && true`, ROOT, `an untyped fix-applier recovery member ${id}'s bash into the main checkout`);
   }
+  // omp names a repeated id `<id>-2`, which no member id pattern matches: the
+  // definition name alone holds that one.
+  await refusedBash({ ...FIX_APPLIER, id: "fix-pr-88-2" }, `cd ${ROOT} && true`, ROOT, "a fleet-fix-applier under omp's repeated-id suffix");
   // The pattern is anchored at both ends and the suffix is one letter: a
   // generic `task` agent whose own id merely resembles `fix-pr-<n>` is nobody's
   // fix-applier and keeps its inherited cwd.
@@ -235,17 +239,34 @@ test("bash: every guarded agent must open with `cd <dir> &&` over a literal dire
     await allowedBash(agent, `cd ${WT} && git status`, ROOT, `${who}: into the worktree`);
     await allowed(agent, "bash", { command: `cd ${SCRATCH} && true`, cwd: ROOT }, ROOT, `${who}: into scratch, the cwd argument ignored`);
   }
+  await refusedBash(IMPL, "cd . && true", ROOT, "a relative cd resolves against the session cwd, not a cwd argument", { cwd: WT });
 });
 
+// Judged with every directory existing: on a real disk each of these names no
+// directory either, and that refusal would hide a word the form let through.
 test("bash: the directory must be a literal word the shell does not expand", async () => {
+  const judge = (command) => decide({ toolName: "bash", input: { command }, cwd: WT, agent: IMPL, mainRoot: REAL_ROOT, isDirectory: () => true });
+  assert.equal(await judge("cd plain && true"), undefined, "control: a literal word is let through here");
   for (const command of [
+    "cd $D && true",
     'cd "$D" && true',
     "cd '$D' && true",
     "cd `pwd` && true",
+    'cd "`pwd`" && true',
+    "cd '`pwd`' && true",
     "cd $(pwd) && true",
-    `cd ${BASE}/scr* && true`,
-    `cd ${BASE}/scratc? && true`,
-    `cd ${BASE}/{scratch} && true`,
+    "cd (a && true",
+    "cd scr* && true",
+    "cd scratc? && true",
+    "cd scratc[h] && true",
+    "cd {scratch} && true",
+    "cd a;b && true",
+    "cd a&b && true",
+    "cd a|b && true",
+    "cd a<b && true",
+    "cd a>b && true",
+    "cd a\\b && true",
+    'cd "a\\b" && true',
     "cd ~nobody && true",
     "cd ~+ && true",
     "cd - && true",
@@ -259,8 +280,9 @@ test("bash: the directory must be a literal word the shell does not expand", asy
     `cd ${WT} extra && true`,
     "cd skill://x && true",
   ]) {
-    await refusedBash(IMPL, command, WT, JSON.stringify(command));
+    assert.equal((await judge(command))?.block, true, `${JSON.stringify(command)}: expected a refusal`);
   }
+  assert.match((await judge("cd skill://x && true")).reason, /opens with a `cd` into skill:\/\/x, which is not a filesystem path/, "a URL refused as if the command had no cd");
   await refusedBash(IMPL, undefined, WT, "a call with no command");
 });
 
