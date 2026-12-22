@@ -42,6 +42,10 @@ export const closeoutArchiveName = (stamp) => `${CLOSEOUT_STEM}.${stamp}.json`;
 export const BRIEFS = "briefs";
 export const briefsArchiveName = (stamp) => `${BRIEFS}.${stamp}`;
 
+// The fix-applier brief kinds that answer a review and so write a disposition
+// record; a fix-applier of any other kind (red-check, conflict) writes none.
+export const REVIEW_FIX_KINDS = new Set(["review", "dispositions-retry"]);
+
 // The outcome vocabulary, verbatim from the spec. A word is matched exactly,
 // except the three that carry a value, which match OUTCOME_PATTERNS below.
 // `role` is the dispatch-prompt.mjs template a member of the family is

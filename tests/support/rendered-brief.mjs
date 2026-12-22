@@ -27,13 +27,16 @@ function roleOf(member) {
  * (a field set to undefined is left out).
  */
 export function renderBrief(dir, member, { role = roleOf(member), text = `The brief for ${member}.\n`, sidecar = {} } = {}) {
+  // A fix-applier's brief always carries a kind; `review` is the one that
+  // answers a review, so a member rendered without one is that.
+  const kind = role === "fix-applier" ? "review" : null;
   const briefs = join(dir, "briefs");
   mkdirSync(briefs, { recursive: true });
   const path = join(briefs, `${member}.md`);
   const sha256 = createHash("sha256").update(text).digest("hex");
   writeFileSync(path, text);
   const json = join(briefs, `${member}.json`);
-  writeFileSync(json, `${JSON.stringify({ role, kind: null, args: {}, sha256, path, ...sidecar }, null, 2)}\n`);
+  writeFileSync(json, `${JSON.stringify({ role, kind, args: {}, sha256, path, ...sidecar }, null, 2)}\n`);
   return { path, sha256, sidecar: json };
 }
 

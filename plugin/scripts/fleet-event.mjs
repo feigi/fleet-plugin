@@ -234,7 +234,7 @@ import { FleetDirUnresolvable, fleetFile } from "./fleet-dir.mjs";
 import { gitEnv } from "./git-env.mjs";
 import { isCLI } from "./is-cli.mjs";
 import { LabelMapUnreadable, readLabelMap } from "./label-map.mjs";
-import { BRIEFS, REVIEW, REVIEWED, REVIEWER, ciToken, dispositionsToken, memberTokens, nextReviewerName, parseDispatchedEntry, parseMember, parseToken, readRetired, rowNums } from "./ledger-grammar.mjs";
+import { BRIEFS, REVIEW, REVIEWED, REVIEWER, REVIEW_FIX_KINDS, ciToken, dispositionsToken, memberTokens, nextReviewerName, parseDispatchedEntry, parseMember, parseToken, readRetired, rowNums } from "./ledger-grammar.mjs";
 import { NO_TRANSCRIPT_AFTER_DEFAULT, PARKS, controllerState, foldLedger, latestFinisherAttempts, parkedToken } from "./fleet-tick.mjs";
 import { phase0Gate, readRunReceipt, tickCaps } from "./phase0-receipt.mjs";
 import { newestHeadRecord } from "./ready-to-merge-head.mjs";
@@ -286,9 +286,6 @@ export const FIXED_SHA = /^([0-9a-f]{7,40})(?![0-9A-Za-z])/;
 // The causes a `hands` detail opens with — the Pull's answer grammar — and the
 // words each puts in the comment.
 const HANDS = { "external access": "external access", "manual testing": "manual testing", judgment: "judgment during the work" };
-// The fix-applier brief kinds that answer a review and so write a disposition
-// record.
-const REVIEW_FIX_KINDS = new Set(["review", "dispositions-retry"]);
 
 // ── children ────────────────────────────────────────────────────────────────
 

@@ -15,6 +15,7 @@ import { rmSync, writeFileSync, readFileSync, mkdirSync, symlinkSync, existsSync
 import { join } from "node:path";
 import { deriveRun } from "../plugin/scripts/fleet-tick.mjs";
 import { recordTitle } from "../plugin/scripts/dispositions-check.mjs";
+import { renderBrief } from "./support/rendered-brief.mjs";
 import {
   LEDGER, REMAP, openIssue, cleanEnv, git, lines, fixture as sharedFixture, mismatch, okVerdict, core, escalated, deferOutside, withSeverity,
 } from "./support/dispositions-fixture.mjs";
@@ -1315,4 +1316,44 @@ test("the CLI reads a review no fix-applier answered as superseded: the next ans
   writeFileSync(join(f.scratch, "pr40", later, "review.json"), JSON.stringify(f.review));
   f.writeRecord(f.baseEntries().map(uncharged), f.head, "fix-pr-40-b", later);
   mismatch(f.check("fix-pr-40-b"), /^fix-pr-40-b: survived\[0\]: a finding that stands on the PR's first review carries a Charge/m);
+});
+
+// A red-check or conflict fix-applier writes no disposition record, so a verdict
+// for it would be a phantom mismatch that the tick's highest-suffix fold reads in
+// place of the review fix-applier's earlier ok: DISPATCH fix-pr, and a refused finisher.
+for (const kind of ["red-check", "conflict"]) {
+  test(`the verb refuses a ${kind} fix-applier with the ledger untouched, and the tick and the finisher gate keep the earlier ok`, (t) => {
+    const f = fixture(t);
+    f.writeRecord(f.baseEntries());
+    okVerdict(f.check());
+    renderBrief(f.dir, "fix-pr-40-b", { sidecar: { kind } });
+    f.okLedger("dispatch", "40", "fix-pr-40-b");
+    f.okLedger("settle", "fix-pr-40-b", "no-op");
+    const before = readFileSync(f.ledger, "utf8");
+    assert.match(before, /fix-pr-40-b=no-op/);
+    assert.match(before, new RegExp(`dispositions-ok=fix-pr-40:${f.run}`));
+
+    const r = f.check("fix-pr-40-b");
+    assert.equal(r.status, 2, r.stderr);
+    assert.match(r.stderr, new RegExp(`fix-pr-40-b's brief is kind ${kind} .*run this verb only for a review or dispositions-retry fix-applier`));
+    assert.equal(r.stdout, "");
+    assert.equal(readFileSync(f.ledger, "utf8"), before, "a refused verb writes nothing");
+    assert.deepEqual(fixDueFor(f), [], "the tick offers no fix-applier");
+    assert.equal(f.okLedger("dispatch", "40", "finisher-pr-40").agent, "fleet-finisher");
+  });
+}
+
+test("the verb judges a dispositions-retry fix-applier, and a member with no sidecar or an unreadable one, as it always did", (t) => {
+  const f = fixture(t);
+  f.writeRecord(f.baseEntries());
+  okVerdict(f.check());
+  // fix-pr-40 was rendered by the fixture's dispatch; take its sidecar away.
+  const sidecar = join(f.dir, "briefs", "fix-pr-40.json");
+  assert.ok(existsSync(sidecar));
+  rmSync(sidecar);
+  okVerdict(f.check());
+  writeFileSync(sidecar, "{ not json");
+  okVerdict(f.check());
+  renderBrief(f.dir, "fix-pr-40", { sidecar: { kind: "dispositions-retry" } });
+  okVerdict(f.check());
 });

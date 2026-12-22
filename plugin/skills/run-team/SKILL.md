@@ -616,7 +616,7 @@ the next-suffix fix-applier answers it (**Then dispatch a fix-applier**).
 a second mismatch only with a new review (**Dispositions escalation**). **On any PR with a
 returned review, `0/<n>/0` included, it refuses too while a fix-applier on the
 PR is still live, verdict or not** —
-`fix-pr-<M>[-x] still live`: settle it, run `ledger.mjs dispositions` for it, then dispatch
+`fix-pr-<M>[-x] still live`: settle it, run `ledger.mjs dispositions` for it only when it is a review or dispositions-retry fix-applier (the verb refuses a `red-check` or `conflict` one, which writes no disposition record), then dispatch
 again.
 
 **It refuses a finisher, too, while the PR sits on a conflict hold no
