@@ -430,7 +430,7 @@ test("the fallback's diverged-worktree STOP survives the primary path's `+` answ
 // bot to compare the two heads at all — "the rebase would carry an unreviewed
 // local commit into the merge". Pinned positively in its own paragraph.
 const headCheck = () =>
-  DOC.paragraph("**Confirm the worktree head", "run-merge-bot.md's fallback head check", "```bash git -C <worktree> rev-parse HEAD").text;
+  DOC.paragraph("**Confirm the worktree head", "run-merge-bot.md's fallback head check", "```bash cd <repo> && git -C <worktree> rev-parse HEAD").text;
 
 test("the fallback's head check states the mismatch as a corrupted verification, not a push into the merge", () => {
   assert.match(
@@ -1055,9 +1055,9 @@ sleep() {
   return 0
 }
 `;
-const STEP1_FIRE_SCRIPT = STEP1_STUBS + STEP1_FIRE[0].replaceAll("<pr>", "42");
+const STEP1_FIRE_SCRIPT = STEP1_STUBS + STEP1_FIRE[0].replaceAll("<repo>", ".").replaceAll("<pr>", "42");
 const step1PollScript = ({ rc, branch, pre }) =>
-  STEP1_STUBS + STEP1_POLL[0].replaceAll("<pr>", "42").replaceAll("<rc>", rc).replaceAll("<branch>", branch).replaceAll("<pre>", pre);
+  STEP1_STUBS + STEP1_POLL[0].replaceAll("<repo>", ".").replaceAll("<pr>", "42").replaceAll("<rc>", rc).replaceAll("<branch>", branch).replaceAll("<pre>", pre);
 
 const STEP1_DIR = tempDir("merge-bot-step1-");
 

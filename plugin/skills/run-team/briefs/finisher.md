@@ -20,9 +20,9 @@ scratch: <scratch>
 
 Your report is a file, `<scratch>/reports/<your name>.json`, `<your name>` the
 `finisher-pr-<M>[-x]` you were dispatched as, in the shape
-`~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run report-schema.mjs print finisher` prints. Write it
+`cd <abs-path> && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run report-schema.mjs print finisher` prints. Write it
 before your final message, and send nothing until
-`~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run report-schema.mjs validate finisher <scratch>/reports/<your name>.json`
+`cd <abs-path> && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run report-schema.mjs validate finisher <scratch>/reports/<your name>.json`
 answers `valid`. Your final message is then one line,
 `<your name>: <outcome> <scratch>/reports/<your name>.json`, `<outcome>` the
 report's `outcome`.

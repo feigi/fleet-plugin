@@ -172,7 +172,7 @@ test("the shipped markdown that sends an agent into its own copy says how to mak
   );
   assert.match(
     md("agents/fleet-review-tests.agent.md"),
-    Pin.phrase("Make that copy with the command your dispatch prompt gives for it, run exactly as written: any non-zero exit is no usable copy, so measure nothing in it. Where your dispatch prompt gives none, make that copy from the snapshot's tracked files only — `git -C <snapshot> archive HEAD | tar -x -C <copy>`, or a `git clone` of the snapshot repository — then `git init`, `git add -A -f` and commit in it, then run the Install step your dispatch prompt names from the copy's root before you measure anything there. Never `cp -R` the snapshot, and never symlink or clone its ignored paths"),
+    Pin.phrase("Make that copy with the command your dispatch prompt gives for it, run exactly as written: any non-zero exit is no usable copy, so measure nothing in it. Where your dispatch prompt gives none, make that copy from the snapshot's tracked files only — `cd <snapshot> && mkdir -p <copy> && git archive HEAD | tar -x -C <copy>`, or a `git clone` of the snapshot repository — then `cd <copy> && git init`, `git add -A -f` and commit in it, then run the Install step your dispatch prompt names from the copy's root before you measure anything there. Never `cp -R` the snapshot, and never symlink or clone its ignored paths"),
     "fleet-review-tests.agent.md no longer says how to make its own copy of the snapshot",
   );
   assert.doesNotMatch(md("commands/review-and-fix.md"), /symlink in what it produced/, "review-and-fix.md suggests symlinking installed output into a copy again");

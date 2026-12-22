@@ -111,16 +111,16 @@ Run `sizing-a-ticket`, follow path it returns. Both rows work solo — heavy row
 
 ## 7. When the sizing-a-ticket path reports done — open the PR
 
-Come back here. The sizing path hands off; this step always follows.
+Come back here. The sizing path hands off; this step always follows. `<worktree>` is the claimed worktree's absolute path: a fleet member's `bash` call opens with `cd <worktree> && ` every time, or it is refused.
 
 ```bash
-git fetch origin && git rebase origin/main   # rebase, never merge main in
+cd <worktree> && git fetch origin && git rebase origin/main   # rebase, never merge main in
 ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run recipe-check.mjs --member <your name> --testCmd "<test command>" --reports <scratch>/reports   # re-run after any content change or rebase
 git push --force-with-lease -u origin HEAD
 gh pr create --base main --body "…
 
 Closes #N"
-gh pr edit --add-label <patch|minor|major>   # own command, own exit status
+cd <worktree> && gh pr edit --add-label <patch|minor|major>   # own command, own exit status
 ```
 
 Push and open the PR from the branch you claimed in step 5, whatever branch the ticket names: release and reap find a claim only through its own branch.

@@ -16,7 +16,8 @@ literal outcome
 Implement ticket <N>. You are ALREADY in worktree `<abs-path>`, whose PR branch is
 `<branch>`: commit on it and open your PR from it, even when the ticket below names
 another branch; the settle refuses a PR from any other branch, and a report that names
-one. If the ticket names one, say in the PR body that you used `<branch>`. Label names
+one. If the ticket names one, say in the PR body that you used `<branch>`.
+Start every `bash` command with `cd <abs-path> && `, your worktree. Label names
 in this file are roles; the Label map gives the string to type; a member never derives
 the map. Close no ticket
 another claim holds — one whose issue carries the in-progress label — even when the
@@ -34,8 +35,8 @@ own spelling, not a placeholder of this brief:
 The controller's staleness probe: <staleness>
 
 Before you commit and push, run
-`~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run recipe-check.mjs --member <your name> --testCmd ./agent-test --reports <scratch>/reports`
-from the worktree, after `git add`: it runs the Recipe's Check step, then
+`cd <abs-path> && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run recipe-check.mjs --member <your name> --testCmd ./agent-test --reports <scratch>/reports`
+after `git add`: it runs the Recipe's Check step, then
 `./agent-test`, against the staged tree and records both beside your report.
 Run it again after any content change or rebase. After the commit, and before
 you push or report, compare `git rev-parse 'HEAD^{tree}'` with the `tree` field
@@ -76,9 +77,9 @@ maintainer.
 
 Your report is a file, `<scratch>/reports/<your name>.json`, `<your name>` the
 `impl-<N>[-x]` you were dispatched as, in the shape
-`~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run report-schema.mjs print impl` prints, with `branch` `<branch>`. Write it before
+`cd <abs-path> && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run report-schema.mjs print impl` prints, with `branch` `<branch>`. Write it before
 your final message, and send nothing until
-`~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run report-schema.mjs validate impl <scratch>/reports/<your name>.json`
+`cd <abs-path> && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run report-schema.mjs validate impl <scratch>/reports/<your name>.json`
 answers `valid`. Your final message is then one line,
 `<your name>: <outcome> <scratch>/reports/<your name>.json`, `<outcome>` the
 report's `outcome`.

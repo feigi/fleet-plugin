@@ -802,7 +802,7 @@ export function copyRule(snap, worktree, dir, scratch, pr) {
 builds every measuring copy, never by hand — it builds the copy from the PR
 worktree at that commit, makes it a repository of its own and runs the Install
 step from the copy's root:
-~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run measure-copy.mjs --worktree ${worktree} --pin ${snap.head} --dest ${dir}/copy --pr ${pr} --scratch ${scratch}
+cd ${snap.path} && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run measure-copy.mjs --worktree ${worktree} --pin ${snap.head} --dest ${dir}/copy --pr ${pr} --scratch ${scratch}
 For each further copy, give \`--dest\` another new directory under ${dir}/. The
 Install step can take minutes: run the command as ONE blocking foreground
 command with a command deadline of 3600 seconds, never backgrounded and never
@@ -1248,6 +1248,7 @@ async function reviewRun(host, args, run) {
   const snap = await agent(
     `In ${worktree}, cut an immutable review snapshot, then size the PR's diff.
 
+    cd "${worktree}" &&
     unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_TEMPLATE_DIR
     [ -n "${scratch}" ] || { echo SNAPSHOT_SCRATCH_UNSET; exit 1; }
     mkdir -p "${runRootParent}" || { echo SNAPSHOT_RUNROOT_FAILED; exit 1; }
@@ -1312,11 +1313,13 @@ destination path carries only the short form. The byte-identity spot check this
 step used to ask for is superseded by the tree-hash compare above, which settles
 every file in the tree rather than a couple of them. Do not modify ${worktree}.
 
-Every path in the block above is absolute or \`-C\`-anchored on purpose: this
-dispatch carries no working directory of its own either, so you start in the
-controller's own checkout, and a relative path — a \`tar -x\` with no \`-C\`, a
-bare \`git\` — reads or writes THERE. Add nothing relative to it, and
-chain a \`cd\` into "$RUN" or "$SNAP" for anything you run beyond it.
+Every \`bash\` command you run starts with \`cd <dir> && \`, \`<dir>\` written
+out in full as each block here does — the write guard refuses any other form,
+\`cd "$RUN"\` included. Paths past that are absolute or \`-C\`-anchored on
+purpose: your shell otherwise starts in the controller's own checkout, and a
+relative path — a \`tar -x\` with no \`-C\`, a bare \`git\` — reads or writes
+THERE. For anything you run beyond the blocks, open with
+\`cd "${worktree}" && \` and name what you read by its absolute path.
 
 Then capture the PR's diff for the specialists, plus the three facts the caller
 needs to judge whether it is usable. Every 'gh' call here names the repository
@@ -1331,6 +1334,7 @@ does not: handed that URL raw, every read below fails. It is also the remote gh
 would pick for any command run in that checkout — 'origin', unless an
 'upstream' remote or 'gh repo set-default' names another:
 
+    cd "${worktree}" &&
     REPO=$( { cd ${worktree} && gh repo view --json url -q .url; } 2>"$RUN"/repo.err )
     if [ -n "$REPO" ]; then
       gh pr diff ${pr} -R "$REPO" > "$RUN"/pr.diff
@@ -1385,17 +1389,18 @@ caller decide.
 Then read, out of the Recipe cache, the merge-gating CI steps that neither the
 Test entrypoint nor the Check step runs:
 
-    ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run derive-testcmd.sh ${worktree} uncovered
+    cd "${worktree}" && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run derive-testcmd.sh ${worktree} uncovered
 
 Report \`uncovered\` = its stdout, one line of JSON copied verbatim, ONLY if it
 exited 0. If it exited non-zero, report \`uncoveredError\` = its stderr and omit
 \`uncovered\`. Run none of the steps it lists.
 
 Then size the diff, naming the same repository for the same reason — diff-stats.mjs
-given no --repo reads the PR from the controller's checkout. This block resolves
+given no --repo reads the PR from whatever checkout it runs in. This block resolves
 it again because it is a separate command; the capture block above already
 reported why when it could not:
 
+    cd "${worktree}" &&
     REPO=$(cd ${worktree} && gh repo view --json url -q .url 2>/dev/null)
     if [ -n "$REPO" ]; then ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run diff-stats.mjs --pr ${pr} --repo "$REPO"; else echo SNAPSHOT_REPO_UNRESOLVED; fi
 
@@ -1471,16 +1476,16 @@ replaces uncovered.`,
 report what it printed. Every review specialist reads your counts instead of
 running the suite itself, so this is the review's only full run.
 
-Your shell starts in a directory you must not write to: this dispatch carries
-no working directory of its own, so you begin wherever the controller's own
-review cell is standing, and a relative path in any command lands THERE. The
-block below is absolute and cd-chained on purpose — run it exactly as written,
-and add nothing relative to it.
+Every \`bash\` command you run starts with \`cd <dir> && \`, \`<dir>\` written
+out in full; the write guard refuses any other form, because your shell
+otherwise starts in the controller's own checkout, a tree you must not write to.
+The block below already opens that way — run it exactly as written, and add
+nothing relative to it.
 
 Run it as ONE blocking foreground command — never backgrounded, never polled —
 with a command deadline of 3600 seconds:
 
-    { cd "${snap.path}" && ${slotted(testCmd)}; } > "${logPath}" 2>&1; echo "TEST_RUN_EXIT=$?"
+    cd "${snap.path}" && { ${slotted(testCmd)}; } > "${logPath}" 2>&1; echo "TEST_RUN_EXIT=$?"
 
 Run it exactly once: not again when it fails, and not again when it hits the
 deadline. A failing run is a result every specialist reads, and a second
@@ -1507,7 +1512,7 @@ PARTIAL copy, and nothing downstream can catch that one, because only this run
 knows what the full tree reports.
 
 Then read the summary the runner printed at the end of the log —
-\`tail -n 40 "${logPath}"\`, ignoring any color escapes — and report
+\`cd "${snap.path}" && tail -n 40 "${logPath}"\`, ignoring any color escapes — and report
 \`exitCode\` = the TEST_RUN_EXIT value, and \`tests\`, \`pass\`, \`fail\`,
 \`expectedFail\`, \`cancelled\`, \`skipped\` = the counts that summary states, each
 copied as printed; omit any the runner does not print. A test the runner reports
@@ -1544,10 +1549,12 @@ learns the run produced none.`,
   // and the reason this is prompt prose at all (no dispatch primitive takes a
   // per-call cwd), and the shared-source route is ruled out for
   // exactly these blocks. Three parts, in this order, because the last two are
-  // inert without the first: the cwd the specialist starts in is NAMED as a
-  // tree it must not write to, `pwd` fixes which directory that is, and the
-  // `CWD-AUDIT:` line is what makes a clean run say so — an audit reported
-  // only when dirty is indistinguishable from one never run, the same reading
+  // inert without the first: every command opens with a `cd` into the snapshot
+  // or scratch dir, the form member-write-guard holds the agent to; the audit
+  // names the inherited cwd literally (`process.cwd()` here, which every
+  // dispatch inherits); and the `CWD-AUDIT:` line is what makes a clean run say
+  // so — an audit reported only when dirty is indistinguishable from one never
+  // run, the same reading
   // `suiteVerdictOf` applies to a shared test run that reports nothing.
   phase("Review");
   const reviewed = await pipeline(
@@ -1567,15 +1574,13 @@ Never read or write ${worktree} — other agents are using it.
 Run any mutation or probe work inside your own copy of the snapshot.
 ${copyRule(snap, worktree, `${snap.runRoot}/${d.key}`, scratch, pr)}
 
-Your shell starts in NEITHER of those directories, and what it does start in is
-a tree you must not write to: this dispatch carries no working directory of its
-own, so you begin wherever the controller's own review cell is standing — its
-checkout, the tree it reads instruments.sh, ci-state.mjs and every gate decision
-out of. A relative path in any command lands THERE, not in the snapshot and not
-in your scratch dir. Run \`pwd\` as your FIRST command and keep the path it
-prints; that directory is a no-run zone from then on, and every command after it
-chains its own \`cd\` into the snapshot or into your scratch dir, both named
-in this prompt as absolute paths.
+Every \`bash\` command you run starts with \`cd <dir> && \`, \`<dir>\` written
+out in full: the snapshot ${snap.path} or your scratch dir
+${snap.runRoot}/${d.key}/. The write guard refuses any other form — a bare
+command, \`cd "$D"\`, \`;\` — because your shell otherwise starts in the
+controller's own checkout, the tree it reads instruments.sh, ci-state.mjs and
+every gate decision out of. A directory must exist before you \`cd\` into it, so
+make your scratch dir first: \`cd ${snap.path} && mkdir -p ${snap.runRoot}/${d.key}\`.
 
 ${readRules(usable, stats, snap)}
 ${d.key === "comments" ? `\n${messagesNote(usableMessages(snap))}\n` : ""}
@@ -1585,10 +1590,10 @@ ${environmentNote(snap)}
 
 ${PATTERN_KILL_RULE}
 
-Scratch files go in ${snap.runRoot}/${d.key}/ and nowhere else. Chain the
-directory change into the command, \`cd "$D" && git …\`, never
-\`cd "$D"; git …\`, so a failed \`cd\` cannot leave a \`git\` command running in the
-checkout — and bracket a fixture's own git with \`git rev-parse --show-toplevel\`:
+Scratch files go in ${snap.runRoot}/${d.key}/ and nowhere else. A later change
+of directory inside a command is chained the same way, \`cd "$D" && git …\`,
+never \`cd "$D"; git …\`, so a failed \`cd\` cannot leave a \`git\` command running
+in the wrong tree — and bracket a fixture's own git with \`git rev-parse --show-toplevel\`:
 before \`git init\` it must NOT resolve to the host repository, and
 \`fatal: not a git repository\` (exit 128) is the usual pass, not a failure — an
 outer repository whose ignore rules cover your scratch dir is a pass too;
@@ -1601,8 +1606,8 @@ Report only what you RAN. A claim you reasoned to but did not execute belongs
 in 'suggestion', not 'critical'. State your search scope for every negative
 claim.
 
-Then audit the directory that first \`pwd\` printed, before you return:
-\`git -C <that path> status --porcelain -uall\` — the explicit untracked mode,
+Then audit the directory this dispatch inherited, ${process.cwd()},
+before you return: \`cd ${snap.path} && git -C ${process.cwd()} status --porcelain -uall\` — the explicit untracked mode,
 never bare \`--porcelain\`, which a \`status.showUntrackedFiles=no\` config
 silences into a false clean. Report the result in \`scope_searched\` as one line
 beginning \`CWD-AUDIT:\` — \`CWD-AUDIT: clean <path>\` when it printed nothing,
@@ -1673,10 +1678,10 @@ green: set \`inconclusive\` to true and name the runs in \`reason\`, each with
 its evidence line. \`refuted\` is still required, and the tally ignores it on
 an abstaining vote — an undecided run never defaults to refuted=true.
 
-Chain the directory change into the command, \`cd "$D" && git …\`, never
-\`cd "$D"; git …\`, so a failed \`cd\` cannot leave a \`git\` command running in the
-checkout — and bracket a fixture's own git with \`git rev-parse --show-toplevel\`:
-before \`git init\` it must NOT resolve to the host repository, and
+A later change of directory inside a command is chained the same way,
+\`cd "$D" && git …\`, never \`cd "$D"; git …\`, so a failed \`cd\` cannot leave a
+\`git\` command running in the wrong tree — and bracket a fixture's own git with
+\`git rev-parse --show-toplevel\`: before \`git init\` it must NOT resolve to the host repository, and
 \`fatal: not a git repository\` (exit 128) is the usual pass, not a failure — an
 outer repository whose ignore rules cover your scratch dir is a pass too;
 before any \`git commit\` it must resolve to your scratch path, which catches a
@@ -1707,14 +1712,14 @@ ${environmentNote(snap)}
 Lens ${i + 1}: ${i === 0 ? "is the claim true of the code as merged?" : "is it already handled elsewhere, or does the evidence prove something weaker than the claim?"}
 Scratch: ${snap.runRoot}/verify-${d.key}/f${fi + 1}-l${i + 1}/
 Everything you write — mutants, fixtures, scratch repos — goes there and nowhere
-else, and your shell does not start there: this dispatch carries no working
-directory of its own, so you begin wherever the controller's own review cell is
-standing — its checkout, the tree it reads every gate decision out of — and a
-relative path in any command lands THERE. Run \`pwd\` as your FIRST command and
-keep the path it prints; that directory is a no-run zone from then on, and the
-snapshot and your scratch dir are both named above as absolute paths.
-Then audit that directory before you return: \`git -C <that path> status
---porcelain -uall\` — the explicit untracked mode, never bare \`--porcelain\`,
+else. Every \`bash\` command you run starts with \`cd <dir> && \`, \`<dir>\`
+written out in full: the snapshot ${snap.path} or your scratch dir above. The
+write guard refuses any other form — a bare command, \`cd "$D"\`, \`;\` — because
+your shell otherwise starts in the controller's own checkout, the tree it reads
+every gate decision out of. A directory must exist before you \`cd\` into it, so
+make your scratch dir first: \`cd ${snap.path} && mkdir -p ${snap.runRoot}/verify-${d.key}/f${fi + 1}-l${i + 1}\`.
+Then audit the directory this dispatch inherited, ${process.cwd()}, before you
+return: \`cd ${snap.path} && git -C ${process.cwd()} status --porcelain -uall\` — the explicit untracked mode, never bare \`--porcelain\`,
 which a \`status.showUntrackedFiles=no\` config silences into a false clean.
 Report it in \`reason\` as one line beginning \`CWD-AUDIT:\` —
 \`CWD-AUDIT: clean <path>\` when it printed nothing, \`CWD-AUDIT: dirty <path> —

@@ -127,10 +127,11 @@ test("the mutation gate runs in a detached worktree at the dispatch pin, at a pa
 // that skip the mutation.
 test("the gate's tree is built by finisher-tree.mjs, which runs the Install step in it", () => {
   const CALL = "`~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run finisher-tree.mjs --worktree <abs-path> --pin <your dispatch pin> --pr <N> --member <your member name> --scratch <scratch>`";
-  for (const [where, text] of [["the agent body's duty 2", duty2Text()], ["references/finisher.md", gateText()]]) {
+  // The finisher runs its call through `bash`, so its body spells the `cd` the guard asks for.
+  for (const [where, text, call] of [["the agent body's duty 2", duty2Text(), CALL.replace("`", "`cd <abs-path> && ")], ["references/finisher.md", gateText(), CALL]]) {
     assert.match(
       text,
-      Pin.phrase(`${CALL} adds \`git worktree add --detach <scratch>/pr<N>/finish-<your member name> <your dispatch pin>\` and runs the Install step in it, as a claim does`),
+      Pin.phrase(`${call} adds \`git worktree add --detach <scratch>/pr<N>/finish-<your member name> <your dispatch pin>\` and runs the Install step in it, as a claim does`),
       `${where} no longer has the finisher build its tree through finisher-tree.mjs with the path, the pin, the PR, the member name and the scratch root — the tree is back to tracked files only, and a suite whose dependencies are ignored cannot start`,
     );
     assert.match(
@@ -264,7 +265,7 @@ test("duty 1 is one script, called through the Resolver with both flags, its exi
     "duty 1 no longer opens by running one script whose exit code is the verdict — it is back to being steps a finisher follows by hand",
   );
   assert.ok(
-    said(/`~\/\.omp\/plugins\/node_modules\/@feigi\/fleet-ctl\/scripts\/fleet-run finisher-audit\.mjs --worktree <abs-path> --pin <your dispatch pin>` \(the path you were dispatched with, and the full SHA\)/),
+    said(/`cd <abs-path> && ~\/\.omp\/plugins\/node_modules\/@feigi\/fleet-ctl\/scripts\/fleet-run finisher-audit\.mjs --worktree <abs-path> --pin <your dispatch pin>` \(the path you were dispatched with, and the full SHA\)/),
     "duty 1 no longer gives the script's call with the dispatched path as --worktree and the full dispatch SHA as --pin",
   );
   assert.ok(

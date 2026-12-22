@@ -38,9 +38,10 @@ store.
    ([scratch reclaim](scratch-reclaim.md)).
 4. **The main checkout is enforced by prompt and by harness.** No
    per-call `cwd` exists in eval's `agent()`, so every
-   specialist/refuter prompt names the inherited cwd a no-run zone and
+   specialist/refuter prompt has each command open `cd <dir> &&` and
    requires a `CWD-AUDIT:` line back. Behind that, an omp `tool_call`
-   extension refuses the write (#1411,
+   extension refuses the write, and a guarded agent's `bash` command that
+   does not open that way (#1411, #4702,
    [`member-write-guard.mjs`](../../plugin/scripts/member-write-guard.mjs)),
    and [`main-checkout.mjs`](../../plugin/scripts/main-checkout.mjs)
    catches what it cannot see (#2210): Phase 0 records a baseline of the

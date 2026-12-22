@@ -40,8 +40,8 @@ const script = (extra) => ({
 // block reaches the suite-slot wrapper through `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run`, so it
 // runs under a host of its own (`slotHome()`), never the real `~/.fleet`.
 function runBlock(prompt, env) {
-  const block = prompt.split("\n").find((l) => /^ {4}\{ cd /.test(l));
-  assert.ok(block, "the test-run prompt carries no `{ cd … }` command block");
+  const block = prompt.split("\n").find((l) => /^ {4}cd "[^"]*" && \{ /.test(l));
+  assert.ok(block, "the test-run prompt carries no `cd … && { … }` command block");
   const out = execFileSync("/bin/sh", ["-c", block.trim()], { encoding: "utf8", env });
   const exit = Number(/TEST_RUN_EXIT=(\d+)/.exec(out)?.[1]);
   const logPath = /> "([^"]+)" 2>&1/.exec(block)[1];

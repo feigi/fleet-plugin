@@ -28,7 +28,7 @@ row. `$(…)` splits. Leave it alone.
 line-exact under every shell:
 
 ```sh
-while IFS= read -r pr; do
+cd <repo> && while IFS= read -r pr; do
   [ -n "$pr" ] || continue                        # a blank line from an empty capture, not a probe that could not look
   node …/ci-state.mjs --pr "$pr" </dev/null      # every inner call, per the trap below
 done <<EOF

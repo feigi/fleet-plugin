@@ -7,10 +7,10 @@ description: Use before implementing ticket — decides how much process work ne
 
 Label names in this file are roles; the Label map gives the string to type; a member never derives the map.
 
-Judge ticket **as written**, not as hoped. Torn between rows → take heavier —
+Judge ticket **as written**, not as hoped. `<worktree>`: the claimed worktree's absolute path, which a fleet member's `bash` call opens on. Torn between rows → take heavier —
 process depth, not admissibility.
 
-Read first: `gh issue view <N> --json title,body,comments --jq '.title, .body, (.comments[]|.author.login + ": " + .body)'`. `## Agent Brief` comment outranks body. Not `--json body` (body only, brief invisible) nor bare `--comments` (comments only, nothing at all when none, exit 0 — silent loss).
+Read first: `cd <worktree> && gh issue view <N> --json title,body,comments --jq '.title, .body, (.comments[]|.author.login + ": " + .body)'`. `## Agent Brief` comment outranks body. Not `--json body` (body only, brief invisible) nor bare `--comments` (comments only, nothing at all when none, exit 0 — silent loss).
 
 | Row | Signal | Path |
 |---|---|---|

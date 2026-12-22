@@ -249,3 +249,16 @@ diff.
 ## What a comment's false claim cost
 
 `review-and-fix.md`'s **Comments are findings** rests on this. One run shipped five: an invented citation, a mis-stated failure mode, a test file named as covering what it had zero coverage of, an overstated cast fix, a claim its own dependency's source contradicts.
+
+## A verified finding covers only the sites its refuters measured
+
+On one PR a `survived` 2-0 finding was rightly extended from one site to five,
+but its prescribed replacement reason was false at one of the five — only a
+per-site mutation separated them: deleting all five restores at once reddened
+four, not five.
+
+## A watcher's summary can invert the CI result
+
+Observed: a monitor streamed all-five-green for run `165158547`, while
+`gh run view 165158547 --json jobs` reported `rebase-check failure` with three
+jobs **skipped**; the green belonged to the previous run on an earlier head.

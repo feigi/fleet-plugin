@@ -235,8 +235,8 @@ const PAIRS = [
     args: { worktree: "/abs/wt-fin-r", pin: PIN, pr: "3296", testCmd: "TESTCMD-5", scratch: "/abs/scratch-fin-r" },
     fills: { "abs-path": "worktree", "your dispatch pin": "pin", M: "pr", testCmd: "testCmd", scratch: "scratch" } },
   { role: "merge-bot", kind: null, fixture: "merge-bot.md", retired: PHASE_3_POINTERS_RETIRED,
-    args: { n: "17", scratch: "/abs/scratch-bot" },
-    fills: { n: "n", scratch: "scratch" } },
+    args: { n: "17", repo: "/abs/repo-bot", scratch: "/abs/scratch-bot" },
+    fills: { n: "n", repo: "repo", scratch: "scratch" } },
 ];
 
 const fold = (s) => s.replace(/\s+/g, " ").trim();

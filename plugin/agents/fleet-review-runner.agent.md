@@ -48,7 +48,10 @@ retries it under the next letter.
    })();
    ```
 
-   Keep it wrapped exactly like that — the function body, not top-level
+   Should you run `bash` at all, open the command with `cd <worktree> && `, your
+`worktree` argument: `member-write-guard` refuses any other.
+
+Keep it wrapped exactly like that — the function body, not top-level
    `const`s. The eval kernel can be shared with the controller and with other
    runners, and a top-level name there is a shared global that a sibling's
    cell can rebind while yours is awaiting; inside the function body the

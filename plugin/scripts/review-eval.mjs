@@ -85,13 +85,12 @@ import { digestOf, runReview, runnerPrRefusal, runnerScratchAbsoluteRefusal, run
 //     broken tree, applied to the checkout. That is the reported defect with a
 //     commit attached.
 //
-// So the rule lives where it can be stated at all: review-core.mjs's snapshot,
-// specialist and refuter prompts name the inherited cwd as a no-run zone, order
-// a `cd` into the run-root scratch path before any mutation, and require a
-// `CWD-AUDIT:` line back. This wrapper stays a pure handle adapter. Should
-// eval's `agent()` ever gain a cwd option, THIS is the one place that changes —
-// thread it through `opts` here, and the prompt rules become the second belt
-// rather than the only one.
+// So the rule lives in the prompts and in member-write-guard: review-core.mjs's
+// snapshot, test-run, specialist and refuter prompts tell the agent to open every
+// command with `cd <dir> &&`, the guard refuses a command that does not, and the
+// specialist and refuter prompts require a `CWD-AUDIT:` line back. This wrapper
+// stays a pure handle adapter. Should eval's `agent()` ever gain a cwd option,
+// THIS is the one place that changes — thread it through `opts` here.
 async function ompAgent(prompt, opts) {
   const handle = await agent(prompt, { agent: opts.agentType, schema: opts.schema, label: opts.label });
   try {

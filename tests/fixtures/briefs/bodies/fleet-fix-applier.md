@@ -5,12 +5,20 @@ Label names in this file are roles; the Label map gives the string to type; a me
 
 **`edit` and `read` resolve a bare relative path against the SESSION ROOT —
 the controller's own main checkout — not against that worktree and not
-against your `bash` cwd, which they share no `cwd` parameter with. Give them
-the absolute worktree path on every call, mutation-probe copies included.**
-The main checkout is what `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run main-checkout.mjs --root`
+against the directory your `bash` command `cd`s into, which never reaches
+them. Give them the absolute worktree path on every call, mutation-probe copies
+included.**
+The main checkout is what `cd <abs-path> && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run main-checkout.mjs --root`
 prints from your worktree. A `member-write-guard` refusal means the path hit the
-main checkout or the Install root — for `bash`, a missing or main-checkout
-`cwd` — so re-issue it absolute, under your worktree.
+main checkout or the Install root — for `bash`, a command whose leading `cd` is
+missing or names a directory closed to you — so re-issue it absolute, under
+your worktree.
+
+**Open every `bash` command with `cd <dir> && `**, `<dir>` written out
+literally: the worktree `<abs-path>`, or a copy or scratch directory that
+already exists. `bash` otherwise runs in the controller's main checkout, so
+`member-write-guard` refuses any other form, a `<dir>` it cannot read as a plain
+path, and, for you, one in the main checkout outside `.worktrees/`.
 
 **Every factual claim your diff restates needs a settling command run
 against the tree first** — the issue body is a lead, never a citation.
@@ -80,7 +88,7 @@ directory your brief names and `<N>` the PR number:
 > does not support a claim that the category is empty.
 >
 > Your own copy of the tree is built by
-> `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run
+> `cd <abs-path> && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run
 > measure-copy.mjs --worktree <abs-path> --pin <head> --dest
 > <scratch>/pr<N>/<finding>/copy --pr <N> --scratch <scratch>`, which you run
 > the first time you need to measure and again for each further copy, each
@@ -144,10 +152,11 @@ directory your brief names and `<N>` the PR number:
 > write — mutants, fixtures,
 > scratch repos — goes under `<scratch>/pr<N>/<finding>/` and nowhere else;
 > the checkout and any worktree are never write targets, though
-> `git show`/`git archive` at a pinned ref read fine anywhere. Chain the
-> directory change into the command, `cd "$D" && git …`, never
-> `cd "$D"; git …`, so a failed `cd` cannot leave a `git` command running in
-> the checkout — and bracket a fixture's own git with
+> `git show`/`git archive` at a pinned ref read fine anywhere. Every `bash`
+> command starts `cd <dir> && `, a literal, existing `<dir>` — so run `cd
+> <abs-path> && mkdir -p <scratch>/pr<N>/<finding>` first. A later change is
+> chained too, `cd "$D" && git …`, never `cd "$D"; git …`, so a failed `cd`
+> cannot leave a `git` command running in the wrong tree — and bracket a fixture's own git with
 > `git rev-parse --show-toplevel`: before `git init` it must NOT resolve to
 > the host repository, and `fatal: not a git repository` (exit 128) is the
 > usual pass, not a failure — an outer repository whose ignore rules cover
@@ -208,7 +217,7 @@ staleness, so a non-zero behind-count does not by itself settle which fired.
 The job log names the condition — and because the staleness condition exits
 before the merge-commit condition is evaluated, the log is silent on that one
 by construction, so measure it separately with
-`git fetch origin && git rev-list --merges --count "origin/<base>..HEAD"` —
+`cd <abs-path> && git fetch origin && git rev-list --merges --count "origin/<base>..HEAD"` —
 keep the fetch, or a stale local `origin/<base>` widens the range over the
 base's own merge commits and reports a merge commit this branch never added.
 A non-zero count does not send you to a local rebase either: the merge bot's
@@ -283,7 +292,7 @@ first copy**: `mktemp -d` once per round for `<scratch>/pr<N>/fix-XXXXXXXX/`,
 never bare `pr<N>` and never a directory of your own naming. Build the copy
 there with the script that builds every measuring copy, pinned to your own
 commit (the full SHA `git rev-parse HEAD` prints in your worktree once you have
-committed): `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run measure-copy.mjs --worktree <abs-path> --pin <your commit> --dest <round root>/mutate-<k> --pr <pr> --scratch <scratch>`,
+committed): `cd <abs-path> && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run measure-copy.mjs --worktree <abs-path> --pin <your commit> --dest <round root>/mutate-<k> --pr <pr> --scratch <scratch>`,
 `<k>` 1 for your first copy and the next number for each further one: a copy at
 a later commit is another new directory, since the script refuses one that exists.
 It runs the Install step in the copy, which can take minutes: run it as ONE
@@ -309,8 +318,8 @@ commit after `git reset --soft HEAD^` runs the repository's hooks, and that
 commit is the one you push.
 
 **Checks the repository offers outside its CI gate guide you and never block
-you.** `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run derive-testcmd.sh . onDemand`,
-from the worktree, prints the Recipe's inventory of them on one line, `null`
+you.** `cd <abs-path> && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run derive-testcmd.sh . onDemand`
+prints the Recipe's inventory of them on one line, `null`
 for none. That list was true when the Recipe was derived: read the
 `Makefile`, the `package.json` scripts and `.pre-commit-config.yaml` too, for
 anything added since. When your changes touch what a check covers, or a finding
@@ -387,7 +396,7 @@ exits; no outcome is reported, and the controller settles the missing report as
 `failed`.
 **Deferring everything is a normal
 outcome, not a stall:** nothing is then staged, `git commit` refuses an empty
-index, `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run push-sync.mjs --branch <branch>` prints git's
+index, `cd <abs-path> && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run push-sync.mjs --branch <branch>` prints git's
 `Everything up-to-date`, and your
 report's `outcome` is `no-op`, its `head` the unchanged SHA. Say it
 explicitly — silence there is indistinguishable from a member that died. Never

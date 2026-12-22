@@ -7,7 +7,9 @@
 //
 //   - nothing the move took out was lost: the fixture
 //     tests/fixtures/run-team-moved-text/measured-war-stories.txt is the removed
-//     text exactly as the pre-move SKILL.md said it, owned by this test, and
+//     text as the pre-move SKILL.md said it - but where it named a `bash`
+//     parameter omp no longer has, rewritten as the reference now says it -
+//     owned by this test, and
 //     every sentence of it — after CORRECTIONS below — is found as often as it
 //     was said across references/, and, but for a kept clause, not in SKILL.md;
 //   - each moved paragraph sits under its heading in its reference file, and

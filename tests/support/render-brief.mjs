@@ -52,7 +52,7 @@ export const CASES = [
   { role: "fix-applier", kind: "red-check", args: { worktree: "/abs/wt-red", branch: "red-branch", checkCmd: "CHECKCMD-7", testCmd: "TESTCMD-7", scratch: "/abs/scratch-red" } },
   { role: "finisher", kind: "fresh", args: { worktree: "/abs/wt-fin", pin: PIN, pr: "3295", testCmd: "TESTCMD-4", scratch: "/abs/scratch-fin" } },
   { role: "finisher", kind: "repair", args: { worktree: "/abs/wt-fin-r", pin: PIN, pr: "3296", testCmd: "TESTCMD-5", scratch: "/abs/scratch-fin-r" } },
-  { role: "merge-bot", kind: null, args: { n: "17", scratch: "/abs/scratch-bot" } },
+  { role: "merge-bot", kind: null, args: { n: "17", repo: "/abs/repo-bot", scratch: "/abs/scratch-bot" } },
   { role: "review-runner", kind: null, args: { pr: "3297", branch: "rr-branch", worktree: "/abs/wt-rr", testCmd: "TESTCMD-6", scratch: "/abs/scratch-root" } },
   { role: "recipe-deriver", kind: null, args: { repo: "/abs/repo-x", scratch: "/abs/scratch-rd" } },
   { role: "relabel", kind: "needs-triage", args: { line: "LINE-1" } },

@@ -44,8 +44,9 @@ copy with the command your dispatch prompt gives for it, run exactly as
 written: any non-zero exit is no usable copy, so measure nothing in it. Where
 your dispatch prompt gives none, make that copy from the snapshot's tracked
 files only —
-`git -C <snapshot> archive HEAD | tar -x -C <copy>`, or a `git clone` of the
-snapshot repository — then `git init`, `git add -A -f` and commit in it, then
+`cd <snapshot> && mkdir -p <copy> && git archive HEAD | tar -x -C <copy>`, or a
+`git clone` of the snapshot repository — then `cd <copy> && git init`,
+`git add -A -f` and commit in it, then
 run the Install step your dispatch prompt names from the copy's root before
 you measure anything there. Never `cp -R` the snapshot, and never symlink or
 clone its ignored paths: a copy sharing the snapshot's installed output can
