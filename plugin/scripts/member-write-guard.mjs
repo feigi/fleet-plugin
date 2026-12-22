@@ -43,27 +43,30 @@
 //     or none, and for every install kind. A fleet run refuses a linked
 //     Install root (instruments.sh), but an interactive session may still
 //     link a checkout, whose Install root is then that checkout's `plugin/`.
-//   - `bash` cwd, for every `fleet-implementer-<cell>` (ledger-grammar.mjs's
-//     `CELL_DEF`), and for a fix-applier's own id (`fix-pr-<n>`) directly,
-//     since its definition, `fleet-fix-applier`, is no implementer cell and
-//     `CELL_DEF` does not match it: refuse when
-//     `input.cwd ?? ctx.cwd` lies inside the main checkout outside
-//     `.worktrees/`. Command text is never parsed. Review specialists and
-//     refuters are REQUIRED to start from the inherited cwd (`pwd` first,
-//     then `cd` inside the command), the finisher runs its audit and
-//     `git worktree add` from there, and children follow ad-hoc briefs — so
-//     none of them gets this rule.
-// Never a rewrite: a refusal names the resolved path and tells the member to
-// re-issue it absolute under its worktree — save one for an Install root that
+//   - `bash`: the command must open `cd <dir> &&` over a literal directory that
+//     exists, because omp runs a `bash` call in the session cwd - the
+//     controller's checkout - and ignores `input.cwd` (19.4.0 on). For
+//     an implementer (its definition a `fleet-implementer-<cell>`, which
+//     ledger-grammar.mjs's `CELL_DEF` matches, or its own id `impl-<n>`) and a
+//     fix-applier (its definition `fleet-fix-applier`, or its own id
+//     `fix-pr-<n>`), `<dir>` may not lie inside the main checkout outside
+//     `.worktrees/`; every other guarded agent may name the checkout. That
+//     leading `cd` is all of the command text that is read: a drift guard, not a
+//     sandbox, so `git -C`, a later `cd` and a redirect pass.
+// Never a rewrite: a path writer's refusal names the resolved path and tells the
+// member to re-issue it absolute under its worktree, and a `bash` refusal shows
+// the `cd <dir> &&` form — save one for an Install root that
 // does not resolve, which no path the member picks clears, so it says the
 // package entry needs repair instead. Relative READS and `eval` are not
 // guarded here; main-checkout.mjs's dirty detection covers `eval`. A `bash` or
-// `eval` write into the Install root lands, by design: the `bash` cwd rule is
-// the main checkout's only, since members read from the Install root with a
-// `cwd` there, and instruments.sh's re-check is what detects such a write.
+// `eval` write into the Install root lands, by design: the `bash` rule is about
+// the main checkout only, since members read from the Install root, and
+// instruments.sh's re-check is what detects such a write.
 //
 // WHEN IT CANNOT DECIDE. A cwd outside any git repository is allowed by the
-// main-checkout rules — there is no main checkout to protect. No package entry
+// main-checkout rules — there is no main checkout to protect, and no `cd` is
+// asked of a `bash` call there. A git that fails refuses the `bash` of an
+// implementer or fix-applier; other members' `bash` runs as it did. No package entry
 // at all turns the Install-root rule off. A git that fails while resolving
 // the main checkout or answering `check-ignore`, a package entry that exists
 // but does not resolve (a dangling link, any other lstat or realpath error),
@@ -85,7 +88,7 @@
 // Zero deps: node builtins and sibling scripts only.
 
 import { spawn } from "node:child_process";
-import { lstatSync, realpathSync } from "node:fs";
+import { lstatSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -94,8 +97,13 @@ import { CELL_DEF } from "./ledger-grammar.mjs";
 
 /** The task names the controller gives fleet members; a subagent whose parent carries one is a member's child, and a member whose own id matches this is caught directly, whatever definition name its dispatch gave it. */
 const MEMBER_TASK_NAME = /^(impl|fix-pr|review-pr|finisher-pr)-\d+(-[a-z])?$/;
-const FIX_APPLIER_ID = /^fix-pr-\d+(-[a-z])?$/;
+/** The ids of the members whose own tree is a worktree, never the main checkout. End-anchored: a member's child (`impl-42.Probe`) is not one. */
+const OWN_TREE_ID = /^(impl|fix-pr)-\d+(-[a-z])?$/;
 const PATH_WRITERS = new Set(["write", "edit", "ast_edit"]);
+// `cd <word> &&`, the word literal: quoted and unquoted runs with no expansion,
+// no glob and no shell operator. A leading `#` starts a comment, leaving a bare
+// `cd`; a leading `-` is an option or `$OLDPWD`.
+const LEADING_CD = /^cd[ \t]+(?![#-])((?:'[^'$`]*'|"[^"$`\\]*"|[^\s'"$`\\*?[{();&|<>])+)[ \t]*&&/;
 const GIT_TIMEOUT_MS = 10_000;
 const REISSUE = "Re-issue it with an absolute path under your worktree `.worktrees/<n>-<slug>/`.";
 /** What a refusal for an unresolvable Install root says instead of REISSUE: no path the member picks clears it. */
@@ -106,12 +114,19 @@ const INSTALL_ENTRY = [".omp", "plugins", "node_modules", "@feigi", "fleet-ctl"]
 /** Whether `decide()` could refuse this call — the handler's cheap gate before it spends a git call. Never throws: it runs for every tool call in every session. */
 function applies(agent, toolName) {
   if (agent?.kind !== "sub") return false;
+  if (toolName !== "bash" && !PATH_WRITERS.has(toolName)) return false;
   const name = typeof agent.name === "string" ? agent.name : "";
   const id = typeof agent.id === "string" ? agent.id : "";
-  if (toolName === "bash") return CELL_DEF.test(name) || FIX_APPLIER_ID.test(id);
-  return PATH_WRITERS.has(toolName)
-    && (name.startsWith("fleet-") || MEMBER_TASK_NAME.test(id)
-      || (typeof agent.parentId === "string" && MEMBER_TASK_NAME.test(agent.parentId)));
+  return name.startsWith("fleet-") || MEMBER_TASK_NAME.test(id) || (typeof agent.parentId === "string" && MEMBER_TASK_NAME.test(agent.parentId));
+}
+
+/** The directory a command's leading `cd <dir> &&` names, quotes removed, or null when the command does not open that way over a literal directory. */
+function cdTarget(command) {
+  const word = typeof command === "string" ? LEADING_CD.exec(command)?.[1] : undefined;
+  if (word === undefined) return null;
+  const dir = word.replace(/'([^']*)'|"([^"]*)"/g, "$1$2");
+  // `~user`, `~+` and `~-` name directories only the shell knows.
+  return dir === "" || /^~[^/]/.test(dir) ? null : dir;
 }
 
 // The textual shapes an `edit` payload names its files in. omp adds `path` /
@@ -183,6 +198,34 @@ function scanRoot(abs) {
   return i === -1 ? abs : segs.slice(0, i).join(sep) || sep;
 }
 
+const inMainTree = (mainRoot, at) => within(mainRoot, at) && !at.startsWith(join(mainRoot, ".worktrees") + sep);
+
+/** The `bash` half of the policy. */
+function decideBash({ input, cwd, agent, mainRoot, isDirectory, canonical }) {
+  if (mainRoot === null) return undefined;
+  const ownTreeOnly = CELL_DEF.test(agent.name ?? "") || agent.name === "fleet-fix-applier" || OWN_TREE_ID.test(agent.id ?? "");
+  const cannot = unusable("bash", `the main checkout from ${cwd}`, mainRoot);
+  if (cannot) return ownTreeOnly ? cannot : undefined;
+  const where = ownTreeOnly ? "your worktree `.worktrees/<n>-<slug>/`, or your scratch directory" : "the directory it is to run in";
+  const refuse = (why) => ({
+    block: true,
+    reason: `member-write-guard: refused bash — ${why} Start the command with \`cd <dir> && \`, <dir> ${where}, written out literally: quotes and \`~\` are fine, \`$\`, backticks, globs and \`~user\` are not.`,
+  });
+  const named = cdTarget(input?.command);
+  if (named === null) return refuse("the command does not open with `cd <dir> &&` over a literal directory.");
+  const abs = fsPath(named, cwd);
+  if (abs === null) return refuse(`it opens with a \`cd\` into ${named}, which is not a filesystem path.`);
+  let at;
+  try {
+    if (!isDirectory(abs)) return refuse(`it opens with a \`cd\` into ${abs}, which is not a directory.`);
+    at = canonical(abs);
+  } catch (error) {
+    return refuse(`could not look at ${abs} (${error?.code ?? error?.message ?? error}).`);
+  }
+  if (ownTreeOnly && inMainTree(mainRoot, at)) return refuse(`it opens with a \`cd\` into ${at}, inside the main checkout ${mainRoot} and outside \`.worktrees/\`.`);
+  return undefined;
+}
+
 /** A refusal for a root `decide()` was handed as neither a usable path nor the "no root" null, ending with what the member is to do about it. */
 function unusable(toolName, what, root, remedy = REISSUE) {
   if (root instanceof Error) {
@@ -206,6 +249,8 @@ function unusable(toolName, what, root, remedy = REISSUE) {
  *     writers only;
  *   - `isIgnored(absPath)`: resolves true/false from `git check-ignore`, and
  *     rejects when git fails (block);
+ *   - `isDirectory(absPath)`: whether the directory a `bash` call's `cd` names
+ *     exists, and throws when it cannot say (block);
  *   - `canonical(absPath)`: the symlink-free, on-disk spelling of a path that
  *     may not exist yet, so `/var/…` and `/private/var/…` compare equal, and
  *     so do two letter cases of one path on a case-insensitive filesystem.
@@ -213,8 +258,9 @@ function unusable(toolName, what, root, remedy = REISSUE) {
  *     throws on is refused, naming the error.
  * `cwd` is the session cwd relative paths resolve against, `path.resolve(cwd, p)`.
  */
-export async function decide({ toolName, input, cwd, agent, mainRoot, installRoot = null, isIgnored, canonical = (p) => p }) {
+export async function decide({ toolName, input, cwd, agent, mainRoot, installRoot = null, isIgnored, isDirectory, canonical = (p) => p }) {
   if (!applies(agent, toolName)) return undefined;
+  if (toolName === "bash") return decideBash({ input, cwd, agent, mainRoot, isDirectory, canonical });
   let located;
   // Each target: `at` its canonical spelling, and for an ast_edit `scan` the
   // canonical directory it scans from; `error` when canonicalising threw.
@@ -233,7 +279,7 @@ export async function decide({ toolName, input, cwd, agent, mainRoot, installRoo
   // The Install root, for path writers: whatever repository the session runs
   // in, or none, and with no gitignore exemption — nothing under it is a
   // member's to write.
-  if (toolName !== "bash" && installRoot !== null) {
+  if (installRoot !== null) {
     const cannot = unusable(toolName, "the Install root", installRoot, REPAIR);
     if (cannot) return cannot;
     for (const t of writes()) {
@@ -250,15 +296,6 @@ export async function decide({ toolName, input, cwd, agent, mainRoot, installRoo
   if (mainRoot === null) return undefined;
   const cannot = unusable(toolName, mainRoot instanceof Error ? `the main checkout from ${cwd}` : "the main checkout", mainRoot);
   if (cannot) return cannot;
-
-  if (toolName === "bash") {
-    const asked = typeof input?.cwd === "string" && input.cwd.trim() !== "" ? input.cwd : cwd;
-    const at = canonical(fsPath(asked, cwd) ?? resolve(cwd, asked));
-    if (within(mainRoot, at) && !at.startsWith(join(mainRoot, ".worktrees") + sep)) {
-      return { block: true, reason: `member-write-guard: refused bash — its cwd ${at} is inside the main checkout ${mainRoot}, outside \`.worktrees/\`. Re-issue it with \`cwd\` set to the absolute path of your worktree \`.worktrees/<n>-<slug>/\`.` };
-    }
-    return undefined;
-  }
 
   for (const t of writes()) {
     if (t.error) return unresolved(t);
@@ -382,6 +419,7 @@ export default function memberWriteGuard(pi) {
       mainRoot,
       installRoot: PATH_WRITERS.has(event.toolName) ? resolveInstallRoot() : null,
       isIgnored: (p) => checkIgnored(mainRoot, p),
+      isDirectory: (p) => statSync(p, { throwIfNoEntry: false })?.isDirectory() === true,
       canonical: canonicalPath,
     });
   });

@@ -17,6 +17,11 @@ The grace ends early, with the report and the exit, once no PR is open. A refusa
 Your scratch directory is `<scratch>/`; you write only under
 `<scratch>/pr<N>/merge-bot-<n>/`.
 
+**Every `bash` command you run starts with `cd <dir> && `**: `<dir>` is the
+`repo` your brief names, the main checkout, or the worktree you rebase in,
+written out literally. `member-write-guard` refuses a command that does not
+open this way, and a `<dir>` holding `$` or naming no directory.
+
 Your report is the one file you write outside it: `<scratch>/reports/merge-bot-<n>.json`,
 the path your brief names, giving every PR queued when you were dispatched
 exactly one verdict — `merged`, `conflictHold` or `refused` — as
@@ -51,7 +56,7 @@ row. `$(…)` splits. Leave it alone.
 line-exact under every shell:
 
 ```sh
-while IFS= read -r pr; do
+cd <repo> && while IFS= read -r pr; do
   [ -n "$pr" ] || continue                        # a blank line from an empty capture, not a probe that could not look
   node …/ci-state.mjs --pr "$pr" </dev/null      # every inner call, per the trap below
 done <<EOF

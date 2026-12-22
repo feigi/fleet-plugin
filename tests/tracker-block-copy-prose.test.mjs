@@ -69,7 +69,7 @@ const TRACKER = Pin.file(join(REPO_ROOT, "docs", "agents", "issue-tracker.md"));
 
 // Names the block by its opening clause. Semantic, and the one clause both
 // files must share for either to be the block at all.
-const OPENER = "Read the issue with `gh issue view <N>";
+const OPENER = "Read the issue with `cd <abs-path> && gh issue view <N>";
 const SKILL_END = /^Re-derive the ticket's claims against/;
 const TRACKER_END = /^#/;
 

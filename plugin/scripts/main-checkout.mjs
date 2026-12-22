@@ -2,9 +2,9 @@
 // Main-checkout dirty detection — the backstop behind the
 // member-write-guard. The guard refuses a member's `write`/`edit` into the
 // main checkout before it runs; it cannot see an `eval` cell (the shared
-// kernel's cwd IS the main checkout, and `eval` takes no cwd), `bash` command
-// text that `cd`s or `git -C`s there, or bash from a member the cwd rule does
-// not cover. This file catches what lands anyway: fleet-tick.mjs runs
+// kernel's cwd IS the main checkout, and `eval` takes no cwd), `bash` text that
+// reaches there past its leading `cd`, or `bash` from a member whose leading
+// `cd` may name the checkout. This file catches what lands anyway: fleet-tick.mjs runs
 // `checkMainCheckout()` on every invocation and, on anything but `clean`,
 // holds every dispatching row until the maintainer clears it.
 //

@@ -102,7 +102,7 @@ const note = () =>
 
 // Backticks included: they are what keeps this a code span the reader can run,
 // rather than a sentence describing one.
-const PROBE = '`git fetch origin && git rev-list --merges --count "origin/<base>..HEAD"`';
+const PROBE = '`cd <abs-path> && git fetch origin && git rev-list --merges --count "origin/<base>..HEAD"`';
 
 test("the five-condition note measures merge commits with a fetched, origin-relative range", () => {
   assert.match(

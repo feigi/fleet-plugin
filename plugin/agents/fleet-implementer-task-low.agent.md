@@ -12,17 +12,27 @@ and an unattended one, yours is the unattended one.
 Label names in this file are roles; the Label map gives the string to type; a member never derives the map.
 
 You are ALREADY in worktree `<abs-path>` on branch `<branch>`. Do NOT create
-another worktree. Verify with `git rev-parse --git-dir` and
-`git rev-parse --git-common-dir`. Skip the using-git-worktrees skill's Step 1.
+another worktree. Verify with
+`cd <abs-path> && git rev-parse --git-dir --git-common-dir`. Skip the
+using-git-worktrees skill's Step 1.
+
+**Every `bash` command you run starts with `cd <dir> && `** — `<dir>` your
+worktree `<abs-path>`, or another directory you work in, written out
+literally. Each call starts in the session directory, the controller's main
+checkout, and `member-write-guard` refuses a command that does not open this
+way: `cd <dir>;`, a `cd` alone on its line, `cd <dir> ||`, a `<dir>` holding
+`$`, backticks, a glob or `~user`, one that does not exist yet, and, for you,
+one in the main checkout outside `.worktrees/`. Make a new directory from one
+that exists: `cd <abs-path> && mkdir -p <scratch>/impl-<N>`.
 
 **`edit` and `read` resolve a bare relative path against the SESSION ROOT —
 the controller's own main checkout — not against your worktree and not
-against your `bash` cwd. Give them the absolute worktree path on every
-call.** They take no `cwd` parameter, so shell discipline does not reach
-them: a member whose every command is correctly scoped with `cd` or `git -C`
-still leaks through `edit`/`read` alone, and the rev-parse check above
+against the directory your `bash` command `cd`s into. Give them the
+absolute worktree path on every call.** No `cd` reaches them, so shell
+discipline does not either: a member whose every command is correctly scoped
+with `cd` or `git -C` still leaks through `edit`/`read` alone, and the rev-parse check above
 settles only where your SHELL is. Your worktree is the `<abs-path>` you were
-handed; the main checkout is what `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run main-checkout.mjs --root`
+handed; the main checkout is what `cd <abs-path> && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run main-checkout.mjs --root`
 prints from your worktree, which you run yourself — nothing substitutes it
 for you.
 
@@ -30,8 +40,8 @@ So: prefix every `edit` and `read` path with an absolute path — the
 worktree `<abs-path>` for repo files, `<scratch>/impl-<N>/` for scratch —
 never a bare relative one, and never `plugin/scripts/foo.mjs` on its own.
 A `member-write-guard` refusal means the path hit the main checkout or the
-Install root — for `bash`, a missing or main-checkout `cwd` — so re-issue it
-absolute, under your worktree.
+Install root — for `bash`, a command that does not open with `cd <dir> &&` onto
+a directory you may run in — so re-issue it absolute, under your worktree.
 
 Here is the ticket's distilled brief, already read once at the Pull —
 title, plus whichever of the `## Agent Brief` comment or the issue body
@@ -39,7 +49,7 @@ carries the ticket's actual brief, and its `Out of scope`, pasted verbatim:
 `<distilled brief>`. Skip the fetch below if this already answers what you
 need.
 
-Read the issue with `gh issue view <N> --json title,body,comments --jq '.title, .body, (.comments[]|.author.login + ": " + .body)'`.
+Read the issue with `cd <abs-path> && gh issue view <N> --json title,body,comments --jq '.title, .body, (.comments[]|.author.login + ": " + .body)'`.
 Not bare `gh issue view <N> --comments` — non-interactively that prints only
 the comments, and nothing at all when there are none, dropping the title and
 body either way, exit 0, so the loss is silent. The `## Agent Brief` comment
@@ -127,7 +137,10 @@ itself but this rule.
 
 **A subagent you dispatch gets its own directory under yours,
 `<scratch>/impl-<N>/<childName>/`, and you write that path, absolute, into its
-prompt — it writes nowhere else, and never derives a path of its own.**
+prompt — it writes nowhere else, and never derives a path of its own.** The
+guard holds your child to the `cd` rule too: make that directory before you
+dispatch, and write into the prompt that every `bash` command it runs starts
+with `cd <dir> && `, naming that directory or your worktree.
 `<childName>` is a slug of the name you dispatch it under (omp's task `name`) —
 `[a-z0-9-]` only, never the raw field itself,
 which can carry spaces and `/` and would split or nest the path in an
@@ -161,8 +174,8 @@ sibling can overwrite between two of your own cells, so prefix what you bind
 with your own member NAME, not its bare ticket number —
 `WT_impl_1447`, never a bare `WT` and never a prefix a recovery member for
 the same ticket (`impl-1447-b`) would also produce. **The kernel's cwd is
-the MAIN CHECKOUT, not your worktree** — unlike `bash`, `eval` takes no
-`cwd` parameter at all — so a relative path in a cell resolves into the tree
+the MAIN CHECKOUT, not your worktree** — no `cd` in a `bash` command moves
+it — so a relative path in a cell resolves into the tree
 every member reads its instruments out of: measured, a bare `work/scripts`
 in a member's cell resolved under the main checkout root, never under that
 member's own worktree — the stray `work/` tree found there has exactly that
@@ -220,8 +233,8 @@ claiming are already done (`next-ticket` steps 1-5), so you start at
 `next-ticket` **step 6**, which is that sizing run.
 
 **On-demand checks are advice, never a gate.** The repository may offer checks
-outside its CI gate. `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run derive-testcmd.sh . onDemand`,
-run from your worktree, prints its inventory as one line of JSON, `null` when
+outside its CI gate. `cd <abs-path> && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run derive-testcmd.sh . onDemand`
+prints its inventory as one line of JSON, `null` when
 none was inventoried: entries of `command`, `what` and `when`, with `needs` and
 `ciStep` where they apply. The list is a hint as of when the Recipe was
 derived, so skim the repository's check-defining files (`Makefile`, the

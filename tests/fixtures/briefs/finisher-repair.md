@@ -1,6 +1,7 @@
 Finish PR 3296. Your arguments are the whole of your per-dispatch task:
 
 pr: 3296
+repo: /abs/repo-fin-r
 worktree: /abs/wt-fin-r
 pin: 0123456789abcdef0123456789abcdef01234567
 testCmd: TESTCMD-5
@@ -8,9 +9,9 @@ scratch: /abs/scratch-fin-r
 
 Your report is a file, `/abs/scratch-fin-r/reports/<your name>.json`, `<your name>` the
 `finisher-pr-3296[-x]` you were dispatched as, in the shape
-`~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run report-schema.mjs print finisher` prints. Write it
+`cd /abs/repo-fin-r && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run report-schema.mjs print finisher` prints. Write it
 before your final message, and send nothing until
-`~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run report-schema.mjs validate finisher /abs/scratch-fin-r/reports/<your name>.json`
+`cd /abs/repo-fin-r && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run report-schema.mjs validate finisher /abs/scratch-fin-r/reports/<your name>.json`
 answers `valid`. Your final message is then one line,
 `<your name>: <outcome> /abs/scratch-fin-r/reports/<your name>.json`, `<outcome>` the
 report's `outcome`.

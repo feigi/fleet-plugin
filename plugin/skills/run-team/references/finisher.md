@@ -26,6 +26,9 @@ with `dispatch-prompt.mjs render finisher --kind fresh --member finisher-pr-<pr#
 it with the `agent` that command printed and omit `model` on the call** — the
 tier lives in that definition's frontmatter, `agents/fleet-finisher.agent.md`,
 as the `@smol:low` route, which resolves through the operator's `modelRoles`.
+The brief's `--repo` is this main checkout's absolute path: the finisher runs
+its Label map read, duty 1 and its report commands from there, so a missing or
+unreadable worktree halts it with a cause instead of refusing its commands.
 Its four duties are a checklist — audit the
 worktree, confirm every deferral has a tracker home and re-run the acceptance
 mutation, apply one release label, report — and the

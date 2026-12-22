@@ -44,7 +44,7 @@ test("next-ticket's step 7 writes the label with a command of its own, not a fla
   // The whole command, not its first physical line: the create's body string
   // spans lines, so a line-anchored match never sees `--label` folded onto the
   // body-closing continuation — the very fold this asserts against.
-  const create = Pin.of(s, "s").between("gh pr create", "\ngh pr edit", "step 7 create command").text;
+  const create = Pin.of(s, "s").between("gh pr create", "\ncd <worktree> && gh pr edit", "step 7 create command").text;
 
   // The defect in one assertion: a flag on the create shares the create's fate,
   // and that fate is a timeout with no exit status.
@@ -55,7 +55,7 @@ test("next-ticket's step 7 writes the label with a command of its own, not a fla
   );
   assert.match(
     s,
-    /^gh pr edit .*--add-label/m,
+    /^cd <worktree> && gh pr edit .*--add-label/m,
     "step 7 no longer writes the release label with its own command, so the write has no exit status of its own",
   );
 });

@@ -111,16 +111,16 @@ Run `sizing-a-ticket`, follow path it returns. Both rows work solo — heavy row
 
 ## 7. When the sizing-a-ticket path reports done — open the PR
 
-Come back here. The sizing path hands off; this step always follows.
+Come back here. The sizing path hands off; this step always follows. `<worktree>` is the claimed worktree's absolute path: a fleet member's `bash` call opens with `cd <dir> && ` every time — here the worktree — or it is refused.
 
 ```bash
-git fetch origin && git rebase origin/main   # rebase, never merge main in
+cd <worktree> && git fetch origin && git rebase origin/main   # rebase, never merge main in
 ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run recipe-check.mjs --member <your name> --testCmd "<test command>" --reports <scratch>/reports   # re-run after any content change or rebase
 git push --force-with-lease -u origin HEAD
 gh pr create --base main --body "…
 
 Closes #N"
-gh pr edit --add-label <patch|minor|major>   # own command, own exit status
+cd <worktree> && gh pr edit --add-label <patch|minor|major>   # own command, own exit status
 ```
 
 Push and open the PR from the branch you claimed in step 5, whatever branch the ticket names: release and reap find a claim only through its own branch.
@@ -178,7 +178,7 @@ and a member sent into one is on `## HEAD (no branch)`, where the push above exi
 the cause, so no `-u`/force combination reaches it: the unqualified `HEAD`
 destination is, and plain `git push origin HEAD` fails the same way while a bare
 `git push` exits 128 (`fatal: You are not currently on a branch`). Name the branch
-instead, through the helper — `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run push-sync.mjs --branch <branch> --force-with-lease`.
+instead, through the helper — `cd <worktree> && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run push-sync.mjs --branch <branch> --force-with-lease`.
 A refspec push alone moves origin's ref and leaves the claim worktree's
 `refs/heads/<branch>` at its old tip; the helper pushes `HEAD:refs/heads/<branch>`,
 then moves the worktree holding `<branch>` to the pushed SHA with `reset --keep`,

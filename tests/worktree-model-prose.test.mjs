@@ -189,7 +189,7 @@ test("run-team/SKILL.md: the cwd recipe names the task tool's missing cwd field,
   );
   assert.match(
     cwdRecipe(),
-    Pin.phrase("`bash`'s own `cwd` parameter set to it on every call and absolute paths for `write`/`edit`"),
+    Pin.phrase("a `cd <dir> && ` opening every `bash` command and absolute paths for `write`/`edit`"),
   );
 });
 

@@ -1,48 +1,27 @@
 // #1433. Three PRs reviewed back-to-back from one omp `eval` cell left FOUR
 // files modified in the checkout that cell was standing in — one specialist's
 // mutation-test experiment per review reaching the repository through a
-// RELATIVE path. Review specialists have no assigned worktree to fall back to
-// (unlike implementers, whose own relative-path defect is #1411), and the
-// controller reads every gate decision — instruments.sh, ci-state.mjs, any
-// local `node --test` — out of that same tree, so a modified instrument
+// RELATIVE path. Review specialists have no assigned worktree to fall back to,
+// and the controller reads every gate decision — instruments.sh, ci-state.mjs,
+// any local `node --test` — out of that same tree, so a modified instrument
 // silently changes what a later gate check reads.
 //
-// WHY THE FIX IS PROMPT PROSE AND NOT A `cwd` ARGUMENT. The preferred remedy
-// was an explicit scratch cwd per specialist dispatch, passed through
-// review-eval.mjs's `ompAgent()`. Neither dispatch primitive has one:
-// eval's `agent()` takes `{ agent, label, schema, schemaMode, isolated, apply,
-// merge, tools }` and `task`'s item shape carries no cwd either, and a
-// non-isolated spawn runs with the PARENT's cwd. `isolated: true` is not that
-// option renamed — it names no directory, it fails preflight wherever
-// `task.isolation.enabled` is off, and it MERGES the child's changes back into
-// the parent, which for a mutation-testing specialist means applying a
-// deliberately broken tree to the checkout. review-eval.mjs's own header holds
-// that determination with its sources; this file pins what the prompts say
-// because of it.
-//
-// THREE PARTS, PINNED SEPARATELY, because the later two are inert without the
-// first and each fails differently: the inherited cwd is NAMED as a tree the
-// agent must not write to, `pwd` fixes which directory that is, and the
-// `CWD-AUDIT:` line is what makes a CLEAN run say so. An audit reported only
-// when it finds something is indistinguishable from one never run — the same
-// reading `suiteVerdictOf` already applies to a shared test run reporting nothing, and
-// the reason "four files dirty" was found by chance rather than by a report.
+// No dispatch primitive takes a per-call cwd (review-eval.mjs's header holds
+// that determination), so the rule is prompt prose plus member-write-guard: a
+// review agent's `bash` command opens `cd <dir> &&` over a literal directory
+// (#4702), and every command block a prompt emits already does. The specialist
+// and the refuter also report a `CWD-AUDIT:` line on the directory their
+// dispatch inherited, so a CLEAN run says so: an audit reported only when it
+// finds something is indistinguishable from one never run.
 //
 // WHY THESE PINS RENDER RATHER THAN GREP, and why the slice is the pin: same
 // two reasons review-core-specialist-scratch.test.mjs states. The rules live
 // inside template literals whose backticks are written escaped (`` \` ``), so
 // a source-text pin passes just as happily on a prompt showing the agent a
-// literal `\`; and all three prompts here carry the SAME wording, so a pin
-// matched against the whole file would be satisfied by any one of them —
-// which is the defect shape this ticket reports one dispatch at a time.
-// Each prompt is extracted by its own `agent()` call's anchors through
-// prompt-renderer.mjs and rendered, so the other two are outside it by
-// construction. Measured, per prompt: reverting the block out of the
-// specialist prompt alone reds that prompt's four tests and the shared marker
-// pin below, leaving every refuter and snapshot test green; the mirror revert
-// does the same the other way, and reverting the snapshot sentence reds its
-// prose pin alone. Block-commenting a dispatch reds the whole file at
-// extraction — it does not render as live text (strip-comments.mjs).
+// literal `\`; and the prompts here carry the SAME wording, so a pin matched
+// against the whole file would be satisfied by any one of them. Each prompt is
+// extracted by its own `agent()` call's anchors through prompt-renderer.mjs and
+// rendered, so the others are outside it by construction.
 //
 // THE CEILING, same as the sibling scratch pins': nothing here reaches the
 // agent's own obedience. These pins settle what a dispatch is TOLD and what
@@ -51,8 +30,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Pin } from "./support/prose-pin.mjs";
 import { promptRenderer } from "./support/prompt-renderer.mjs";
-import { AUDIT_COMMAND, AUDIT_STATES, CWD_AUDIT_MARKER, EVERY_RUN, PWD_FIRST, REFUTER_CWD, REPORT_FIELD, SCRATCH_NAMED_REFUTER, SCRATCH_NAMED_SPECIALIST, SPECIALIST_CWD, auditLine } from "./support/cwd-isolation-pins.mjs";
-import { FINDINGS_SCHEMA, VERDICT_SCHEMA, cwdAuditFrom, runReview } from "../plugin/scripts/review-core.mjs";
+import { AUDIT_STATES, CD_FIRST, CONTROLLER_CHECKOUT, CWD_AUDIT_MARKER, EVERY_RUN, REPORT_FIELD, auditCommand, auditLine } from "./support/cwd-isolation-pins.mjs";
+import { FINDINGS_SCHEMA, VERDICT_SCHEMA, copyRule, cwdAuditFrom, runReview } from "../plugin/scripts/review-core.mjs";
+import { decide } from "../plugin/scripts/member-write-guard.mjs";
 
 const FILE = "scripts/review-core.mjs";
 const SNAP = { path: "/scr/run-1/snapshot-abc1234", head: "abc1234", runRoot: "/scr/run-1" };
@@ -60,16 +40,17 @@ const SNAP = { path: "/scr/run-1/snapshot-abc1234", head: "abc1234", runRoot: "/
 // One specialist's, one refuter's and the snapshot agent's prompt. Every
 // argument is fixed: these pins are about what the prompts SAY, not about how
 // they vary, so nothing here needs to. `sharedRunNote`/`readRules`/
-// `usable`/`environmentNote`/`copyRule` are stubs for the sibling pins' reason —
+// `usable`/`environmentNote` are stubs for the sibling pins' reason —
 // binding them keeps a render that stops passing one throwing a
-// ReferenceError instead of dropping a paragraph silently.
+// ReferenceError instead of dropping a paragraph silently. `copyRule` is the
+// real one: it carries a command the agent runs.
 const specialist = promptRenderer({
   file: FILE,
   start: "`Review PR #${pr} (branch ${branch}) for: ",
   end: "label: `review:",
   scope: ["pr", "branch", "d", "snap", "worktree", "scratch", "stats", "sharedRunNote", "sharedRun", "failureOwner", "readRules", "usable", "environmentNote", "copyRule", "PATTERN_KILL_RULE"],
   what: "review-core.mjs's specialist prompt (opening `Review PR #${pr} (branch ${branch}) for: `, labelled `review:`)",
-})(7, "feature/x", { key: "correctness", prompt: "does it do what it says" }, SNAP, "/repo/.worktrees/7-x", "/scr", null, () => "SHARED RUN NOTE", {}, "correctness", () => "READ RULES", null, () => "TEST ENVIRONMENT", () => "COPY RULE", "PATTERN KILL RULE");
+})(7, "feature/x", { key: "correctness", prompt: "does it do what it says" }, SNAP, "/repo/.worktrees/7-x", "/scr", null, () => "SHARED RUN NOTE", {}, "correctness", () => "READ RULES", null, () => "TEST ENVIRONMENT", copyRule, "PATTERN KILL RULE");
 
 const refuter = promptRenderer({
   file: FILE,
@@ -77,7 +58,7 @@ const refuter = promptRenderer({
   end: "{ label: `verify:",
   scope: ["pr", "f", "snap", "worktree", "scratch", "stats", "d", "i", "fi", "readRules", "usable", "environmentNote", "testCmd", "KILL_RULES", "copyRule", "PATTERN_KILL_RULE"],
   what: "review-core.mjs's refuter prompt (opening `Try to REFUTE this finding from PR #`, labelled `verify:`)",
-})(7, { claim: "the guard fails open", file: "a.js", line: 12, evidence: "line 12 has no else" }, SNAP, "/repo/.worktrees/7-x", "/scr", null, { key: "correctness" }, 0, 0, () => "READ RULES", null, () => "TEST ENVIRONMENT", "node --test", "KILL RULES", () => "COPY RULE", "PATTERN KILL RULE");
+})(7, { claim: "the guard fails open", file: "a.js", line: 12, evidence: "line 12 has no else" }, SNAP, "/repo/.worktrees/7-x", "/scr", null, { key: "correctness" }, 0, 0, () => "READ RULES", null, () => "TEST ENVIRONMENT", "node --test", "KILL RULES", copyRule, "PATTERN KILL RULE");
 
 const snapshot = promptRenderer({
   file: FILE,
@@ -87,87 +68,43 @@ const snapshot = promptRenderer({
   what: "review-core.mjs's snapshot prompt (opening `In ${worktree}, cut an immutable review snapshot`, labelled `snapshot:pr<N>`)",
 })("/repo/.worktrees/7-x", "/scr", "/scr/pr7", "/scr/pr7/run-", 7, "omp");
 
-// --- Part 1: the inherited cwd is named, as a tree not to write to ---------
-// ONE contiguous span per prompt, never two assertions and never a `.{0,N}`
-// gap — cwd-isolation-pins.mjs holds both spans and why their three clauses
-// have to arrive together. Mutation-tested on each prompt: deleting any one of
-// the three clauses, and splicing an exception between them ("…lands THERE,
-// unless the command is read-only"), both red these.
-test("the rendered specialist prompt names the cwd it inherits and says a relative path lands there", () => {
-  assert.match(
-    specialist,
-    Pin.phrase(SPECIALIST_CWD),
-    "review-core.mjs's specialist prompt no longer names the directory it is dispatched INTO — a specialist that does not know its cwd is the controller's checkout has no reason to leave it, " +
-      "which is how three reviews left four files modified there (#1433)",
-  );
-});
+// --- Part 1: the form every command opens with, and why ---------------------
+for (const [name, prompt, dirs] of [
+  ["specialist", specialist, "the snapshot /scr/run-1/snapshot-abc1234 or your scratch dir /scr/run-1/correctness/."],
+  ["refuter", refuter, "the snapshot /scr/run-1/snapshot-abc1234 or your scratch dir above."],
+]) {
+  test(`the rendered ${name} prompt opens every command with cd into the snapshot or its scratch dir`, () => {
+    assert.match(prompt, Pin.phrase(`${CD_FIRST}: ${dirs}`), `review-core.mjs's ${name} prompt no longer says which directories a command opens into (#4702)`);
+    assert.match(prompt, Pin.phrase(CONTROLLER_CHECKOUT), `review-core.mjs's ${name} prompt no longer says where a shell starts without the cd (#1433)`);
+  });
+}
 
-test("the rendered refuter prompt names the cwd it inherits and says a relative path lands there", () => {
-  assert.match(
-    refuter,
-    Pin.phrase(`your shell does not start there: ${REFUTER_CWD}`),
-    "review-core.mjs's refuter prompt no longer names the directory it is dispatched INTO — a refuter applying a mutation is the likeliest writer of the four files #1433 measured",
-  );
-});
+// A scratch dir does not exist until something makes it, and the guard refuses
+// a `cd` into a missing one.
+for (const [name, prompt, dir] of [
+  ["specialist", specialist, "/scr/run-1/correctness"],
+  ["refuter", refuter, "/scr/run-1/verify-correctness/f1-l1"],
+]) {
+  test(`the rendered ${name} prompt makes its scratch dir from a directory that exists`, () => {
+    assert.match(prompt, Pin.phrase(`\`cd /scr/run-1/snapshot-abc1234 && mkdir -p ${dir}\``), `review-core.mjs's ${name} prompt sends the agent into a directory nothing made (#4702)`);
+  });
+}
 
-// --- Part 2: `pwd` first, and the inherited directory is a no-run zone -----
-// Both halves in one span (PWD_FIRST, cwd-isolation-pins.mjs says why).
-// Mutation-tested: demoting FIRST to "early" or dropping the no-run clause
-// reds these.
+// --- Part 2: the positive self-check, into a field the schema carries ------
+// The audit command and the report contract are separate spans, each
+// contiguous, for the reasons cwd-isolation-pins.mjs gives.
 for (const [name, prompt] of [
   ["specialist", specialist],
   ["refuter", refuter],
 ]) {
-  test(`the rendered ${name} prompt orders pwd as the first command and makes that directory a no-run zone`, () => {
+  test(`the rendered ${name} prompt audits the directory its dispatch inherited, with the explicit untracked mode`, () => {
     assert.match(
       prompt,
-      PWD_FIRST,
-      `review-core.mjs's ${name} prompt no longer fixes which directory it started in before running anything — the audit below then has no path to audit, and the cd rules guard a directory nothing identified (#1433)`,
+      Pin.phrase(auditCommand(SNAP.path, process.cwd())),
+      `review-core.mjs's ${name} prompt dropped the stray-write audit, audits a directory other than the inherited one, or asks for bare \`--porcelain\` (#1433)`,
     );
   });
 }
-
-// --- Part 2.5 (#1721): where the snapshot/scratch dir are named, per prompt
-// Each prompt's own claim (SCRATCH_NAMED_SPECIALIST / SCRATCH_NAMED_REFUTER,
-// cwd-isolation-pins.mjs says why the two differ). Regression pin: reverting
-// review-core.mjs's specialist prompt back to "above" while leaving this file on
-// "in this prompt" passed the entire suite otherwise (measured at PR #1825's
-// review) — nothing previously pinned past PWD_FIRST's "no-run zone from then
-// on" on either prompt.
-for (const [name, prompt, span] of [
-  ["specialist", specialist, SCRATCH_NAMED_SPECIALIST],
-  ["refuter", refuter, SCRATCH_NAMED_REFUTER],
-]) {
-  test(`the rendered ${name} prompt states where the snapshot and scratch dir are named as absolute paths`, () => {
-    assert.match(
-      prompt,
-      span,
-      `review-core.mjs's ${name} prompt no longer makes this claim, or worded it to match "above" when its scratch dir is actually named later (#1721)`,
-    );
-  });
-}
-
-// --- Part 3: the positive self-check, into a field the schema carries ------
-// The audit command and the report contract are separate spans, each
-// contiguous, for the reasons cwd-isolation-pins.mjs gives. Mutation-tested:
-// dropping `-uall`, dropping the `showUntrackedFiles=no` reason, and replacing
-// "every run, clean or not" with "when it printed anything" each red one of
-// these.
-test("the rendered specialist prompt audits the directory it started in, with the explicit untracked mode", () => {
-  assert.match(
-    specialist,
-    Pin.phrase(AUDIT_COMMAND),
-    "review-core.mjs's specialist prompt dropped the stray-write audit, or asks for bare `--porcelain` — which a `status.showUntrackedFiles=no` config silences into a false clean, the same false-clean class worktree-audit.sh's own `-uall` exists to deny (#1433)",
-  );
-});
-
-test("the rendered refuter prompt audits the directory it started in, with the explicit untracked mode", () => {
-  assert.match(
-    refuter,
-    Pin.phrase(AUDIT_COMMAND),
-    "review-core.mjs's refuter prompt dropped the stray-write audit, or asks for bare `--porcelain` (#1433)",
-  );
-});
 
 // The report contract, and the half a prose pin usually cannot reach: the
 // field each prompt names has to be one its SCHEMA declares. Both schemas are
@@ -235,29 +172,51 @@ for (const [name, prompt] of [
   });
 }
 
-// --- The snapshot dispatch, whose rule is different ------------------------
-// It is dispatched with the same inherited cwd, but it CREATES the scratch
-// tree, so it has no scratch directory to `cd` into as a first command and
-// gets the other half of the rule instead: every path it uses is absolute or
-// `-C`-anchored, so nothing relative may be added to the block.
-test("the rendered snapshot prompt says its own block is absolute by construction and forbids adding a relative path", () => {
+// --- The snapshot dispatch ------------------------------------------------
+// It CREATES the scratch tree, so it opens into the worktree and addresses
+// everything past that absolutely or with `-C`.
+test("the rendered snapshot prompt says every command opens with cd and the rest is absolute", () => {
+  assert.match(snapshot, Pin.phrase(`${CD_FIRST} as each block here does`), "review-core.mjs's snapshot prompt no longer asks for the form the guard holds it to (#4702)");
   assert.match(
     snapshot,
-    Pin.phrase(
-      "Every path in the block above is absolute or `-C`-anchored on purpose: this dispatch carries no working directory of its own either, so you start in the controller's own checkout, and a relative path — a `tar -x` with no `-C`, a bare `git` — reads or writes THERE",
-    ),
-    "review-core.mjs's snapshot prompt no longer says why its paths are absolute — the agent that mints the scratch tree is the one dispatch with no scratch dir to cd into, so the rule it gets is the only one it can follow (#1433)",
+    Pin.phrase("a relative path — a `tar -x` with no `-C`, a bare `git` — reads or writes THERE"),
+    "review-core.mjs's snapshot prompt no longer says why its paths are absolute (#1433)",
   );
 });
 
-// The other direction, and the one that keeps the sentence above from being
-// aspirational: the block really is anchored. Every command line in the prompt
-// is checked, so a bare `git status` or a `tar -x` with no `-C` added later
-// reds HERE — where the prose claiming otherwise lives — rather than in a
-// review that quietly measured the controller's checkout. Command lines are
-// the 4-space-indented ones, which is how both blocks in this prompt are
-// written; the prose that NAMES `tar -x` and `git` sits at column 0 and is not
-// scanned, so this pin cannot be satisfied or broken by its own rule's wording.
+// The commands are what the agent actually runs, so each has to pass the guard
+// as written: handed to `decide()`, not pattern-matched.
+const guardRefusal = (command) => decide({
+  toolName: "bash",
+  input: { command },
+  cwd: "/repo",
+  agent: { kind: "sub", id: "review-pr-7.Snapshot", name: "fleet-review-snapshot" },
+  mainRoot: "/repo",
+  isDirectory: () => true,
+});
+
+test("every command block in the snapshot prompt is one member-write-guard lets through", async () => {
+  const blocks = snapshot.match(/(?:^ {4} *\S.*(?:\n|$))+/gm) ?? [];
+  assert.ok(blocks.length >= 4, `only ${blocks.length} command blocks found in the snapshot prompt — the block was reshaped past what this pin scans`);
+  for (const block of blocks) {
+    const command = block.replace(/^ {4}/gm, "");
+    assert.equal(await guardRefusal(command), undefined, `a snapshot block is refused: ${command.split("\n")[0]}`);
+  }
+});
+
+for (const [name, prompt] of [
+  ["specialist", specialist],
+  ["refuter", refuter],
+]) {
+  test(`the copy command in the rendered ${name} prompt is one member-write-guard lets through`, async () => {
+    const commands = prompt.split("\n").filter((l) => l.includes("fleet-run measure-copy.mjs --worktree"));
+    assert.equal(commands.length, 1, `the ${name} prompt no longer gives the copy command on one line of its own`);
+    assert.equal(await guardRefusal(commands[0]), undefined, `the ${name} prompt's copy command is refused: ${commands[0]}`);
+  });
+}
+
+// Past the leading `cd`, nothing is relative: the block really is anchored.
+// Command lines are the 4-space-indented ones.
 test("every command line in the snapshot prompt is -C-anchored, cd-chained, or path-free", () => {
   const lines = snapshot.split("\n").filter((l) => /^ {4}\S/.test(l));
   assert.ok(lines.length >= 15, `only ${lines.length} indented command lines found in the snapshot prompt — the block was reshaped past what this pin scans; update it or restore the block`);

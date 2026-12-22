@@ -189,7 +189,7 @@ test("the added rules still sit on a prompt that names a write area and orders w
   );
   assert.match(
     prompt,
-    /Scratch\s+files\s+go\s+in\s+\/scr\/run-1\/correctness\/\s+and\s+nowhere\s+else\.\s+Chain\s+the\s+directory\s+change\s+into\s+the\s+command/s,
+    /Scratch\s+files\s+go\s+in\s+\/scr\/run-1\/correctness\/\s+and\s+nowhere\s+else\.\s+A\s+later\s+change\s+of\s+directory\s+inside\s+a\s+command\s+is\s+chained\s+the\s+same\s+way/s,
     "review-core.mjs's specialist prompt no longer names the scratch directory immediately before the cd rule — " +
       "either the write area is gone, leaving 'your scratch path' naming nothing, or a sentence between them carves " +
       "an exception into it",

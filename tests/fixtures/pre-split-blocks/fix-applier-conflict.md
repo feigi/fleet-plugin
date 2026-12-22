@@ -6,12 +6,14 @@ specialists.
 
 **`edit` and `read` resolve a bare relative path against the SESSION ROOT —
 the controller's own main checkout — not against that worktree and not
-against your `bash` cwd, which they share no `cwd` parameter with. Give them
-the absolute worktree path on every call, mutation-probe copies included.**
+against the directory your `bash` command `cd`s into, which never reaches
+them. Give them the absolute worktree path on every call, mutation-probe copies
+included.**
 The main checkout is the parent of `git rev-parse --path-format=absolute
 --git-common-dir`. A `member-write-guard` refusal means the path hit the
-main checkout or the Install root — for `bash`, a missing or main-checkout
-`cwd` — so re-issue it absolute, under your worktree.
+main checkout or the Install root — for `bash`, a command whose leading `cd` is
+missing or names a directory closed to you — so re-issue it absolute, under
+your worktree.
 
 Bring `<branch>` current with `origin/main`, resolving every conflict by the
 **No-undo audit** in `~/.omp/plugins/node_modules/@feigi/fleet-ctl/commands/run-merge-bot.md`.

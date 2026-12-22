@@ -22,6 +22,8 @@ import { join } from "node:path";
 import { runReview, DEFAULT_DIMENSIONS, CRASHED_REASON, TEST_RUN_SCHEMA } from "../plugin/scripts/review-core.mjs";
 import { pipeline, parallel, ARGS, SNAP, review, finding, vote, scriptedHost } from "./support/review-host-fixture.mjs";
 import { slotHome, holdSlots } from "./support/suite-slot-home.mjs";
+import { Pin } from "./support/prose-pin.mjs";
+import { CD_FIRST } from "./support/cwd-isolation-pins.mjs";
 
 const ALL = DEFAULT_DIMENSIONS.map((d) => d.key);
 const ALL_ARGS = { ...ARGS, dimensions: ALL };
@@ -40,8 +42,8 @@ const script = (extra) => ({
 // block reaches the suite-slot wrapper through `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run`, so it
 // runs under a host of its own (`slotHome()`), never the real `~/.fleet`.
 function runBlock(prompt, env) {
-  const block = prompt.split("\n").find((l) => /^ {4}\{ cd /.test(l));
-  assert.ok(block, "the test-run prompt carries no `{ cd … }` command block");
+  const block = prompt.split("\n").find((l) => /^ {4}cd "[^"]*" && \{ /.test(l));
+  assert.ok(block, "the test-run prompt carries no `cd … && { … }` command block");
   const out = execFileSync("/bin/sh", ["-c", block.trim()], { encoding: "utf8", env });
   const exit = Number(/TEST_RUN_EXIT=(\d+)/.exec(out)?.[1]);
   const logPath = /> "([^"]+)" 2>&1/.exec(block)[1];
@@ -88,6 +90,12 @@ test("one review with all six dimensions launches the test command exactly once,
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test("the test-run prompt opens every command with cd", async () => {
+  const { host, prompts } = scriptedHost(script({ "test-run": [{ exitCode: 0, tests: 1, pass: 1, fail: 0 }] }));
+  await run(host);
+  assert.match(prompts["test-run"][0], Pin.phrase(CD_FIRST), "review-core.mjs's test-run prompt no longer asks for the form the guard holds it to (#4702)");
 });
 
 test("every dispatched specialist receives the shared run's command, counts and log path", async () => {

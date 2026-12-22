@@ -9,6 +9,16 @@ stands under the native route too.)
 Amended by #2305: the protected set includes the main checkout's HEAD — symbolic ref and commit
 Amended by #3853: the protected set is now the main checkout's non-ignored paths plus, for path writers (`write`, `edit`, `ast_edit`), the live Install root, resolved the way the Resolver resolves it on every guarded path-writer call, with no gitignore exemption; a package entry that exists but does not resolve refuses every guarded path-writer call (§5). A `bash` or `eval` write into the Install root is not covered, by design — the `bash`-cwd rule stays the main checkout's — and the instrument re-check detects such a write.
 Amended by #4535: the main-checkout root (§6) is the `core.worktree` of the common git dir when its own config declares one, resolved against that dir — a submodule's work tree, from the submodule and from a linked worktree of it — and the parent of `git rev-parse --git-common-dir` otherwise. The run's `.fleet/` stays the workspace's (#3091), also in a submodule: instruments.sh, `main-checkout.mjs` and phase 0's pin-version read all resolve that one directory, never the work tree's top level.
+Amended by #4702: §2 and §4 — the `bash` rule reads command text. omp 19.4.0
+dropped `bash`'s `cwd` argument, so §4's `input.cwd ?? ctx.cwd` judged a
+directory the command does not run in. Every agent §2 guards now opens a `bash`
+command with `cd <dir> &&`, `<dir>` a literal existing directory; `input.cwd` is
+ignored; an implementer and a fix-applier, each by its definition name or its
+own id, are also refused when
+`<dir>` is in the main checkout outside `.worktrees/`. The three groups §4
+withheld the rule from are held to the form, and may name the checkout. The
+leading `cd` is all of the text that is read — a drift guard, not a sandbox — and
+outside a git repository, or when git fails, the rule behaves as §4's did.
 
 ## Context
 

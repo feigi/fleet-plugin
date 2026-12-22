@@ -229,14 +229,14 @@ const PAIRS = [
     args: { worktree: "/abs/wt-retry", branch: "retry-branch", testCmd: "TESTCMD-3", scratch: "/abs/scratch-retry", pr: "3294", run: "run-ZyXw9876", "mismatched-record": "/abs/scratch-retry/dispositions-fix-pr-3294.json", violations: "VIOLATION-LIST-1" },
     fills: { "abs-path": "worktree", branch: "branch", testCmd: "testCmd", scratch: "scratch", pr: "pr", run: "run", "mismatched record": "mismatched-record", violations: "violations" } },
   { role: "finisher", kind: "fresh", fixture: "finisher-fresh.md", retired: [...DUTY3_TICKETLESS_RETIRED, ...DUTY3_KILL_RETIRED, ...INSTALL_ROOT_RETIRED, ...AUDIT_EXIT_RETIRED, ...MAIN_CHECKOUT_ROOT_FINISHER_RETIRED],
-    args: { worktree: "/abs/wt-fin", pin: PIN, pr: "3295", testCmd: "TESTCMD-4", scratch: "/abs/scratch-fin" },
-    fills: { "abs-path": "worktree", "your dispatch pin": "pin", M: "pr", testCmd: "testCmd", scratch: "scratch" } },
+    args: { repo: "/abs/repo-fin", worktree: "/abs/wt-fin", pin: PIN, pr: "3295", testCmd: "TESTCMD-4", scratch: "/abs/scratch-fin" },
+    fills: { repo: "repo", "abs-path": "worktree", "your dispatch pin": "pin", M: "pr", testCmd: "testCmd", scratch: "scratch" } },
   { role: "finisher", kind: "repair", fixture: "finisher-repair.md", retired: [...DUTY3_POINTER_RETIRED, ...DUTY3_TICKETLESS_RETIRED, ...DUTY3_KILL_RETIRED, ...INSTALL_ROOT_RETIRED, ...AUDIT_EXIT_RETIRED, ...MAIN_CHECKOUT_ROOT_FINISHER_RETIRED],
-    args: { worktree: "/abs/wt-fin-r", pin: PIN, pr: "3296", testCmd: "TESTCMD-5", scratch: "/abs/scratch-fin-r" },
-    fills: { "abs-path": "worktree", "your dispatch pin": "pin", M: "pr", testCmd: "testCmd", scratch: "scratch" } },
+    args: { repo: "/abs/repo-fin-r", worktree: "/abs/wt-fin-r", pin: PIN, pr: "3296", testCmd: "TESTCMD-5", scratch: "/abs/scratch-fin-r" },
+    fills: { repo: "repo", "abs-path": "worktree", "your dispatch pin": "pin", M: "pr", testCmd: "testCmd", scratch: "scratch" } },
   { role: "merge-bot", kind: null, fixture: "merge-bot.md", retired: PHASE_3_POINTERS_RETIRED,
-    args: { n: "17", scratch: "/abs/scratch-bot" },
-    fills: { n: "n", scratch: "scratch" } },
+    args: { n: "17", repo: "/abs/repo-bot", scratch: "/abs/scratch-bot" },
+    fills: { n: "n", repo: "repo", scratch: "scratch" } },
 ];
 
 const fold = (s) => s.replace(/\s+/g, " ").trim();

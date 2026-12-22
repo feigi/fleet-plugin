@@ -182,7 +182,7 @@ test("the test-run prompt hands the command over verbatim and rules 'tests 0' a 
   // only thing between the command and the host-wide bound.
   assert.match(
     prompt,
-    /\{ cd "\$\{snap\.path\}" && \$\{slotted\(testCmd\)\}; \} > "\$\{logPath\}" 2>&1; echo "TEST_RUN_EXIT=\$\?"/,
+    /cd "\$\{snap\.path\}" && \{ \$\{slotted\(testCmd\)\}; \} > "\$\{logPath\}" 2>&1; echo "TEST_RUN_EXIT=\$\?"/,
     "the prompt no longer runs the interpolated, slot-wrapped command from the snapshot's root into the log",
   );
   // Match the ruling itself, not the phrase `tests 0` — that appears in the
@@ -219,7 +219,7 @@ test("the test-run prompt holds the run in the foreground under a deadline, and 
   const prompt = testRunPrompt();
   assert.match(prompt, /ONE blocking foreground command — never backgrounded, never polled —/, "the prompt no longer forbids a backgrounded or polled run");
   assert.match(prompt, /with a command deadline of 3600 seconds:/, "the prompt's command deadline changed — it must cover the slot wait cap and the run's own budget");
-  assert.match(prompt, /\\`tail -n 40 "\$\{logPath\}"\\`/, "the prompt no longer reads enough of the log's tail to hold a runner's summary");
+  assert.match(prompt, /\\`cd "\$\{snap\.path\}" && tail -n 40 "\$\{logPath\}"\\`/, "the prompt no longer reads enough of the log's tail to hold a runner's summary");
   assert.match(
     prompt,
     /omit every count and say what happened in \\`error\\`\. Never\s+write 0 for a count the log does not state/,

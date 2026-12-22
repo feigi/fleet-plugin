@@ -97,7 +97,7 @@ receipt, the JSON line it printed, in your report as printed: it is what tells
 the controller the label is on.
 
 **Duty 1 is one script, and its exit code is your verdict.**
-`~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run finisher-audit.mjs --worktree <abs-path> --pin <your dispatch pin>`
+`cd <repo> && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run finisher-audit.mjs --worktree <abs-path> --pin <your dispatch pin>`
 (the path you were dispatched with, and the full SHA). It finds your
 worktree's row, reads whether the tree is dirty, compares the worktree's
 `HEAD` to your pin, and when the head differs derives the cause from the

@@ -83,7 +83,8 @@ test("snapshot prompt: the sizing script is told the worktree's repository", () 
 });
 
 test("snapshot prompt: every line of the snapshot prompt that opens a `gh` call is one of the five PR reads pinned above", () => {
-  const ghLines = SNAPSHOT.split("\n").filter((l) => /^\s*(?:\w+=\$\()?gh /.test(l));
+  // The REPO derivation is gh's too, and the next test's.
+  const ghLines = SNAPSHOT.split("\n").filter((l) => /^\s*(?:\w+=\$\()?gh /.test(l) && !/^\s*REPO=\$\(gh repo view /.test(l));
   assert.equal(ghLines.length, 5, `a new unpinned \`gh\` read joined the snapshot block:\n${ghLines.join("\n")}`);
   for (const l of ghLines) assert.match(l, NAMED, `an unanchored gh read: ${l}`);
 });
@@ -96,10 +97,11 @@ test("snapshot prompt: every line of the snapshot prompt that opens a `gh` call 
 // So REPO is gh's own answer from inside the worktree, which also leaves out
 // any credentials the remote URL carries.
 test("snapshot prompt: the repository is the one gh resolves inside the worktree, never the cwd", () => {
-  const derivations = SNAPSHOT.split("\n").filter((l) => /REPO=\$\(/.test(l));
+  // Each joined to the `cd` it runs behind.
+  const derivations = SNAPSHOT.split("\n").flatMap((l, i, all) => (/REPO=\$\(/.test(l) ? [`${all[i - 1]}\n${l}`] : []));
   assert.ok(derivations.length >= 2, "the capture block and the sizing block each derive $REPO themselves — the sizing step is a separate shell command");
   for (const l of derivations) {
-    assert.match(l, /^\s*REPO=\$\((?: \{ )?cd \$\{worktree\} && gh repo view --json url -q \.url[; ]/, `REPO is not gh's answer from inside the worktree: ${l}`);
+    assert.match(l, /^\s*cd "\$\{worktree\}" &&\n\s*REPO=\$\(gh repo view --json url -q \.url /, `REPO is not gh's answer from inside the worktree: ${l}`);
   }
 });
 
@@ -192,11 +194,11 @@ function fixture(t, { withOrigin = true } = {}) {
 }
 
 const PR = 1270;
-// Anchored on the `REPO=$(` line whatever it runs, so a block whose derivation
-// regressed is still lifted and executed, and fails a named test below rather
-// than this file's lift.
-const CAPTURE = lift(/^ *REPO=\$\(.*\n *if \[ -n "\$REPO" \]; then\n *gh pr diff/m, /^ *fi$/m);
-const SIZING = lift(/^ *REPO=\$\(.*\n *if \[ -n "\$REPO" \]; then ~\/\.omp\/plugins\/node_modules\/@feigi\/fleet-ctl\/scripts\/fleet-run diff-stats/m, /; fi$/m);
+// Lifted from the `cd` the derivation runs behind, with the `REPO=$(` line
+// whatever it runs, so a block whose derivation regressed is still executed and
+// fails a named test below rather than this file's lift.
+const CAPTURE = lift(/^ *cd "\$\{worktree\}" &&\n *REPO=\$\(.*\n *if \[ -n "\$REPO" \]; then\n *gh pr diff/m, /^ *fi$/m);
+const SIZING = lift(/^ *cd "\$\{worktree\}" &&\n *REPO=\$\(.*\n *if \[ -n "\$REPO" \]; then ~\/\.omp\/plugins\/node_modules\/@feigi\/fleet-ctl\/scripts\/fleet-run diff-stats/m, /; fi$/m);
 const prCalls = (gh) => gh.calls().filter((c) => c.startsWith("pr "));
 
 function runBlock(block, { worktree, run, cwd, bin, home }) {

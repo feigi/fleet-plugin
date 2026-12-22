@@ -1,3 +1,4 @@
+Every `bash` command of this dispatch opens with `cd /abs/wt-conflict && `.
 You are ALREADY in worktree `/abs/wt-conflict`, whose PR branch is `conflict-branch` — the
 push destination below, given to you because a detached worktree cannot supply
 it. Do NOT create another worktree. There is no review file: the PR sits on a
@@ -6,8 +7,8 @@ specialists.
 
 Bring `conflict-branch` current with `origin/main`, resolving every conflict by the
 **No-undo audit** in `~/.omp/plugins/node_modules/@feigi/fleet-ctl/commands/run-merge-bot.md`.
-Run `recipe-check.mjs` (below) from the worktree before you push, then push with
-`~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run push-sync.mjs --branch conflict-branch`. Report the new head, or that no conflict was
+Run `recipe-check.mjs` (below) before you push, then push with
+`cd /abs/wt-conflict && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run push-sync.mjs --branch conflict-branch`. Report the new head, or that no conflict was
 left.
 
 **A red `CHECKCMD-2` is yours to judge.** Read what it reports and fix every
@@ -27,8 +28,8 @@ re-run. That command never deletes an ignored file. A path the re-run still
 refuses after that clean → push nothing and report that cause.
 
 **`recipe-check.mjs` is how you run `CHECKCMD-2` and `TESTCMD-2`:**
-`~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run recipe-check.mjs --member <your name> --testCmd "TESTCMD-2" --reports /abs/scratch-conflict/reports`,
-from the worktree, after `git add` and before the commit — `TESTCMD-2` copied
+`cd /abs/wt-conflict && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run recipe-check.mjs --member <your name> --testCmd "TESTCMD-2" --reports /abs/scratch-conflict/reports`,
+after `git add` and before the commit — `TESTCMD-2` copied
 verbatim as the one quoted argument. It runs the Recipe's Check step,
 `CHECKCMD-2`, then `TESTCMD-2`, against the staged tree and records both beside
 your report. Run it again after any content change or rebase: the controller
@@ -72,13 +73,13 @@ nothing past, `applied` and `deferred` empty, `dispositionsRecord` and
 
 Your report is a file, `/abs/scratch-conflict/reports/<your name>.json`, `<your name>` the
 `fix-pr-` name you were dispatched as, in the shape
-`~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run report-schema.mjs print fix-pr` prints. A field with
+`cd /abs/wt-conflict && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run report-schema.mjs print fix-pr` prints. A field with
 nothing real to point at is `null`: `dispositionsRecord` for a conflict hold or
 a red-check fix, which write no dispositions record, and `testRun` when no test
 run exists — a `no-op`, or a `failed` that never ran tests. A non-null value
 always reflects a real record or a real run. Write the report before your
 final message, and send nothing until
-`~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run report-schema.mjs validate fix-pr /abs/scratch-conflict/reports/<your name>.json`
+`cd /abs/wt-conflict && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run report-schema.mjs validate fix-pr /abs/scratch-conflict/reports/<your name>.json`
 answers `valid`. Your final message is then one line,
 `<your name>: <outcome> /abs/scratch-conflict/reports/<your name>.json`, `<outcome>` the
 report's `outcome`.

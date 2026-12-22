@@ -1,3 +1,4 @@
+Every `bash` command of this dispatch opens with `cd /abs/wt-fix && `.
 You are ALREADY in worktree `/abs/wt-fix`, whose PR branch is `fix-branch` — the
 push destination below, given to you because a detached worktree cannot supply
 it. Do NOT create another worktree. The review is done and its result is the
@@ -13,8 +14,8 @@ Label names in this file are roles; the Label map gives the string to type; a me
 
 **Before your first edit or refuter dispatch, read the Label map — the two
 roles you type or compare, once — and use those strings for the rest of your
-run.** `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run label-map.mjs show needs-triage` and
-`~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run label-map.mjs show wontfix` each print the string the
+run.** `cd /abs/wt-fix && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run label-map.mjs show needs-triage` and
+`cd /abs/wt-fix && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run label-map.mjs show wontfix` each print the string the
 tracker uses; every `gh` command and label comparison those steps of
 `review-and-fix.md` type for those two roles takes it. You never run `ensure`
 and never ask anyone. **A non-zero exit from `show` ends you with no report** —
@@ -23,7 +24,7 @@ below says: do nothing else first, never type the role name in place of the
 string, send `<your name>: failed (no report): <what show printed>` and exit.
 
 **The review's result is `/abs/scratch-fix/pr3293/run-AbCd1234/review.json`** — the digest first
-(`jq '{pr, head, resume, testEnvironment, suiteVerdict, dimensionsRun, dimensionsUnrun, cwdAudit, counts}'`),
+(`cd /abs/wt-fix && jq '{pr, head, resume, testEnvironment, suiteVerdict, dimensionsRun, dimensionsUnrun, cwdAudit, counts}'`),
 then every finding (`jq '.survived'`, `jq '.unverified'`, `jq '.refuted'`).
 Read it through `review-and-fix.md`'s **The review result file**, which holds
 the rest of the recipes and every ruling on the findings: both
@@ -33,7 +34,7 @@ and `cwdAudit` before any result of the shared test run. Every one of those
 rulings is yours — nobody upstream has made one, and the controller never
 reads the findings.
 
-**Run `recipe-check.mjs` (below) from the worktree before committing.**
+**Run `recipe-check.mjs` (below) before committing.**
 `tests 0` is a FAILED run, not a pass. Red or zero-test → fix it, or move that
 finding to defer; never commit over it. **Never `--no-verify`** on a commit you push, or on the push — a failing
 hook is a finding you report, not an obstacle you route around. Report the test
@@ -73,8 +74,8 @@ re-run. That command never deletes an ignored file. A path the re-run still
 refuses after that clean → push nothing and report that cause.
 
 **`recipe-check.mjs` is how you run `CHECKCMD-1` and `TESTCMD-1`:**
-`~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run recipe-check.mjs --member <your name> --testCmd "TESTCMD-1" --reports /abs/scratch-fix/reports`,
-from the worktree, after `git add` and before the commit — `TESTCMD-1` copied
+`cd /abs/wt-fix && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run recipe-check.mjs --member <your name> --testCmd "TESTCMD-1" --reports /abs/scratch-fix/reports`,
+after `git add` and before the commit — `TESTCMD-1` copied
 verbatim as the one quoted argument. It runs the Recipe's Check step,
 `CHECKCMD-1`, then `TESTCMD-1`, against the staged tree and records both beside
 your report. Run it again after any content change or rebase: the controller
@@ -118,13 +119,13 @@ nothing past, `applied` and `deferred` empty, `dispositionsRecord` and
 
 Your report is a file, `/abs/scratch-fix/reports/<your name>.json`, `<your name>` the
 `fix-pr-` name you were dispatched as, in the shape
-`~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run report-schema.mjs print fix-pr` prints. A field with
+`cd /abs/wt-fix && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run report-schema.mjs print fix-pr` prints. A field with
 nothing real to point at is `null`: `dispositionsRecord` for a conflict hold or
 a red-check fix, which write no dispositions record, and `testRun` when no test
 run exists — a `no-op`, or a `failed` that never ran tests. A non-null value
 always reflects a real record or a real run. Write the report before your
 final message, and send nothing until
-`~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run report-schema.mjs validate fix-pr /abs/scratch-fix/reports/<your name>.json`
+`cd /abs/wt-fix && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run report-schema.mjs validate fix-pr /abs/scratch-fix/reports/<your name>.json`
 answers `valid`. Your final message is then one line,
 `<your name>: <outcome> /abs/scratch-fix/reports/<your name>.json`, `<outcome>` the
 report's `outcome`.

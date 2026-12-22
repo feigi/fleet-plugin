@@ -17,6 +17,7 @@ literal outcome
 literal that path
 literal what show printed
 ---
+Every `bash` command of this dispatch opens with `cd <abs-path> && `.
 ## kind: review, dispositions-retry
 You are ALREADY in worktree `<abs-path>`, whose PR branch is `<branch>` — the
 push destination below, given to you because a detached worktree cannot supply
@@ -48,8 +49,8 @@ Label names in this file are roles; the Label map gives the string to type; a me
 
 **Before your first edit or refuter dispatch, read the Label map — the two
 roles you type or compare, once — and use those strings for the rest of your
-run.** `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run label-map.mjs show needs-triage` and
-`~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run label-map.mjs show wontfix` each print the string the
+run.** `cd <abs-path> && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run label-map.mjs show needs-triage` and
+`cd <abs-path> && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run label-map.mjs show wontfix` each print the string the
 tracker uses; every `gh` command and label comparison those steps of
 `review-and-fix.md` type for those two roles takes it. You never run `ensure`
 and never ask anyone. **A non-zero exit from `show` ends you with no report** —
@@ -58,7 +59,7 @@ below says: do nothing else first, never type the role name in place of the
 string, send `<your name>: failed (no report): <what show printed>` and exit.
 
 **The review's result is `<scratch>/pr<pr>/<run>/review.json`** — the digest first
-(`jq '{pr, head, resume, testEnvironment, suiteVerdict, dimensionsRun, dimensionsUnrun, cwdAudit, counts}'`),
+(`cd <abs-path> && jq '{pr, head, resume, testEnvironment, suiteVerdict, dimensionsRun, dimensionsUnrun, cwdAudit, counts}'`),
 then every finding (`jq '.survived'`, `jq '.unverified'`, `jq '.refuted'`).
 Read it through `review-and-fix.md`'s **The review result file**, which holds
 the rest of the recipes and every ruling on the findings: both
@@ -68,7 +69,7 @@ and `cwdAudit` before any result of the shared test run. Every one of those
 rulings is yours — nobody upstream has made one, and the controller never
 reads the findings.
 
-**Run `recipe-check.mjs` (below) from the worktree before committing.**
+**Run `recipe-check.mjs` (below) before committing.**
 `tests 0` is a FAILED run, not a pass. Red or zero-test → fix it, or move that
 finding to defer; never commit over it. **Never `--no-verify`** on a commit you push, or on the push — a failing
 hook is a finding you report, not an obstacle you route around. Report the test
@@ -93,12 +94,12 @@ spelling, not a placeholder of this brief:
 ## kind: conflict
 Bring `<branch>` current with `origin/main`, resolving every conflict by the
 **No-undo audit** in `~/.omp/plugins/node_modules/@feigi/fleet-ctl/commands/run-merge-bot.md`.
-Run `recipe-check.mjs` (below) from the worktree before you push, then push with
-`~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run push-sync.mjs --branch <branch>`. Report the new head, or that no conflict was
+Run `recipe-check.mjs` (below) before you push, then push with
+`cd <abs-path> && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run push-sync.mjs --branch <branch>`. Report the new head, or that no conflict was
 left.
 ## kind: red-check
 Read the failing job's log and fix the cause. Run `recipe-check.mjs` (below)
-from the worktree before you push, then push with `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run push-sync.mjs --branch <branch>`.
+before you push, then push with `cd <abs-path> && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run push-sync.mjs --branch <branch>`.
 Report the new head and **stop**: do not watch, poll or wait for CI — the
 controller owns the next run on the pushed head. A red that is not yours to
 fix — a flake that passes on rerun, or staleness — gets nothing pushed: report
@@ -122,8 +123,8 @@ re-run. That command never deletes an ignored file. A path the re-run still
 refuses after that clean → push nothing and report that cause.
 
 **`recipe-check.mjs` is how you run `<checkCmd>` and `<testCmd>`:**
-`~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run recipe-check.mjs --member <your name> --testCmd "<testCmd>" --reports <scratch>/reports`,
-from the worktree, after `git add` and before the commit — `<testCmd>` copied
+`cd <abs-path> && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run recipe-check.mjs --member <your name> --testCmd "<testCmd>" --reports <scratch>/reports`,
+after `git add` and before the commit — `<testCmd>` copied
 verbatim as the one quoted argument. It runs the Recipe's Check step,
 `<checkCmd>`, then `<testCmd>`, against the staged tree and records both beside
 your report. Run it again after any content change or rebase: the controller
@@ -167,13 +168,13 @@ nothing past, `applied` and `deferred` empty, `dispositionsRecord` and
 
 Your report is a file, `<scratch>/reports/<your name>.json`, `<your name>` the
 `fix-pr-` name you were dispatched as, in the shape
-`~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run report-schema.mjs print fix-pr` prints. A field with
+`cd <abs-path> && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run report-schema.mjs print fix-pr` prints. A field with
 nothing real to point at is `null`: `dispositionsRecord` for a conflict hold or
 a red-check fix, which write no dispositions record, and `testRun` when no test
 run exists — a `no-op`, or a `failed` that never ran tests. A non-null value
 always reflects a real record or a real run. Write the report before your
 final message, and send nothing until
-`~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run report-schema.mjs validate fix-pr <scratch>/reports/<your name>.json`
+`cd <abs-path> && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run report-schema.mjs validate fix-pr <scratch>/reports/<your name>.json`
 answers `valid`. Your final message is then one line,
 `<your name>: <outcome> <scratch>/reports/<your name>.json`, `<outcome>` the
 report's `outcome`.

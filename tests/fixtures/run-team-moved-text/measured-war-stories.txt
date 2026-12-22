@@ -460,9 +460,9 @@ member gets its cwd: the `task` tool's item schema — `name`/`agent`/`task`/
 settings enable them — carries no working-directory field; measured
 directly: a member dispatched through it with none of those fields, told
 only to report `pwd`, returned the calling session's own cwd, not the
-claimed worktree, the same output an un-`cwd`-set `bash` call gives from
-that session, so the recipe is the dispatch-prompt absolute path, plus
-`bash`'s own `cwd` parameter set to it on every call and absolute paths for
+claimed worktree, the same output a `bash` call with no `cd` gives from
+that session, so the recipe is the dispatch-prompt absolute path, plus a
+`cd <dir> && ` opening every `bash` command and absolute paths for
 `write`/`edit`.
 
 **The one open gap that probe measured: `task` does not accept a per-dispatch
@@ -473,7 +473,7 @@ practice: the recipe is the absolute-path discipline above, not a placeholder
 for a `cwd` field that does not exist. The gap is now enforced rather than only
 written down: the plugin's `member-write-guard` omp extension
 refuses a fleet member's `write`/`edit`/`ast_edit` into the main checkout's
-non-ignored tree and an implementer's `bash` from a main-checkout cwd, and the
+non-ignored tree and an implementer's or fix-applier's `bash` that `cd`s into the main checkout outside `.worktrees/`, along with any member's `bash` that opens with no `cd <dir> && `, and the
 missing field itself is requested upstream in `can1357/oh-my-pi`.
 
 **The same gap reaches past the filesystem: `task`-dispatched members share one
@@ -489,8 +489,8 @@ interpreter — `js:${sessionId}` for the JS VM — and "Parent and ordinary tas
 subagents may share an inherited eval executor id; children created by eval's
 own `agent()` explicitly do not." Neither key component separates two members
 of one run: the session id is inherited from the controller, and the cwd is the
-main checkout for all of them, because `eval`, unlike `bash`, takes no `cwd`
-parameter to set. So the absolute-path discipline above is load-bearing inside
+main checkout for all of them, because no `cd` in a `bash` command moves the
+kernel. So the absolute-path discipline above is load-bearing inside
 `eval` too, and it needs one rule `write`/`edit` do not — member-prefixed
 binding names, since a shared global has no path to be absolute about. The
 corollary is `reset`: it "is likewise destructive to concurrent work sharing
@@ -507,7 +507,7 @@ above, which `member-write-guard` enforces for `write`/`edit`/`ast_edit` and
 **`release-ticket.sh` is not a no-op on omp, and `inflight.sh`'s probes are
 unaffected by a running member.** Measured against a hand-built claim (a
 branch plus a `git worktree add`) with a member sleeping inside it: a `bash`
-call with `cwd` set to the worktree, and a non-isolated `task` spawn told to
+call working in the worktree, and a non-isolated `task` spawn told to
 work there, both operate inside the existing worktree and leave `git worktree
 list` unchanged — they coexist with the claim rather than duplicating it. An
 isolated spawn is architecturally blind to the worktree — its relative writes

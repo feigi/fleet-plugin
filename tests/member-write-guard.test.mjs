@@ -10,7 +10,7 @@
 //
 // Both halves are pinned: what the guard must refuse (a main-checkout write,
 // relative or absolute, from a member or a member's child; a write into the
-// Install root however it is spelled or linked; an implementer's bash from
+// Install root however it is spelled or linked; a member's `bash` that does not open with `cd <dir> &&`, an implementer's into
 // the inherited cwd; a git or a package entry that cannot answer) and what it
 // must let through (the member's worktree, gitignored run state, scratch,
 // internal URLs, every session that is not a fleet member's).
@@ -100,6 +100,11 @@ const MAIN = { kind: "main", id: "Main", name: "main", depth: 0 };
 // same member under a generic `task` definition, which only its own id names.
 const FIX_APPLIER = { kind: "sub", id: "fix-pr-2246", name: "fleet-fix-applier", depth: 0, parentId: "Main" };
 const FIX_APPLIER_UNTYPED = { ...FIX_APPLIER, name: "task" };
+const IMPL_UNTYPED = { ...IMPL, name: "task" };
+const MERGE_BOT = { kind: "sub", id: "merge-bot-3", name: "fleet-merge-bot", depth: 1, parentId: "Main" };
+// Every guarded role, and the two the main checkout is closed to.
+const OWN_TREE = [IMPL, IMPL_UNTYPED, FIX_APPLIER, FIX_APPLIER_UNTYPED, ...OTHER_CELLS];
+const GUARDED = [...OWN_TREE, FINISHER, MERGE_BOT, REVIEWER, CHILD];
 
 let handler;
 memberWriteGuard({ on: (event, fn) => { if (event === "tool_call") handler = fn; } });
@@ -112,6 +117,16 @@ async function refused(agent, toolName, input, cwd, what) {
   assert.match(r.reason, /\.worktrees\/<n>-<slug>\//, `${what}: the refusal does not tell the member where to re-issue it`);
   return r.reason;
 }
+/** A `bash` refusal: it teaches the `cd <dir> &&` form and never names a `cwd`. */
+async function refusedBash(agent, command, cwd, what, input = {}) {
+  const r = await call(agent, "bash", { command, ...input }, cwd);
+  assert.equal(r?.block, true, `${what}: expected a refusal, got ${JSON.stringify(r)}`);
+  assert.match(r.reason, /member-write-guard/, `${what}: the refusal does not name the guard`);
+  assert.ok(r.reason.includes("`cd <dir> && `"), `${what}: the refusal does not show the form: ${r.reason}`);
+  assert.doesNotMatch(r.reason, /\bcwd\b/i, `${what}: the refusal names a cwd: ${r.reason}`);
+  return r.reason;
+}
+const allowedBash = (agent, command, cwd, what) => allowed(agent, "bash", { command }, cwd, what);
 async function allowed(agent, toolName, input, cwd, what) {
   assert.equal(await call(agent, toolName, input, cwd), undefined, `${what}: expected the call to run`);
 }
@@ -177,57 +192,155 @@ test("only fleet members and their children are guarded — nothing else in the 
   }
 });
 
-test("a fix-applier is guarded whether or not its definition name says so: bash by its own id, path writers by name or id", async () => {
+test("a fix-applier is guarded by its definition name or by its own id, whichever says so", async () => {
   for (const [agent, label] of [[FIX_APPLIER, "a fleet-fix-applier"], [FIX_APPLIER_UNTYPED, "an untyped fix-applier"]]) {
     await refused(agent, "write", { path: "plugin/tool.mjs" }, ROOT, `${label}'s relative write`);
     await refused(agent, "edit", { input: "[plugin/tool.mjs#ABCD]\nPUT 1.=1:\n+x\n" }, ROOT, `${label}'s edit`);
-    await refused(agent, "bash", { command: "true" }, ROOT, `${label}'s bash with no cwd`);
-    await refused(agent, "bash", { command: "true", cwd: ROOT }, WT, `${label}'s bash at the main checkout root`);
+    await refusedBash(agent, `cd ${ROOT} && true`, WT, `${label}'s bash into the main checkout root`);
+    await refusedBash(agent, "true", WT, `${label}'s bash with no cd`);
+    await allowedBash(agent, `cd ${WT} && true`, ROOT, `${label}'s bash into its worktree`);
     await allowed(agent, "write", { path: "plugin/tool.mjs" }, WT, `${label}'s write from its worktree`);
-    await allowed(agent, "bash", { command: "true", cwd: WT }, ROOT, `${label}'s bash cwd set to its worktree`);
   }
   // A recovery member (`-b`, `-c`, …) is the same fix-applier under a new name.
   for (const id of ["fix-pr-88-b", "fix-pr-88-z"]) {
-    await refused({ ...FIX_APPLIER_UNTYPED, id }, "bash", { command: "true" }, ROOT, `an untyped fix-applier recovery member ${id}'s bash with no cwd`);
+    await refusedBash({ ...FIX_APPLIER_UNTYPED, id }, `cd ${ROOT} && true`, ROOT, `an untyped fix-applier recovery member ${id}'s bash into the main checkout`);
   }
+  // omp names a repeated id `<id>-2`, which no member id pattern matches: the
+  // definition name alone holds that one.
+  await refusedBash({ ...FIX_APPLIER, id: "fix-pr-88-2" }, `cd ${ROOT} && true`, ROOT, "a fleet-fix-applier under omp's repeated-id suffix");
   // The pattern is anchored at both ends and the suffix is one letter: a
   // generic `task` agent whose own id merely resembles `fix-pr-<n>` is nobody's
   // fix-applier and keeps its inherited cwd.
   for (const id of ["fix-pr-7x", "xfix-pr-7", "myfix-pr-7", "fix-pr-", "fix-pr-7-bb", "fix-pr-7-"]) {
-    await allowed({ ...FIX_APPLIER_UNTYPED, id }, "bash", { command: "true" }, ROOT, `a task agent named ${id}'s bash with no cwd`);
+    await allowedBash({ ...FIX_APPLIER_UNTYPED, id }, "true", ROOT, `a task agent named ${id}'s bash`);
   }
 });
 
-test("bash: an implementer is refused from the main checkout, never from its worktree; nobody else is", async () => {
-  const r = await refused(IMPL, "bash", { command: "git status" }, ROOT, "implementer bash with no cwd");
-  assert.ok(r.includes(REAL_ROOT), `the bash refusal does not name the cwd it resolved: ${r}`);
-  assert.ok(OTHER_CELLS.some((c) => c.name === "fleet-implementer-task-max"), "the other Cells' definitions were read");
-  for (const cell of OTHER_CELLS) await refused(cell, "bash", { command: "true" }, ROOT, `${cell.name} bash with no cwd`);
-  // The bash rule is closed to the `CELL` grammar: a `fleet-implementer-`
-  // name outside it is no implementer definition, and keeps the inherited cwd.
-  await allowed({ ...IMPL, id: "probe-1", name: "fleet-implementer-probe" }, "bash", { command: "true" }, ROOT, "a non-cell fleet-implementer- name");
-  await refused(IMPL, "bash", { command: "true", cwd: "plugin" }, ROOT, "a relative cwd inside the main checkout");
-  await refused(IMPL, "bash", { command: "true", cwd: ROOT }, WT, "an explicit cwd at the main checkout root");
-  await refused(IMPL, "bash", { command: "true", cwd: join(ROOT, ".worktrees") }, ROOT, "cwd at the bare .worktrees directory itself, not a worktree under it");
-  await allowed(IMPL, "bash", { command: "true", cwd: WT }, ROOT, "cwd set to the worktree");
-  await allowed(IMPL, "bash", { command: "true", cwd: SCRATCH }, ROOT, "cwd set to scratch");
-  await allowed(IMPL, "bash", { command: "true" }, WT, "no cwd, session already in the worktree");
-  await allowed(REVIEWER, "bash", { command: "pwd" }, ROOT, "a review specialist's pwd-first bash");
-  await allowed(FINISHER, "bash", { command: "sh worktree-audit.sh" }, ROOT, "the finisher's audit");
-  await allowed(CHILD, "bash", { command: "true" }, ROOT, "a member's child");
-  await allowed(IMPL, "read", { path: "plugin/tool.mjs" }, ROOT, "a relative read");
-  await allowed(IMPL, "eval", { code: "open('x','w')" }, ROOT, "eval");
+test("bash: every guarded agent must open with `cd <dir> &&` over a literal directory that exists", async () => {
+  const missing = join(BASE, "no-such-dir");
+  const file = join(SCRATCH, "a-regular-file");
+  writeFileSync(file, "");
+  for (const agent of GUARDED) {
+    const who = `${agent.name} ${agent.id}`;
+    for (const command of [
+      "true",
+      `cd ${WT}; true`,
+      `cd ${WT}\ntrue`,
+      `cd ${WT} || true`,
+      `cd ${WT} & true`,
+      `cd ${WT} 2>/dev/null && true`,
+      `cd ${missing} && true`,
+      `cd ${file} && true`,
+      "cd $T && true",
+    ]) {
+      await refusedBash(agent, command, WT, `${who}: ${JSON.stringify(command)}`);
+    }
+    await refusedBash(agent, "true", ROOT, `${who}: only a cwd argument`, { cwd: WT });
+    await allowedBash(agent, `cd ${WT} && git status`, ROOT, `${who}: into the worktree`);
+    await allowed(agent, "bash", { command: `cd ${SCRATCH} && true`, cwd: ROOT }, ROOT, `${who}: into scratch, the cwd argument ignored`);
+  }
+  await refusedBash(IMPL, "cd . && true", ROOT, "a relative cd resolves against the session cwd, not a cwd argument", { cwd: WT });
+});
+
+// Judged with every directory existing: on a real disk each of these names no
+// directory either, and that refusal would hide a word the form let through.
+test("bash: the directory must be a literal word the shell does not expand", async () => {
+  const judge = (command) => decide({ toolName: "bash", input: { command }, cwd: WT, agent: IMPL, mainRoot: REAL_ROOT, isDirectory: () => true });
+  assert.equal(await judge("cd plain && true"), undefined, "control: a literal word is let through here");
+  for (const command of [
+    "cd $D && true",
+    'cd "$D" && true',
+    "cd '$D' && true",
+    "cd `pwd` && true",
+    'cd "`pwd`" && true',
+    "cd '`pwd`' && true",
+    "cd $(pwd) && true",
+    "cd (a && true",
+    "cd scr* && true",
+    "cd scratc? && true",
+    "cd scratc[h] && true",
+    "cd {scratch} && true",
+    "cd a;b && true",
+    "cd a&b && true",
+    "cd a|b && true",
+    "cd a<b && true",
+    "cd a>b && true",
+    "cd a\\b && true",
+    'cd "a\\b" && true',
+    "cd ~nobody && true",
+    "cd ~+ && true",
+    "cd - && true",
+    "cd -P . && true",
+    "cd && true",
+    'cd "" && true',
+    "cd #x && true",
+    ` cd ${WT} && true`,
+    `true && cd ${WT} && true`,
+    `pushd ${WT} && true`,
+    `cd ${WT} extra && true`,
+    "cd skill://x && true",
+  ]) {
+    assert.equal((await judge(command))?.block, true, `${JSON.stringify(command)}: expected a refusal`);
+  }
+  assert.match((await judge("cd skill://x && true")).reason, /opens with a `cd` into skill:\/\/x, which is not a filesystem path/, "a URL refused as if the command had no cd");
+  await refusedBash(IMPL, undefined, WT, "a call with no command");
+});
+
+test("bash: what the form accepts — quotes, ~, relative paths, spacing, a multi-line command", async () => {
+  const spaced = join(SCRATCH, "with space");
+  mkdirSync(spaced, { recursive: true });
+  for (const command of [
+    `cd ${WT}&&true`,
+    `cd\t${WT}\t&&\ttrue`,
+    `cd ${WT} &&\n  git status\ngit log`,
+    `cd "${spaced}" && true`,
+    `cd '${spaced}' && true`,
+    `cd ${SCRATCH}/"with space" && true`,
+    "cd ~ && true",
+    "cd ~/ && true",
+    "cd .worktrees/42-slug && true",
+    `cd ${WT} && cd "$D" && git init`,
+  ]) {
+    await allowedBash(IMPL, command, ROOT, JSON.stringify(command));
+  }
+  await allowedBash(IMPL, "cd . && true", WT, "relative to a session already in the worktree");
+});
+
+test("bash: an implementer or fix-applier may not cd into the main checkout; the other members may", async () => {
+  const link = join(BASE, "bash-link");
+  symlinkSync(ROOT, link);
+  for (const [command, what] of [
+    [`cd ${ROOT} && true`, "the root"],
+    [`cd ${join(ROOT, "plugin")} && true`, "a directory inside"],
+    [`cd ${join(ROOT, ".worktrees")} && true`, "the bare .worktrees directory, no worktree under it"],
+    [`cd ${link} && true`, "through a symlink"],
+    ["cd . && true", "a relative path"],
+    ["cd .worktrees/42-slug/../.. && true", "out of the worktree again"],
+  ]) {
+    for (const agent of OWN_TREE) await refusedBash(agent, command, ROOT, `${agent.name} ${agent.id}: ${what}`);
+  }
+  const r = await refusedBash(IMPL, "cd plugin && git status", ROOT, "implementer into the main checkout");
+  assert.ok(r.includes(join(REAL_ROOT, "plugin")), `the refusal does not name the directory it resolved: ${r}`);
+  for (const agent of [FINISHER, MERGE_BOT, REVIEWER, CHILD, { ...IMPL, id: "probe-1", name: "fleet-implementer-probe" }]) {
+    await allowedBash(agent, `cd ${ROOT} && git status`, ROOT, `${agent.name} ${agent.id} names the checkout`);
+  }
+});
+
+test("bash: the controller and non-fleet subagents are unaffected", async () => {
+  for (const agent of [MAIN, UNRELATED, undefined]) await allowedBash(agent, "true", ROOT, `${agent?.name}'s bare command`);
 });
 
 test("when git cannot answer, the guard refuses; when there is no repository at all, it allows", async () => {
   await allowed(IMPL, "write", { path: "x.txt" }, SCRATCH, "cwd outside any repository");
-  await allowed(IMPL, "bash", { command: "true" }, SCRATCH, "implementer bash outside any repository");
+  for (const agent of [IMPL, FINISHER]) await allowedBash(agent, "true", SCRATCH, `${agent.name}'s bare bash outside any repository`);
 
   const broken = join(BASE, "broken");
   mkdirSync(broken);
   writeFileSync(join(broken, ".git"), `gitdir: ${join(BASE, "gone")}\n`);
   const r = await refused(IMPL, "write", { path: "x.txt" }, broken, "a gitfile naming a missing git dir");
   assert.match(r, /git rev-parse --git-common-dir exited/, `the refusal does not name the git failure: ${r}`);
+  await refused(IMPL, "bash", { command: `cd ${WT} && true` }, broken, "implementer bash when git cannot name the checkout");
+  await allowedBash(FINISHER, "true", broken, "a finisher's bash, which never needed the checkout");
   await refused(IMPL, "write", { path: "x.txt" }, join(BASE, "no-such-dir"), "a session cwd that does not exist");
 
   const failing = await decide({
@@ -253,7 +366,7 @@ test("an ambient GIT_DIR naming another repository does not change the answer", 
   try {
     await refused(IMPL, "write", { path: "plugin/tool.mjs" }, ROOT, "main-checkout write under an ambient GIT_DIR");
     await allowed(IMPL, "write", { path: ".fleet/ledger.md" }, ROOT, "ignored write under an ambient GIT_DIR");
-    await refused(IMPL, "bash", { command: "true" }, ROOT, "implementer bash under an ambient GIT_DIR");
+    await refusedBash(IMPL, `cd ${ROOT} && true`, ROOT, "implementer bash into the checkout under an ambient GIT_DIR");
   } finally {
     if (saved === undefined) delete process.env.GIT_DIR;
     else process.env.GIT_DIR = saved;
@@ -276,7 +389,7 @@ test("a checkout whose .git is a symlink to a git dir elsewhere is still the mai
   renameSync(join(proj, ".git"), gitDir);
   symlinkSync(gitDir, join(proj, ".git"));
   await refused(IMPL, "write", { path: "plugin/tool.mjs" }, proj, "relative write into a symlinked-.git checkout");
-  await refused(IMPL, "bash", { command: "true" }, proj, "implementer bash from a symlinked-.git checkout");
+  await refusedBash(IMPL, `cd ${proj} && true`, proj, "implementer bash into a symlinked-.git checkout");
   await allowed(IMPL, "write", { path: ".fleet/ledger.md" }, proj, "gitignored .fleet/ in a symlinked-.git checkout");
 });
 
@@ -396,8 +509,8 @@ test("an entry that does not resolve refuses every guarded path writer, and no b
         assert.doesNotMatch(r, /\.worktrees\/<n>-<slug>\//, `${entry}: the ${toolName} refusal tells the member to re-issue it: ${r}`);
         assert.match(r, /needs repair/, `${entry}: the ${toolName} refusal does not say the entry needs repair: ${r}`);
       }
-      await allowed(IMPL, "bash", { command: "true", cwd: WT }, ROOT, `${entry}: implementer bash with an allowed cwd`);
-      await allowed(FIX_APPLIER, "bash", { command: "true", cwd: SCRATCH }, ROOT, `${entry}: fix-applier bash with an allowed cwd`);
+      await allowedBash(IMPL, `cd ${WT} && true`, ROOT, `${entry}: implementer bash into its worktree`);
+      await allowedBash(FIX_APPLIER, `cd ${SCRATCH} && true`, ROOT, `${entry}: fix-applier bash into scratch`);
       await allowed(MAIN, "write", { path: join(SCRATCH, "x.txt") }, SCRATCH, `${entry}: the top-level session's write`);
       await allowed(UNRELATED, "write", { path: join(SCRATCH, "x.txt") }, SCRATCH, `${entry}: a non-fleet subagent's write`);
     });
@@ -416,6 +529,7 @@ test("a letter-case variant of a protected path is refused on a case-insensitive
     const r = await refused(IMPL, "write", { path: join(BASE, "MAIN", "plugin", "tool.mjs") }, ROOT, "a case-variant spelling of the main checkout");
     assert.match(r, /inside the main checkout/, `the main-checkout rule did not answer: ${r}`);
     await allowed(IMPL, "write", { path: join(BASE, "MAIN", ".worktrees", "42-slug", "plugin", "tool.mjs") }, ROOT, "a case-variant spelling of the worktree");
+    await refusedBash(IMPL, `cd ${join(BASE, "MAIN")} && true`, ROOT, "a case-variant cd into the main checkout");
   });
 });
 
@@ -438,6 +552,21 @@ test("an ast_edit that scans from above the Install root is refused, and one sca
   });
 });
 
+test("bash: a directory the guard cannot look at is refused, naming the error", async () => {
+  const r = await decide({
+    toolName: "bash",
+    input: { command: "cd /x && true" },
+    cwd: "/tmp",
+    agent: FINISHER,
+    mainRoot: "/repo",
+    isDirectory: () => {
+      throw Object.assign(new Error("denied"), { code: "EACCES" });
+    },
+  });
+  assert.equal(r?.block, true);
+  assert.match(r.reason, /could not look at \/x \(EACCES\)/);
+});
+
 test("a target the guard cannot canonicalise is refused, naming the error", async () => {
   // A regular file where a directory of the target's path should be: realpath answers ENOTDIR.
   const file = join(SCRATCH, "a-file");
@@ -453,12 +582,12 @@ test("a target the guard cannot canonicalise is refused, naming the error", asyn
   await allowed(IMPL, "write", { path: join(file, "child.txt") }, SCRATCH, "with no package entry, outside any repository");
 });
 
-test("unchanged: bash with a cwd in the Install root, and every unguarded session's write into it", async () => {
+test("unchanged: bash run in the Install root, and every unguarded session's write into it", async () => {
   const { home, entry } = installHome("home-unchanged", pluginTree);
   const root = realpathSync(entry);
   await underHome(home, async () => {
-    await allowed(IMPL, "bash", { command: "cat commands/x.md", cwd: root }, ROOT, "an implementer's bash with cwd in the Install root");
-    await allowed(FIX_APPLIER, "bash", { command: "cat commands/review-and-fix.md", cwd: entry }, ROOT, "a fix-applier's bash with cwd at the entry");
+    await allowedBash(IMPL, `cd ${root} && cat commands/x.md`, ROOT, "an implementer's bash in the Install root");
+    await allowedBash(FIX_APPLIER, `cd ${entry} && cat commands/review-and-fix.md`, ROOT, "a fix-applier's bash at the entry");
     await allowed(MAIN, "write", { path: join(root, "scripts", "x.mjs") }, ROOT, "the top-level session's write into the Install root");
     await allowed(UNRELATED, "write", { path: join(root, "scripts", "x.mjs") }, ROOT, "a non-fleet subagent's write into the Install root");
     await allowed(IMPL, "read", { path: join(root, "scripts", "fleet-tick.mjs") }, ROOT, "a read from the Install root");
@@ -477,5 +606,5 @@ test("decide() takes the Install root as a path, null or an Error, and reads it 
   const empty = await decide({ ...base, toolName: "write", input: { path: "/elsewhere" }, installRoot: "" });
   assert.equal(empty?.block, true, "an empty-string Install root let a write through");
   assert.match(empty.reason, /unusable value/, "an empty-string Install root was refused by something other than the unusable-root check");
-  assert.equal(await decide({ ...base, toolName: "bash", input: { command: "true", cwd: "/opt/fleet" }, installRoot: new Error("x") }), undefined, "bash read the Install root");
+  assert.equal(await decide({ ...base, toolName: "bash", input: { command: "true" }, installRoot: new Error("x") }), undefined, "bash read the Install root");
 });

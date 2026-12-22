@@ -145,7 +145,7 @@ test("the worktree block forbids a second worktree and carries the check that se
   // is the pair of `rev-parse` calls that tell it where it already is.
   assert.match(
     b,
-    Pin.phrase("Do NOT create another worktree. Verify with `git rev-parse --git-dir` and `git rev-parse --git-common-dir`"),
+    Pin.phrase("Do NOT create another worktree. Verify with `cd <abs-path> && git rev-parse --git-dir --git-common-dir`"),
     "the no-second-worktree rule is no longer carried with the rev-parse check that settles it",
   );
   assert.match(
@@ -153,9 +153,16 @@ test("the worktree block forbids a second worktree and carries the check that se
     Pin.phrase("Skip the using-git-worktrees skill's Step 1"),
     "the block no longer names which step of using-git-worktrees the member skips",
   );
+  // The form member-write-guard holds every `bash` call to, bound to the
+  // directory the member puts in it.
+  assert.match(
+    b,
+    Pin.phrase("Every `bash` command you run starts with `cd <dir> && ` — `<dir>` your worktree `<abs-path>`, or another directory you work in, written out literally"),
+    "the block no longer gives the member the form its bash calls are held to",
+  );
 });
 
-// #1727. The block above settles where the member's `bash` cwd is, and that is the
+// #1727. The block above settles where the member's `bash` commands run, and that is the
 // whole reason this one exists: `edit`/`read` resolve their own paths against
 // the session root, so a member can pass every `rev-parse` check the worktree
 // block prescribes and still aim a write at the main checkout. Since #1411 the
@@ -172,18 +179,18 @@ test("the edit/read block binds the session-root mechanism to the discipline tha
   assert.match(
     b,
     Pin.phrase(
-      "`edit` and `read` resolve a bare relative path against the SESSION ROOT — the controller's own main checkout — not against your worktree and not against your `bash` cwd",
+      "`edit` and `read` resolve a bare relative path against the SESSION ROOT — the controller's own main checkout — not against your worktree and not against the directory your `bash` command `cd`s into",
     ),
-    "the session-root resolution fact no longer names the two roots it is NOT — the worktree and the bash cwd — so the rule reads as advice a careful member already believes it follows",
+    "the session-root resolution fact no longer names the two roots it is NOT — the worktree and the directory `bash` `cd`s into — so the rule reads as advice a careful member already believes it follows",
   );
-  // The missing `cwd` parameter bound to the consequence that makes it matter.
-  // A member that knows only "these tools take no cwd" concludes nothing; the
-  // load-bearing half is that correct `bash` scoping therefore protects it from
+  // The reach of a `cd` bound to the consequence that makes it matter. A
+  // member that knows only "a cd does not reach these tools" concludes nothing;
+  // the load-bearing half is that correct `bash` scoping therefore protects it from
   // nothing here, which is exactly what the four measured members assumed.
   assert.match(
     b,
-    /take no `cwd` parameter.{0,140}?still leaks through `edit`\/`read` alone/,
-    "the absent cwd parameter is no longer bound to the leak it permits despite correct bash scoping",
+    /No `cd` reaches them.{0,140}?still leaks through `edit`\/`read` alone/,
+    "the reach of a `cd` is no longer bound to the leak it permits despite correct bash scoping",
   );
   // The refusal bound to what it means and what to do about it. A member that
   // meets a refused `write` with no such line reads it as a tool fault or a
@@ -193,7 +200,7 @@ test("the edit/read block binds the session-root mechanism to the discipline tha
   assert.match(
     b,
     Pin.phrase(
-      "A `member-write-guard` refusal means the path hit the main checkout or the Install root — for `bash`, a missing or main-checkout `cwd` — so re-issue it absolute, under your worktree",
+      "A `member-write-guard` refusal means the path hit the main checkout or the Install root — for `bash`, a command that does not open with `cd <dir> &&` onto a directory you may run in — so re-issue it absolute, under your worktree",
     ),
     "the block no longer tells the member what a member-write-guard refusal means and that the remedy is to re-issue the path absolute under its worktree",
   );
@@ -213,7 +220,7 @@ test("the issue-read block carries the command, the caveat that motivates it, an
   // on its own is satisfied by the very invocation the next sentence forbids.
   assert.match(
     b,
-    Pin.phrase("Read the issue with `gh issue view <N> --json title,body,comments"),
+    Pin.phrase("Read the issue with `cd <abs-path> && gh issue view <N> --json title,body,comments"),
     "the issue-read command no longer requests title, body and comments together",
   );
   // The caveat bound to its consequence. The defect is silent — exit 0 — so the
@@ -426,12 +433,12 @@ test("the eval-kernel block binds the sharing fact to all three of its rules, an
     "the member-prefixed binding rule no longer shows the bare name it excludes, or the recovery-collision case the name-keyed prefix avoids",
   );
   // The cwd fact bound to WHY it cannot be fixed the way `bash` calls are. A
-  // member that knows only "use absolute paths" reaches for eval's cwd
-  // parameter, finds none, and improvises.
+  // member that has been `cd`ing all along expects that to carry, and it does
+  // not.
   assert.match(
     b,
-    /The kernel's cwd is the MAIN CHECKOUT, not your worktree.{0,60}?unlike `bash`, `eval` takes no `cwd` parameter at all/,
-    "the eval-cwd hazard is no longer bound to the absence of a cwd parameter that would otherwise fix it",
+    /The kernel's cwd is the MAIN CHECKOUT, not your worktree.{0,20}?no `cd` in a `bash` command moves it/,
+    "the eval-cwd hazard is no longer bound to the `cd` that does not fix it",
   );
   // The measured resolution, bound to the tree it landed in AND the tree it
   // did not. This is the half of #1447 that WAS independently visible (the

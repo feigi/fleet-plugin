@@ -139,7 +139,7 @@ for (const [name, getLeadIn] of [
 // run, and the lead-in the fix-applier reads carries the substitution that
 // makes the command absolute. PRESENCE pins, one contiguous span each.
 const COPY_COMMAND =
-  "`~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run measure-copy.mjs --worktree <abs-path> --pin <head> --dest <scratch>/pr<N>/<finding>/copy --pr <N> --scratch <scratch>`";
+  "`cd <abs-path> && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run measure-copy.mjs --worktree <abs-path> --pin <head> --dest <scratch>/pr<N>/<finding>/copy --pr <N> --scratch <scratch>`";
 const NO_USABLE_RUN = "Any non-zero exit is no usable run: inconclusive, never a kill, and `refuted` stays true.";
 const COPY_LEAD_IN =
   "and write the copy command in it the same way, as one absolute command: `<abs-path>` is your own worktree, `<head>` the review file's `head`, `<scratch>` the scratch directory your brief names and `<N>` the PR number";
