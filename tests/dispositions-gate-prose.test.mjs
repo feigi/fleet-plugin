@@ -89,7 +89,7 @@ test("the gate says what each refusal asks of the controller", () => {
     "`dispositions escalate` — no finisher, no `fix-due` row: a finding above `suggestion` deferred `remedy-outside-diff` clears with the maintainer's answers, a second mismatch only with a new review (**Dispositions escalation**).",
   ));
   assert.match(s, Pin.phrase(
-    "it refuses too while a fix-applier on the PR is still live, verdict or not** — `fix-pr-<M>[-x] still live`: settle it, run `ledger.mjs dispositions` for it, then dispatch again.",
+    "it refuses too while a fix-applier on the PR is still live, verdict or not** — `fix-pr-<M>[-x] still live`: settle it, run `ledger.mjs dispositions` for it only when it is a review or dispositions-retry fix-applier (the verb refuses a `red-check` or `conflict` one, which writes no disposition record), then dispatch again.",
   ));
 });
 

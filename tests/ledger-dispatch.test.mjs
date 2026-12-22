@@ -1537,7 +1537,7 @@ test("a finisher is refused while a fix-applier on the PR is live, even with an 
   // A re-review at the same head: fix-pr-40 answered the first round, and
   // fix-pr-40-b, answering the second, is still working.
   put("10", gateRow("1/0/0", `dispositions-ok=fix-pr-40:${GATE_RUN}`, `review=member:review-pr-40-b reviewed=${GATE_HEAD.slice(0, 7)}:3/0/2:${ROUND2_RUN}`, "fix-pr-40-b"));
-  refused(["dispatch", "40", "finisher-pr-40"], /finisher-pr-40: fix-pr-40-b still live on PR #40 — a fix-applier answering review run-Round2bb has not settled, .*settle it, run `ledger\.mjs dispositions` for it/);
+  refused(["dispatch", "40", "finisher-pr-40"], /finisher-pr-40: fix-pr-40-b still live on PR #40 — a fix-applier answering review run-Round2bb has not settled, .*settle it, and for a review or dispositions-retry fix-applier run `ledger\.mjs dispositions` for it/);
   // A PR outside the verdict gate is still held while its fix-applier works.
   put("11", `impl-11=PR#41 → PR#41 · review=member:review-pr-41 reviewed=${GATE_HEAD}:0/1/0:${GATE_RUN} · fix-pr-41`);
   refused(["dispatch", "41", "finisher-pr-41"], /finisher-pr-41: fix-pr-41 still live on PR #41/);

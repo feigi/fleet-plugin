@@ -73,7 +73,7 @@ import { spawnSync, execFileSync } from "node:child_process";
 import { makeDie, isFlagLike, hasEqualsForm, isDigits, writeAll } from "./arg.mjs";
 import { fleetFile, FleetDirUnresolvable } from "./fleet-dir.mjs";
 import { readReceipt } from "./phase0-receipt.mjs";
-import { parseMember, parseToken, memberTokens, nextMergeBot, sessionMemberNames, priorUse, replacementName, liveOnLedger, settledOnLedger, retiredOnLedger, retiredName, readRetired, agentDefinition, expectedDefinition, CELL, BARE_ROW_CELL, tierValues, cellValues, decidingCell, rowPr, rowNums, rowWriteRefusal, isReviewToken, addedReviewToken, isDispositionsWord, gateVerdictWriter, gateVerdictRefusal, settledMemberRefusal, newSplitRow, splitRowClause, added, premisesOf, MEMBER_FAMILIES, HALT_CAUSES, ROWS, DISPATCHED, ROUTED, FILED, RULED, DRAIN, RETIRED, RECEIPT, archiveStamp, receiptArchiveName, CLOSEOUT_RECEIPT, closeoutArchiveName, BRIEFS, briefsArchiveName, memberRole, parseDispatchedEntry, dispatchedEntry, parseRoutedEntry, headerRe, escapeText, ledgerSection, nextReviewerName, isOmpSessionDirName } from "./ledger-grammar.mjs";
+import { parseMember, parseToken, memberTokens, nextMergeBot, sessionMemberNames, priorUse, replacementName, liveOnLedger, settledOnLedger, retiredOnLedger, retiredName, readRetired, agentDefinition, expectedDefinition, CELL, BARE_ROW_CELL, tierValues, cellValues, decidingCell, rowPr, rowNums, rowWriteRefusal, isReviewToken, addedReviewToken, isDispositionsWord, gateVerdictWriter, gateVerdictRefusal, settledMemberRefusal, newSplitRow, splitRowClause, added, premisesOf, MEMBER_FAMILIES, HALT_CAUSES, ROWS, DISPATCHED, ROUTED, FILED, RULED, DRAIN, RETIRED, RECEIPT, archiveStamp, receiptArchiveName, CLOSEOUT_RECEIPT, closeoutArchiveName, BRIEFS, REVIEW_FIX_KINDS, briefsArchiveName, memberRole, parseDispatchedEntry, dispatchedEntry, parseRoutedEntry, headerRe, escapeText, ledgerSection, nextReviewerName, isOmpSessionDirName } from "./ledger-grammar.mjs";
 import { deriveRun, foldLedger, liveFixers, LedgerError, labelOffMember, CONFLICT_HOLD, PARKED } from "./fleet-tick.mjs";
 import { stateFileIn, readState, writeState, assessBeat, stallsAt } from "./fleet-state.mjs";
 import { processSource, ancestry, controllerOf, judgeController, ProcUnreadable } from "./proc.mjs";
@@ -1959,7 +1959,7 @@ function dispositionsRefusal(pr, review) {
   if (review === undefined) return null;
   if (review.fixLive.length > 0) {
     return `${review.fixLive.join(", ")} still live on PR #${pr} — a fix-applier answering review ${review.run} has not settled, `
-      + "so no dispositions verdict answers its work yet; settle it, run `ledger.mjs dispositions` for it, then dispatch the finisher again";
+      + "so no dispositions verdict answers its work yet; settle it, and for a review or dispositions-retry fix-applier run `ledger.mjs dispositions` for it, then dispatch the finisher again";
   }
   if (review.survived === 0 && review.unverified === 0) return null;
   const v = review.dispositions;
@@ -2590,6 +2590,14 @@ async function runDispatch() {
   }));
 }
 
+// The briefs directory beside the ledger, where dispatch-prompt.mjs `render
+// --member` leaves each member's brief and its sidecar. A function
+// declaration, not a const, since top-level dispatch calls it before this
+// line runs.
+function briefsDir() {
+  return resolve(dirname(file), BRIEFS);
+}
+
 // The brief `name` is dispatched with, as dispatch-prompt.mjs `render
 // --member <name>` left it in the briefs directory beside the ledger: the
 // sidecar `<name>.json` must exist, name `role` — the template of the
@@ -2600,7 +2608,7 @@ async function runDispatch() {
 // `args.scratch` when it is an absolute path, else null. Refused, nothing is
 // written.
 function renderedBrief(name, role) {
-  const dir = resolve(dirname(file), BRIEFS);
+  const dir = briefsDir();
   const sidecar = join(dir, `${name}.json`);
   const render = `run \`dispatch-prompt.mjs render ${role} --member ${name} …\` with the ${role} template's arguments, then dispatch again`;
   let text;
@@ -3352,8 +3360,12 @@ function runReview() {
 
 // `dispositions <member> --scratch <dir> [--repo <path>] [--uphold <list>]
 // [--send-back <list>]`: the only writer of a PR's `dispositions-*=` verdict
-// and `escalation-answer=` tokens. It judges the fix-applier's disposition
-// record in-process, through the module dispositions-check.mjs exports,
+// and `escalation-answer=` tokens. A fix-applier whose brief sidecar,
+// `briefs/<member>.json` beside the ledger, names a kind that answers no
+// review (red-check, conflict) writes no disposition record, so the verb
+// exits 2 for it before any git or gh read and before the lock; a sidecar that is absent or does
+// not parse is no ruling, and the verb goes on. It judges the fix-applier's
+// disposition record in-process, through the module dispositions-check.mjs exports,
 // against the ledger this call loaded — every git, gh and file read happens
 // first, with no lock held, since a gh call under the lock stalls every other
 // writer. Only then does it take the lock, load the ledger again and write
@@ -3391,6 +3403,18 @@ async function runDispositions() {
     flags.set(name, value);
   }
   if (member === null || !flags.has("scratch")) die(usage);
+  if (parseMember(member)?.family === "fix-pr") {
+    let sidecar = null;
+    try {
+      sidecar = JSON.parse(readFileSync(join(briefsDir(), `${member}.json`), "utf8"));
+    } catch {
+      // No sidecar, or one that does not read or parse: no ruling on the kind.
+    }
+    if (sidecar !== null && typeof sidecar === "object" && !REVIEW_FIX_KINDS.has(sidecar.kind)) {
+      die(`dispositions: ${member}'s brief is kind ${sidecar.kind ?? "none"} — a fix-applier of that kind writes no disposition record, so there is nothing to check; `
+        + `run this verb only for a ${[...REVIEW_FIX_KINDS].join(" or ")} fix-applier; nothing written`);
+    }
+  }
   const { judgeMember, latestReview, answerMap, printVerdict, withVerdict, CheckRefusal } = await import("./dispositions-check.mjs");
   const refusing = (fn) => {
     try {
