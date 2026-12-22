@@ -1343,13 +1343,30 @@ for (const kind of ["red-check", "conflict"]) {
   });
 }
 
+// A sidecar that parses to an object naming no kind answers no review either:
+// the renderer always writes one, so its absence is a damaged brief, refused
+// like a red-check one rather than judged.
+for (const [what, kind] of [["absent", undefined], ["null", null]]) {
+  test(`the verb refuses a fix-applier whose sidecar kind is ${what}, with the ledger untouched`, (t) => {
+    const f = fixture(t);
+    f.writeRecord(f.baseEntries());
+    renderBrief(f.dir, "fix-pr-40", { sidecar: { kind } });
+    const before = readFileSync(f.ledger, "utf8");
+
+    const r = f.check();
+    assert.equal(r.status, 2, r.stderr);
+    assert.match(r.stderr, /fix-pr-40's brief is kind none /);
+    assert.equal(r.stdout, "");
+    assert.equal(readFileSync(f.ledger, "utf8"), before, "a refused verb writes nothing");
+  });
+}
+
 test("the verb judges a dispositions-retry fix-applier, and a member with no sidecar or an unreadable one, as it always did", (t) => {
   const f = fixture(t);
   f.writeRecord(f.baseEntries());
   okVerdict(f.check());
   // fix-pr-40 was rendered by the fixture's dispatch; take its sidecar away.
   const sidecar = join(f.dir, "briefs", "fix-pr-40.json");
-  assert.ok(existsSync(sidecar));
   rmSync(sidecar);
   okVerdict(f.check());
   writeFileSync(sidecar, "{ not json");

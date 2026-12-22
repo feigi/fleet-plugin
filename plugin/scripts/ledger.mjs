@@ -2590,6 +2590,14 @@ async function runDispatch() {
   }));
 }
 
+// The briefs directory beside the ledger, where dispatch-prompt.mjs `render
+// --member` leaves each member's brief and its sidecar. A function
+// declaration, not a const, since top-level dispatch calls it before this
+// line runs.
+function briefsDir() {
+  return resolve(dirname(file), BRIEFS);
+}
+
 // The brief `name` is dispatched with, as dispatch-prompt.mjs `render
 // --member <name>` left it in the briefs directory beside the ledger: the
 // sidecar `<name>.json` must exist, name `role` — the template of the
@@ -2600,7 +2608,7 @@ async function runDispatch() {
 // `args.scratch` when it is an absolute path, else null. Refused, nothing is
 // written.
 function renderedBrief(name, role) {
-  const dir = resolve(dirname(file), BRIEFS);
+  const dir = briefsDir();
   const sidecar = join(dir, `${name}.json`);
   const render = `run \`dispatch-prompt.mjs render ${role} --member ${name} …\` with the ${role} template's arguments, then dispatch again`;
   let text;
@@ -3355,7 +3363,7 @@ function runReview() {
 // and `escalation-answer=` tokens. A fix-applier whose brief sidecar,
 // `briefs/<member>.json` beside the ledger, names a kind that answers no
 // review (red-check, conflict) writes no disposition record, so the verb
-// exits 2 for it before any read or lock; a sidecar that is absent or does
+// exits 2 for it before any git or gh read and before the lock; a sidecar that is absent or does
 // not parse is no ruling, and the verb goes on. It judges the fix-applier's
 // disposition record in-process, through the module dispositions-check.mjs exports,
 // against the ledger this call loaded — every git, gh and file read happens
@@ -3398,7 +3406,7 @@ async function runDispositions() {
   if (parseMember(member)?.family === "fix-pr") {
     let sidecar = null;
     try {
-      sidecar = JSON.parse(readFileSync(join(resolve(dirname(file), BRIEFS), `${member}.json`), "utf8"));
+      sidecar = JSON.parse(readFileSync(join(briefsDir(), `${member}.json`), "utf8"));
     } catch {
       // No sidecar, or one that does not read or parse: no ruling on the kind.
     }
