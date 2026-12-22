@@ -43,22 +43,25 @@ workflow never satisfies a file. The payload's
 `attempt`, `runHeadSha`, `status`, `conclusion`), and `reasons` names the file
 and event of each failure. A selected file the PR's base commit does not yet have
 contributes no expected jobs: the PR is judged on the files its base has, and
-the merge bot's read after its rebase expects the new file's jobs. A selector
-whose candidates differ from the workflow files at the base branch's tip is
-exit 2, naming `ci-workflows.mjs ensure`, which asks again with the previous
-selection preselected.
+the merge bot's read after its rebase expects the new file's jobs. While the
+base branch's tip holds a workflow file, a selector whose candidates differ
+from the files there is exit 2, naming `ci-workflows.mjs ensure`, which asks
+again with the previous selection preselected. A tip holding none reads
+`no-ci`.
 
 ## `no-ci`: absence is its own verdict, never green and never red
 
 Third verdict `ci-state.mjs` emits, alongside `green`/`not-green`. Only genuine
-absence earns it, judged at the PR's base commit: no `.github/workflows/`
-directory there, or one holding no workflow files. Every failure to *read* a
-workflow — the path not a directory, a workflow blob not read whole, workflow
-files present with no CI selector written for them or a selector whose
-candidates differ from the base tip's files (both name `ci-workflows.mjs
-ensure`), no GitHub repository gh resolves from the cwd's git remotes — is exit 2, "could
-not be answered", never `no-ci`. So a repo whose CI is merely misconfigured
-can never borrow the declarable verdict.
+absence earns it, judged at the PR's base commit and at the base branch's tip:
+no `.github/workflows/` directory, or one holding no workflow files, at either
+of the two. Every failure to *read* a workflow — the path not a directory, a
+workflow blob not read whole, workflow files at both with no CI selector
+written for them or a selector whose candidates differ from the base tip's
+files (both name `ci-workflows.mjs ensure`), no GitHub repository gh resolves
+from the cwd's git remotes — is exit 2, "could not be answered", never `no-ci`.
+So a repo whose CI is merely misconfigured can never borrow the declarable
+verdict. A `--workflow-file` call is judged on the files it names, whatever the
+tip holds.
 
 Absence never means pass. `no-ci` alone exits **1**, same bucket as `not-green`
 — nothing to be green, and not red either. Exit 0 comes only with the caller's

@@ -960,6 +960,66 @@ test("a base branch that no longer exists still reads the base at baseRefOid for
   assert.equal(cached.payload, null);
 });
 
+// A base branch that dropped its last workflow has no CI left to run, though
+// the PR's base commit still holds the files.
+const REMOVED_FROM_TIP = {
+  baseTip: "ccc111ccc",
+  baseFiles: { ".github/workflows/ci.yml": CI_WORKFLOW, ".github/workflows/release-label.yml": OTHER_WORKFLOW },
+  headFiles: { ".github/workflows/ci.yml": CI_WORKFLOW, ".github/workflows/release-label.yml": OTHER_WORKFLOW },
+};
+const STALE_CACHE = { candidates: [".github/workflows/ci.yml", ".github/workflows/release-label.yml"], selected: ["ci.yml"] };
+
+for (const [tip, tipFiles] of [
+  ["no workflows directory", {}],
+  ["a directory holding no workflow file", { ".github/workflows/README.md": "gone", ".github/workflows/old.yml": { dir: true } }],
+]) {
+  for (const [cache, cacheOpts] of [
+    ["a stale selector", STALE_CACHE],
+    ["no selector", { selected: null }],
+  ]) {
+    test(`base commit with workflows, ${tip} at the base tip, ${cache}: no-ci, exit 1, or 0 under --declare-no-ci`, () => {
+      for (const [args, status] of [[[], 1], [["--declare-no-ci"], 0]]) {
+        const r = run(args, { ...REMOVED_FROM_TIP, tipFiles, ...cacheOpts });
+        assert.equal(r.status, status, r.stdout + r.stderr);
+        assert.equal(r.payload.verdict, "no-ci");
+        assert.equal(r.payload.selector, null);
+        assert.deepEqual(r.payload.runs, []);
+        assert.doesNotMatch(r.log, /run list|run view/);
+      }
+    });
+  }
+}
+
+test("no workflow file at the base tip, --workflow-file naming one the base commit holds: judged on that file", () => {
+  const r = run(["--workflow-file", ".github/workflows/ci.yml"], { ...REMOVED_FROM_TIP, tipFiles: {}, ...STALE_CACHE });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.payload.verdict, "green");
+  assert.equal(r.payload.selector, "flag");
+});
+
+// The tip's absence has to be read, never inferred from a tip that could not be.
+const tipReading = (baseRef) => JSON.stringify({ ...JSON.parse(PR_VIEW), baseRef });
+for (const [what, baseRef, said] of [
+  ["is a file at the workflows path", { target: { oid: "ccc111ccc", file: { type: "blob", object: { __typename: "Blob", text: "x", isTruncated: false } } } }, /at the base tip commit is not a readable directory/],
+  ["is null with no NOT_FOUND", { target: { oid: "ccc111ccc", file: null } }, /at the base tip commit is not a readable directory/],
+  ["belongs to a base branch that is gone", null, /the base branch's tip carries no read of \.github\/workflows/],
+]) {
+  test(`base commit with workflows and a tip whose directory ${what}: exit 2, never no-ci`, () => {
+    for (const cacheOpts of [STALE_CACHE, { selected: null }]) {
+      const r = run(["--declare-no-ci"], { ...REMOVED_FROM_TIP, tipFiles: {}, ...cacheOpts, prView: tipReading(baseRef) });
+      assert.equal(r.status, 2, r.stdout + r.stderr);
+      assert.match(r.stderr, said);
+      assert.equal(r.payload, null);
+    }
+  });
+}
+
+test("a base commit with no workflow file is no-ci without the tip being read", () => {
+  const r = run([], { baseTip: "ccc111ccc", baseFiles: {}, headFiles: { ".github/workflows/ci.yml": CI_WORKFLOW }, prView: tipReading(null) });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.equal(r.payload.verdict, "no-ci");
+});
+
 // Every way the expected set's sources can fail to answer is exit 2 (or the
 // rate-limited payload) — never the base set alone, never green.
 for (const [what, opts, said] of [

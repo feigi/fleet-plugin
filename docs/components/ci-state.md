@@ -16,9 +16,11 @@ reads all call it rather than reading `gh pr checks` directly.
    **CI selector** (`.fleet/ci-workflows.json`, written by
    `ci-workflows.mjs ensure`, ADR 0041) — at the PR's head commit and at
    its base commit — one GraphQL read, two when the base branch has moved
-   past the PR's base commit — never from the caller's working tree. A
-   selector whose candidates differ from the workflow files at the base
-   tip is a refusal naming `ensure`.
+   past the PR's base commit — never from the caller's working tree.
+   Without `--workflow-file`, a base tip holding no workflow file is
+   `no-ci`, selector or none; while it holds one, a selector whose
+   candidates differ from the workflow files there is a refusal naming
+   `ensure`.
 2. **Bind.** For each selected file it lists that file's runs and, per
    `event` (`push`, `pull_request`, …), binds the newest one on the PR's
    *current* head SHA, then reads every job GitHub's API reports for it —
@@ -33,8 +35,8 @@ reads all call it rather than reading `gh pr checks` directly.
    dropped that the base branch's rules still require; a drop no rule
    requires is reported in `dropped`), **not-green** (any failure, or
    an expected job absent from the run), or **`no-ci`** (genuinely no
-   workflow directory/file at the base — a declared absence, never
-   inferred from a read error).
+   workflow directory/file at the PR's base commit or at the base tip —
+   a declared absence, never inferred from a read error).
 4. **Exit.** 0 = gate satisfied (green, or `no-ci` *with*
    `--declare-no-ci`); 1 = not satisfied (not green, or `no-ci` without
    the declaration — absence never reads as pass); 2 = the question

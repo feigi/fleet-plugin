@@ -196,8 +196,9 @@ the consumer's pull requests: its `candidates` (every `*.yml`/`*.yaml` file unde
 `.github/workflows/` at `origin/main`, no trigger parsed) and the `selected` ones,
 at least one, confirmed by the maintainer unless a single candidate makes it
 obvious. `ci-state.mjs` judges a PR on the selected files and refuses when the
-candidates no longer match the base tip; `no-ci` means no workflow file at the
-base, never an empty selection (ADR 0041). Absent means "ask", never "infer".
+candidates no longer match a base tip that holds a workflow file; `no-ci` means
+no workflow file at the PR's base commit or at the base tip, never an empty
+selection (ADR 0041). Absent means "ask", never "infer".
 _Avoid_: CI config, workflow name, `ci-workflows.json` (as a term)
 
 **Local ticket id**:

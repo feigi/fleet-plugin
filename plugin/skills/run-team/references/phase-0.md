@@ -269,8 +269,8 @@ Exit 2 is no question: no path given, no repository, `git fetch origin`
 failed, or the selector not writable. Show the maintainer what it printed and
 stop. Then run phase 0 again; `ensure` now exits 0. The selector never says
 that no workflow gates pull requests: a repository that gates on its own
-suite run alone is `no-ci`, which means no workflow file at the base, and its
-callers declare it with `--declare-no-ci`.
+suite run alone is `no-ci`, which means no workflow file at the PR's base commit
+or at the base tip, and its callers declare it with `--declare-no-ci`.
 
 ## Run the pre-flight
 
