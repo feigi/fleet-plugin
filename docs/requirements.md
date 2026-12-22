@@ -157,8 +157,8 @@ Branch protection: repository ruleset on `main` ([ADR 0007](adr/0007-main-rulese
 - No `strategy:` (matrix) or `uses:` (reusable workflow) jobs in these workflows: their runs report as `key (a, b)` or `caller / callee-job`, so `ci-state.mjs` refuses them (exit 2)
 - Full cycle: ~5–6 minutes (wait budgets: 900–1000 s per watch, 15-minute merge-bot grace)
 - A pipeline slower than ~20 min reads as stuck and is reported, not merged
-- **No CI:** `no-ci` means no workflow file at the PR's base commit; it exits 1 unless the caller passes `--declare-no-ci`, and the merge bot then gates on reviewer's suite run
-- Workflow files with no selection are **not** no-CI — it is exit 2 naming `ci-workflows.mjs ensure`, never pass; so is a selection whose candidates differ from the workflow files at the base tip: run `ensure` again after a workflow is added or removed
+- **No CI:** `no-ci` means no workflow file at the PR's base commit or at the base tip; it exits 1 unless the caller passes `--declare-no-ci`, and the merge bot then gates on reviewer's suite run
+- Workflow files at both the PR's base commit and the base tip with no selection are **not** no-CI — it is exit 2 naming `ci-workflows.mjs ensure`, never pass; so, with files at both, is a selection whose candidates differ from the files at the base tip: run `ensure` again after a workflow is added, or removed with another remaining
 
 Check:
 ```sh

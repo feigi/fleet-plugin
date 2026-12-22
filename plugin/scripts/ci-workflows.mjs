@@ -20,7 +20,7 @@
 //   origin      "single" (the only candidate, taken without asking) or
 //               "maintainer" (the maintainer's answer)
 // The cache can never say that no workflow gates pull requests: `no-ci` keeps
-// its one meaning, no workflow file at the base.
+// its one meaning, no workflow file at the PR's base commit or at the base tip.
 //
 // VALIDITY (cacheFault): the cache parses as an object, `candidates` and
 // `selected` are lists of distinct paths, `selected` is not empty and holds
