@@ -195,10 +195,11 @@ The fleet-state record (`.fleet/ci-workflows.json`) naming which workflow files 
 the consumer's pull requests: its `candidates` (every `*.yml`/`*.yaml` file under
 `.github/workflows/` at `origin/main`, no trigger parsed) and the `selected` ones,
 at least one, confirmed by the maintainer unless a single candidate makes it
-obvious. `ci-state.mjs` judges a PR on the selected files and refuses when the
-candidates no longer match a base tip that holds a workflow file; `no-ci` means
-no workflow file at the PR's base commit or at the base tip, never an empty
-selection (ADR 0041). Absent means "ask", never "infer".
+obvious. `ci-state.mjs` judges a PR on the selected files and, while the PR's
+base commit and the base tip each hold a workflow file, refuses when the
+candidates no longer match the tip; `no-ci` means no workflow file at the PR's
+base commit or at the base tip, never an empty selection (ADR 0041). Absent
+means "ask", never "infer".
 _Avoid_: CI config, workflow name, `ci-workflows.json` (as a term)
 
 **Local ticket id**:

@@ -334,7 +334,7 @@ test("no-ci verdict with the label present → 0, the arm that cleared visible i
       runs: [],
       behind: 0,
       verdict: "no-ci",
-      reasons: ["no workflows configured under .github/workflows/ — --declare-no-ci passed, gating on the caller's verified suite run instead"],
+      reasons: ["no workflow files under .github/workflows/ at the base commit — --declare-no-ci passed, gating on the caller's verified suite run instead"],
     }),
   });
   assertRow(r, 0, "mergeable", null);

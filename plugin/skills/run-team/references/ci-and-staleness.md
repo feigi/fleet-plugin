@@ -44,10 +44,10 @@ workflow never satisfies a file. The payload's
 and event of each failure. A selected file the PR's base commit does not yet have
 contributes no expected jobs: the PR is judged on the files its base has, and
 the merge bot's read after its rebase expects the new file's jobs. While the
-base branch's tip holds a workflow file, a selector whose candidates differ
-from the files there is exit 2, naming `ci-workflows.mjs ensure`, which asks
-again with the previous selection preselected. A tip holding none reads
-`no-ci`.
+PR's base commit and the base branch's tip each hold a workflow file, a selector
+whose candidates differ from the files at the tip is exit 2, naming
+`ci-workflows.mjs ensure`, which asks again with the previous selection
+preselected. Either of them holding none reads `no-ci`.
 
 ## `no-ci`: absence is its own verdict, never green and never red
 

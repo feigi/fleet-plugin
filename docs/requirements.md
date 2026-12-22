@@ -158,7 +158,7 @@ Branch protection: repository ruleset on `main` ([ADR 0007](adr/0007-main-rulese
 - Full cycle: ~5–6 minutes (wait budgets: 900–1000 s per watch, 15-minute merge-bot grace)
 - A pipeline slower than ~20 min reads as stuck and is reported, not merged
 - **No CI:** `no-ci` means no workflow file at the PR's base commit or at the base tip; it exits 1 unless the caller passes `--declare-no-ci`, and the merge bot then gates on reviewer's suite run
-- Workflow files with no selection are **not** no-CI — it is exit 2 naming `ci-workflows.mjs ensure`, never pass; so, while the base tip holds a workflow file, is a selection whose candidates differ from the files there: run `ensure` again after a workflow is added, or removed with another remaining
+- Workflow files at both the PR's base commit and the base tip with no selection are **not** no-CI — it is exit 2 naming `ci-workflows.mjs ensure`, never pass; so, with files at both, is a selection whose candidates differ from the files at the base tip: run `ensure` again after a workflow is added, or removed with another remaining
 
 Check:
 ```sh

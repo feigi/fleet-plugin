@@ -485,11 +485,12 @@ function graphql(query, vars, absentAt, shape) {
 // One commit's workflow directory, from the `file` entry `commit` carries:
 // the Tree, or null ONLY where GitHub said NOT_FOUND for exactly that path. A
 // null with no such error is a reply this script does not understand, and an
-// entry that is there but is not a directory is not an absence either.
+// entry that is there but is not a directory, or carries no tree, is not an
+// absence either.
 function dirAt(commit, side, at, notFound) {
   const entry = isObject(commit) ? commit.file : undefined;
   if (entry === null && notFound.includes(at)) return null;
-  if (!isObject(entry) || entry.type !== "tree") {
+  if (!isObject(entry) || entry.type !== "tree" || !isObject(entry.object)) {
     die(`${wfDir} at the ${side} commit is not a readable directory (got ${cut(JSON.stringify(entry) ?? "nothing")})`);
   }
   return entry.object;
@@ -562,16 +563,21 @@ function workflowAt(entries, name, side) {
   return { path: `${wfDir}/${name}`, text };
 }
 
-// The base branch's TIP directory, which says whether the branch still holds a
-// workflow file and which the cache's candidates are compared against. The
+// The workflow files at the base branch's TIP, sorted: whether the branch still
+// holds one, and what the cache's candidates are compared against. The
 // comparison is with the tip, not the PR's base commit: a PR whose base lacks a
 // newly added workflow is not refused while the cache is current. The first
-// reply already carries it, so reading it costs no call.
-function tipEntries() {
+// reply already carries the directory, so reading it costs no call. Called only
+// where the selection turns on it: a flag names its own files, and a base commit
+// holding no workflow has already answered.
+function tipYamls() {
   if (!isObject(baseTip) || !Object.hasOwn(baseTip, "file")) {
     die(`the base branch's tip carries no read of ${wfDir}, so neither whether it still holds a workflow file nor whether the cache's candidates match it can be established`);
   }
-  return entriesOf(dirAt(baseTip, "base tip", TIP_DIR, prRead.notFound), "base tip");
+  return entriesOf(dirAt(baseTip, "base tip", TIP_DIR, prRead.notFound), "base tip")
+    .filter(isYaml)
+    .map((e) => `${WORKFLOWS_DIR}/${e.name}`)
+    .sort();
 }
 
 // --- Which workflow files to judge ------------------------------------------
@@ -597,16 +603,10 @@ function tipEntries() {
 //      cache.
 const baseEntries = entriesOf(baseTree, "base");
 const baseYamls = baseEntries.filter(isYaml).map((e) => e.name);
-// Read only where the selection turns on it: a flag names its own files, and a
-// base commit holding no workflow has already answered.
-const tipYamls =
-  flagEntries.length === 0 && baseYamls.length > 0
-    ? tipEntries()
-        .filter(isYaml)
-        .map((e) => `${WORKFLOWS_DIR}/${e.name}`)
-        .sort()
-    : [];
 let noCi = false;
+// Under `no-ci`, the side of the base that holds no workflow file: "commit" or
+// "tip".
+let emptySide = null;
 let selector = null;
 let files = [];
 if (flagEntries.length > 0) {
@@ -617,12 +617,13 @@ if (flagEntries.length > 0) {
     }
   }
   files = flagEntries;
-} else if (baseYamls.length === 0 || tipYamls.length === 0) {
+} else if (baseYamls.length === 0 || tipYamls().length === 0) {
   // No workflows at the base commit, or none left on the base branch, so there
   // is no CI for ci-state to read. That is its own verdict (`no-ci`), never the
   // exit code reserved for "the question could not be answered".
   noCi = true;
-  vlog(`    no workflow files under ${WORKFLOWS_DIR}/ at the base ${baseYamls.length === 0 ? "commit" : "tip"} — no-ci verdict`);
+  emptySide = baseYamls.length === 0 ? "commit" : "tip";
+  vlog(`    no workflow files under ${WORKFLOWS_DIR}/ at the base ${emptySide} — no-ci verdict`);
 } else {
   selector = "cache";
   let cache;
@@ -634,10 +635,11 @@ if (flagEntries.length > 0) {
     }
     throw e;
   }
+  const atTip = tipYamls();
   const cached = [...cache.candidates].sort();
-  if (tipYamls.length !== cached.length || tipYamls.some((p, i) => p !== cached[i])) {
+  if (atTip.length !== cached.length || atTip.some((p, i) => p !== cached[i])) {
     die(
-      `the cache's candidates (${cached.join(", ") || "none"}) differ from the workflow files at the base tip (${tipYamls.join(", ")}) — the selection was made for another set: run \`ci-workflows.mjs ensure\`, the CI selector step`,
+      `the cache's candidates (${cached.join(", ")}) differ from the workflow files at the base tip (${atTip.join(", ")}) — the selection was made for another set: run \`ci-workflows.mjs ensure\`, the CI selector step`,
     );
   }
   const selectedNames = cache.selected.map((p) => p.slice(WORKFLOWS_DIR.length + 1));
@@ -848,8 +850,8 @@ const runs = [];
 if (noCi) {
   reasons.push(
     declareNoCi
-      ? `no workflows configured under ${WORKFLOWS_DIR}/ — --declare-no-ci passed, gating on the caller's verified suite run instead`
-      : `no workflows configured under ${WORKFLOWS_DIR}/ — pass --declare-no-ci once this repo is verified to gate on the reviewer's own suite run instead; absence never means pass`,
+      ? `no workflow files under ${WORKFLOWS_DIR}/ at the base ${emptySide} — --declare-no-ci passed, gating on the caller's verified suite run instead`
+      : `no workflow files under ${WORKFLOWS_DIR}/ at the base ${emptySide} — pass --declare-no-ci once this repo is verified to gate on the reviewer's own suite run instead; absence never means pass`,
   );
 } else {
   // Derived here rather than above the no-ci fork: the job sets are read on

@@ -17,10 +17,10 @@ reads all call it rather than reading `gh pr checks` directly.
    `ci-workflows.mjs ensure`, ADR 0041) — at the PR's head commit and at
    its base commit — one GraphQL read, two when the base branch has moved
    past the PR's base commit — never from the caller's working tree.
-   Without `--workflow-file`, a base tip holding no workflow file is
-   `no-ci`, selector or none; while it holds one, a selector whose
-   candidates differ from the workflow files there is a refusal naming
-   `ensure`.
+   Without `--workflow-file`, no workflow file at the PR's base commit, or
+   none at the base tip, is `no-ci`, selector or none; while each holds
+   one, a selector whose candidates differ from the workflow files at the
+   tip is a refusal naming `ensure`.
 2. **Bind.** For each selected file it lists that file's runs and, per
    `event` (`push`, `pull_request`, …), binds the newest one on the PR's
    *current* head SHA, then reads every job GitHub's API reports for it —

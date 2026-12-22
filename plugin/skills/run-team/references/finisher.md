@@ -141,8 +141,9 @@ it. Passing it yourself is not a second opinion. Check the two facts it stands
 for instead:
 
 1. `ci-state.mjs` **without** the flag still reads `verdict: "no-ci"`. A repo
-   whose CI is merely misconfigured — workflow files present with no selection
-   written for them (`ci-workflows.mjs ensure`), or `.github/workflows/` not a directory — exits 2 there rather than reading no-ci,
+   whose CI is merely misconfigured — workflow files at the PR's base commit and
+   at the base tip with no selection written for them (`ci-workflows.mjs ensure`),
+   or `.github/workflows/` not a directory — exits 2 there rather than reading no-ci,
    so this is the check that separates real absence from misconfiguration, the
    case that must never ship silently.
 2. The reviewer's own final verdict reports a green `testCmd` run on the SHA it
