@@ -46,6 +46,12 @@ Nothing in this phase, or in any later one, asks the maintainer which tickets to
    `rotate` has run, a re-run skips every `ok` step but `alarm` and resumes
    where the last one stopped; before it, a re-run runs every step again.
 
+   A new omp process ends both controller watchers with no wake. Once phase 0
+   exits 0, re-arm the CI watcher (references/ci-watcher.md) and, unless
+   `no-merge`, the `ready-to-merge` watcher (**Monitor: `ready-to-merge`
+   appears**), then run the tick. Replay no `fleet-event.mjs ci`: the new CI
+   watcher's first pass reports current state. See references/ci-and-staleness.md.
+
    The `tier-roles` step runs `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run tier-roles.mjs --check
    --in-flight <B>`, `<B>` being the `--in-flight` given, else the default.
    **Default: In-flight bound 5, fixed for the run.** See references/pull.md.
