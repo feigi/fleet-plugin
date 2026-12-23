@@ -89,7 +89,7 @@ command unless it opens with `cd <dir> &&`
 ([ADR 0020](docs/adr/0020-member-write-boundary-is-enforced-by-a-shipped-omp-extension.md)).
 A second one, `launch-guard`, acts only in a run's controller session: it
 refuses a `task` call naming a fleet member the run ledger does not hold as
-live, or a name that session has already launched.
+live, or a name that session already holds a transcript of.
 An existing install picks up a new release with `omp plugin install
 @feigi/fleet-ctl@latest` and a session restart; extensions load only at
 session start. Earlier releases placed `~/.fleet/bin/fleet-run`; nothing calls

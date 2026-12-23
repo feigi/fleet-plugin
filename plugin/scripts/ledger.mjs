@@ -2280,16 +2280,27 @@ function labelRefusal(member, tickets, refs) {
   const labels = prLabels(pr);
   const ready = readyLabel(repoDir(), where);
   if (labels.includes(ready)) {
+    // What to do about the label turns on whether this finisher already
+    // reported in this run. A sidecar that does not read, or a report nothing
+    // dates, cannot say, so neither advises taking the label off.
+    let scratch;
+    try {
+      scratch = sidecarScratch(member.name);
+    } catch (e) {
+      return `PR #${pr} carries ${ready}, and whether ${member.name} already reported in this run cannot be told: ${e.message} — leave the label on, render its brief again, then dispatch it again`;
+    }
+    const report = scratch === null ? null : reportOnDisk(scratch, member.name);
+    if (report !== null && report.thisRun === null) {
+      return `PR #${pr} carries ${ready}, and ${undated(report)} — leave the label on, restore that record, then dispatch ${member.name} again`;
+    }
+    if (report === null || !report.thisRun) {
+      return `PR #${pr} carries ${ready} — a finisher runs on a PR without it: run \`fleet-event.mjs label-off ${pr}\`, then dispatch ${member.name} again`;
+    }
     // A finisher with a report from this run was launched without being
     // recorded, so this gate never ran and the label it applied is not trusted.
     // The original still has to be recorded and settled: its transcript prints
     // UNRECORDED until it is, and recording it later would take the label off
     // behind the replacement's back.
-    const scratch = sidecarScratch(member.name);
-    const report = scratch === null ? null : reportOnDisk(scratch, member.name);
-    if (report?.thisRun !== true) {
-      return `PR #${pr} carries ${ready} — a finisher runs on a PR without it: run \`fleet-event.mjs label-off ${pr}\`, then dispatch ${member.name} again`;
-    }
     const next = replacementName(member.name, data.rows, data.dispatched, retiredNames("dispatch")) ?? "(no retry letter is left)";
     return `PR #${pr} carries ${ready}, and ${member.name} already has a report from this run (${report.path}) but no ledger entry: it was launched unrecorded and skipped this command's checks, so its label is not trusted. In this order: (1) \`fleet-event.mjs label-off ${pr}\`; (2) \`ledger.mjs dispatch ${pr} ${member.name}\`, which records it and keeps its report — make no \`task\` call for it; (3) \`ledger.mjs settle ${member.name} failed\`; (4) render, dispatch and launch the replacement ${next}`;
   }
@@ -2665,21 +2676,24 @@ function scratchOf(sidecar) {
   return typeof scratch === "string" && isAbsolute(scratch) ? scratch : null;
 }
 
-// scratchOf() of `name`'s sidecar, null when there is none to read: the reader
-// for a refusal already being made, so renderedBrief() is left to name what is
-// wrong with a brief.
+// scratchOf() of `name`'s sidecar, null when the member has none: the reader
+// for a refusal already being made, which renderedBrief() comes after. Throws,
+// naming the file, on a sidecar that is there and cannot be read or parsed.
 function sidecarScratch(name) {
+  const path = join(briefsDir(), `${name}.json`);
   try {
-    return scratchOf(JSON.parse(readFileSync(join(briefsDir(), `${name}.json`), "utf8")));
-  } catch {
-    return null;
+    return scratchOf(JSON.parse(readFileSync(path, "utf8")));
+  } catch (e) {
+    if (e.code === "ENOENT") return null;
+    throw new Error(`cannot read ${path}: ${e.message}`);
   }
 }
 
 // The report `name` has on disk under `scratch`: null when none, else its path
 // and `thisRun`, whether it was written at or after `controller.at` in the
 // heartbeat file beside the ledger — null when that file holds no such record,
-// so no run's start is known.
+// so no run's start is known. `degraded` is readState()'s phrase for a file it
+// could not use, else undefined.
 function reportOnDisk(scratch, name) {
   const path = reportPath(scratch, name);
   let written;
@@ -2692,8 +2706,15 @@ function reportOnDisk(scratch, name) {
     if (e.code === "ENOENT" || e.code === "ENOTDIR") return null;
     die(`cannot read ${path}: ${e.message} — not dispatching ${name}`);
   }
-  const at = readState(stateFileIn(dirname(file)), NAME).controller?.at ?? null;
-  return { path, thisRun: at === null ? null : written >= at };
+  const { controller, degraded } = readState(stateFileIn(dirname(file)), NAME);
+  const at = controller?.at ?? null;
+  return { path, thisRun: at === null ? null : written >= at, degraded };
+}
+
+// Why the age of `report`, a reportOnDisk() whose `thisRun` is null, is unknown.
+function undated({ path, degraded }) {
+  const cause = degraded === undefined ? "" : ` (the file ${degraded})`;
+  return `${path} is on disk and ${stateFileIn(dirname(file))} holds no controller record saying when this run began${cause}, so it cannot be told from an earlier run's`;
 }
 
 // Removes the report an earlier run left for `name` under `scratch`, that run's
@@ -2711,7 +2732,7 @@ function clearReport(scratch, name) {
   const report = reportOnDisk(scratch, name);
   if (report === null) return;
   if (report.thisRun === null) {
-    die(`${report.path} is on disk and ${stateFileIn(dirname(file))} holds no controller record saying when this run began, so it cannot be told from an earlier run's — not dispatching ${name}, nothing written`);
+    die(`${undated(report)} — not dispatching ${name}, nothing written`);
   }
   if (report.thisRun) {
     console.error(`${NAME}: kept ${report.path}, written in this run — \`ledger.mjs settle ${name} --from-report\` reads it`);

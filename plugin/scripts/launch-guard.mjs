@@ -24,13 +24,17 @@
 //   - `review-pr` needs an open `review=member:<name>` launch on its PR's row.
 //   - No name may already have a `<name>.jsonl` in this session's transcript
 //     directory, or be named twice in one call. A transcript directory that
-//     does not exist yet means nothing has been launched.
+//     does not exist yet means nothing has been launched. Known gap: omp takes
+//     a name before its member starts, so while a launched member is queued, or
+//     once it is cancelled before its start, it has no transcript and a second
+//     launch of its name passes.
 // One failing name refuses the whole call, and the reason lists every failing
 // name with its fix.
 //
-// WHEN IT CANNOT DECIDE, in the controller's session, a ledger that is missing
-// or unreadable and a transcript directory that cannot be listed refuse a call
-// that names a fleet member, naming the file.
+// WHEN IT CANNOT DECIDE, in the controller's session, a ledger that is missing,
+// unreadable or holds a `## Dispatched` entry the grammar cannot parse, and a
+// transcript directory that cannot be listed, refuse a call that names a fleet
+// member, naming the file.
 //
 // Zero deps: node builtins and sibling scripts only.
 
@@ -39,8 +43,8 @@ import { join } from "node:path";
 import { fleetFile } from "./fleet-dir.mjs";
 import { readState, stateFileIn } from "./fleet-state.mjs";
 import {
-  DISPATCHED, RETIRED, REVIEWER, ROWS, ledgerSection, nextMergeBot, nextRetry, parseDispatchedEntry, parseMember,
-  parseToken, priorUse, readRetired, reviewRunners, sessionMemberNames, settledOnLedger, transcriptStems,
+  DISPATCHED, RETIRED, REVIEWER, ROWS, isRetirable, ledgerSection, nextMergeBot, parseDispatchedEntry, parseMember,
+  parseToken, priorUse, readRetired, replacementName, reviewRunners, sessionMemberNames, settledOnLedger, transcriptStems,
 } from "./ledger-grammar.mjs";
 
 const NAME = "launch-guard";
@@ -50,7 +54,7 @@ function memberNames(input) {
   const items = Array.isArray(input?.tasks) ? input.tasks : [input];
   return items
     .map((item) => (typeof item?.name === "string" ? item.name.trim() : ""))
-    .filter((name) => parseMember(name) !== null || REVIEWER.test(name));
+    .filter(isRetirable);
 }
 
 /** The `.fleet/` of the run this process is the controller of, or null. Never throws: this answers for every session. */
@@ -73,57 +77,71 @@ function readLedger(path) {
   };
 }
 
-// The name omp would accept next in `name`'s place: one retry letter past the
-// highest the ledger or a transcript holds on its number; a merge bot takes the
-// next number instead. Null with every letter taken.
-function replacement(name, ledger, stems) {
-  const session = [...sessionMemberNames(ledger.rows, ledger.retired), ...stems];
-  const member = parseMember(name);
-  if (member?.family === "merge-bot") return nextMergeBot(ledger.dispatched, session);
-  const runner = REVIEWER.exec(name);
-  return nextRetry(name, [
-    ...ledger.dispatched.map((token) => parseToken(token)?.name ?? ""),
-    ...(runner === null ? [] : reviewRunners(ledger.rows, Number(runner[1])).launched),
-    ...session,
-  ]);
+// The step that launches a replacement `to` once `record` has recorded it; null with every retry letter taken.
+function launchReplacement(to, record) {
+  if (to === null) return "no retry letter is left on this number, so report it instead of launching";
+  return `dispatch the replacement ${to}: record it with \`${record}\`, wait for that call to return, then launch it`;
 }
 
+// The refusal of a name with a transcript. `settle` is the step its own record needs first, empty when none.
+const relaunch = (name, transcripts, settle, replace) =>
+  `already launched in this session (${join(transcripts, `${name}.jsonl`)}), and omp renames a second launch of a name, so its report would land under one no settle reads. ${settle}Then ${replace}.`;
+
 /** Why `name` may not be launched, with the fix, or null when it may. */
-function fault(name, ledger, stems, transcripts) {
-  const runner = REVIEWER.exec(name);
-  const member = parseMember(name);
-  // The command that records `who`, a name of this one's family and number, ahead of its launch.
-  const recordOf = (who) => {
-    if (runner !== null) return `ledger.mjs review ${runner[1]} review=member:${who}`;
-    return member.family === "merge-bot" ? "ledger.mjs dispatch merge-bot" : `ledger.mjs dispatch ${member.number} ${who}`;
-  };
-  const replace = () => {
-    const to = replacement(name, ledger, stems);
-    if (to === null) return "no retry letter is left on this number, so report it instead of launching";
-    return `dispatch the replacement ${to}: record it with \`${recordOf(to)}\`, wait for that call to return, then launch it`;
-  };
-  const spent = member !== null && (settledOnLedger(ledger.rows, ledger.dispatched).has(name) || ledger.retired.includes(name));
-  const live = member !== null && !spent && ledger.dispatched.includes(name);
-  const open = runner !== null && reviewRunners(ledger.rows, Number(runner[1])).open.includes(name);
+const fault = (name, ledger, stems, transcripts) =>
+  (REVIEWER.test(name) ? reviewerFault : memberFault)(name, ledger, stems, transcripts);
+
+function reviewerFault(name, ledger, stems, transcripts) {
+  const pr = REVIEWER.exec(name)[1];
+  const { launched, open } = reviewRunners(ledger.rows, Number(pr));
+  const recordOf = (who) => `ledger.mjs review ${pr} review=member:${who}`;
+  // One letter past the highest the ledger or a transcript holds on the PR.
+  const to = replacementName(name, ledger.rows, ledger.dispatched, [...ledger.retired, ...launched, ...stems]);
+  const replace = launchReplacement(to, recordOf(to));
+  const live = open.includes(name);
 
   if (stems.includes(name)) {
-    const settle = runner !== null
-      ? (open ? `If it is still live, stop it and settle it: \`ledger.mjs review ${runner[1]} review=member:${name}=failed\`. ` : "")
-      : live ? `If it is still live, stop it and settle it first: \`ledger.mjs settle ${name} <outcome>\`. `
-        : spent ? ""
-          : `The ledger holds no token for it: record it with \`${recordOf(name)}\` and settle it first. `;
-    return `already launched in this session (${join(transcripts, `${name}.jsonl`)}), and omp renames a second launch of a name, so its report would land under one no settle reads. ${settle}Then ${replace()}.`;
+    const settle = live ? `If it is still live, stop it and settle it: \`${recordOf(name)}=failed\`. ` : "";
+    return relaunch(name, transcripts, settle, replace);
   }
-  if (runner !== null) {
-    if (open) return null;
-    const used = reviewRunners(ledger.rows, Number(runner[1])).launched.includes(name) || ledger.retired.includes(name);
-    return used
-      ? `PR #${runner[1]}'s launch under this name is answered, failed or retired; ${replace()}.`
-      : `PR #${runner[1]}'s row holds no open review=member:${name}: record it with \`${recordOf(name)}\`, wait for that call to return, then launch it.`;
+  if (live) return null;
+  if (launched.includes(name) || ledger.retired.includes(name)) {
+    return `PR #${pr}'s launch under this name is answered, failed or retired; ${replace}.`;
+  }
+  return `PR #${pr}'s row holds no open review=member:${name}: record it with \`${recordOf(name)}\`, wait for that call to return, then launch it.`;
+}
+
+function memberFault(name, ledger, stems, transcripts) {
+  const { family, number } = parseMember(name);
+  const bot = family === "merge-bot";
+  const recordOf = (who) => (bot ? "ledger.mjs dispatch merge-bot" : `ledger.mjs dispatch ${number} ${who}`);
+  const replace = () => {
+    if (bot) return replaceBot(name, ledger, stems, recordOf());
+    const to = replacementName(name, ledger.rows, ledger.dispatched, [...ledger.retired, ...stems]);
+    return launchReplacement(to, recordOf(to));
+  };
+  const spent = settledOnLedger(ledger.rows, ledger.dispatched).has(name) || ledger.retired.includes(name);
+  const live = !spent && ledger.dispatched.includes(name);
+
+  if (stems.includes(name)) {
+    let settle = "";
+    if (live) settle = `If it is still live, stop it and settle it first: \`ledger.mjs settle ${name} <outcome>\`. `;
+    else if (!spent) settle = `The ledger holds no token for it: record it with \`${recordOf(name)}\` and settle it first. `;
+    return relaunch(name, transcripts, settle, replace());
   }
   if (live) return null;
   if (spent) return `already used (${priorUse(name, ledger.rows, ledger.dispatched, ledger.retired)}), and a settled member stays settled; ${replace()}.`;
-  return `no live ledger entry: record it with \`${recordOf(name)}\`, wait for that call to return, then launch ${member.family === "merge-bot" ? "under the name it prints" : "it"}.`;
+  return `no live ledger entry: record it with \`${recordOf(name)}\`, wait for that call to return, then launch ${bot ? "under the name it prints" : "it"}.`;
+}
+
+// A merge bot is replaced by the next number, and `record` picks it off the
+// ledger alone. So when a transcript already holds that number, its bot ran
+// unrecorded and takes the number first.
+function replaceBot(name, ledger, stems, record) {
+  const to = nextMergeBot(ledger.dispatched, [...sessionMemberNames(ledger.rows, ledger.retired), name]);
+  if (!stems.includes(to)) return launchReplacement(to, record);
+  return `record and settle ${to}, which was launched without a ledger entry: \`${record}\` records it, and it gets no \`task\` call; `
+    + "then run that command again for the replacement, wait for it to return, and launch it under the name it prints";
 }
 
 /** Why the controller's `task` call naming `names` is refused, or null when it may run. */
@@ -138,6 +156,8 @@ function refusal(names, fleet, sessionManager) {
   } catch (e) {
     return unknown(e.code === "ENOENT" ? `the ledger ${path} is missing` : `the ledger ${path} cannot be read (${e.code ?? e.message})`);
   }
+  const bad = ledger.dispatched.find((token) => parseToken(token) === null);
+  if (bad !== undefined) return unknown(`the ledger ${path} has a ${DISPATCHED} entry '${bad}' that cannot be parsed, so fix it by hand`);
   const transcripts = sessionManager?.getArtifactsDir?.();
   if (!transcripts) return unknown("this session names no transcript directory");
   let stems;
@@ -151,7 +171,7 @@ function refusal(names, fleet, sessionManager) {
   const faults = new Map();
   names.forEach((name, i) => {
     const why = names.indexOf(name) !== i
-      ? "named more than once in this call, and omp renames the second launch; launch it once."
+      ? "named more than once in this call, which omp refuses whole; launch it once."
       : fault(name, ledger, stems, transcripts);
     if (why !== null) faults.set(name, why);
   });

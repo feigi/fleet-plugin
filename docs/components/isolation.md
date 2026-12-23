@@ -73,7 +73,9 @@ store.
    run's controller and nowhere else. It refuses a `task` call that names a
    fleet member with no live record on the ledger (a reviewer: no open
    `review=member:` launch), or a name this session has already launched,
-   which omp would rename out of reach of `settle` (#4680). It knows the
+   which omp would rename out of reach of `settle` (#4680). It reads a launch
+   off the member's transcript, so a second launch passes while the first is
+   still queued, or once it is cancelled before it starts. It knows the
    controller by the pid in the run's controller record, so a restart that
    records no new controller leaves it off (#4685).
 

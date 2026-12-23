@@ -2583,6 +2583,51 @@ test("a labelled PR's finisher with this run's report is refused with the whole 
   assert.deepEqual(unrecordedLines({ stems: ["finisher-pr-70", "finisher-pr-70-b"], recorded }), []);
 });
 
+test("the recovery names the replacement past a retired letter, and says when no letter is left", (t) => {
+  const f = fixture(t, "# Fleet run ledger\n\n## Retired\n\n- finisher-pr-70-b\n");
+  const scratch = join(f.dir, "scratch");
+  labelled(f.bin, 70, ["ready-to-merge", "patch"]);
+  for (const [member, next] of [["finisher-pr-70", /replacement finisher-pr-70-c/], ["finisher-pr-70-z", /replacement \(no retry letter is left\)/]]) {
+    renderBrief(f.dir, member, { sidecar: { args: { scratch } } });
+    staleReport(scratch, member);
+    writtenAt(reportAt(scratch, member), RUN_STARTED + 1000);
+    f.refused(["dispatch", "70", member], next);
+  }
+});
+
+test("a labelled PR's finisher whose earlier report cannot be told apart is refused with the label left on", (t) => {
+  const f = fixture(t);
+  const scratch = join(f.dir, "scratch");
+  const { sidecar } = renderBrief(f.dir, "finisher-pr-70", { sidecar: { args: { scratch } } });
+  staleReport(scratch, "finisher-pr-70");
+  writtenAt(reportAt(scratch, "finisher-pr-70"), RUN_STARTED + 1000);
+  labelled(f.bin, 70, ["ready-to-merge", "patch"]);
+  const keepsLabel = (why) => {
+    const r = f.bare("dispatch", "70", "finisher-pr-70");
+    assert.equal(r.status, 2, r.stderr);
+    assert.match(r.stderr, why);
+    assert.match(r.stderr, /leave the label on/);
+    assert.doesNotMatch(r.stderr, /label-off/);
+  };
+  // No controller record to date the report by, its file's own fault named.
+  writeFileSync(join(f.dir, "heartbeat.json"), "not json");
+  keepsLabel(/no controller record saying when this run began \(the file is not JSON\)/);
+  rmSync(join(f.dir, "heartbeat.json"));
+  keepsLabel(/no controller record saying when this run began, so/);
+  // A sidecar that is there and cannot be read says nothing about a report.
+  beginRun(f.dir);
+  writeFileSync(sidecar, "{\"role\"");
+  keepsLabel(new RegExp(`cannot read ${sidecar}`));
+  rmSync(sidecar);
+  mkdirSync(sidecar);
+  keepsLabel(new RegExp(`cannot read ${sidecar}: EISDIR`));
+  // No sidecar at all is a member never rendered: the label comes off first.
+  rmSync(sidecar, { recursive: true });
+  const r = f.bare("dispatch", "70", "finisher-pr-70");
+  assert.equal(r.status, 2, r.stderr);
+  assert.match(r.stderr, /carries ready-to-merge.*fleet-event\.mjs label-off 70/);
+});
+
 test("a brief that does not hash to its sidecar refuses the dispatch and clears no report", (t) => {
   const f = fixture(t);
   const scratch = join(f.dir, "scratch");

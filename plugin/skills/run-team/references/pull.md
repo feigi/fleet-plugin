@@ -387,11 +387,13 @@ names no single definition — two different values, or one that is not a
 definition suffix — or names one with no `agents/<definition>.agent.md`,
 before the member is live; fix the row with `row` first. A row with no `tier=`
 is held to the same through its `cell=`. Once every refusal
-has passed, `dispatch` deletes the member's prior report,
+has passed, `dispatch` deletes the report an earlier run left for the member,
 `<scratch>/reports/<member>.json`, when its brief's sidecar names an absolute
-`scratch`, so a prior run's report cannot settle this one. A sidecar naming
-none clears nothing and says so on stderr; a report it cannot remove refuses
-the dispatch.
+`scratch`, so a prior run's report cannot settle this one. It keeps a report
+written since this run's controller was recorded, and says so on stderr:
+`settle --from-report` reads it. A sidecar naming none clears nothing and says
+so on stderr. A report it cannot remove refuses the dispatch, and so does a
+report on disk with no controller record to date it by.
 
 **The prompt carries only what varies.** Everything shared — the
 unattended-member block, the `edit`/`read` absolute-path rule, the
