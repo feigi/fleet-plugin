@@ -239,7 +239,22 @@ The full text of each row `fleet-tick.mjs` prints and what it asks of the contro
   rows — the session directory holds a `<stem>.jsonl` whose stem is a member
   name no row token, `## Dispatched` entry or `## Retired` line names: a
   dispatch whose ledger write was forgotten. Record it with `ledger.mjs
-  dispatch`, or confirm it is a stranger's member.
+  dispatch`, or confirm it is a stranger's member. `dispatch` keeps a report
+  the member wrote in this run, so `settle --from-report` still reads it.
+  The exception is a finisher whose PR already carries `ready-to-merge`: it
+  skipped the checks `dispatch` makes, so its label is not trusted, and
+  `dispatch` refuses it. In this order:
+  1. `fleet-event.mjs label-off <M>`;
+  2. `ledger.mjs dispatch <M> finisher-pr-<M>`, which records the original and
+     keeps its report — make no `task` call for it;
+  3. `ledger.mjs settle finisher-pr-<M> failed`;
+  4. render, dispatch and launch the replacement, `finisher-pr-<M>-b` or the
+     next free letter.
+
+  Steps 2 and 3 are required: without them the tick reports the original
+  `UNRECORDED` for the rest of the run, and following that line later would
+  take the label off the replacement's work.
+
   Advice, like `CHECK-LIVENESS`: it resets no `quiet`, changes no row and
   frees no slot, it repeats every tick while it holds, and the folded line
   names it (`…; UNRECORDED <stem> persists — …`).

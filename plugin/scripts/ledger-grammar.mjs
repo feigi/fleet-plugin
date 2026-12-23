@@ -968,15 +968,38 @@ export function nextMergeBot(dispatched, names = []) {
   return `merge-bot-${Math.max(0, ...ns) + 1}`;
 }
 
+// A member's name, or a reviewer runner's, as what a retry letter is counted
+// on: its family, its number and its letter. Null for any other name.
+function numberedName(name) {
+  const runner = REVIEWER.exec(name);
+  if (runner === null) return parseMember(name);
+  return { family: "review-pr", number: Number(runner[1]), retry: runner[2]?.slice(1) ?? null };
+}
+
+/** The stems of the `<stem>.jsonl` names in a session directory's listing,
+ * sorted: the listing's own order is the filesystem's. omp writes one such
+ * transcript per member it launches, under the name it launched it by. */
+export const transcriptStems = (names) => names.filter((n) => n.endsWith(".jsonl")).map((n) => n.slice(0, -".jsonl".length)).sort();
+
+/** The `review=member:` runner names PR `pr`'s rows carry, in row order:
+ * `launched` every one, `open` those neither answered by a `reviewed=` nor
+ * settled `=failed`. */
+export function reviewRunners(rows, pr) {
+  const { launches, open } = readReviews(prTokens(rows, pr));
+  const members = launches.filter((l) => l.kind === "member");
+  return { launched: members.map((l) => l.name), open: members.filter((l) => open.includes(l.id)).map((l) => l.name) };
+}
+
 /** The replacement name a member of `name`'s family and number takes next:
  * one retry letter past the HIGHEST any of `names` on that number has used,
  * `name` itself included — not past `name`'s own, since a controller can
  * dispatch `-c` before `-b`. No suffix is the `a` attempt; `-z` is the
- * grammar's last, past which there is no legal name, so null. `name` must
+ * grammar's last, past which there is no legal name, so null. A reviewer
+ * runner's name is counted the same way. `name` must
  * already parse as a member name: parseMember's null is not guarded. */
 export function nextRetry(name, names) {
-  const { family, number } = parseMember(name);
-  const top = [name, ...names].map(parseMember).filter((m) => m !== null && m.family === family && m.number === number)
+  const { family, number } = numberedName(name);
+  const top = [name, ...names].map(numberedName).filter((m) => m !== null && m.family === family && m.number === number)
     .map((m) => m.retry ?? "a").sort().at(-1);
   return top === "z" ? null : `${family}-${number}-${String.fromCharCode(top.charCodeAt(0) + 1)}`;
 }

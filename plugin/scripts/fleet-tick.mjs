@@ -156,7 +156,7 @@
 // the ledger; main() does the I/O. Split so the guard table and the reading are
 // both unit-testable without a network.
 
-import { parseMember, parseToken, premisesOf, rowNums, nextRetry, readRetired, pullEnded, dispositionsToken, failedReviewLaunches, REVIEW, REVIEWED } from "./ledger-grammar.mjs";
+import { parseMember, transcriptStems, parseToken, premisesOf, rowNums, nextRetry, readRetired, pullEnded, dispositionsToken, failedReviewLaunches, REVIEW, REVIEWED } from "./ledger-grammar.mjs";
 
 // The implementer and reviewer rows' TARGET is the In-flight bound; the merge
 // bot's is 1. Availability of work belongs in the ACTION, not the target: a
@@ -1502,10 +1502,6 @@ export function reportLines({ reporters, reports, now, reportsFrom = null }) {
   }
   return out;
 }
-
-// The stems of the `<stem>.jsonl` names in a session directory's listing,
-// sorted: the listing's own order is the filesystem's.
-export const transcriptStems = (names) => names.filter((n) => n.endsWith(".jsonl")).map((n) => n.slice(0, -".jsonl".length)).sort();
 
 // The UNRECORDED lines: one per stem in `stems` that is a member name
 // (parseMember's, any family, retry letters included) and that `recorded`

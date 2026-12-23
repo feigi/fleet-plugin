@@ -87,6 +87,9 @@ fleet member's write into the main checkout, its `write`/`edit`/`ast_edit`
 into the Install root, the installed plugin the fleet executes, and its `bash`
 command unless it opens with `cd <dir> &&`
 ([ADR 0020](docs/adr/0020-member-write-boundary-is-enforced-by-a-shipped-omp-extension.md)).
+A second one, `launch-guard`, acts only in a run's controller session: it
+refuses a `task` call naming a fleet member the run ledger does not hold as
+live, or a name that session has already launched.
 An existing install picks up a new release with `omp plugin install
 @feigi/fleet-ctl@latest` and a session restart; extensions load only at
 session start. Earlier releases placed `~/.fleet/bin/fleet-run`; nothing calls

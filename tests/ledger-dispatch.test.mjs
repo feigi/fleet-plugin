@@ -10,13 +10,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, existsSync, appendFileSync, realpathSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, existsSync, appendFileSync, realpathSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { seedLabelMap } from "./support/label-map-seed.mjs";
 import { computeBoard } from "../plugin/scripts/compute-board.mjs";
-import { deriveRun, LedgerError } from "../plugin/scripts/fleet-tick.mjs";
+import { deriveRun, unrecordedLines, LedgerError } from "../plugin/scripts/fleet-tick.mjs";
 import { rowPr } from "../plugin/scripts/ledger-grammar.mjs";
 import { rendering, renderBrief } from "./support/rendered-brief.mjs";
 import { writeQueueGh, closes, titled, failsOn, noIssue, ghCalls, ref, prUrl, labelled, defines, issueLabelled, committed, commit } from "./support/queue-gh.mjs";
@@ -2481,9 +2481,17 @@ test("a dispatch refused for a cause of its own names that cause, not the missin
 // run's. The scratch is read from the brief's sidecar, where dispatch-prompt.mjs
 // records the arguments it rendered with.
 const reportAt = (scratch, member) => join(scratch, "reports", `${member}.json`);
+// When this run's controller was recorded, in the heartbeat file of the fixture
+// whose `.fleet/` is `dir`: a report's age is judged against it.
+const RUN_STARTED = Date.parse("2026-01-01T00:00:00Z");
+const beginRun = (dir) => writeFileSync(join(dir, "heartbeat.json"), JSON.stringify({ controller: { pid: 1, lstart: "x", prior: "none", at: RUN_STARTED } }));
+const writtenAt = (path, ms) => utimesSync(path, new Date(ms), new Date(ms));
+// A report an earlier run left, under a scratch that sits in the fixture's `.fleet/`.
 const staleReport = (scratch, member) => {
   mkdirSync(join(scratch, "reports"), { recursive: true });
   writeFileSync(reportAt(scratch, member), `{"member":"${member}","stale":true}\n`);
+  writtenAt(reportAt(scratch, member), RUN_STARTED - 1000);
+  beginRun(dirname(scratch));
 };
 
 test("dispatch clears the member's stale report, whatever the family", (t) => {
@@ -2507,6 +2515,74 @@ test("a dispatch with no prior report is accepted, and a refused dispatch clears
   assert.equal(existsSync(reportAt(scratch, "impl-412")), true);
 });
 
+// The member launched ahead of its ledger entry: its report is already this run's.
+const bailed = (member) => JSON.stringify({ member, outcome: "bailed", pr: null, head: null, branch: "b", sizing: null, bailCause: "fixed", bailDetail: "already fixed", confirmation: [] });
+
+test("dispatch keeps a report written since the controller record, however new the brief, and settle --from-report reads it", (t) => {
+  const f = fixture(t);
+  const scratch = join(f.dir, "scratch");
+  const reports = join(scratch, "reports");
+  mkdirSync(reports, { recursive: true });
+  beginRun(f.dir);
+  for (const [key, member, written] of [["412", "impl-412", RUN_STARTED], ["413", "impl-413", RUN_STARTED + 60_000]]) {
+    writeFileSync(reportAt(scratch, member), bailed(member));
+    writtenAt(reportAt(scratch, member), written);
+    const { sidecar } = renderBrief(f.dir, member, { sidecar: { args: { scratch } } });
+    writtenAt(sidecar, written + 60_000);
+    const r = f.cli("dispatch", key, member);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stderr, new RegExp(`kept ${reportAt(scratch, member)}.*settle ${member} --from-report`));
+    assert.equal(readFileSync(reportAt(scratch, member), "utf8"), bailed(member));
+    assert.equal(f.ok("settle", member, "--from-report", "--reports", reports).outcome, "bailed");
+  }
+});
+
+test("with a report on disk and no controller record, dispatch refuses, naming it, and writes nothing", (t) => {
+  const f = fixture(t);
+  const scratch = join(f.dir, "scratch");
+  renderBrief(f.dir, "impl-412", { sidecar: { args: { scratch } } });
+  mkdirSync(join(scratch, "reports"), { recursive: true });
+  writeFileSync(reportAt(scratch, "impl-412"), bailed("impl-412"));
+  const refused = () => {
+    f.refused(["dispatch", "412", "impl-412"], new RegExp(`${reportAt(scratch, "impl-412")} is on disk.*no controller record`));
+    assert.equal(readFileSync(reportAt(scratch, "impl-412"), "utf8"), bailed("impl-412"));
+  };
+  refused(); // no heartbeat file
+  for (const state of ["not json", JSON.stringify({ acted: { at: 5 } }), JSON.stringify({ controller: { pid: 1, lstart: "x" } })]) {
+    writeFileSync(join(f.dir, "heartbeat.json"), state);
+    refused();
+  }
+});
+
+test("a labelled PR's finisher with this run's report is refused with the whole recovery, and following it leaves nothing unrecorded", (t) => {
+  const f = fixture(t);
+  const scratch = join(f.dir, "scratch");
+  const render = (member) => renderBrief(f.dir, member, { sidecar: { args: { scratch } } });
+  render("finisher-pr-70");
+  labelled(f.bin, 70, ["ready-to-merge", "patch"]);
+  // An earlier run's report says nothing about who put the label on.
+  staleReport(scratch, "finisher-pr-70");
+  const plain = f.cli("dispatch", "70", "finisher-pr-70");
+  assert.equal(plain.status, 2, plain.stderr);
+  assert.match(plain.stderr, /carries ready-to-merge.*fleet-event\.mjs label-off 70/);
+  assert.doesNotMatch(plain.stderr, /settle finisher-pr-70/);
+
+  writtenAt(reportAt(scratch, "finisher-pr-70"), RUN_STARTED + 1000);
+  f.refused(["dispatch", "70", "finisher-pr-70"],
+    /label-off 70`.*ledger\.mjs dispatch 70 finisher-pr-70`.*no `task` call.*ledger\.mjs settle finisher-pr-70 failed`.*replacement finisher-pr-70-b/s);
+
+  labelled(f.bin, 70, ["patch"]);
+  f.ok("dispatch", "70", "finisher-pr-70");
+  assert.equal(existsSync(reportAt(scratch, "finisher-pr-70")), true, "the original's report was removed");
+  f.ok("settle", "finisher-pr-70", "failed");
+  render("finisher-pr-70-b");
+  f.ok("dispatch", "70", "finisher-pr-70-b");
+  const ledger = f.read();
+  assert.deepEqual(ledger.dispatched, ["finisher-pr-70=failed", "finisher-pr-70-b"]);
+  const { recorded } = deriveRun({ rows: ledger.rows, dispatched: ledger.dispatched, drain: null }, [], "ready-to-merge");
+  assert.deepEqual(unrecordedLines({ stems: ["finisher-pr-70", "finisher-pr-70-b"], recorded }), []);
+});
+
 test("a brief that does not hash to its sidecar refuses the dispatch and clears no report", (t) => {
   const f = fixture(t);
   const scratch = join(f.dir, "scratch");
@@ -2524,6 +2600,8 @@ test("a report that cannot be cleared refuses the dispatch, naming the path, and
   // A non-empty directory where the report file should be: unlink refuses it.
   mkdirSync(reportAt(scratch, "impl-412"), { recursive: true });
   writeFileSync(join(reportAt(scratch, "impl-412"), "kept"), "x");
+  writtenAt(reportAt(scratch, "impl-412"), RUN_STARTED - 1000);
+  beginRun(f.dir);
   f.refused(["dispatch", "412", "impl-412"], /cannot clear .*reports\/impl-412\.json/);
 });
 
