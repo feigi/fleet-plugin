@@ -18,6 +18,6 @@
     "NOTICE"
   ],
   "omp": {
-    "extensions": ["scripts/member-write-guard.mjs", "scripts/controller-alarm.mjs"]
+    "extensions": ["scripts/member-write-guard.mjs", "scripts/controller-alarm.mjs", "scripts/launch-guard.mjs"]
   }
 }

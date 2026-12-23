@@ -5887,7 +5887,8 @@ test("deriveRun: reporters are every unsettled member token — never a settled 
 // ---------------------------------------------------------------------------
 // UNRECORDED / NO-TRANSCRIPT: the session directory's listing against the
 // ledger's tokens. Advisory, like CHECK-LIVENESS: no row, no `quiet`, no slot.
-import { transcriptStems, unrecordedLines, noTranscriptLines, ageChecks } from "../plugin/scripts/fleet-tick.mjs";
+import { unrecordedLines, noTranscriptLines, ageChecks } from "../plugin/scripts/fleet-tick.mjs";
+import { transcriptStems } from "../plugin/scripts/ledger-grammar.mjs";
 
 test("transcriptStems: the stem of every .jsonl name, sorted; nothing else in the listing", () => {
   assert.deepEqual(transcriptStems(["impl-9.jsonl", "impl-12-b.jsonl", "notes.txt", "agent-abc123.jsonl", "impl-3.json"]),

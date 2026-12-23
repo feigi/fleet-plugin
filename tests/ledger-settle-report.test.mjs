@@ -1588,6 +1588,8 @@ test("dispatch clears a prior run's report, so settle refuses it, and the new ru
   f.report("impl-5", implReport(f));
   f.pr(6, { state: "OPEN", closingIssuesReferences: [ref(5)] });
   renderBrief(f.fleet, "impl-5", { sidecar: { args: { scratch: f.root } } });
+  // The report predates this run's controller record, so it is an earlier run's.
+  writeFileSync(join(f.fleet, "heartbeat.json"), JSON.stringify({ controller: { pid: 1, lstart: "x", prior: "none", at: Date.now() + 60_000 } }));
   f.ok("dispatch", "5", "impl-5");
   assert.equal(existsSync(join(f.reports, "impl-5.json")), false);
   f.refused("impl-5", 2, /no report at/);

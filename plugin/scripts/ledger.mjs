@@ -22,8 +22,10 @@
 // a verdict each, and for an implementer, `agent=<definition>`, the
 // definition it prints, which tier-check judges the implementer against —
 // when that brief's sidecar names an absolute
-// scratch, it also clears the member's report file there, so a prior run's
-// report is not read as this run's; `settle` rewrites that token to
+// scratch, it also clears a report file of the member's there that an earlier
+// run left, so it is not read as this run's, keeps one written since this
+// run's controller record, and refuses when it has no record to tell the two
+// apart; `settle` rewrites that token to
 // `<member>=<outcome>` in both places (an implementer's settle to `PR#M` also
 // folds the PR's own `#M` row into its ticket's) — with `--from-report`, the
 // outcome derived from the member's report file and checked against git and
@@ -65,7 +67,7 @@
 // life, so the stall readers judge a busy run by them (fleet-state.mjs has
 // the rule).
 
-import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync, unlinkSync, linkSync, realpathSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync, unlinkSync, linkSync, realpathSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { dirname, resolve, join, basename, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -2278,7 +2280,29 @@ function labelRefusal(member, tickets, refs) {
   const labels = prLabels(pr);
   const ready = readyLabel(repoDir(), where);
   if (labels.includes(ready)) {
-    return `PR #${pr} carries ${ready} — a finisher runs on a PR without it: run \`fleet-event.mjs label-off ${pr}\`, then dispatch ${member.name} again`;
+    // What to do about the label turns on whether this finisher already
+    // reported in this run. A sidecar that does not read, or a report nothing
+    // dates, cannot say, so neither advises taking the label off.
+    let scratch;
+    try {
+      scratch = sidecarScratch(member.name);
+    } catch (e) {
+      return `PR #${pr} carries ${ready}, and whether ${member.name} already reported in this run cannot be told: ${e.message} — leave the label on, render its brief again, then dispatch it again`;
+    }
+    const report = scratch === null ? null : reportOnDisk(scratch, member.name);
+    if (report !== null && report.thisRun === null) {
+      return `PR #${pr} carries ${ready}, and ${undated(report)} — leave the label on, restore that record, then dispatch ${member.name} again`;
+    }
+    if (report === null || !report.thisRun) {
+      return `PR #${pr} carries ${ready} — a finisher runs on a PR without it: run \`fleet-event.mjs label-off ${pr}\`, then dispatch ${member.name} again`;
+    }
+    // A finisher with a report from this run was launched without being
+    // recorded, so this gate never ran and the label it applied is not trusted.
+    // The original still has to be recorded and settled: its transcript prints
+    // UNRECORDED until it is, and recording it later would take the label off
+    // behind the replacement's back.
+    const next = replacementName(member.name, data.rows, data.dispatched, retiredNames("dispatch")) ?? "(no retry letter is left)";
+    return `PR #${pr} carries ${ready}, and ${member.name} already has a report from this run (${report.path}) but no ledger entry: it was launched unrecorded and skipped this command's checks, so its label is not trusted. In this order: (1) \`fleet-event.mjs label-off ${pr}\`; (2) \`ledger.mjs dispatch ${pr} ${member.name}\`, which records it and keeps its report — make no \`task\` call for it; (3) \`ledger.mjs settle ${member.name} failed\`; (4) render, dispatch and launch the replacement ${next}`;
   }
   const found = releaseLabelsIn(labels);
   if (found.length === 1) return null;
@@ -2555,7 +2579,7 @@ async function runDispatch() {
   // anything is written.
   const { brief, scratch } = renderedBrief(member.name, memberRole(member.family));
 
-  // The report a prior run left for this member is that run's last claim.
+  // A report an earlier run left for this member is that run's last claim.
   // Cleared here, after every refusal above, so settle --from-report and the
   // tick's SETTLE row cannot read it as this run's.
   clearReport(scratch, member.name);
@@ -2643,27 +2667,81 @@ function renderedBrief(name, role) {
   if (actual !== s.sha256) {
     die(`${path} hashes to ${actual}, but ${sidecar} carries ${s.sha256} — ${render}`);
   }
-  const scratch = typeof s.args?.scratch === "string" && isAbsolute(s.args.scratch) ? s.args.scratch : null;
-  return { brief: { path, sha256: s.sha256 }, scratch };
+  return { brief: { path, sha256: s.sha256 }, scratch: scratchOf(s) };
 }
 
-// Removes `name`'s report under `scratch`, the last run's claim about the
-// member, if one is there. A null `scratch` — the brief's sidecar named none —
-// clears nothing and says so, since the report's location is then unknown.
+// The scratch root a brief's parsed sidecar names, when it is an absolute path.
+function scratchOf(sidecar) {
+  const scratch = sidecar?.args?.scratch;
+  return typeof scratch === "string" && isAbsolute(scratch) ? scratch : null;
+}
+
+// scratchOf() of `name`'s sidecar, null when the member has none: the reader
+// for a refusal already being made, which renderedBrief() comes after. Throws,
+// naming the file, on a sidecar that is there and cannot be read or parsed.
+function sidecarScratch(name) {
+  const path = join(briefsDir(), `${name}.json`);
+  try {
+    return scratchOf(JSON.parse(readFileSync(path, "utf8")));
+  } catch (e) {
+    if (e.code === "ENOENT") return null;
+    throw new Error(`cannot read ${path}: ${e.message}`);
+  }
+}
+
+// The report `name` has on disk under `scratch`: null when none, else its path
+// and `thisRun`, whether it was written at or after `controller.at` in the
+// heartbeat file beside the ledger — null when that file holds no such record,
+// so no run's start is known. `degraded` is readState()'s phrase for a file it
+// could not use, else undefined.
+function reportOnDisk(scratch, name) {
+  const path = reportPath(scratch, name);
+  let written;
+  try {
+    written = statSync(path).mtimeMs;
+  } catch (e) {
+    // ENOTDIR: something other than a directory sits where `reports` would
+    // be, so no report is there either — readReportIn and the tick's
+    // readReports read it as absent too.
+    if (e.code === "ENOENT" || e.code === "ENOTDIR") return null;
+    die(`cannot read ${path}: ${e.message} — not dispatching ${name}`);
+  }
+  const { controller, degraded } = readState(stateFileIn(dirname(file)), NAME);
+  const at = controller?.at ?? null;
+  return { path, thisRun: at === null ? null : written >= at, degraded };
+}
+
+// Why the age of `report`, a reportOnDisk() whose `thisRun` is null, is unknown.
+function undated({ path, degraded }) {
+  const cause = degraded === undefined ? "" : ` (the file ${degraded})`;
+  return `${path} is on disk and ${stateFileIn(dirname(file))} holds no controller record saying when this run began${cause}, so it cannot be told from an earlier run's`;
+}
+
+// Removes the report an earlier run left for `name` under `scratch`, that run's
+// claim about the member, and keeps one written in this run: its member was
+// launched ahead of this record and has already reported. With a report there
+// and no controller record the two cannot be told apart, so nothing is written.
+// A brief is no clock for this: one can be rendered after its member launched.
+// A null `scratch` — the brief's sidecar named none — clears nothing and says
+// so, since the report's location is then unknown.
 function clearReport(scratch, name) {
   if (scratch === null) {
     console.error(`${NAME}: WARNING ${name}'s brief sidecar names no scratch, so its prior report was not cleared`);
     return;
   }
-  const path = reportPath(scratch, name);
+  const report = reportOnDisk(scratch, name);
+  if (report === null) return;
+  if (report.thisRun === null) {
+    die(`${undated(report)} — not dispatching ${name}, nothing written`);
+  }
+  if (report.thisRun) {
+    console.error(`${NAME}: kept ${report.path}, written in this run — \`ledger.mjs settle ${name} --from-report\` reads it`);
+    return;
+  }
   try {
-    unlinkSync(path);
+    unlinkSync(report.path);
   } catch (e) {
-    // ENOTDIR: something other than a directory sits where `reports` would
-    // be, so no report is there either — readReportIn and the tick's
-    // readReports read it as absent too.
-    if (e.code === "ENOENT" || e.code === "ENOTDIR") return;
-    die(`cannot clear ${path}: ${e.message} — not dispatching ${name}`);
+    if (e.code !== "ENOENT") die(`cannot clear ${report.path}: ${e.message} — not dispatching ${name}`);
   }
 }
 

@@ -20,6 +20,9 @@ withheld the rule from are held to the form, and may name the checkout. The
 leading `cd` is all of the text that is read — a drift guard, not a sandbox — and
 outside a git repository, or when git fails, the rule behaves as §4's did.
 
+Amended by #4680: §2's "a top-level session never is" holds for the write
+boundary only; a separate extension checks the controller's own task launches.
+
 ## Context
 
 The `task` tool has no per-dispatch working directory. A fleet member
