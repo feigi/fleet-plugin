@@ -116,7 +116,7 @@ close-out moved, is not told apart from this run's by the tick until
 `ticket-router.mjs` read from here when their own flag is omitted; `scratch`
 is what `scratch-root.mjs` printed. `ledger.mjs rotate` archives
 `phase0.json` and `closeout.json` beside the ledger under the same timestamp.
-*Amended (#4685): a resume also moves the controller record to a restarted omp process. `phase0.mjs` runs `ledger.mjs adopt` on every resume, before any step and before it writes the receipt, and a refusal exits 3 writing neither. The receipt's `handover` names the process the run was last handed to; while the record names another, `cockpit` runs again and the call prints `NEED rearm-watchers` and `NEED census`, up to and including the first that exits 0.*
+*Amended (#4685): a resume also moves the controller record to a restarted omp process. `phase0.mjs` runs `ledger.mjs adopt` on every resume, before any step and before it writes the receipt, and a refusal exits 3 writing neither. The receipt's `handover` names the process the run was last handed to; while the record names another, `cockpit` runs again and the call prints `NEED rearm-watchers` and `NEED census`, up to and including the first that exits 0. A resume that names neither flag keeps the receipt's `inFlight` and `spendDir`, the `--spend-dir` the cockpit was given.*
 *Amended (#4577, implemented by #4645): `ticket-router.mjs` no longer exists to read it.*
 
 **D3. The tick gates on it.** Before its rows, the tick reads

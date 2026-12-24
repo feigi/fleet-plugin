@@ -217,7 +217,8 @@ The full text of each row `fleet-tick.mjs` prints and what it asks of the contro
   place of the steps the line says the receipt is missing, unreadable,
   another run's (its `run` is not the `at` in the controller record), or a
   run whose controller has exited — the previous run's finished receipt, in
-  a session that has not yet run its own phase 0. It outranks every
+  a session that has not yet run its own phase 0. A restarted controller gets
+  that line for its own run until `phase0.mjs` adopts the record. It outranks every
   other reason on those rows, `MAIN-CHECKOUT-*` included, whose lines still
   print; a `baseline` step not `ok` is one of the steps it names.
   `CONFLICT` rows and the stall report still print. Run the

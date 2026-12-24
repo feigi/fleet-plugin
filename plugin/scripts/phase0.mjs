@@ -156,8 +156,8 @@
 // THE RECEIPT is `.fleet/phase0.json` (resolved through fleet-dir.mjs, so a
 // worktree and the main checkout name one file):
 //
-//   { run, session, scratch, inFlight, baselineCell, merge, pluginVersion,
-//     handover, steps: { <name>: { status, at, output } } }
+//   { run, session, scratch, inFlight, spendDir, baselineCell, merge,
+//     pluginVersion, handover, steps: { <name>: { status, at, output } } }
 //
 // `status` is ok, pending, failed, drift or unanswered; `at` an ISO time;
 // `output` the step's own words — the refusal for a failure, the NEED lines for
@@ -166,7 +166,11 @@
 // controller record in `.fleet/heartbeat.json`, null until the rotation has
 // run. `session` is the session directory, from `--session` or
 // `PI_ARTIFACTS_DIR`. `scratch` is what `scratch-root.mjs` prints. `inFlight`
-// is the In-flight bound this run used — `--in-flight`, or its default.
+// is the In-flight bound this run used and `spendDir` the `--spend-dir` its
+// cockpit was given, null for none. A resume that does not name one keeps what
+// its receipt records, so the command the alarm gives a restarted controller,
+// which carries neither flag, changes neither; a receipt that records no
+// `inFlight` gives the default.
 // A receipt written before the Objective retired may record an `objective`;
 // a resume reads it without comment, compares it with nothing and writes none.
 // `baselineCell` is the run's Baseline Cell, the Cell every Pull dispatches and the
@@ -232,10 +236,11 @@
 // A RESTARTED CONTROLLER. omp can be restarted with its session kept: the run
 // is the same one, and the members it dispatched outlive the process, so it is
 // resumed, never rotated. Every resume first runs `ledger.mjs adopt`, before
-// any step and before anything here is written; a refusal exits 3 with its
-// words, the receipt and the controller record as they were. While the record
-// names a process other than `handover`, `cockpit` runs again, and the run's
-// `NEED rearm-watchers` and `NEED census` lines are printed, on every call up
+// any step; a refusal exits 3 with its words, the receipt and the controller
+// record as they were. A receipt that has no `handover` gains one with the
+// adoption, so a call that dies after it still leaves the restart on record.
+// While the record names a process other than `handover`, `cockpit` runs again,
+// and the run's `NEED rearm-watchers` and `NEED census` lines are printed, on every call up
 // to and including the first that exits 0. They name the work a restart leaves
 // to the controller and change no exit code. `pin` is not re-run: the pin
 // holds the run to the instruments it began with.
@@ -834,12 +839,15 @@ function readReceipt(path) {
   return r;
 }
 
-function writeReceipt(path, receipt) {
+// The receipt written out in full beside `path`, for a rename to put in place.
+function stageReceipt(path, receipt) {
   const tmp = `${path}.${process.pid}.tmp`;
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(tmp, `${JSON.stringify(receipt, null, 2)}\n`);
-  renameSync(tmp, path);
+  return tmp;
 }
+
+const writeReceipt = (path, receipt) => renameSync(stageReceipt(path, receipt), path);
 
 const capped = (s) => (s.length > OUTPUT_MAX ? `…${s.slice(-(OUTPUT_MAX - 1))}` : s);
 
@@ -931,11 +939,11 @@ function main() {
     if (n !== null && n < 1) die(`--${name} needs a positive number, got ${n}`);
     return n;
   };
-  const inFlight = positive("in-flight") ?? IN_FLIGHT_DEFAULT;
+  const inFlightNamed = positive("in-flight");
   if (F.arg("objective") !== null) process.stderr.write(`${NAME}: ${OBJECTIVE_RETIRED_NOTICE}\n`);
   if (F.has("merge") && F.has("no-merge")) die("--merge and --no-merge are alternatives, not a pair");
   const mergeNamed = F.has("no-merge") ? false : F.has("merge") ? true : null;
-  const spendDir = absent("spend-dir") ? null : resolve(F.arg("spend-dir"));
+  const spendDirNamed = absent("spend-dir") ? null : resolve(F.arg("spend-dir"));
 
   let fleetDir;
   try {
@@ -999,6 +1007,8 @@ function main() {
     die(`${flag(mergeNamed)}: this run's receipt ${receiptPath} records ${keptMerge ? "merge" : "no-merge"}, fixed for the run — run phase 0 again without ${flag(mergeNamed)}, or with ${flag(keptMerge)}`);
   }
   const merge = keptMerge ?? mergeNamed ?? MERGE_DEFAULT;
+  const inFlight = inFlightNamed ?? (resumed ? previous.inFlight : null) ?? IN_FLIGHT_DEFAULT;
+  const spendDir = spendDirNamed ?? (resumed ? previous.spendDir : null) ?? null;
   // The Baseline Cell is fixed for the run too: a resumed receipt's stands, and one that records none
   // resumes as `slow-high`. One recording anything but a Cell is refused. It never refuses and never asks
   // otherwise: what it has to say is a notice.
@@ -1007,23 +1017,50 @@ function main() {
     process.exitCode = 3;
     return;
   }
+  const cannotWrite = (e) => {
+    process.stderr.write(`${NAME}: cannot write ${receiptPath}: ${e.message}\n`);
+    process.exitCode = 3;
+  };
   // A resumed run may be in a new controller process: `ledger.mjs adopt` moves
-  // the record to it, before anything here is written. `handover` is the
-  // process this run was last handed to — for a receipt that names none, the
-  // one the record named before the adoption — and while the record names
-  // another, the controller has work the receipt cannot show as done.
+  // the record to it. `handover` is the process this run was last handed to —
+  // for a receipt that names none, the one the record named before the
+  // adoption — and while the record names another, the controller has work the
+  // receipt cannot show as done.
   let handover = null;
+  let current = null;
   let restarted = false;
   if (resumed) {
+    handover = previous.handover ?? processOf(record);
+    // Once the record is moved, only the receipt can still name the process
+    // before it. A receipt that does not is written out with it ahead of the
+    // adoption, where a full disk stops the call with nothing moved, and put in
+    // place after it, so a refusal never touches the receipt.
+    let staged = null;
+    if (!previous.handover && handover !== null) {
+      try {
+        staged = stageReceipt(receiptPath, { ...previous, handover });
+      } catch (e) {
+        cannotWrite(e);
+        return;
+      }
+    }
     const adopt = node("ledger.mjs", ["adopt"], { cwd });
     if (adopt.status !== 0) {
+      if (staged !== null) rmSync(staged, { force: true });
       process.stderr.write(`${NAME}: ledger.mjs adopt ${adopt.how}\n${adopt.text}\n`);
       process.exitCode = 3;
       return;
     }
-    handover = previous.handover ?? processOf(record);
-    const now = processOf(readState(stateFileIn(fleetDir), NAME).controller);
-    restarted = handover !== null && now !== null && (now.pid !== handover.pid || now.lstart !== handover.lstart);
+    if (staged !== null) {
+      try {
+        renameSync(staged, receiptPath);
+      } catch (e) {
+        cannotWrite(e);
+        return;
+      }
+    }
+    current = processOf(readState(stateFileIn(fleetDir), NAME).controller);
+    restarted = handover !== null && current !== null && (current.pid !== handover.pid || current.lstart !== handover.lstart);
   }
   const baseline = baselineCellOf({ resumed, previous, named: F.arg("baseline-cell"), fleetDir });
   if (rotated && !resumed) {
@@ -1036,7 +1073,7 @@ function main() {
   }
 
   const pluginVersion = resumed && typeof previous.pluginVersion === "string" ? previous.pluginVersion : null;
-  const receipt = { run: resumed ? previous.run : null, session, scratch, inFlight, baselineCell: baseline.cell, merge, pluginVersion, handover, steps: {} };
+  const receipt = { run: resumed ? previous.run : null, session, scratch, inFlight, spendDir, baselineCell: baseline.cell, merge, pluginVersion, handover, steps: {} };
   for (const name of STEP_NAMES) {
     // `alarm` checks the omp running this invocation and `recursion-depth` a
     // setting that can change mid-run, so neither's `ok` is ever carried. The
@@ -1052,6 +1089,11 @@ function main() {
   say(`session ${session} (from ${source})`);
   say(`baseline cell ${baseline.cell} (from ${baseline.source})`);
   for (const notice of baseline.notices) say(`notice: ${notice}`);
+  // Said on every call until one exits 0, so a failed step, a receipt that
+  // cannot be written or a crash loses neither line.
+  const sayHandover = () => {
+    if (restarted) for (const l of handoverNeeds(merge)) say(l);
+  };
   let stop = null;
   for (const name of STEP_NAMES) {
     if (receipt.steps[name].status === "ok") {
@@ -1069,8 +1111,8 @@ function main() {
       writeReceipt(receiptPath, receipt);
     } catch (e) {
       say(`phase0: ${name}: ${result.status}`);
-      process.stderr.write(`${NAME}: cannot write ${receiptPath}: ${e.message}\n`);
-      process.exitCode = 3;
+      cannotWrite(e);
+      sayHandover();
       return;
     }
     const [head, ...rest] = lines(result.output).filter((l) => !l.startsWith("NEED "));
@@ -1086,17 +1128,14 @@ function main() {
     for (const l of lines(receipt.steps[name].output)) if (l.startsWith("NEED ")) say(l);
   }
   process.exitCode = stop === "failed" ? 3 : stop === "pending" ? 4 : 0;
-  if (!restarted) return;
-  // Said on every call until one exits 0, so a failed step or a crash loses
-  // neither line; only then is the run handed to the process in the record.
-  for (const l of handoverNeeds(merge)) say(l);
-  if (stop !== null) return;
-  receipt.handover = processOf(readState(stateFileIn(fleetDir), NAME).controller);
+  sayHandover();
+  // Only a call that exits 0 hands the run to the process in the record.
+  if (!restarted || stop !== null) return;
+  receipt.handover = current;
   try {
     writeReceipt(receiptPath, receipt);
   } catch (e) {
-    process.stderr.write(`${NAME}: cannot write ${receiptPath}: ${e.message}\n`);
-    process.exitCode = 3;
+    cannotWrite(e);
   }
 }
 

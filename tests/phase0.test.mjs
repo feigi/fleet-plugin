@@ -550,7 +550,7 @@ test("the default bound has one definition, which phase0.mjs and the tick both i
   assert.equal(IN_FLIGHT_DEFAULT, 5);
   const phase0 = readFileSync(join(REAL_SCRIPTS, "phase0.mjs"), "utf8");
   assert.match(phase0, /^import \{[^}]*\bIN_FLIGHT_DEFAULT\b[^}]*\} from "\.\/phase0-receipt\.mjs";$/m);
-  assert.match(phase0, /positive\("in-flight"\) \?\? IN_FLIGHT_DEFAULT;/);
+  assert.match(phase0, /const inFlight = [^;]*\?\? IN_FLIGHT_DEFAULT;/);
   const tick = readFileSync(join(REAL_SCRIPTS, "fleet-tick.mjs"), "utf8");
   assert.match(tick, /^import \{[^}]*\bIN_FLIGHT_DEFAULT\b[^}]*\} from "\.\/phase0-receipt\.mjs";$/m);
   assert.match(tick, /"in-flight": \{ type: "string", default: String\(IN_FLIGHT_DEFAULT\) \}/);
@@ -1514,9 +1514,31 @@ const setController = (f, controller) => {
 };
 // The workspace as a restart leaves it: the record, and the receipt's
 // handover, name a process that is gone.
-const restartController = (f, prior = "ancestor") => {
-  setController(f, { ...BEFORE_RESTART, prior });
-  f.setReceipt({ ...f.receipt(), handover: BEFORE_RESTART });
+const restartController = (f, was = BEFORE_RESTART) => {
+  setController(f, { ...was, prior: "ancestor" });
+  f.setReceipt({ ...f.receipt(), handover: was });
+};
+// A receipt as phase 0 wrote it before it recorded a handover.
+const dropHandover = (f) => {
+  const { handover, ...receipt } = f.receipt();
+  f.setReceipt(receipt);
+};
+// The env that fails phase 0's `nth` write of its receipt on a full disk.
+const receiptWriteFails = (f, nth) => {
+  const fault = join(f.dir, `enospc-${nth}.mjs`);
+  writeFileSync(fault, `import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+if (process.argv[1]?.endsWith("phase0.mjs")) {
+  const write = fs.writeFileSync;
+  let n = 0;
+  fs.writeFileSync = (path, ...rest) => {
+    if (/phase0\\.json\\.\\d+\\.tmp$/.test(String(path)) && ++n === ${nth}) throw Object.assign(new Error("ENOSPC: injected"), { code: "ENOSPC" });
+    return write(path, ...rest);
+  };
+  syncBuiltinESMExports();
+}
+`);
+  return { NODE_OPTIONS: `--import ${LISTED} --import ${fault}` };
 };
 // The detached cockpit logs its call whenever it starts.
 const boardCalls = (f, atLeast) => {
@@ -1534,8 +1556,10 @@ const tickHolds = (f) => {
 test("restart: a finished run resumes under the new controller — cockpit again, no rotate, no pin, the run's state kept", () => {
   for (const [label, args, legacy] of [["merge", [], false], ["no-merge, a receipt with no handover", ["--no-merge"], true]]) {
     const f = fixture();
-    const argv = ["--session", f.session, ...args];
+    const spend = join(f.dir, "spend");
+    const argv = ["--session", f.session, "--in-flight", "2", "--spend-dir", spend, ...args];
     assert.equal(f.run(argv).status, 0, label);
+    assert.deepEqual(f.receipt().handover, { pid: OMP, lstart: "omp-start" }, `${label}: the rotation hands the run to the omp it recorded`);
     f.ledgerRow(5, "impl-5");
     for (const cmd of [["drain", "budget"], ["filed", "40", "a subject"], ["ruled", "41", "merge as is"]]) {
       const r = spawnSync(process.execPath, [join(SCRIPTS, "ledger.mjs"), ...cmd], { cwd: f.repo, encoding: "utf8", env: GIT_ENV });
@@ -1544,10 +1568,7 @@ test("restart: a finished run resumes under the new controller — cockpit again
     const ledger = readFileSync(join(f.fleet, "ledger.md"), "utf8");
     boardCalls(f, 1);
     restartController(f);
-    if (legacy) {
-      const { handover, ...receipt } = f.receipt();
-      f.setReceipt(receipt);
-    }
+    if (legacy) dropHandover(f);
     assert.equal(tickHolds(f), true, `${label}: the fixture's dead controller holds the tick`);
     const before = callsOf(f, ["rotate", "instruments"]);
 
@@ -1555,6 +1576,8 @@ test("restart: a finished run resumes under the new controller — cockpit again
     assert.equal(r.status, 0, `${label}: ${r.stdout}${r.err}`);
     assert.deepEqual(callsOf(f, ["rotate", "instruments"]), before, `${label}: neither rotate nor pin runs again`);
     assert.equal(boardCalls(f, 2), 2, `${label}: the cockpit is launched again`);
+    assert.deepEqual(f.calls("board")[1].args, ["serve", "--open", "--spend-dir", spend], `${label}: on the run's --spend-dir`);
+    assert.equal(f.receipt().inFlight, 2, `${label}: the In-flight bound is the run's`);
     assert.equal(tickHolds(f), false, label);
     assert.deepEqual(recordOf(f), { pid: OMP, lstart: "omp-start", prior: "ancestor", at: RUN_AT }, label);
     assert.equal(readFileSync(join(f.fleet, "ledger.md"), "utf8"), ledger, `${label}: rows, drain, filed and ruled are untouched`);
@@ -1565,10 +1588,61 @@ test("restart: a finished run resumes under the new controller — cockpit again
     assert.equal(/ready-to-merge/.test(watchers), args.length === 0, `${label}: ${watchers}`);
     assert.match(census, /^NEED census .*Member unaccounted/, label);
 
+    // The launch is detached, so its call log says nothing yet about a third
+    // one; the step's own record changes with every launch.
+    const launched = f.receipt().steps.cockpit;
     const next = f.run(["--session", f.session]);
     assert.equal(next.status, 0, next.err);
     assert.deepEqual(needs(next), [], `${label}: gone once a call has exited 0`);
-    assert.equal(boardCalls(f, 2), 2, `${label}: and the cockpit is not launched a third time`);
+    assert.deepEqual(f.receipt().steps.cockpit, launched, `${label}: and the cockpit is not launched a third time`);
+  }
+});
+
+test("restart: a resume that names an In-flight bound or a --spend-dir runs with it, and the receipt records it", () => {
+  const f = fixture();
+  assert.equal(f.run(["--session", f.session, "--in-flight", "2", "--spend-dir", join(f.dir, "spend")]).status, 0);
+  assert.equal(f.run(["--session", f.session, "--in-flight", "3", "--spend-dir", join(f.dir, "other")]).status, 0);
+  assert.equal(f.receipt().inFlight, 3);
+  assert.equal(f.receipt().spendDir, join(f.dir, "other"));
+});
+
+test("restart: a new process on the old pid, or another pid with the old start time, is a restart too", () => {
+  for (const was of [{ pid: OMP, lstart: "an-earlier-process" }, { pid: GONE, lstart: "omp-start" }]) {
+    const f = fixture();
+    assert.equal(f.run().status, 0);
+    restartController(f, was);
+    const r = f.run();
+    assert.equal(r.status, 0, r.stdout + r.err);
+    assert.equal(needs(r).length, 2, `${JSON.stringify(was)}: ${r.stdout}`);
+    assert.deepEqual(f.receipt().handover, { pid: OMP, lstart: "omp-start" });
+  }
+});
+
+test("restart: a receipt write that fails loses neither the NEED lines nor the cockpit launch", () => {
+  // Without a handover, the first write is the one that records it.
+  for (const [label, legacy, nth, adopted] of [
+    ["the first step's write", false, 1, true],
+    ["the first step's write, a receipt with no handover", true, 2, true],
+    ["the write that records the handover", true, 1, false],
+  ]) {
+    const f = fixture();
+    assert.equal(f.run().status, 0, label);
+    boardCalls(f, 1);
+    restartController(f);
+    if (legacy) dropHandover(f);
+    const receipt = readFileSync(f.receiptPath, "utf8");
+
+    const r = f.run(null, { env: receiptWriteFails(f, nth) });
+    assert.equal(r.status, 3, `${label}: ${r.stdout}${r.err}`);
+    assert.match(r.err, /cannot write .*phase0\.json: ENOSPC: injected/, label);
+    assert.equal(recordOf(f).pid, adopted ? OMP : GONE, `${label}: the record`);
+    assert.equal(needs(r).length, adopted ? 2 : 0, `${label}: ${r.stdout}`);
+    if (!adopted) assert.equal(readFileSync(f.receiptPath, "utf8"), receipt, label);
+
+    const next = f.run();
+    assert.equal(next.status, 0, `${label}: ${next.stdout}${next.err}`);
+    assert.equal(needs(next).length, 2, `${label}: ${next.stdout}`);
+    assert.equal(boardCalls(f, 2), 2, `${label}: the cockpit is launched again`);
   }
 });
 
@@ -1607,7 +1681,7 @@ test("restart: after rotate and before the last step, the run resumes at the ste
   const f = fixture();
   f.control("stranded", { exit: 1, err: "no gh" });
   assert.equal(f.run().status, 3);
-  restartController(f, "ancestor");
+  restartController(f);
   f.control("stranded", { out: JSON.stringify({ prior: "ancestor", claims: [], carried: [] }) });
   const before = callsOf(f, ["rotate", "instruments", "derive-testcmd", "stranded", "shortlist"]);
   const r = f.run();
@@ -1620,22 +1694,27 @@ test("restart: after rotate and before the last step, the run resumes at the ste
 });
 
 test("restart: a recorded controller alive in another process is refused on resume, and nothing is written", (t) => {
-  const f = fixture();
-  assert.equal(f.run().status, 0);
   const child = spawn("sleep", ["300"], { stdio: "ignore" });
   t.after(() => child.kill("SIGKILL"));
-  writeFileSync(f.procTable, JSON.stringify({ ...REAL_TABLE, [child.pid]: { ppid: 1, argv: ["bun", "/x/omp"], lstart: "other-start" } }));
-  setController(f, { pid: child.pid, lstart: "other-start" });
-  const receipt = readFileSync(f.receiptPath, "utf8");
-  const record = readFileSync(beatFileOf(f), "utf8");
-  const order = f.order();
-  const r = f.run(["--session", f.session, "--baseline-cell", "task-low"]);
-  assert.equal(r.status, 3, r.stdout + r.err);
-  assert.match(r.err, new RegExp(`controller pid ${child.pid}\\b.*alive`));
-  assert.equal(readFileSync(f.receiptPath, "utf8"), receipt);
-  assert.equal(readFileSync(beatFileOf(f), "utf8"), record);
-  assert.equal(savedCell(f), null, "not even the named Baseline Cell is saved");
-  assert.deepEqual(f.order(), order, "no step ran");
+  for (const legacy of [false, true]) {
+    const f = fixture();
+    assert.equal(f.run().status, 0);
+    if (legacy) dropHandover(f);
+    writeFileSync(f.procTable, JSON.stringify({ ...REAL_TABLE, [child.pid]: { ppid: 1, argv: ["bun", "/x/omp"], lstart: "other-start" } }));
+    setController(f, { pid: child.pid, lstart: "other-start" });
+    const receipt = readFileSync(f.receiptPath, "utf8");
+    const record = readFileSync(beatFileOf(f), "utf8");
+    const files = readdirSync(f.fleet);
+    const order = f.order();
+    const r = f.run(["--session", f.session, "--baseline-cell", "task-low"]);
+    assert.equal(r.status, 3, r.stdout + r.err);
+    assert.match(r.err, new RegExp(`controller pid ${child.pid}\\b.*alive`));
+    assert.equal(readFileSync(f.receiptPath, "utf8"), receipt);
+    assert.equal(readFileSync(beatFileOf(f), "utf8"), record);
+    assert.deepEqual(readdirSync(f.fleet), files, "no file is left behind");
+    assert.equal(savedCell(f), null, "not even the named Baseline Cell is saved");
+    assert.deepEqual(f.order(), order, "no step ran");
+  }
 });
 
 test("restart: a dead recorded controller with another session's receipt rotates as a new run", () => {

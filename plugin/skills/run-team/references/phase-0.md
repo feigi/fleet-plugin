@@ -78,7 +78,8 @@ the same run: its members outlive
 the process, held as `parked` or continuing their interrupted turns, so a new
 run could put a second member on a live member's worktree. Nothing is rotated
 and no new receipt is written: rows, `## Dispatched`, `## Filed`, `## Ruled`,
-the drain marker and the receipt's `merge` and `baselineCell` stand. Run phase
+the drain marker and the receipt's `merge` and `baselineCell` stand, and so do
+its In-flight bound and `--spend-dir` unless the call names another. Run phase
 0 again, from a Python eval cell or by the command the alarm's restart line
 gives. A different session gets a new run.
 
@@ -536,7 +537,8 @@ record it found (`dead`, `ancestor` or `none`), and as `at` when it wrote
 it — or to remove the key when
 no `omp` process is above it. The same write stamps `acted`, the time of
 this run's latest ledger write, which every write subcommand stamps from
-then on. That write can fail, and then exit 2 follows
+then on. An `adopt` that changes nothing stamps nothing.
+That write can fail, and then exit 2 follows
 a move: `rotated <file> -> <archive>` on stderr, then the refusal that the
 record could not be written. Run the rotation before this run's own first
 tick, beat or ledger write, each of which writes a mark the fallback reads. Older

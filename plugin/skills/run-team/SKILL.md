@@ -46,8 +46,8 @@ Nothing in this phase, or in any later one, asks the maintainer which tickets to
    `rotate` has run, a re-run resumes where the last one stopped; before it, it
    runs every step again.
 
-   A new omp process ends both controller watchers with no wake: run phase 0
-   again in it. Its `NEED rearm-watchers` names the CI watcher
+   A restart that keeps the session ends both controller watchers with no wake:
+   run phase 0 again. Its `NEED rearm-watchers` names the CI watcher
    (references/ci-watcher.md) and, unless `no-merge`, the `ready-to-merge`
    watcher (**Monitor: `ready-to-merge` appears**); `NEED census`, the live
    tokens. Once it exits 0, do both, then run the tick. Replay no

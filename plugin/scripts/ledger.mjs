@@ -54,8 +54,8 @@
 // tokens of a row are freeform to the writers that have them (`row`/`token`/
 // `settle`/`dispatch`/`drain`/`ruled`/`rotate`). Every write subcommand
 // except `rotate` — which moves the file whole and never loads it, see
-// runRotate() — rewrites the WHOLE file
-// from what it loaded,
+// runRotate() — and `adopt` — which works on the heartbeat file alone, see
+// runAdopt() — rewrites the WHOLE file from what it loaded,
 // so two unlocked writers are last-writer-wins — measured, 8 concurrent
 // `filed` kept 2-5 of 8 rows — and the lock is what lets a second kind of
 // writer exist at all. The reasoning for each part of the lock lives at
@@ -593,11 +593,13 @@ function save(d) {
 
 // ── The write lock ───────────────────────────────────────────────────────────
 //
-// Held from before load() through save() on every write subcommand, because
-// save() rewrites the whole document from what load() read: without it two
-// writers each load, append and save, and whichever renames last silently
-// discards the other's row. Reads (`check`, `read`) take no lock — the rename
-// already hands them either the old file or the new one, never a torn one.
+// Held from before load() through save() on every write subcommand that has
+// them, because save() rewrites the whole document from what load() read:
+// without it two writers each load, append and save, and whichever renames last
+// silently discards the other's row. `rotate` and `adopt`, which do neither,
+// hold it across what they do instead. Reads (`check`, `read`) take no lock —
+// the rename already hands them either the old file or the new one, never a
+// torn one.
 //
 // `<file>.lock` is a pid-stamped lock and `<file>.lock.reap` its takeover
 // lock; pid-lock.mjs owns the protocol — the O_EXCL create, what an empty or
@@ -1824,17 +1826,21 @@ function stampSessions(carry, receiptPath) {
 // that is gone. Where that process is dead, `adopt` writes this call's omp —
 // its pid and start time — into the record and stamps `acted`. `at` and
 // `prior` stay: `at` names the run, and `prior` says what became of the run
-// before it. An ancestor of this call, or no record, changes nothing. A live
-// controller that is not an ancestor owns the ledger and is refused, as is
-// anything that cannot be judged: a heartbeat file that cannot be used, a
-// process table that cannot be read, or no omp above this call to record. The
-// ledger is neither read nor written. Under the write lock, like the writes it
-// must not race.
+// before it. No record, which is not judged at all, or an ancestor of this
+// call changes nothing. A live controller that is not an ancestor owns the
+// ledger and is refused, as is anything that cannot be judged: a heartbeat file
+// that cannot be used, a process table that cannot be read, or no omp above
+// this call to record. The ledger is neither read nor written. Under the write
+// lock, like the writes it must not race.
 function runAdopt() {
   const beatFile = stateFileIn(dirname(file));
   const state = readState(beatFile, NAME);
   if (state.degraded) die(`refusing to adopt: ${beatFile} ${state.degraded} — repair it so its controller record is intact`);
   const { controller } = state;
+  if (controller === null) {
+    console.log(JSON.stringify({ adopted: false }));
+    return;
+  }
   let verdict;
   let ours = null;
   try {
@@ -1844,7 +1850,7 @@ function runAdopt() {
     if (verdict === "dead") ours = controllerOf(source, chain);
   } catch (e) {
     if (!(e instanceof ProcUnreadable)) throw e;
-    die(`refusing to adopt: ${e.message} — the controller recorded in ${beatFile} cannot be judged`);
+    die(`refusing to adopt: ${e.message} — ${verdict === "dead" ? "this run's own controller cannot be determined" : `the controller recorded in ${beatFile} cannot be judged`}`);
   }
   if (verdict === "alive") {
     die(`refusing to adopt: controller pid ${controller.pid} (started ${controller.lstart}) recorded in ${beatFile} is alive and not an ancestor of this run; one controller per checkout — end that omp session, or run this from inside it`);

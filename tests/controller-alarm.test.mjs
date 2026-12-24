@@ -371,6 +371,24 @@ test("extension: a restarted controller's idle session is told once to run phase
   assert.deepEqual(files(), before);
 });
 
+test("extension: a tick or a ledger write since an old beat keeps the restart line coming", async (t) => {
+  world(t);
+  const at = Date.now() - 36_000_000;
+  const { record, receipt } = restartedRun(t);
+  writeFileSync(receipt, JSON.stringify({ run: at, session: SESSION, steps: {} }));
+  for (const [marks, sent] of [
+    [{}, []],
+    [{ ticked: { at: Date.now() } }, [[restartLine(SESSION)]]],
+    [{ acted: { at: Date.now() } }, [[restartLine(SESSION)]]],
+  ]) {
+    writeBeat({ controller: { ...record.controller, at }, beat: { ...record.beat, at }, ...marks });
+    const s = session();
+    await s.start();
+    s.state.timers[0].fn();
+    assert.deepEqual(s.state.sent, sent, JSON.stringify(marks));
+  }
+});
+
 test("extension: no restart line for another session, a live recorded controller or an unreadable process table", async (t) => {
   const w = world(t);
   restartedRun(t, { session: join(BASE, "another-session") });

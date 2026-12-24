@@ -114,17 +114,16 @@ export function alarmDue(facts) {
  * Whether the alarm fires for a controller whose process was restarted: the
  * facts of alarmDue() but the pid, with `controller` the whole record, `ticked`
  * and `acted` the heartbeat file's marks and `session` this session's
- * directory or null. `receipt()` reads the phase-0 receipt, null when there is
- * none to use, and `dead()` judges the recorded process; each is called only
- * once everything ahead of it holds.
+ * directory or null. `receipt()` reads the phase-0 receipt, null or undefined
+ * when there is none to use, and `dead()` judges the recorded process; each is
+ * called only once everything ahead of it holds.
  */
 export function restartDue(facts) {
   const { beat, ticked, acted, controller, now, session, receipt, dead } = facts;
   if (!controller || !session || !beatDue(facts)) return false;
   const run = receipt();
-  if (run === null || run.run !== controller.at || run.session !== session) return false;
-  if (!(now <= stallsAt({ beat, ticked, acted, controller }))) return false;
-  return dead();
+  if (run?.run !== controller.at || run.session !== session) return false;
+  return now <= stallsAt({ beat, ticked, acted, controller }) && dead();
 }
 
 /** The extension factory omp calls once per session. */
@@ -152,10 +151,7 @@ function arm(pi, ctx) {
   }
   const beatFile = stateFileIn(fleetDir);
   const receiptFile = join(fleetDir, RECEIPT);
-  const receipt = () => {
-    const read = readReceipt(receiptFile);
-    return read.state === "ok" ? read.receipt : null;
-  };
+  const receipt = () => readReceipt(receiptFile).receipt;
   let firedFor = null;
 
   const poll = () => {

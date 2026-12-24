@@ -26,7 +26,7 @@ const CHAIN = {
 const NO_OMP = { [process.pid]: { ppid: 1, argv: [process.execPath, "--test"], lstart: "runner-start" } };
 
 const AT = 1_700_000_000_000;
-const record = (pid, lstart) => ({ pid, lstart, prior: "ancestor", at: AT });
+const record = (pid, lstart, prior = "ancestor") => ({ pid, lstart, prior, at: AT });
 
 function fixture(t, { controller = null, table = CHAIN, beatText = null } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "ledger-adopt-"));
@@ -43,8 +43,8 @@ function fixture(t, { controller = null, table = CHAIN, beatText = null } = {}) 
   return {
     file, beat, raw,
     state: () => JSON.parse(raw()),
-    adopt: () => spawnSync(process.execPath, [SCRIPT, "--file", file, "adopt"], {
-      cwd: dir, encoding: "utf8", env: { ...process.env, FLEET_PROC_TABLE: tableFile },
+    adopt: (env = {}) => spawnSync(process.execPath, [SCRIPT, "--file", file, "adopt"], {
+      cwd: dir, encoding: "utf8", env: { ...process.env, FLEET_PROC_TABLE: tableFile, ...env },
     }),
   };
 }
@@ -61,14 +61,14 @@ function refuses(f, shows) {
 test("adopt: a dead recorded controller is replaced by this run's omp, keeping at and prior, leaving the ledger alone", (t) => {
   for (const [label, controller] of [
     ["a gone pid", record(GONE, "old-start")],
-    ["a reused pid", record(OMP, "an-earlier-process")],
+    ["a reused pid", record(OMP, "an-earlier-process", "dead")],
   ]) {
     const f = fixture(t, { controller });
     const before = Date.now();
     const r = f.adopt();
     assert.equal(r.status, 0, `${label}: ${r.stderr}`);
     const state = f.state();
-    assert.deepEqual(state.controller, { pid: OMP, lstart: "omp-start", prior: "ancestor", at: AT }, label);
+    assert.deepEqual(state.controller, { ...controller, pid: OMP, lstart: "omp-start" }, label);
     assert.ok(state.acted.at >= before && state.acted.at <= Date.now(), `${label}: acted is stamped by the adoption`);
     assert.deepEqual({ quiet: state.quiet, digest: state.digest, beat: state.beat }, { quiet: 2, digest: "d", beat: f.beat }, label);
     assert.equal(readFileSync(f.file, "utf8"), LEDGER, label);
@@ -76,7 +76,11 @@ test("adopt: a dead recorded controller is replaced by this run's omp, keeping a
 });
 
 test("adopt: an ancestor's record, or none, changes nothing and exits 0", (t) => {
-  for (const [label, opts] of [["ancestor", { controller: record(OMP, "omp-start") }], ["no record", {}]]) {
+  for (const [label, opts] of [
+    ["ancestor", { controller: record(OMP, "omp-start") }],
+    ["no record", {}],
+    ["no record, and a process table that cannot be read", { table: "not json" }],
+  ]) {
     const f = fixture(t, opts);
     const before = f.raw();
     const r = f.adopt();
@@ -93,8 +97,18 @@ test("adopt: an alive controller that is not an ancestor is refused, naming its 
   refuses(fixture(t, { controller: record(child.pid, "other-start"), table }), new RegExp(`controller pid ${child.pid}\\b.*alive`));
 });
 
+test("adopt takes the write lock: a live holder keeps it from moving the record", (t) => {
+  const f = fixture(t, { controller: record(GONE, "old-start") });
+  const before = f.raw();
+  writeFileSync(`${f.file}.lock`, String(process.pid));
+  const r = f.adopt({ LEDGER_LOCK_TIMEOUT_MS: "200" });
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /cannot lock/);
+  assert.equal(f.raw(), before);
+});
+
 test("adopt: an unreadable process table or a degraded heartbeat file is refused", (t) => {
-  refuses(fixture(t, { controller: record(OMP, "omp-start"), table: "not json" }), /cannot read the process table/);
+  refuses(fixture(t, { controller: record(OMP, "omp-start"), table: "not json" }), /cannot read the process table.*the controller recorded in .* cannot be judged/);
   refuses(fixture(t, { beatText: "{bad" }), /heartbeat\.json is not JSON/);
 });
 
