@@ -607,13 +607,13 @@ const FIXTURED_CHANGED = [
   // Phase 0's `alarm` step is re-run on every invocation, an `ok` one included.
   [
     "Once `rotate` has run, a re-run skips every `ok` step and resumes where the last one stopped; before it, a re-run runs every step again.",
-    "Once `rotate` has run, a re-run skips every `ok` step but `alarm` and resumes where the last one stopped; before it, a re-run runs every step again."
+    "Once `rotate` has run, a re-run resumes where the last one stopped; before it, it runs every step again."
   ],
   // The controller ends its turn on a drained queue and the alarm starts the
   // next one: fleet-heartbeat.mjs holds nothing and returns at once.
   [
     "| Heartbeat | `fleet-event.mjs heartbeat` |",
-    "| Alarm (a [fleet-alarm] turn) | `fleet-event.mjs heartbeat` |"
+    "| Alarm (a [fleet-alarm] turn naming it) | `fleet-event.mjs heartbeat` |"
   ],
   [
     "Act on every line the call prints, the tick's last, and arm the beat.",
@@ -641,7 +641,7 @@ const FIXTURED_CHANGED = [
   ],
   [
     "Run that command and act on what the tick it ends in prints.",
-    "The alarm's turn arrives as a user message that starts `[fleet-alarm]` and names `fleet-event.mjs heartbeat`: run that command and act on what the tick it ends in prints."
+    "The alarm's turn arrives as a user message that starts `[fleet-alarm]` and names `fleet-event.mjs heartbeat`, or `phase0.mjs` after a restart: run that command and act on what it prints."
   ],
   [
     "Then arm the beat again.",

@@ -34,6 +34,7 @@ The controller marks the beat and ends its turn. A plugin-shipped omp extension,
 - `ctx.isIdle()`;
 - `ctx.agent.kind === "main"`;
 - `.fleet/heartbeat.json` `controller.pid === process.pid` (measured equal to `proc.mjs`'s nearest-`omp` ancestor);
+  *Amended (#4685): a controller whose omp process was restarted has a second way to fire, with these conditions and the once-per-interval rule, and in place of this match: the phase-0 receipt's `run` is the record's `at` and its `session` is this session's directory (`ctx.sessionManager.getArtifactsDir()`), `stallsAt()` for the file's marks has not passed, and the recorded controller is `dead`, judged last so no other session reads the process table; an unreadable table is not due.*
 - `beat.stopped` is empty;
 - `now >= beat.at + beat.interval * 1000`.
 
@@ -42,6 +43,7 @@ The repository's `.fleet/` path is resolved once, at `session_start`, from `ctx.
 **D3. It never queues.** It fires only when idle, with no `deliverAs`. A queued `followUp` is lost when the maintainer presses Esc, and a steer backgrounds the controller's running bash call. A busy controller is skipped until the next poll.
 
 **D4. The message.** `pi.sendUserMessage("[fleet-alarm] run ~/.fleet/bin/fleet-run fleet-event.mjs heartbeat")`. It is an ordinary user turn and the marker tells it apart from a typed one. Not `sendMessage({ triggerTurn })`, which a model once declined to run.
+*Amended (#4685): a restarted controller is sent a line of its own, marked `[fleet-alarm]`: it says the run's controller process was restarted and gives the `phase0.mjs --session <dir>` command `phase0Command()` builds.*
 
 **D5. No suppression while the maintainer is talking.** A draft in the editor survives a fire (measured).
 

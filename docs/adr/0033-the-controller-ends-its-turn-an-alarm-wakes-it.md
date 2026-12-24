@@ -1,6 +1,7 @@
 # 0033 — The controller ends its turn; an alarm wakes it
 
 **Status:** Accepted. Ruled 2026-10-18 on #3183 by the maintainer, in a grilling session, against the measurements in `docs/research/omp-controller-wake.md`; the live run it was conditional on (#3484) closed COMPLETED on 2026-10-20. Specified in `docs/specs/2026-10-20-controller-alarm.md`. Amends ADR 0008: decisions 1 and 3 are retired.
+Amended by #4685: Decision 3's gate has a second way to fire, for a controller whose omp process was restarted — in place of the pid match, the phase-0 receipt's `run` is the record's `at` and its `session` is this session's, the run is not yet stalled, and the recorded controller is dead, judged last. Decision 5's message is then a line of its own, naming the `phase0.mjs --session <dir>` command.
 
 ## Context
 

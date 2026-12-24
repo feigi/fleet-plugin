@@ -472,7 +472,8 @@ _Avoid_: resume, re-task
 **Alarm**:
 The turn an in-process omp extension starts in an idle controller when its beat
 falls due: an ordinary user message marked `[fleet-alarm]` that tells the
-controller to run `fleet-event.mjs heartbeat`. It fires only when the session is
+controller to run `fleet-event.mjs heartbeat` or, where its omp process was
+restarted, to run phase 0 again. It fires only when the session is
 idle, never queues, and is inert in a member's session. Not a Wake, which
 resumes a finished member.
 _Avoid_: ping, timer
@@ -523,12 +524,13 @@ _Avoid_: liveness (bare), heartbeat state, pulse
 
 **Controller record**:
 The proof of a run's death that the Liveness mark cannot give — `controller`
-in the heartbeat's shared state file, written only by the ledger rotation at
+in the heartbeat's shared state file, written by the ledger rotation at
 phase 0: the omp process that owns the run, its start time, when it was
 written, and as `prior` the verdict the rotation reached on the record it
-replaced (dead, ancestor or none). Dead means the process is gone or its
-start time no longer matches. Where a record exists, only it gates an
-action; no record proves nothing.
+replaced (dead, ancestor or none). A resume of the same run after its omp
+process was restarted moves the process and start time alone to the new one.
+Dead means the process is gone or its start time no longer matches. Where a
+record exists, only it gates an action; no record proves nothing.
 _Avoid_: pid file, lock, owner
 
 **Stranded claim**:

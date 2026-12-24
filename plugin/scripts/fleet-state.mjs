@@ -26,18 +26,20 @@
 //            keeps firing on every completion, and without this key that
 //            healthy busy run reads as a dead one the moment the OLD beat
 //            ages past the interval it recorded before the stretch started.
-//   controller  ledger.mjs rotate only. {pid, lstart, prior, at}: the omp
+//   controller  ledger.mjs only. {pid, lstart, prior, at}: the omp
 //            process that owns this run, its start time, the verdict rotate
 //            judged on the record it replaced (dead, ancestor or none), and
 //            when rotate wrote it — a mark older than `at` is the previous
 //            run's. Removed, not left stale, by a rotate that finds no omp
-//            ancestor.
+//            ancestor. `ledger.mjs adopt` moves `pid` and `lstart` to the
+//            run's new process when the recorded one is gone, and nothing
+//            else of it.
 //   acted    ledger.mjs only. When a ledger write last landed: every
-//            subcommand that writes the ledger stamps it, rotate in the same
-//            write as `controller`. A busy run writes its ledger on every
-//            dispatch and settle, far more often than it ticks, and never
-//            beats while there is work, so this is the mark that tells a busy
-//            run from a dead one.
+//            subcommand that writes the ledger stamps it, rotate and adopt in
+//            the same write as `controller`. A busy run writes its ledger on
+//            every dispatch and settle, far more often than it ticks, and
+//            never beats while there is work, so this is the mark that tells
+//            a busy run from a dead one.
 //   seen     fleet-tick only. {member: firstSeenAtMs}: the first tick that saw
 //            each live ledger token, so a later tick can say how long a token
 //            has stayed live — the ledger records that a member was dispatched,

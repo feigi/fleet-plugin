@@ -63,7 +63,8 @@
 //
 // Every write subcommand also stamps `acted` in the heartbeat file beside the
 // ledger whenever its call ends without a refusal — rotate in the same write
-// as its controller record. A run's ledger writes are its densest sign of
+// as its controller record, and `adopt` only when it moves that record (see
+// runAdopt()). A run's ledger writes are its densest sign of
 // life, so the stall readers judge a busy run by them (fleet-state.mjs has
 // the rule).
 
@@ -297,7 +298,7 @@ const requireFile = requireFileIdx !== -1;
 if (requireFileIdx !== -1) argv.splice(requireFileIdx, 1);
 
 const [cmd, ...rest] = argv;
-if (!cmd) die("usage: ledger.mjs [--file <path>] [--require-file] row|token|filed|ruled|check|read|dispatch|settle|review|dispositions|drain|undrain|rotate [args]");
+if (!cmd) die("usage: ledger.mjs [--file <path>] [--require-file] row|token|filed|ruled|check|read|dispatch|settle|review|dispositions|drain|undrain|rotate|adopt [args]");
 
 // A `--`-prefixed token in `check`'s free-text tail used to fold
 // straight into the duplicate-filing subject, so a misspelled flag searched
@@ -712,7 +713,7 @@ async function acquireLock() {
 // so a caller gating on the exit code reads the same failure either way.
 if (requireFile && !existsSync(file)) die(`--require-file given but ledger file does not exist: ${file}`);
 
-const WRITE_COMMANDS = new Set(["row", "token", "filed", "ruled", "dispatch", "settle", "review", "dispositions", "drain", "undrain", "rotate"]);
+const WRITE_COMMANDS = new Set(["row", "token", "filed", "ruled", "dispatch", "settle", "review", "dispositions", "drain", "undrain", "rotate", "adopt"]);
 // `settle --from-report` takes the lock itself, once its checks have run —
 // see runSettleFromReport(). So does `dispositions`, once every git, gh and
 // file read has run — see runDispositions().
@@ -724,8 +725,9 @@ const QUEUED = cmd === "dispatch" && rest.length === 1 && /^merge-bot(-[0-9]+)?$
 if (WRITE_COMMANDS.has(cmd) && !LATE_LOCK) await acquireLock();
 // `rotate` never load()s: a ledger load() would refuse is still the previous
 // run's record, and it is archived as-is — and read line by line when it
-// carries live members forward, see carryOf().
-let data = cmd === "rotate" ? null : load();
+// carries live members forward, see carryOf(). `adopt` works on the heartbeat
+// file alone and never reads the ledger.
+let data = cmd === "rotate" || cmd === "adopt" ? null : load();
 
 // The payload subcommands end by falling out of this chain, never by calling
 // process.exit(). On a pipe, process.stdout.write is async and process.exit()
@@ -927,8 +929,11 @@ if (cmd === "read") {
   // refused rather than read as permission to move it.
   if (rest.length) die("usage: ledger.mjs rotate");
   runRotate();
+} else if (cmd === "adopt") {
+  if (rest.length) die("usage: ledger.mjs adopt");
+  runAdopt();
 } else {
-  die(`unknown subcommand '${cmd}' — expected row, token, filed, ruled, check, read, dispatch, settle, review, dispositions, drain, undrain or rotate`);
+  die(`unknown subcommand '${cmd}' — expected row, token, filed, ruled, check, read, dispatch, settle, review, dispositions, drain, undrain, rotate or adopt`);
 }
 
 // Reached only by an arm that did not die, so every write subcommand that did
@@ -936,8 +941,10 @@ if (cmd === "read") {
 // a duplicate `filed`) is still the controller acting. Still under the write
 // lock, so two ledger calls never race on the key. A heartbeat file that
 // exists and cannot be read is left as it is for the readers that refuse on
-// it; readState() has already said why.
-if (WRITE_COMMANDS.has(cmd) && cmd !== "rotate") {
+// it; readState() has already said why. `rotate` and `adopt` write `acted`
+// with the controller record themselves, and an `adopt` that changed nothing
+// stamps nothing.
+if (WRITE_COMMANDS.has(cmd) && cmd !== "rotate" && cmd !== "adopt") {
   const beatFile = stateFileIn(dirname(file));
   const state = readState(beatFile, NAME);
   if (!state.degraded) writeState(beatFile, NAME, state, { acted: { at: Date.now() } });
@@ -1808,6 +1815,50 @@ function stampSessions(carry, receiptPath) {
     else stamped[name] = carry.sessions[name] = session;
   }
   return { stamped, unstamped };
+}
+
+// ── adopt ────────────────────────────────────────────────────────────────────
+//
+// The same run in a new controller process: omp was restarted and the session
+// kept, so the run goes on while the controller record still names the process
+// that is gone. Where that process is dead, `adopt` writes this call's omp —
+// its pid and start time — into the record and stamps `acted`. `at` and
+// `prior` stay: `at` names the run, and `prior` says what became of the run
+// before it. An ancestor of this call, or no record, changes nothing. A live
+// controller that is not an ancestor owns the ledger and is refused, as is
+// anything that cannot be judged: a heartbeat file that cannot be used, a
+// process table that cannot be read, or no omp above this call to record. The
+// ledger is neither read nor written. Under the write lock, like the writes it
+// must not race.
+function runAdopt() {
+  const beatFile = stateFileIn(dirname(file));
+  const state = readState(beatFile, NAME);
+  if (state.degraded) die(`refusing to adopt: ${beatFile} ${state.degraded} — repair it so its controller record is intact`);
+  const { controller } = state;
+  let verdict;
+  let ours = null;
+  try {
+    const source = processSource();
+    const chain = ancestry(source);
+    verdict = judgeController(controller, source, chain);
+    if (verdict === "dead") ours = controllerOf(source, chain);
+  } catch (e) {
+    if (!(e instanceof ProcUnreadable)) throw e;
+    die(`refusing to adopt: ${e.message} — the controller recorded in ${beatFile} cannot be judged`);
+  }
+  if (verdict === "alive") {
+    die(`refusing to adopt: controller pid ${controller.pid} (started ${controller.lstart}) recorded in ${beatFile} is alive and not an ancestor of this run; one controller per checkout — end that omp session, or run this from inside it`);
+  }
+  if (verdict !== "dead") {
+    console.log(JSON.stringify({ adopted: false }));
+    return;
+  }
+  if (ours === null) die(`refusing to adopt: controller pid ${controller.pid} recorded in ${beatFile} is gone, and no omp process is above this call to record in its place`);
+  // Re-read for the reason runRotate() does: the heartbeat file has other writers.
+  if (!writeState(beatFile, NAME, readState(beatFile, NAME), { controller: { ...controller, ...ours }, acted: { at: Date.now() } })) {
+    die(`could not record this run's controller in ${beatFile}`);
+  }
+  console.log(JSON.stringify({ adopted: true }));
 }
 
 // What an `ancestor` rotate carries out of the archived text, read line by

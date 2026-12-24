@@ -218,9 +218,14 @@ Under `no-merge` there is no bot, so arm no watcher.
 Measured 2026-12-17 on omp 19.7.1, in a run in a different repository and not
 re-run here: after a restart of the controller's omp process the CI watcher's job
 showed `exited` and the `ready-to-merge` watcher's `failed:143`, and nothing
-re-armed either. So once phase 0 exits 0, re-arm the CI watcher from the block in
-references/ci-watcher.md and, unless `no-merge`, the `ready-to-merge` watcher as
-**You own the watcher, not the bot** says, then run the tick.
+re-armed either. So run phase 0 again in the new process: it prints
+`NEED rearm-watchers` and `NEED census` until a call exits 0. Once it does,
+re-arm the CI watcher from the block in references/ci-watcher.md and, unless
+`no-merge`, the `ready-to-merge` watcher as **You own the watcher, not the bot**
+says, apply the **Member unaccounted** row of **Failure handling** to every live
+token, then run the tick. After a restart in the same session the alarm starts
+that turn itself, once the beat is due and the run not yet stalled, with a line
+naming the phase 0 command.
 
 **Replay nothing by hand.** The re-armed CI block starts with an empty `seen`
 set, so its first pass prints `CI TERMINAL #<pr> <runId>:<attempt>:<conclusion>`

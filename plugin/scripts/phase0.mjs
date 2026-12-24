@@ -157,7 +157,7 @@
 // worktree and the main checkout name one file):
 //
 //   { run, session, scratch, inFlight, baselineCell, merge, pluginVersion,
-//     steps: { <name>: { status, at, output } } }
+//     handover, steps: { <name>: { status, at, output } } }
 //
 // `status` is ok, pending, failed, drift or unanswered; `at` an ISO time;
 // `output` the step's own words — the refusal for a failure, the NEED lines for
@@ -205,8 +205,13 @@
 // `pluginVersion` is the version the pin recorded, null when it recorded
 // none; a resumed receipt keeps it.
 //
+// `handover` is `{ pid, lstart }` of the controller process this run was last
+// handed to, null when the rotation wrote no controller record: the `rotate`
+// step sets it, and after a restart a call that exits 0 moves it on.
+//
 // RESUMABLE. A re-run reads the receipt. It continues it — skipping every `ok`
-// step but `alarm` and `recursion-depth` and re-running the rest — only when
+// step but `alarm`, `recursion-depth` and, after a restart, `cockpit`, and
+// re-running the rest — only when
 // its `run` equals the `at` the controller record holds now AND its `session`
 // equals this run's session. That comparison alone does not separate two runs
 // before the new run's rotation: the record still carries the previous run's
@@ -223,6 +228,17 @@
 // receipt is written at `phase0.json` after every step. A receipt whose
 // rotation has not run is simply overwritten: every step before `rotate` is
 // idempotent and is re-run on every invocation until the rotation has run.
+//
+// A RESTARTED CONTROLLER. omp can be restarted with its session kept: the run
+// is the same one, and the members it dispatched outlive the process, so it is
+// resumed, never rotated. Every resume first runs `ledger.mjs adopt`, before
+// any step and before anything here is written; a refusal exits 3 with its
+// words, the receipt and the controller record as they were. While the record
+// names a process other than `handover`, `cockpit` runs again, and the run's
+// `NEED rearm-watchers` and `NEED census` lines are printed, on every call up
+// to and including the first that exits 0. They name the work a restart leaves
+// to the controller and change no exit code. `pin` is not re-run: the pin
+// holds the run to the instruments it began with.
 //
 // THE ROTATION FILES THE PREVIOUS RUN'S RECEIPT. The `rotate` step takes this
 // run's partial receipt off disk, puts the held one back at `phase0.json` and
@@ -244,8 +260,9 @@
 // output indented under it when there is any, and the `NEED` lines last.
 // Exit 0 every step ok, or `drift`/`unanswered` — advice the run goes on past;
 // 2 a usage error; 3 a step failed, or the run could not start or record itself
-// (the scratch root, the controller record, the receipt); 4 a step needs the
-// controller — dispatch what the NEED line names, then run this again.
+// (the scratch root, the controller record and its adoption, the receipt); 4 a
+// step needs the controller — dispatch what the NEED line names, then run this
+// again.
 //
 // Zero deps: node builtins and sibling scripts only.
 
@@ -477,6 +494,7 @@ function rotate(ctx) {
   if (r.status !== 0) return refusal("ledger.mjs rotate refused:", r);
   const { controller } = readState(stateFileIn(ctx.fleetDir), NAME);
   ctx.receipt.run = controller?.at ?? null;
+  ctx.receipt.handover = processOf(controller);
   const head = ctx.receipt.run === null ? "ledger rotated; no omp process above this run, so no controller record — a re-run is keyed on the session alone" : `ledger rotated, run ${ctx.receipt.run}`;
   // What rotate says on stderr is the only account of rows it did not carry
   // and a receipt it could not archive.
@@ -779,6 +797,19 @@ const STEPS = {
 
 const STEP_NAMES = Object.keys(STEPS);
 
+// ── a restarted controller ───────────────────────────────────────────────────
+
+// The process a controller record names, as the receipt's `handover` holds it.
+const processOf = (controller) => (controller ? { pid: controller.pid, lstart: controller.lstart } : null);
+
+// What a restart of the controller's process takes with it and no step can put
+// back: the CI watcher and, unless the run merges nothing, the merge one; and
+// every live member, which omp holds as parked until it is looked at.
+const handoverNeeds = (merge) => [
+  `NEED rearm-watchers — the controller's process was restarted, which ended ${merge ? "both watchers: re-arm the CI watcher and the ready-to-merge watcher" : "the CI watcher: re-arm it"}`,
+  "NEED census — apply the Member unaccounted row of Failure handling to every live token before trusting it",
+];
+
 // ── the receipt ──────────────────────────────────────────────────────────────
 
 // Null when there is no receipt; a receipt that is there and cannot be read or
@@ -976,6 +1007,24 @@ function main() {
     process.exitCode = 3;
     return;
   }
+  // A resumed run may be in a new controller process: `ledger.mjs adopt` moves
+  // the record to it, before anything here is written. `handover` is the
+  // process this run was last handed to — for a receipt that names none, the
+  // one the record named before the adoption — and while the record names
+  // another, the controller has work the receipt cannot show as done.
+  let handover = null;
+  let restarted = false;
+  if (resumed) {
+    const adopt = node("ledger.mjs", ["adopt"], { cwd });
+    if (adopt.status !== 0) {
+      process.stderr.write(`${NAME}: ledger.mjs adopt ${adopt.how}\n${adopt.text}\n`);
+      process.exitCode = 3;
+      return;
+    }
+    handover = previous.handover ?? processOf(record);
+    const now = processOf(readState(stateFileIn(fleetDir), NAME).controller);
+    restarted = handover !== null && now !== null && (now.pid !== handover.pid || now.lstart !== handover.lstart);
+  }
   const baseline = baselineCellOf({ resumed, previous, named: F.arg("baseline-cell"), fleetDir });
   if (rotated && !resumed) {
     if (existsSync(held)) {
@@ -987,11 +1036,14 @@ function main() {
   }
 
   const pluginVersion = resumed && typeof previous.pluginVersion === "string" ? previous.pluginVersion : null;
-  const receipt = { run: resumed ? previous.run : null, session, scratch, inFlight, baselineCell: baseline.cell, merge, pluginVersion, steps: {} };
+  const receipt = { run: resumed ? previous.run : null, session, scratch, inFlight, baselineCell: baseline.cell, merge, pluginVersion, handover, steps: {} };
   for (const name of STEP_NAMES) {
     // `alarm` checks the omp running this invocation and `recursion-depth` a
-    // setting that can change mid-run, so neither's `ok` is ever carried.
-    const was = resumed && name !== "alarm" && name !== "recursion-depth" ? previous.steps[name] : undefined;
+    // setting that can change mid-run, so neither's `ok` is ever carried. The
+    // cockpit exits with its controller, so after a restart it is launched
+    // again; a launch beside one still serving exits by itself.
+    const rerun = name === "alarm" || name === "recursion-depth" || (name === "cockpit" && restarted);
+    const was = resumed && !rerun ? previous.steps[name] : undefined;
     receipt.steps[name] = was?.status === "ok" ? was : { status: "pending", at: now, output: "not run" };
   }
 
@@ -1034,6 +1086,18 @@ function main() {
     for (const l of lines(receipt.steps[name].output)) if (l.startsWith("NEED ")) say(l);
   }
   process.exitCode = stop === "failed" ? 3 : stop === "pending" ? 4 : 0;
+  if (!restarted) return;
+  // Said on every call until one exits 0, so a failed step or a crash loses
+  // neither line; only then is the run handed to the process in the record.
+  for (const l of handoverNeeds(merge)) say(l);
+  if (stop !== null) return;
+  receipt.handover = processOf(readState(stateFileIn(fleetDir), NAME).controller);
+  try {
+    writeReceipt(receiptPath, receipt);
+  } catch (e) {
+    process.stderr.write(`${NAME}: cannot write ${receiptPath}: ${e.message}\n`);
+    process.exitCode = 3;
+  }
 }
 
 if (isCLI(import.meta.url)) main();
