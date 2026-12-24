@@ -15,7 +15,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gitEnv } from "../plugin/scripts/git-env.mjs";
 import { fleetFile } from "../plugin/scripts/fleet-dir.mjs";
-import controllerAlarm, { alarmDue, ALARM_LINE, POLL_MS } from "../plugin/scripts/controller-alarm.mjs";
+import controllerAlarm, { alarmDue, restartDue, restartLine, ALARM_LINE, POLL_MS } from "../plugin/scripts/controller-alarm.mjs";
+import { stallsAt } from "../plugin/scripts/fleet-state.mjs";
 
 const NOW = 2_000_000_000_000;
 const INTERVAL = 600;
@@ -64,6 +65,50 @@ test("alarmDue: a controller idle the moment its beat falls due, whose `stopped`
   assert.equal(alarmDue({ kind: "main", pid: 7, controller: { pid: 7 }, beat: { ...beat, stopped: null }, idle: true, now: NOW, firedFor: null }), true, "null reads as empty too");
 });
 
+// ── restartDue ──────────────────────────────────────────────────────────────
+
+// A controller recorded just before the beat, its process gone, and this
+// session the one the run's receipt names.
+const RECORD = { pid: 4242, at: BEAT.at - 1 };
+const RECEIPT_OF_RUN = { run: RECORD.at, session: "/s/this" };
+const restartedFacts = {
+  kind: "main", controller: RECORD, beat: BEAT, ticked: null, acted: null, idle: true, now: NOW, firedFor: null,
+  receipt: () => RECEIPT_OF_RUN, session: "/s/this", dead: () => true,
+};
+const restarted = (over) => restartDue({ ...restartedFacts, ...over });
+
+test("restartDue: fires for a restarted controller's own session, and not with any one condition negated", () => {
+  assert.equal(restarted({}), true);
+  assert.equal(restarted({ idle: false }), false, "busy");
+  assert.equal(restarted({ kind: "sub" }), false, "a subagent");
+  assert.equal(restarted({ beat: null }), false, "no beat recorded");
+  assert.equal(restarted({ beat: { ...BEAT, stopped: "drained" } }), false, "a stopped beat");
+  assert.equal(restarted({ now: BEAT.at + INTERVAL * 1000 - 1 }), false, "not due yet");
+  assert.equal(restarted({ firedFor: { at: BEAT.at, firedAt: NOW - 1 } }), false, "already alarmed this interval");
+  assert.equal(restarted({ controller: null }), false, "no controller recorded");
+  assert.equal(restarted({ receipt: () => null }), false, "no receipt");
+  assert.equal(restarted({ receipt: () => ({ ...RECEIPT_OF_RUN, run: RECORD.at - 1 }) }), false, "another run's receipt");
+  assert.equal(restarted({ session: "/s/other" }), false, "another session");
+  assert.equal(restarted({ session: null }), false, "no session directory");
+  assert.equal(restarted({ dead: () => false }), false, "the recorded controller is not dead");
+});
+
+test("restartDue: quiet once the run counts as stalled, the last instant before it included", () => {
+  const end = stallsAt({ beat: BEAT, ticked: null, acted: null, controller: RECORD });
+  assert.equal(restarted({ now: end }), true);
+  assert.equal(restarted({ now: end + 1 }), false);
+  // A later tick or ledger write keeps the run going past that.
+  assert.equal(restarted({ now: end + 1, acted: { at: end } }), true);
+  assert.equal(restarted({ now: end + 1, ticked: { at: end } }), true);
+});
+
+test("restartDue: a session that is not the receipt's never judges the recorded process", () => {
+  const dead = () => { throw new Error("read the process table"); };
+  assert.equal(restarted({ session: "/s/other", dead }), false);
+  assert.equal(restarted({ receipt: () => null, dead }), false);
+  assert.throws(() => restarted({ dead }), /read the process table/, "the receipt's own session does");
+});
+
 // ── The extension ───────────────────────────────────────────────────────────
 
 const BASE = mkdtempSync(join(tmpdir(), "controller-alarm-"));
@@ -94,8 +139,10 @@ function world(t, { lstart = "Mon Oct 19 10:00:00 2026" } = {}) {
   return { home, alarmFile: join(home, ".fleet", "alarm", `${process.pid}.json`) };
 }
 
+const SESSION = join(BASE, "session");
+
 /** The stand-in session: records timers, messages, and the order they happened in. */
-function session({ kind = "main", cwd = REPO, idle = true, send } = {}) {
+function session({ kind = "main", cwd = REPO, idle = true, send, artifacts = SESSION } = {}) {
   const log = [];
   const state = { idle, timers: [], sent: [] };
   const handlers = {};
@@ -107,6 +154,7 @@ function session({ kind = "main", cwd = REPO, idle = true, send } = {}) {
     cwd,
     agent: { kind },
     isIdle: () => state.idle,
+    sessionManager: { getArtifactsDir: () => artifacts },
     setInterval: (fn, ms) => { state.timers.push({ fn, ms }); log.push("setInterval"); return state.timers.length; },
   };
   controllerAlarm(pi);
@@ -291,4 +339,76 @@ test("extension: a send that throws synchronously is retried on the next poll, a
   pollReturning();
   pollReturning();
   assert.equal(returning.state.sent.length, 1, "a send that returned fires once for this beat");
+});
+
+// A recorded controller whose process is gone, a due beat of that run, and the
+// run's receipt naming `session`.
+function restartedRun(t, { session: named = SESSION } = {}) {
+  const at = Date.now() - 100_000;
+  const record = {
+    controller: { pid: 2_000_000_003, lstart: "the-omp-before-the-restart", prior: "none", at },
+    beat: { at, interval: 60, stopped: "" },
+  };
+  writeBeat(record);
+  const receipt = join(FLEET, "phase0.json");
+  writeFileSync(receipt, JSON.stringify({ run: at, session: named, steps: {} }));
+  t.after(() => rmSync(receipt, { force: true }));
+  return { record, receipt };
+}
+
+test("extension: a restarted controller's idle session is told once to run phase 0, and nothing under .fleet/ is written", async (t) => {
+  world(t);
+  const { receipt } = restartedRun(t);
+  const files = () => [readFileSync(BEAT_FILE, "utf8"), readFileSync(receipt, "utf8")];
+  const before = files();
+  const s = session();
+  await s.start();
+  s.state.timers[0].fn();
+  s.state.timers[0].fn();
+  assert.deepEqual(s.state.sent, [[restartLine(SESSION)]]);
+  assert.match(restartLine(SESSION), /^\[fleet-alarm\] .*restarted.*fleet-run phase0\.mjs --session /);
+  assert.ok(restartLine(SESSION).endsWith(SESSION));
+  assert.deepEqual(files(), before);
+});
+
+test("extension: a tick or a ledger write since an old beat keeps the restart line coming", async (t) => {
+  world(t);
+  const at = Date.now() - 36_000_000;
+  const { record, receipt } = restartedRun(t);
+  writeFileSync(receipt, JSON.stringify({ run: at, session: SESSION, steps: {} }));
+  for (const [marks, sent] of [
+    [{}, []],
+    [{ ticked: { at: Date.now() } }, [[restartLine(SESSION)]]],
+    [{ acted: { at: Date.now() } }, [[restartLine(SESSION)]]],
+  ]) {
+    writeBeat({ controller: { ...record.controller, at }, beat: { ...record.beat, at }, ...marks });
+    const s = session();
+    await s.start();
+    s.state.timers[0].fn();
+    assert.deepEqual(s.state.sent, sent, JSON.stringify(marks));
+  }
+});
+
+test("extension: no restart line for another session, a live recorded controller or an unreadable process table", async (t) => {
+  const w = world(t);
+  restartedRun(t, { session: join(BASE, "another-session") });
+  const other = session();
+  await other.start();
+  other.state.timers[0].fn();
+  assert.deepEqual(other.state.sent, [], "another session's run");
+
+  const { record } = restartedRun(t);
+  writeBeat({ ...record, controller: { ...record.controller, pid: process.ppid, lstart: "alive-start" } });
+  writeFileSync(process.env.FLEET_PROC_TABLE, JSON.stringify({ [process.ppid]: { ppid: 1, argv: ["omp"], lstart: "alive-start" } }));
+  const live = session();
+  await live.start();
+  live.state.timers[0].fn();
+  assert.deepEqual(live.state.sent, [], "the recorded controller is alive");
+
+  writeBeat(record);
+  const blind = session();
+  await blind.start();
+  process.env.FLEET_PROC_TABLE = join(w.home, "no-such-table.json");
+  assert.doesNotThrow(() => blind.state.timers[0].fn());
+  assert.deepEqual(blind.state.sent, [], "a process table that cannot be read");
 });

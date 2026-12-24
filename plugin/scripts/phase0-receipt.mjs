@@ -1,6 +1,7 @@
 // The phase-0 receipt, read. `.fleet/phase0.json` is written by phase0.mjs
 // after every step (its header gives the shape); this module is its readers'
-// half: the tick's dispatch gate, the session directory tier-check.mjs
+// half: the tick's dispatch gate, the command that runs phase 0 again, which
+// that gate and the controller alarm name, the session directory tier-check.mjs
 // and pull.mjs take when their own flag is omitted, the In-flight
 // bound the drivers hand the tick, with its default, and whether the run's
 // merge bot merges, which the tick reads from the receipt alone. One reading
@@ -77,7 +78,7 @@ export function readRunReceipt(opts) {
 
 // With no recorded session the remedy is the eval-cell run: phase0.mjs falls
 // back to PI_ARTIFACTS_DIR, which the bash tool's environment carries none of.
-const phase0Command = (session) => session
+export const phase0Command = (session) => session
   ? `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run phase0.mjs --session ${session}`
   : "phase0.mjs from a Python eval cell in the main checkout, without --session (run-team SKILL.md phase 0 step 0)";
 

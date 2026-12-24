@@ -43,14 +43,15 @@ Nothing in this phase, or in any later one, asks the maintainer which tickets to
    `--baseline-cell <c>` and `--merge` or `--no-merge` as `$ARGUMENTS` gave them, `--spend-dir <dir>` for the
    spend panel. Dispatch nothing before it exits 0. Exit 4 is a
    step that needs you: act on each `NEED` line below, then run it again. Once
-   `rotate` has run, a re-run skips every `ok` step but `alarm` and resumes
-   where the last one stopped; before it, a re-run runs every step again.
+   `rotate` has run, a re-run resumes where the last one stopped; before it, it
+   runs every step again.
 
-   A new omp process ends both controller watchers with no wake. Once phase 0
-   exits 0, re-arm the CI watcher (references/ci-watcher.md) and, unless
-   `no-merge`, the `ready-to-merge` watcher (**Monitor: `ready-to-merge`
-   appears**), then run the tick. Replay no `fleet-event.mjs ci`: the new CI
-   watcher's first pass reports current state. See references/ci-and-staleness.md.
+   A restart that keeps the session ends both controller watchers with no wake:
+   run phase 0 again. Its `NEED rearm-watchers` names the CI watcher
+   (references/ci-watcher.md) and, unless `no-merge`, the `ready-to-merge`
+   watcher (**Monitor: `ready-to-merge` appears**); `NEED census`, the live
+   tokens. Once it exits 0, do both, then run the tick. Replay no
+   `fleet-event.mjs ci`. See references/ci-and-staleness.md.
 
    The `tier-roles` step runs `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run tier-roles.mjs --check
    --in-flight <B>`, `<B>` being the `--in-flight` given, else the default.
@@ -140,7 +141,7 @@ Run each as `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run flee
 | Label seen (persistent Monitor) | `fleet-event.mjs label <pr>` |
 | Label to come off before an approved push | `fleet-event.mjs label-off <pr>` |
 | `CONFLICT` line | `fleet-event.mjs conflict <pr>` |
-| Alarm (a [fleet-alarm] turn) | `fleet-event.mjs heartbeat` |
+| Alarm (a [fleet-alarm] turn naming it) | `fleet-event.mjs heartbeat` |
 | Drain | `fleet-event.mjs drain --reason "<reason>"` |
 | Undrain | `fleet-event.mjs undrain --reason "<reason>"` |
 | Member confirmed dead or never dispatched | `fleet-event.mjs member-died <member>` |
@@ -308,8 +309,9 @@ It returns at once and prints one line. Which line it is, is the whole protocol:
 
 - `… beat marked, alarm due in <N>s (quiet=<n>) → end your turn` — the mark is
   recorded. The alarm's turn arrives as a user message that
-  starts `[fleet-alarm]` and names `fleet-event.mjs heartbeat`: run that
-  command and act on what the tick it ends in prints. Then mark the beat again.
+  starts `[fleet-alarm]` and names `fleet-event.mjs heartbeat`, or `phase0.mjs`
+  after a restart: run that command and act on what it prints. Then mark the
+  beat again.
 - `… beat NOT marked …` — this beat arms no alarm you can count on, so ending
   your turn could be the stall. Fix what it names; rerun.
 

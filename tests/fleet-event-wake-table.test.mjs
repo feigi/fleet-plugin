@@ -95,7 +95,7 @@ test("SKILL.md states that every wake is one fleet-event.mjs call ending in the 
 test("the one row for the heartbeat kind is the alarm's, and no other row names that command", () => {
   const rows = wakeTable().filter(([, command]) => command === "`fleet-event.mjs heartbeat`");
   assert.equal(rows.length, 1, "exactly one row for fleet-event.mjs heartbeat");
-  assert.equal(rows[0][0], "Alarm (a [fleet-alarm] turn)");
+  assert.equal(rows[0][0], "Alarm (a [fleet-alarm] turn naming it)");
   assert.ok(!wakeTable().some(([wake]) => /^Heartbeat$/.test(wake)), "the old Heartbeat row is gone");
 });
 

@@ -133,7 +133,7 @@ test("the wake table names every wake, each with its fleet-event.mjs command", (
     ["Label seen (persistent Monitor)", "`fleet-event.mjs label <pr>`"],
     ["Label to come off before an approved push", "`fleet-event.mjs label-off <pr>`"],
     ["`CONFLICT` line", "`fleet-event.mjs conflict <pr>`"],
-    ["Alarm (a [fleet-alarm] turn)", "`fleet-event.mjs heartbeat`"],
+    ["Alarm (a [fleet-alarm] turn naming it)", "`fleet-event.mjs heartbeat`"],
     ["Drain", "`fleet-event.mjs drain --reason \"<reason>\"`"],
     ["Undrain", "`fleet-event.mjs undrain --reason \"<reason>\"`"],
     ["Member confirmed dead or never dispatched", "`fleet-event.mjs member-died <member>`"],

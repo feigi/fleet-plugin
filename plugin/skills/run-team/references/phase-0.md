@@ -73,6 +73,39 @@ shortlist — prints one `phase0: <step>: <status>` line per step with the
 tick reads: it prints `PHASE0-INCOMPLETE` and holds every dispatching row
 until the receipt is whole.
 
+**A restarted controller process.** An omp restarted with its session kept is
+the same run: its members outlive
+the process, held as `parked` or continuing their interrupted turns, so a new
+run could put a second member on a live member's worktree. Nothing is rotated
+and no new receipt is written: rows, `## Dispatched`, `## Filed`, `## Ruled`,
+the drain marker and the receipt's `merge` and `baselineCell` stand, and so do
+its In-flight bound and `--spend-dir` unless the call names another. Run phase
+0 again, from a Python eval cell or by the command the alarm's restart line
+gives. A different session gets a new run.
+
+Every resume first runs `ledger.mjs adopt`, before any step. It moves the
+controller record's process and start time to this omp where the recorded one
+is dead, leaving `at` and `prior`, and changes nothing where the record is this
+omp's own or there is none. It refuses — phase 0 exits 3, the receipt and the
+record as they were — a recorded controller alive in another process, which is
+one session open twice (end the other), a heartbeat file or process table it
+cannot read, and a dead record with no omp above phase 0.
+
+After an adoption `cockpit` runs again, and every call up to and including the
+first that exits 0 ends with two lines that change no exit code:
+`NEED rearm-watchers` (the CI watcher and, unless `no-merge`, the
+`ready-to-merge` watcher) and `NEED census` (apply the **Member unaccounted**
+row of **Failure handling** to every live token before trusting it). `pin` is
+not re-run, since that would accept a change a member made to the installed
+scripts: a plugin updated during the restart fails the instrument check, and
+the maintainer rules on it.
+
+The alarm wakes the restarted controller: an idle main session whose directory
+is the receipt's `session`, with a due beat, the recorded controller dead and
+the run not yet stalled, is told to run phase 0. So reopening such a session
+only to read it, inside the stall window, restarts its fleet; past the window
+the alarm stays quiet.
+
 ## Check the controller alarm
 
 **Check the controller alarm first. Phase 0's first step refuses when this omp's timer is not armed.** The `alarm` step reads `~/.fleet/alarm/<pid>.json`, where `<pid>` is the omp process above the script, and checks that the file names that pid, that process's start time, and this checkout's `.fleet/`. A file that is missing, not JSON, or names something else, and no omp process above the script, each fail the step with exit 3 and a message ending `restart omp`. Restart omp, then run phase 0 again. The step runs on every run of phase 0, one its receipt records `ok` included, because it checks the omp running that run; nothing after it runs until it passes.
@@ -408,7 +441,8 @@ The cockpit lives as long as the controller its run recorded — the omp
 session that owns the run — and exits itself once that session is gone. A
 drained run's cockpit stays up while its session stays open, so you can
 still watch it. A run started from the same session, or from a later one,
-records its own controller, and the cockpit keeps serving it. A cockpit
+records its own controller, and the cockpit keeps serving it. A resume after
+the controller's process was restarted launches it again. A cockpit
 launched by hand between runs, while the record still names a dead
 controller, keeps serving until a record names a live one. An unreadable
 heartbeat file or process table is not a death. Nothing at close-out stops
@@ -470,7 +504,8 @@ it (`deferred-to-session-end` and its like) must be restated if it still
 holds. **The guard is the
 controller record**, `controller` in `.fleet/heartbeat.json`: the omp
 process the previous run's rotation found above itself, and that
-process's start time. Rotate judges it once, before anything moves. A
+process's start time. A resume of that run in a restarted omp adopts the
+record for the new process. Rotate judges it once, before anything moves. A
 recorded controller that is still alive, still the same process (its
 start time matches), and not an ancestor of this run refuses — exit 2,
 nothing moved — **whatever its heartbeat mark says**, because a
@@ -502,7 +537,8 @@ record it found (`dead`, `ancestor` or `none`), and as `at` when it wrote
 it — or to remove the key when
 no `omp` process is above it. The same write stamps `acted`, the time of
 this run's latest ledger write, which every write subcommand stamps from
-then on. That write can fail, and then exit 2 follows
+then on. An `adopt` that changes nothing stamps nothing.
+That write can fail, and then exit 2 follows
 a move: `rotated <file> -> <archive>` on stderr, then the refusal that the
 record could not be written. Run the rotation before this run's own first
 tick, beat or ledger write, each of which writes a mark the fallback reads. Older

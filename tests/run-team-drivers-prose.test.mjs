@@ -193,7 +193,7 @@ const needKinds = (script) =>
 
 test("every NEED kind phase0.mjs prints has its paragraph in phase 0 step 0", () => {
   const kinds = needKinds("phase0.mjs");
-  assert.deepEqual(kinds, ["answer-ci-workflows", "answer-label-map", "derive-recipe", "derive-recipe-ondemand", "resume"], "phase0.mjs prints a NEED kind this test does not list — give it a paragraph");
+  assert.deepEqual(kinds, ["answer-ci-workflows", "answer-label-map", "census", "derive-recipe", "derive-recipe-ondemand", "rearm-watchers", "resume"], "phase0.mjs prints a NEED kind this test does not list — give it a paragraph");
   const s = step0();
   for (const kind of kinds) assert.ok(s.includes(`\`NEED ${kind}`), `step 0 has no paragraph for \`NEED ${kind}\``);
 });
@@ -273,7 +273,7 @@ test("the stranded paragraph names its remedy, a stranded impl-<n>-b the ordinar
 test("step 0 says to run phase0.mjs again until it exits 0 and to dispatch nothing before then", () => {
   const s = step0();
   assert.match(s, Pin.phrase("Dispatch nothing before it exits 0."));
-  assert.match(s, Pin.phrase("Once `rotate` has run, a re-run skips every `ok` step but `alarm` and resumes where the last one stopped; before it, a re-run runs every step again."));
+  assert.match(s, Pin.phrase("Once `rotate` has run, a re-run resumes where the last one stopped; before it, it runs every step again."));
 });
 
 test("the PHASE0-INCOMPLETE tick row names its remedy: run phase0.mjs again, which resumes at the step that stopped", () => {

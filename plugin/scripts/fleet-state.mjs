@@ -26,18 +26,21 @@
 //            keeps firing on every completion, and without this key that
 //            healthy busy run reads as a dead one the moment the OLD beat
 //            ages past the interval it recorded before the stretch started.
-//   controller  ledger.mjs rotate only. {pid, lstart, prior, at}: the omp
+//   controller  ledger.mjs only. {pid, lstart, prior, at}: the omp
 //            process that owns this run, its start time, the verdict rotate
 //            judged on the record it replaced (dead, ancestor or none), and
 //            when rotate wrote it — a mark older than `at` is the previous
 //            run's. Removed, not left stale, by a rotate that finds no omp
-//            ancestor.
-//   acted    ledger.mjs only. When a ledger write last landed: every
-//            subcommand that writes the ledger stamps it, rotate in the same
-//            write as `controller`. A busy run writes its ledger on every
-//            dispatch and settle, far more often than it ticks, and never
-//            beats while there is work, so this is the mark that tells a busy
-//            run from a dead one.
+//            ancestor. `ledger.mjs adopt` moves `pid` and `lstart` to the
+//            run's new process when the recorded one is gone, and nothing
+//            else of it.
+//   acted    ledger.mjs only. When a ledger write or an adoption last landed:
+//            every subcommand that writes the ledger stamps it, rotate in the
+//            same write as `controller`, and so does an `adopt` that moves
+//            that record, which writes no ledger. A busy run writes its
+//            ledger on every dispatch and settle, far more often than it
+//            ticks, and never beats while there is work, so this is the mark
+//            that tells a busy run from a dead one.
 //   seen     fleet-tick only. {member: firstSeenAtMs}: the first tick that saw
 //            each live ledger token, so a later tick can say how long a token
 //            has stayed live — the ledger records that a member was dispatched,
@@ -600,7 +603,9 @@ export function stallOwner(controller, name, judge = judgeRecord) {
 // the maintainer acts on: a controller alive is a run that stopped beating
 // and kept going, never one to restart; a controller gone is a run whose
 // claims without a PR the next phase 0 resumes and whose open PRs its fold-in
-// queues. No owner keeps the wording the report had before the record existed.
+// queues — unless omp is restarted with that run's session kept, whose phase 0
+// adopts the run and goes on with it. No owner keeps the wording the report had
+// before the record existed.
 //
 // `claimed` and `supply` are `null` for UNKNOWN, never 0. The two readers
 // count them from different sources (a gh query on the claim label; the
