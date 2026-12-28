@@ -580,7 +580,8 @@ function parkedReason(encoded) {
 }
 // tier-check.mjs's verdict on an implementer, `tier-ok=<member>:<def>`
 // or `tier-mismatch=<member>:<def>` — or `tier-unverifiable=<member>:no-transcript`
-// for a settled member whose transcript was never written.
+// for a settled member whose transcript was never written, or holds no
+// `session_init` line.
 const TIER_VERDICT = /^tier-(ok|mismatch|unverifiable)=([^:\s]+):\S+$/;
 
 // Which verdict outranks which when one fix-applier carries more than one for
@@ -742,7 +743,8 @@ export function foldLedger({ rows, dispatched }, open, { lenient = false } = {})
   // `else` branch below, alongside CONFLICT_HOLD — one pass over every row's
   // tokens covers them all.
   // `tier-unverifiable=<member>:no-transcript` is the third: a settled member
-  // with nothing to check, which clears the unchecked hold and nothing else.
+  // whose transcript was never written or holds no `session_init` line, so
+  // there is nothing to check; it clears the unchecked hold and nothing else.
   const verdicts = { ok: new Set(), mismatch: new Set(), unverifiable: new Set() };
   // fix-pr members some row carries settled IN PLACE (`<member>=<outcome>`).
   // `settle` rewrites a token where it stands, so that copy sits where the
@@ -1056,12 +1058,13 @@ export function deriveRun({ rows, dispatched, drain, retired = [] }, prs, queued
   // ALSO mismatched keeps holding, and one not yet checked holds as
   // unchecked. A member with no verdict at all holds whether it is live or
   // settled — the tick reads no transcript, so only tier-check.mjs can judge
-  // one; a settled member whose transcript was never written gets
-  // `tier-unverifiable=` from it, which clears the hold here.
+  // one; a settled member whose transcript was never written, or holds no
+  // `session_init` line, gets `tier-unverifiable=` from it, which clears the
+  // hold here.
   const newest = impls.filter((m, i) => !impls.some((o, j) => j > i && o.number === m.number));
   // A mismatch on a ticket whose issue is CLOSED holds nothing: there
-  // is nothing left for `impl-<N>-b` to replace, and a retired definition can
-  // never re-check. `closed` is the ticket numbers the caller has probed; the
+  // is nothing left for `impl-<N>-b` to replace, and a definition that names
+  // no Cell can never be judged. `closed` is the ticket numbers the caller has probed; the
   // pure fold cannot probe, so none is the default and every mismatch holds.
   // A still-open ticket keeps its hold.
   const mismatched = (m) => m.outcome === "tier-mismatch" || verdicts.mismatch.has(m.name);

@@ -8,7 +8,13 @@
 // holds the next Pull until there is one (run-team/SKILL.md, **The tier check**).
 //
 // Declared is the definition's own frontmatter — `model: "@<role>:<level>"`,
-// a fleet tier route, never a vendor id. Resolved is read back
+// a fleet tier route, never a vendor id — for a non-implementer member, whose
+// entry names its `agentFile`. An implementer's declared tier is read off its
+// definition's NAME instead: a Cell, `fleet-implementer-<role>-<level>`,
+// declares `@<role>:<level>`, so no definition file is opened and the verdict
+// is the same from any working directory. A definition that is not a Cell is
+// exit 2 naming it. `session`, `transcript` and `agentFile` paths resolve
+// from the working directory, as `--batch` and `--ledger` do. Resolved is read back
 // from omp's own record, three ways, in preference order:
 //   1. the job record's OWN `resolvedModel`/`resolvedThinkingLevel`
 //      — a controller that already holds BOTH never opens the child's file
@@ -88,6 +94,17 @@
 // the member is live or settled; and a session
 // directory that cannot be searched (EACCES) is exit 2 naming the errno,
 // never read as holding no transcript.
+//
+// A transcript with no `session_init` line is a missing one, for an
+// implementer whether its entry gives `session`, `transcript` or neither, and
+// beside a full job record: the definition it was dispatched as is read off
+// that line. A LIVE member is exit 2, writing nothing, its last stderr line
+// saying the transcript has no `session_init` yet and that, if the member is
+// confirmed dead, the controller kills it and runs `ledger.mjs settle
+// impl-<N> killed` — after which the same check records
+// `tier-unverifiable=`, exit 3, as it does for `released`. A member settled
+// any other way is exit 2, writing nothing. A `session_init` that is present
+// but names no agent, or the wrong one, is a mismatch.
 
 import { readFileSync, existsSync, statSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -96,7 +113,7 @@ import { fileURLToPath } from "node:url";
 import { isCLI } from "./is-cli.mjs";
 import { makeDie, defineFlags } from "./arg.mjs";
 import { foldOmpTranscript, parseMemberName } from "./member-record.mjs";
-import { parseFrontmatter, expectedOmpModel, modelsEqual, readOmpConfigValue } from "./tier-roles.mjs";
+import { parseFrontmatter, parseModelRoute, implementerCell, expectedOmpModel, modelsEqual, readOmpConfigValue } from "./tier-roles.mjs";
 import { parseMember, parseToken, memberTokens, expectedDefinition } from "./ledger-grammar.mjs";
 import { sessionFromReceipt } from "./phase0-receipt.mjs";
 
@@ -222,23 +239,31 @@ export function formatAgentMismatch({ member, agent, definition }) {
   return `${member}: dispatched ${agent ?? "(no agent on record)"}, expected ${definition}`;
 }
 
-// One implementer, both halves. `frontmatter` is null when `agents/` holds
-// no file for the derived definition: nothing declares a tier to compare
-// against, which can never read ok.
+// The tier an implementer definition declares, read off its NAME: a Cell,
+// `<role>-<level>`, is `fleet-implementer-<role>-<level>`, whose `model:` is
+// `@<role>:<level>` (tier-roles.mjs's `implementerCell`). No definition file
+// is read, so a check run from any working directory judges the same tier.
+// `null` for a definition that is not a Cell — nothing declares a tier for it.
+export function cellFrontmatter(definition) {
+  const cell = implementerCell(definition);
+  if (cell === null) return null;
+  const model = `@${cell.replace("-", ":")}`;
+  return { model, ...parseModelRoute(model) };
+}
+
+// One implementer, both halves. `frontmatter` is the Cell's declared route
+// (`cellFrontmatter`), never null.
 export function evaluateImplementer({ member, definition, frontmatter, transcriptText, resolvedModel, resolvedThinkingLevel, modelRoles }) {
   const agent = foldOmpTranscript(transcriptText).agent;
-  const tier = frontmatter
-    ? evaluateMember({ member, frontmatter, transcriptText, resolvedModel, resolvedThinkingLevel, modelRoles })
-    : null;
-  return { member, definition, agent, tier, ok: agent === definition && tier?.ok === true };
+  const tier = evaluateMember({ member, frontmatter, transcriptText, resolvedModel, resolvedThinkingLevel, modelRoles });
+  return { member, definition, agent, tier, ok: agent === definition && tier.ok === true };
 }
 
 // Every reason an implementer failed, one line each, in the order printed.
 export function implementerFailures(r) {
   const lines = [];
   if (r.agent !== r.definition) lines.push(formatAgentMismatch(r));
-  if (r.tier === null) lines.push(`${r.member}: expected ${r.definition} has no agents/${r.definition}.agent.md to declare its tier`);
-  else if (!r.tier.ok) lines.push(formatMismatch(r.tier));
+  if (!r.tier.ok) lines.push(formatMismatch(r.tier));
   return lines;
 }
 
@@ -292,11 +317,13 @@ export function rowText(data, ticket) {
 
 const die = makeDie(NAME);
 const { arg, sweep, stray } = defineFlags(die, {
-  flags: { batch: "value", ledger: "value", repo: "value", "model-roles": "value" },
+  flags: { batch: "value", ledger: "value", "model-roles": "value" },
 });
 
-function resolvePath(repoRoot, p) {
-  return isAbsolute(p) ? p : join(repoRoot, p);
+// `session`, `transcript` and `agentFile` paths resolve from the working
+// directory, as `--batch` and `--ledger` do.
+function resolvePath(p) {
+  return isAbsolute(p) ? p : join(process.cwd(), p);
 }
 
 // The `--session` lookup: a directly-dispatched member's transcript is a FLAT
@@ -306,8 +333,8 @@ function resolvePath(repoRoot, p) {
 // (`<parent-AgentId>/<stem>.jsonl`, one directory level down) is out of
 // reach of this flat lookup — pass `--transcript` for a transcript this
 // cannot find directly.
-function resolveViaSession(repoRoot, sessionPath, member, where) {
-  const root = resolvePath(repoRoot, sessionPath);
+function resolveViaSession(sessionPath, member, where) {
+  const root = resolvePath(sessionPath);
   const flat = join(root, `${member}.jsonl`);
   if (!existsSync(flat)) throw new Error(`no ${member}.jsonl found under ${where}`);
   return readFileSync(flat, "utf8");
@@ -320,8 +347,8 @@ function resolveViaSession(repoRoot, sessionPath, member, where) {
 // as "no transcript": a directory that cannot be searched throws (EACCES),
 // which main() dies on by name — `existsSync` would swallow it and record a
 // transcript that exists as one that never was.
-function sessionLacksTranscript(repoRoot, sessionPath, member) {
-  const root = resolvePath(repoRoot, sessionPath);
+function sessionLacksTranscript(sessionPath, member) {
+  const root = resolvePath(sessionPath);
   if (statSync(root, { throwIfNoEntry: false })?.isDirectory() !== true) return false;
   return statSync(join(root, `${member}.jsonl`), { throwIfNoEntry: false }) === undefined;
 }
@@ -416,7 +443,7 @@ function recordImplementer(ledgerFile, r) {
 // ticket's row, under the same presence rule as the other two.
 function recordUnverifiable(ledgerFile, r) {
   const token = tierUnverifiableToken(r.member);
-  console.error(`${r.member}: settled ${r.outcome} with no ${r.member}.jsonl under ${r.where} — nothing to check; recorded ${token}`);
+  console.error(`${r.member}: settled ${r.outcome} with ${r.lacks} — nothing to check; recorded ${token}`);
   const existing = rowText(readLedger(ledgerFile), r.ticket);
   const updated = withToken(existing, token);
   if (updated === existing) console.error(`    ${r.member}: row #${r.ticket} already carries ${token} — not written again`);
@@ -425,9 +452,8 @@ function recordUnverifiable(ledgerFile, r) {
 
 function main() {
   const batchPath = arg("batch");
-  if (!batchPath) die("usage: tier-check.mjs --batch <path-to-json> [--ledger <path>] [--repo <path>] [--model-roles <path>]");
+  if (!batchPath) die("usage: tier-check.mjs --batch <path-to-json> [--ledger <path>] [--model-roles <path>]");
   const ledgerFile = arg("ledger");
-  const repoRoot = arg("repo") ?? join(SCRIPT_DIR, "..");
 
   // This file once bound only makeDie/makeArg, so a stray or misspelled
   // flag (`--ledgerr`) was silently ignored and the run computed a real
@@ -496,10 +522,10 @@ function main() {
         const malformed = (ledgerData.dispatched ?? []).find((t) => t.split(/[\s=]/)[0] === raw.member && parseToken(t)?.error !== null);
         if (malformed !== undefined) throw new Error(`## Dispatched entry '${malformed}' is malformed, so the definition it recorded cannot be read`);
         definition = ledgerData.agents?.[raw.member] ?? expectedDefinition(rowText(ledgerData, ticket));
-        const definitionFile = join(repoRoot, "agents", `${definition}.agent.md`);
-        if (existsSync(definitionFile)) frontmatter = parseFrontmatter(readFileSync(definitionFile, "utf8"));
+        frontmatter = cellFrontmatter(definition);
+        if (frontmatter === null) throw new Error(`${definition} is not an implementer Cell (fleet-implementer-<role>-<level>), so it declares no tier to judge the member against`);
       } else {
-        frontmatter = parseFrontmatter(readFileSync(resolvePath(repoRoot, raw.agentFile), "utf8"));
+        frontmatter = parseFrontmatter(readFileSync(resolvePath(raw.agentFile), "utf8"));
       }
       // An implementer's transcript is read even beside a full job record:
       // the agent type it was dispatched as lives only there.
@@ -511,6 +537,7 @@ function main() {
         const session = raw.session ?? (raw.transcript ? undefined : (receiptSession ??= sessionFromReceipt(receiptOpts(ledgerFile))));
         // Said as the caller's flag only when the caller gave it.
         const where = raw.session ? `--session ${session}` : `the phase-0 receipt's session ${session}`;
+        let lacks;
         if (session) {
           // A member settled `killed` or `released` with no transcript under
           // a session directory that does exist: its dispatch failed before
@@ -519,14 +546,16 @@ function main() {
           // ledger nowhere, or a session path that is not a directory still
           // refuses below; one settled any other way ran, so its missing
           // transcript names the wrong session and refuses here.
-          if (impl && sessionLacksTranscript(repoRoot, session, raw.member)) {
+          if (impl && sessionLacksTranscript(session, raw.member)) {
             const outcome = memberOutcome(ledgerData, raw.member);
-            if (NO_TRANSCRIPT_OUTCOMES.has(outcome)) return { impl: true, unverifiable: true, member: raw.member, ticket, outcome, where };
+            if (NO_TRANSCRIPT_OUTCOMES.has(outcome)) return { impl: true, unverifiable: true, member: raw.member, ticket, outcome, lacks: `no ${raw.member}.jsonl under ${where}` };
             if (outcome) throw new Error(`settled ${outcome} with no ${raw.member}.jsonl under ${where} — a member settled ${outcome} ran, so its transcript exists: name the session directory that dispatched it`);
           }
-          transcriptText = resolveViaSession(repoRoot, session, raw.member, where);
+          lacks = `${raw.member}.jsonl under ${where}`;
+          transcriptText = resolveViaSession(session, raw.member, where);
         } else if (raw.transcript) {
-          transcriptText = readFileSync(resolvePath(repoRoot, raw.transcript), "utf8");
+          lacks = `--transcript ${raw.transcript}`;
+          transcriptText = readFileSync(resolvePath(raw.transcript), "utf8");
         } else if (impl) {
           throw new Error("an impl- entry needs session or transcript — the agent type it was dispatched as is read off its own transcript, which no job record carries");
         } else {
@@ -535,6 +564,18 @@ function main() {
           // partial record still needs a transcript for its missing half,
           // never a silent "-" default (finding #2).
           throw new Error("no --transcript or --session given, and no full omp job record (both resolvedModel and resolvedThinkingLevel) supplied");
+        }
+        // A transcript with no `session_init` line is a missing one: the
+        // definition the member was dispatched as is read off that line, and
+        // a transcript without it can only be a dispatch that has not
+        // written it yet or one that never will. A `session_init` that is
+        // present but names no agent, or the wrong one, is still a
+        // mismatch, judged below.
+        if (impl && !foldOmpTranscript(transcriptText).sessionInit) {
+          const outcome = memberOutcome(ledgerData, raw.member);
+          if (NO_TRANSCRIPT_OUTCOMES.has(outcome)) return { impl: true, unverifiable: true, member: raw.member, ticket, outcome, lacks: `no session_init line in ${lacks}` };
+          if (outcome) throw new Error(`settled ${outcome} but ${lacks} has no session_init line — a member settled ${outcome} ran, so this is not its transcript: name the one that holds its dispatch`);
+          throw new Error(`${lacks} has no session_init line yet, so the definition the member was dispatched as cannot be read — if the member is confirmed dead, kill it and run \`ledger.mjs settle ${raw.member} killed\`, then run this check again`);
         }
       }
     } catch (e) {

@@ -160,9 +160,12 @@ The full text of each row `fleet-tick.mjs` prints and what it asks of the contro
   **and** `resolvedThinkingLevel` together — the dispatch's own job record —
   may ride beside it and are preferred for the model and level. An `impl-`
   entry carries no `agentFile`: its definition is the row's, never the
-  caller's. `transcript`/`session` resolve relative to `--repo` (defaults to
-  the plugin's own root), and the check reads and writes the run's own ledger
-  unless `--ledger` names another.
+  caller's. `transcript`/`session` resolve from the working directory, and
+  the check reads and writes the run's own ledger unless `--ledger` names
+  another. A transcript with no `session_init` line counts as a missing one:
+  for a live member the check exits 2 and its last stderr line says to settle
+  it `killed` if it is confirmed dead, after which the same check records
+  `tier-unverifiable=`.
   With merging off the In-flight hold reads `HOLD (in-flight <n>/<B>, awaiting
   human merge)`: the merge that brings n below B is the maintainer's, and
   a replacement the detail names is still yours to dispatch.

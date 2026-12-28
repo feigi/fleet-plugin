@@ -250,7 +250,7 @@ test("AC1 end-to-end via the CLI: a batch of both agents, every one at its decla
     { member: "OmpWordPairTwo", agentFile: "fleet-implementer-alt.agent.md", transcript: "omp-impl-alt.jsonl" },
   ];
   writeFileSync(join(d, "batch.json"), JSON.stringify(batch));
-  const r = runCli(["--batch", "batch.json", "--repo", d], d, ["--model-roles", modelRolesFile(d)]);
+  const r = runCli(["--batch", "batch.json"], d, ["--model-roles", modelRolesFile(d)]);
   assert.equal(r.status, 0, r.stdout + r.stderr);
 });
 
@@ -277,7 +277,7 @@ test("AC2 end-to-end via the CLI: the same case exits 1 and prints the member an
   writeFileSync(join(d, "omp-impl.jsonl"), ompTranscript("anthropic/claude-opus-5", "high"));
   const batch = [{ member: "MeasuredRealCase", agentFile: "fleet-implementer.agent.md", transcript: "omp-impl.jsonl" }];
   writeFileSync(join(d, "batch.json"), JSON.stringify(batch));
-  const r = runCli(["--batch", "batch.json", "--repo", d], d, ["--model-roles", modelRolesFile(d)]);
+  const r = runCli(["--batch", "batch.json"], d, ["--model-roles", modelRolesFile(d)]);
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stderr, /MeasuredRealCase: declared @slow:xhigh\/xhigh resolved anthropic\/claude-opus-5\/high/);
 });
@@ -303,7 +303,7 @@ test("AC3 end-to-end via the CLI: a role-target mismatch exits 1", () => {
   writeFileSync(join(d, "omp-impl.jsonl"), ompTranscript("anthropic/claude-sonnet-5", "xhigh"));
   const batch = [{ member: "RoleMismatchCli", agentFile: "fleet-implementer.agent.md", transcript: "omp-impl.jsonl" }];
   writeFileSync(join(d, "batch.json"), JSON.stringify(batch));
-  const r = runCli(["--batch", "batch.json", "--repo", d], d, ["--model-roles", modelRolesFile(d)]);
+  const r = runCli(["--batch", "batch.json"], d, ["--model-roles", modelRolesFile(d)]);
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stderr, /RoleMismatchCli: declared @slow:xhigh\/xhigh resolved anthropic\/claude-sonnet-5\/xhigh/);
 });
@@ -329,7 +329,7 @@ test("AC4: job record present in a batch entry -> the CLI never opens (or even n
     resolvedModel: "anthropic/claude-opus-5", resolvedThinkingLevel: "xhigh",
   }];
   writeFileSync(join(d, "batch.json"), JSON.stringify(batch));
-  const r = runCli(["--batch", "batch.json", "--repo", d], d, ["--model-roles", modelRolesFile(d)]);
+  const r = runCli(["--batch", "batch.json"], d, ["--model-roles", modelRolesFile(d)]);
   assert.equal(r.status, 0, r.stdout + r.stderr);
 });
 
@@ -341,7 +341,7 @@ test("AC4: job record absent -> the CLI opens the transcript file (and a missing
     transcript: "does-not-exist.jsonl",
   }];
   writeFileSync(join(d, "batch.json"), JSON.stringify(batch));
-  const r = runCli(["--batch", "batch.json", "--repo", d], d, ["--model-roles", modelRolesFile(d)]);
+  const r = runCli(["--batch", "batch.json"], d, ["--model-roles", modelRolesFile(d)]);
   assert.equal(r.status, 2, r.stdout + r.stderr);
   assert.match(r.stderr, /ENOENT|does-not-exist\.jsonl/);
 });
@@ -351,7 +351,7 @@ test("AC4b: job record PARTIAL (resolvedModel only, no transcript/session given,
   writeFileSync(join(d, "fleet-implementer.agent.md"), agentMd("@slow:xhigh"));
   const batch = [{ member: "PartialNoFallback", agentFile: "fleet-implementer.agent.md", resolvedModel: "anthropic/claude-opus-5" }];
   writeFileSync(join(d, "batch.json"), JSON.stringify(batch));
-  const r = runCli(["--batch", "batch.json", "--repo", d], d, ["--model-roles", modelRolesFile(d)]);
+  const r = runCli(["--batch", "batch.json"], d, ["--model-roles", modelRolesFile(d)]);
   assert.equal(r.status, 2, r.stdout + r.stderr);
   assert.match(r.stderr, /PartialNoFallback: no session given and none in the phase-0 receipt/);
 });
@@ -365,7 +365,7 @@ test("AC4c: job record PARTIAL (resolvedModel only) plus a transcript for the mi
     resolvedModel: "anthropic/claude-opus-5", transcript: "omp-impl.jsonl",
   }];
   writeFileSync(join(d, "batch.json"), JSON.stringify(batch));
-  const r = runCli(["--batch", "batch.json", "--repo", d], d, ["--model-roles", modelRolesFile(d)]);
+  const r = runCli(["--batch", "batch.json"], d, ["--model-roles", modelRolesFile(d)]);
   assert.equal(r.status, 0, r.stdout + r.stderr);
 });
 
@@ -436,7 +436,7 @@ test("CLI: no --model-roles and no `omp` on PATH refuses naming the config read"
   const batch = [{ member: "NoPathOmp", agentFile: "fleet-implementer.agent.md", transcript: "omp-impl.jsonl" }];
   writeFileSync(join(d, "batch.json"), JSON.stringify(batch));
   const emptyPath = tempDir("tier-check-empty-path-");
-  const r = spawnSync(process.execPath, [SCRIPT, "--batch", "batch.json", "--repo", d], {
+  const r = spawnSync(process.execPath, [SCRIPT, "--batch", "batch.json"], {
     cwd: d, encoding: "utf8", env: { ...process.env, PATH: emptyPath },
   });
   assert.equal(r.status, 2, r.stdout + r.stderr);
@@ -451,7 +451,7 @@ test("CLI: --model-roles pointing at a JSON array refuses", () => {
   writeFileSync(join(d, "batch.json"), JSON.stringify(batch));
   const arrPath = join(d, "model-roles.json");
   writeFileSync(arrPath, JSON.stringify(["not", "an", "object"]));
-  const r = runCli(["--batch", "batch.json", "--repo", d], d, ["--model-roles", arrPath]);
+  const r = runCli(["--batch", "batch.json"], d, ["--model-roles", arrPath]);
   assert.equal(r.status, 2, r.stdout + r.stderr);
 });
 
@@ -470,7 +470,7 @@ test("--session: resolves via the flat <session>/<member>.jsonl file, bypassing 
   writeFileSync(join(d, "fleet-implementer.agent.md"), agentMd("@slow:xhigh"));
   const batch = [{ member: "OmpSessionMember", agentFile: "fleet-implementer.agent.md", session: sessionDir }];
   writeFileSync(join(d, "batch.json"), JSON.stringify(batch));
-  const r = runCli(["--batch", "batch.json", "--repo", d], d, ["--model-roles", modelRolesFile(d)]);
+  const r = runCli(["--batch", "batch.json"], d, ["--model-roles", modelRolesFile(d)]);
   assert.equal(r.status, 0, r.stdout + r.stderr);
 });
 
@@ -480,7 +480,7 @@ test("--session: no <member>.jsonl under the session root refuses by name", () =
   writeFileSync(join(d, "fleet-implementer.agent.md"), agentMd("@slow:xhigh"));
   const batch = [{ member: "NoSuchMember", agentFile: "fleet-implementer.agent.md", session: sessionDir }];
   writeFileSync(join(d, "batch.json"), JSON.stringify(batch));
-  const r = runCli(["--batch", "batch.json", "--repo", d], d, ["--model-roles", modelRolesFile(d)]);
+  const r = runCli(["--batch", "batch.json"], d, ["--model-roles", modelRolesFile(d)]);
   assert.equal(r.status, 2, r.stdout + r.stderr);
   assert.match(r.stderr, /no NoSuchMember\.jsonl found under --session/);
 });
@@ -496,18 +496,19 @@ test("--session: no <member>.jsonl under the session root refuses by name", () =
 const ledgerCli = (file, ...args) =>
   rendering(dirname(file), (...a) => execFileSync(process.execPath, [LEDGER_SCRIPT, "--file", file, ...a], { encoding: "utf8" }))(...args);
 
-// One implementer's world: its definitions under <d>/agents/, its ticket row
-// on a --file ledger, its transcript at <d>/session/<member>.jsonl — the flat
-// `session` lookup phase 2 hands the check.
+// What each role resolves to under MODEL_ROLES, spelled as omp records it.
+const ROLE_MODEL = { slow: "anthropic/claude-opus-5", task: "anthropic/claude-sonnet-5", smol: "anthropic/claude-haiku-4-5" };
+
+// One implementer's world: its ticket row on a --file ledger, its transcript
+// at <d>/session/<member>.jsonl — the flat `session` lookup phase 2 hands the
+// check. No `agents/` directory exists anywhere: the tier it is judged
+// against comes from the definition's name.
 function implWorld({
   ticket = 7, member = `impl-${ticket}`, row = `${member} · class=routine`,
-  definitions = { "fleet-implementer-slow-high": "@slow:high" },
   agent = "fleet-implementer-slow-high", model = "anthropic/claude-opus-5", level = "high",
   field, withTurn,
 } = {}) {
   const d = dir();
-  mkdirSync(join(d, "agents"));
-  for (const [name, route] of Object.entries(definitions)) writeFileSync(join(d, "agents", `${name}.agent.md`), agentMd(route));
   const ledger = join(d, "ledger.md");
   ledgerCli(ledger, "row", String(ticket), row);
   mkdirSync(join(d, "session"));
@@ -516,7 +517,7 @@ function implWorld({
   const read = () => JSON.parse(ledgerCli(ledger, "read"));
   return {
     d, ledger, read,
-    check: () => runCli(["--batch", "batch.json", "--repo", d, "--ledger", ledger, "--model-roles", modelRolesFile(d)], d),
+    check: () => runCli(["--batch", "batch.json", "--ledger", ledger, "--model-roles", modelRolesFile(d)], d),
     row: () => read().rows.find((r) => r.split(/\s/)[0] === `#${ticket}`),
     tick: () => deriveRun({ ...read(), drain: null }, []),
   };
@@ -592,6 +593,7 @@ test("session: an entry that gives a transcript, or a non-implementer with a ful
   const check = withReceipt(w);
   const r = check([{ member: "impl-7", transcript: "t.jsonl" }]);
   assert.equal(r.status, 0, r.stdout + r.stderr);
+  mkdirSync(join(w.d, "agents"));
   writeFileSync(join(w.d, "agents", "fleet-reviewer.agent.md"), agentMd("@slow:high"));
   const j = check([{ member: "SomeWordPair", agentFile: "agents/fleet-reviewer.agent.md", resolvedModel: "anthropic/claude-opus-5", resolvedThinkingLevel: "high" }]);
   assert.equal(j.status, 0, j.stdout + j.stderr);
@@ -609,7 +611,7 @@ function foreignCwd(w, a = dir()) {
   writeFileSync(join(a, ".fleet", "phase0.json"), JSON.stringify(receiptFor(join(a, "sessA"))));
   writeFileSync(join(w.d, "batch.json"), JSON.stringify([{ member: "impl-7" }]));
   const run = (ledger = w.ledger) =>
-    runCli(["--batch", join(w.d, "batch.json"), "--repo", w.d, "--ledger", ledger, "--model-roles", modelRolesFile(w.d)], a);
+    runCli(["--batch", join(w.d, "batch.json"), "--ledger", ledger, "--model-roles", modelRolesFile(w.d)], a);
   return { a, run };
 }
 
@@ -634,9 +636,9 @@ test("receipt: --ledger naming another workspace with no receipt of its own refu
 });
 
 // A relative --ledger is the caller's path from the cwd. The cwd is nested
-// deeper than --repo, so the same string resolved against --repo names a
-// different file.
-test("receipt: a relative --ledger is resolved against the cwd, not against --repo, before the receipt lookup", () => {
+// deeper than the workspace, so the same string resolved from the workspace
+// names a different file.
+test("receipt: a relative --ledger is resolved against the cwd, before the receipt lookup", () => {
   const w = implWorld();
   withReceipt(w, receiptFor(join(w.d, "session")));
   const { a, run } = foreignCwd(w, join(dir(), "deep", "er"));
@@ -663,7 +665,7 @@ test("receipt: a --ledger under no repository has no workspace and so no receipt
   const ledger = join(loose, "ledger.md");
   ledgerCli(ledger, "row", "7", "impl-7 · class=routine");
   writeFileSync(join(w.d, "batch.json"), JSON.stringify([{ member: "impl-7" }]));
-  const r = runCli(["--batch", "batch.json", "--repo", w.d, "--ledger", ledger, "--model-roles", modelRolesFile(w.d)], w.d);
+  const r = runCli(["--batch", "batch.json", "--ledger", ledger, "--model-roles", modelRolesFile(w.d)], w.d);
   assert.equal(r.status, 2, r.stdout + r.stderr);
   assert.match(r.stderr, /impl-7: no session given and none in the phase-0 receipt/);
   assert.equal(check([{ member: "impl-7" }]).status, 0, "the cwd's own ledger still reads the cwd's receipt");
@@ -701,11 +703,14 @@ test("implementer: session_init.resolvedModel off the route (the session default
 });
 
 test("implementer: the expected definition follows the row's tier= — none is the policy cell, any other <cell> its own", () => {
-  for (const [tier, definition] of [[null, "fleet-implementer-slow-high"], ["task-high", "fleet-implementer-task-high"], ["slow-medium", "fleet-implementer-slow-medium"]]) {
+  for (const [tier, definition, model, level] of [
+    [null, "fleet-implementer-slow-high", ROLE_MODEL.slow, "high"],
+    ["task-high", "fleet-implementer-task-high", ROLE_MODEL.task, "high"],
+    ["slow-medium", "fleet-implementer-slow-medium", ROLE_MODEL.slow, "medium"],
+  ]) {
     const w = implWorld({
       row: `impl-7 · class=routine${tier ? ` · tier=${tier}` : ""}`,
-      definitions: { "fleet-implementer-slow-high": "@slow:high", "fleet-implementer-task-high": "@slow:high", "fleet-implementer-slow-medium": "@slow:high" },
-      agent: definition,
+      agent: definition, model, level,
     });
     const r = w.check();
     assert.equal(r.status, 0, `${tier}: ${r.stdout}${r.stderr}`);
@@ -714,29 +719,41 @@ test("implementer: the expected definition follows the row's tier= — none is t
   // The row's tier, not the dispatch, names the definition: a task-high row
   // whose member ran the policy cell fails even though that definition's
   // tier resolved exactly.
-  const w = implWorld({ row: "impl-7 · tier=task-high", definitions: { "fleet-implementer-slow-high": "@slow:high", "fleet-implementer-task-high": "@task:high" } });
+  const w = implWorld({ row: "impl-7 · tier=task-high" });
   const r = w.check();
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stderr, /impl-7: dispatched fleet-implementer-slow-high, expected fleet-implementer-task-high/);
 });
 
 test("implementer: a routed-but-undrawn row's cell= names the expected definition, and the policy cell's definition then fails", () => {
-  const definitions = { "fleet-implementer-slow-high": "@slow:high", "fleet-implementer-task-high": "@slow:high" };
-  const ok = implWorld({ row: "impl-7 · cell=task-high", definitions, agent: "fleet-implementer-task-high" });
+  const ok = implWorld({ row: "impl-7 · cell=task-high", agent: "fleet-implementer-task-high", model: ROLE_MODEL.task });
   const r = ok.check();
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.ok(ok.row().endsWith(" · tier-ok=impl-7:fleet-implementer-task-high"), ok.row());
-  const slip = implWorld({ row: "impl-7 · cell=task-high", definitions }).check();
+  const slip = implWorld({ row: "impl-7 · cell=task-high" }).check();
   assert.equal(slip.status, 1, slip.stdout + slip.stderr);
   assert.match(slip.stderr, /impl-7: dispatched fleet-implementer-slow-high, expected fleet-implementer-task-high/);
 });
 
-test("implementer: a cell with no definition file under agents/ fails as a mismatch rather than crashing the check", () => {
-  const w = implWorld({ row: "impl-7 · tier=slow-medium", agent: "fleet-implementer-slow-medium" });
+test("implementer: a Cell's tier is its name's, so a run at that tier passes from a directory with no agents/ and one off it mismatches", () => {
+  const ok = implWorld({ row: "impl-7 · tier=slow-medium", agent: "fleet-implementer-slow-medium", level: "medium" });
+  assert.equal(existsSync(join(ok.d, "agents")), false);
+  const r = ok.check();
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(ok.row().endsWith(" · tier-ok=impl-7:fleet-implementer-slow-medium"), ok.row());
+  const off = implWorld({ row: "impl-7 · tier=slow-medium", agent: "fleet-implementer-slow-medium", level: "high" }).check();
+  assert.equal(off.status, 1, off.stdout + off.stderr);
+  assert.match(off.stderr, /impl-7: declared @slow:medium\/medium resolved anthropic\/claude-opus-5\/high/);
+});
+
+test("implementer: a recorded definition that is not a Cell exits 2 naming it, writing nothing", () => {
+  const w = dispatchedWorld({ settle: null });
+  writeFileSync(w.ledger, w.bytes().replace(/ agent=\S+/, " agent=fleet-reviewer"));
+  const before = w.bytes();
   const r = w.check();
-  assert.equal(r.status, 1, r.stdout + r.stderr);
-  assert.match(r.stderr, /impl-7: expected fleet-implementer-slow-medium has no agents\/fleet-implementer-slow-medium\.agent\.md/);
-  assert.match(w.row(), /impl-7=tier-mismatch/);
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /impl-7: fleet-reviewer is not an implementer Cell/);
+  assert.equal(w.bytes(), before);
 });
 
 test("implementer: a `task` dispatch fails even when the model and level it resolved match the definition's", () => {
@@ -771,9 +788,8 @@ test("tick: a settled, unchecked implementer holds; a later tier-check writes ti
 // `agent=` onto the `## Dispatched` entry, off the row's `tier=` of the time.
 // `smol-high` is the cell it was dispatched at, `slow-high` the policy cell a
 // later `tier=` replaces it with; the transcript ran as `agent`.
-const SMOL_SLOW = { "fleet-implementer-slow-high": "@slow:high", "fleet-implementer-smol-high": "@task:high" };
 function dispatchedWorld({ agent = "fleet-implementer-smol-high", settle = "bailed" } = {}) {
-  const w = implWorld({ row: "impl-7 · tier=smol-high", definitions: SMOL_SLOW, agent, model: "anthropic/claude-sonnet-5" });
+  const w = implWorld({ row: "impl-7 · tier=smol-high", agent, model: ROLE_MODEL.smol });
   ledgerCli(w.ledger, "dispatch", "7", "impl-7");
   if (settle) ledgerCli(w.ledger, "settle", "impl-7", settle);
   return { ...w, bytes: () => readFileSync(w.ledger, "utf8") };
@@ -842,9 +858,9 @@ test("implementer: an entry without agent= is judged against the row's tier= as 
 test("implementer: a retry member is judged against its own entry's agent=, never its base member's or the row's", () => {
   for (const [ran, model, status] of [
     ["fleet-implementer-slow-high", "anthropic/claude-opus-5", 0],
-    ["fleet-implementer-smol-high", "anthropic/claude-sonnet-5", 1],
+    ["fleet-implementer-smol-high", ROLE_MODEL.task, 1],
   ]) {
-    const w = implWorld({ member: "impl-7-b", row: "impl-7 · tier=smol-high", definitions: SMOL_SLOW, agent: ran, model });
+    const w = implWorld({ member: "impl-7-b", row: "impl-7 · tier=smol-high", agent: ran, model });
     ledgerCli(w.ledger, "dispatch", "7", "impl-7");
     ledgerCli(w.ledger, "settle", "impl-7", "bailed");
     ledgerCli(w.ledger, "token", "7", "tier=slow-high");
@@ -877,8 +893,6 @@ test("implementer: an entry whose agent= the grammar cannot read refuses — exi
 // directory exists, but `<session>/<member>.jsonl` does not.
 function noTranscriptWorld({ settle = "killed" } = {}) {
   const d = dir();
-  mkdirSync(join(d, "agents"));
-  writeFileSync(join(d, "agents", "fleet-implementer-slow-high.agent.md"), agentMd("@slow:high"));
   const ledger = join(d, "ledger.md");
   ledgerCli(ledger, "dispatch", "7", "impl-7");
   if (settle) ledgerCli(ledger, "settle", "impl-7", settle);
@@ -889,7 +903,7 @@ function noTranscriptWorld({ settle = "killed" } = {}) {
     bytes: () => readFileSync(ledger, "utf8"),
     check: (entries = [{ member: "impl-7", session: "session" }]) => {
       writeFileSync(join(d, "batch.json"), JSON.stringify(entries));
-      return runCli(["--batch", "batch.json", "--repo", d, "--ledger", ledger, "--model-roles", modelRolesFile(d)], d);
+      return runCli(["--batch", "batch.json", "--ledger", ledger, "--model-roles", modelRolesFile(d)], d);
     },
     row: () => read().rows.find((r) => r.split(/\s/)[0] === "#7"),
     tick: () => deriveRun({ ...read(), drain: null }, []),
@@ -1005,7 +1019,7 @@ test("ledger append: a mismatch on a member with no derivable ticket (an omp Age
   writeFileSync(join(d, "omp-impl.jsonl"), ompTranscript("anthropic/claude-opus-5", "high"));
   const batch = [{ member: "SomeWordPair", agentFile: "fleet-implementer.agent.md", transcript: "omp-impl.jsonl" }];
   writeFileSync(join(d, "batch.json"), JSON.stringify(batch));
-  const r = runCli(["--batch", "batch.json", "--repo", d, "--ledger", ledgerFile], d, ["--model-roles", modelRolesFile(d)]);
+  const r = runCli(["--batch", "batch.json", "--ledger", ledgerFile], d, ["--model-roles", modelRolesFile(d)]);
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.equal(existsSync(ledgerFile), false, "a ledger file materialised for a member with no derivable ticket");
 });
@@ -1025,7 +1039,7 @@ test("CLI: no --batch at all refuses with the usage line", () => {
 test("CLI: a batch entry missing member/agentFile refuses by naming the entry, not a generic parse error", () => {
   const d = dir();
   writeFileSync(join(d, "batch.json"), JSON.stringify([{ member: "SomeWordPair" }]));
-  const r = runCli(["--batch", "batch.json", "--repo", d], d, ["--model-roles", modelRolesFile(d)]);
+  const r = runCli(["--batch", "batch.json"], d, ["--model-roles", modelRolesFile(d)]);
   assert.equal(r.status, 2, r.stdout + r.stderr);
   assert.match(r.stderr, /missing member\/agentFile/);
 });
@@ -1033,25 +1047,88 @@ test("CLI: a batch entry missing member/agentFile refuses by naming the entry, n
 test("CLI: an impl- entry carrying agentFile refuses — the definition is the ledger row's, never the caller's", () => {
   const d = dir();
   writeFileSync(join(d, "batch.json"), JSON.stringify([{ member: "impl-1", agentFile: "agents/fleet-implementer-alt.agent.md", session: "s" }]));
-  const r = runCli(["--batch", "batch.json", "--repo", d, "--ledger", join(d, "ledger.md")], d, ["--model-roles", modelRolesFile(d)]);
+  const r = runCli(["--batch", "batch.json", "--ledger", join(d, "ledger.md")], d, ["--model-roles", modelRolesFile(d)]);
   assert.equal(r.status, 2, r.stdout + r.stderr);
   assert.match(r.stderr, /impl-1: an impl- entry carries no agentFile/);
 });
 
-test("CLI: --repo defaults to the script's own plugin/ root, so the real agents/fleet-implementer-slow-high.agent.md is found without --repo", () => {
+test("CLI: --repo is refused by name — a stray flag, not a data root to resolve the implementer's definition against", () => {
   const d = dir();
+  writeFileSync(join(d, "batch.json"), JSON.stringify([{ member: "impl-1", session: "s" }]));
   const ledger = join(d, "ledger.md");
   ledgerCli(ledger, "row", "1", "impl-1");
-  writeFileSync(join(d, "omp-impl.jsonl"), ompTranscript("anthropic/claude-opus-5", "high", { agent: "fleet-implementer-slow-high" }));
-  const batch = [{ member: "impl-1", transcript: join(d, "omp-impl.jsonl") }];
-  writeFileSync(join(d, "batch.json"), JSON.stringify(batch));
-  const r = runCli(["--batch", join(d, "batch.json"), "--ledger", ledger], d, ["--model-roles", modelRolesFile(d)]);
-  // A row with no `tier=` runs at the policy cell, and the real
-  // fleet-implementer-slow-high declares @slow:high (implementer-model-tier
-  // .test.mjs pins the name ⇒ route derivation) — this fixture's transcript
-  // matches it, so a correctly resolved --repo default exits 0. A wrong
-  // default (or none) finds no definition file and fails as a mismatch instead.
-  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const before = readFileSync(ledger, "utf8");
+  const r = runCli(["--batch", "batch.json", "--repo", d, "--ledger", ledger], d, ["--model-roles", modelRolesFile(d)]);
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /--repo/);
+  assert.equal(readFileSync(ledger, "utf8"), before);
+});
+
+// A transcript whose `session_init` line is absent is a missing transcript:
+// only the line's presence matters, so a line naming the wrong agent (or none)
+// is still a mismatch, judged by the ordinary path.
+function noSessionInitWorld({ settle = null } = {}) {
+  const w = implWorld();
+  const full = readFileSync(join(w.d, "session", "impl-7.jsonl"), "utf8");
+  const kept = full.split("\n").filter((l) => l && !l.includes('"type":"session_init"'));
+  writeFileSync(join(w.d, "session", "impl-7.jsonl"), kept.join("\n") + "\n");
+  ledgerCli(w.ledger, "dispatch", "7", "impl-7");
+  if (settle) ledgerCli(w.ledger, "settle", "impl-7", settle);
+  return { ...w, bytes: () => readFileSync(w.ledger, "utf8") };
+}
+
+test("no session_init, member live: exit 2 nothing written, and the last stderr line says to settle killed if it is dead", () => {
+  const w = noSessionInitWorld();
+  const before = w.bytes();
+  const r = w.check();
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  const last = r.stderr.trim().split("\n").at(-1);
+  assert.match(last, /no session_init line yet/);
+  assert.match(last, /ledger\.mjs settle impl-7 killed/);
+  assert.equal(w.bytes(), before);
+  assert.deepEqual(w.tick().tierUnchecked, ["impl-7"]);
+});
+
+test("no session_init, member settled killed or released: tier-unverifiable once, exit 3, the unchecked hold clears", () => {
+  for (const settle of ["killed", "released"]) {
+    const w = noSessionInitWorld({ settle });
+    const r = w.check();
+    assert.equal(r.status, 3, `${settle}: ${r.stdout}${r.stderr}`);
+    assert.match(w.row(), /tier-unverifiable=impl-7:no-transcript$/);
+    assert.deepEqual([w.tick().tierUnchecked, w.tick().tierMismatch], [[], []], settle);
+    const before = w.bytes();
+    assert.equal(w.check().status, 3);
+    assert.equal(w.bytes(), before, `${settle}: a re-run wrote to the ledger`);
+  }
+});
+
+test("no session_init, member settled any other way: exit 2, nothing written", () => {
+  const w = noSessionInitWorld({ settle: "bailed" });
+  const before = w.bytes();
+  const r = w.check();
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /has no session_init line/);
+  assert.equal(w.bytes(), before);
+});
+
+test("a session_init naming no agent, or the wrong one, is a mismatch, never read as a missing transcript", () => {
+  const w = implWorld({ agent: null });
+  const r = w.check();
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /impl-7: dispatched \(no agent on record\), expected fleet-implementer-slow-high/);
+  assert.match(w.row(), /impl-7=tier-mismatch/);
+});
+
+test("no session_init: the same exit holds when the entry names a transcript and carries a full job record", () => {
+  const w = noSessionInitWorld();
+  writeFileSync(join(w.d, "batch.json"), JSON.stringify([{
+    member: "impl-7", transcript: "session/impl-7.jsonl",
+    resolvedModel: "anthropic/claude-opus-5", resolvedThinkingLevel: "high",
+  }]));
+  const before = w.bytes();
+  const r = w.check();
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.equal(w.bytes(), before);
 });
 
 // ---------------------------------------------------------------------------
@@ -1067,7 +1144,7 @@ test("CLI: --repo defaults to the script's own plugin/ root, so the real agents/
 // setup that never runs.
 test("CLI: an unknown flag outside the roster refuses by name, not a computed verdict", () => {
   const d = dir();
-  const r = runCli(["--batch", "batch.json", "--repo", d, "--zz-no-such-flag"], d);
+  const r = runCli(["--batch", "batch.json", "--zz-no-such-flag"], d);
   assert.equal(r.status, 2);
   assert.match(r.stderr, /unknown flag --zz-no-such-flag/);
 });
@@ -1077,7 +1154,7 @@ test("CLI: an unknown flag outside the roster refuses by name, not a computed ve
 // DEFAULT ledger, never naming the typo.
 test("CLI: a misspelled --ledgerr refuses instead of computing a verdict against the default ledger", () => {
   const d = dir();
-  const r = runCli(["--batch", "batch.json", "--repo", d, "--ledgerr", "/tmp/should-not-be-read.tsv"], d);
+  const r = runCli(["--batch", "batch.json", "--ledgerr", "/tmp/should-not-be-read.tsv"], d);
   assert.equal(r.status, 2, r.stdout + r.stderr);
   assert.match(r.stderr, /unknown flag --ledgerr/);
 });
@@ -1094,7 +1171,7 @@ test("CLI: a misspelled --ledgerr refuses instead of computing a verdict against
 test("CLI: a stray flag riding after a valueless roster flag never pre-empts that flag's own value-guard message", () => {
   const d = dir();
   writeFileSync(join(d, "batch.json"), JSON.stringify([{ member: "impl-1", agentFile: "x.md" }]));
-  const r = runCli(["--batch", "batch.json", "--repo", "d.md", "--ledger", "--zz-no-such-flag"], d);
+  const r = runCli(["--batch", "batch.json", "--ledger", "--zz-no-such-flag"], d);
   assert.equal(r.status, 2, r.stdout + r.stderr);
   assert.ok(!r.stderr.includes("unknown flag"));
   assert.match(r.stderr, /--ledger needs a value/);
@@ -1112,7 +1189,7 @@ test("CLI: a single-dash misspelling (`-ledger`) refuses as a stray, not a compu
   writeFileSync(join(d, "omp-impl.jsonl"), ompTranscript("anthropic/claude-opus-5", "xhigh"));
   const batch = [{ member: "impl-1", agentFile: "fleet-implementer.agent.md", transcript: "omp-impl.jsonl" }];
   writeFileSync(join(d, "batch.json"), JSON.stringify(batch));
-  const r = runCli(["--batch", "batch.json", "--repo", d, "-ledger", "/tmp/should-not-be-read.tsv"], d);
+  const r = runCli(["--batch", "batch.json", "-ledger", "/tmp/should-not-be-read.tsv"], d);
   assert.equal(r.status, 2, r.stdout + r.stderr);
   assert.match(r.stderr, /unexpected argument '-ledger'/);
 });
