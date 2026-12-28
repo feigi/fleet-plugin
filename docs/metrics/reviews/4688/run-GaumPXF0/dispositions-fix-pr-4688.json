@@ -1,0 +1,25 @@
+{
+  "head": "0161b25aef2958e9cac05141aaf071b15afe3306",
+  "run": "run-GaumPXF0",
+  "entries": [
+    {
+      "bucket": "unverified",
+      "index": 0,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4688/fix-QKhD1Mv0/f0/verdict.json",
+      "reason": "In-scope suggestion; its refuter let it survive (the <=1 and <2 guard mutants are killed by the PR's one-level assertion and survive the pre-PR test file). The claim confirms the PR's own added test, which is already in the tree at the reviewed head, so applying it changes nothing."
+    },
+    {
+      "bucket": "unverified",
+      "index": 1,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "issue": 4689,
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4688/fix-QKhD1Mv0/f1/verdict.json",
+      "reason": "In-scope suggestion; its refuter refuted it: a no-defect report that misquotes its sources (neither the diff comment nor the commit message gives the guard as `efforts.length === 0`). Filed on the closed suggestion-band record #4689."
+    }
+  ]
+}

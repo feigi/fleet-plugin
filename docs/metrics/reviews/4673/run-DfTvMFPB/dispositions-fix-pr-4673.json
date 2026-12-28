@@ -1,0 +1,65 @@
+{
+ "head": "4c705495acdcd66093ae1f997d8d2d775f7f8a76",
+ "run": "run-DfTvMFPB",
+ "entries": [
+  {
+   "bucket": "unverified",
+   "index": 0,
+   "scope": "in",
+   "claimKind": "behavior",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4673/fix-lFBGigeI/u0/verdict.json",
+   "remedyFiles": [
+    "docs/specs/2026-10-27-cockpit-tabs-design.md"
+   ],
+   "disposition": "apply"
+  },
+  {
+   "bucket": "unverified",
+   "index": 1,
+   "scope": "in",
+   "claimKind": "behavior",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4673/fix-lFBGigeI/u1/verdict.json",
+   "remedyFiles": [
+    "CONTEXT.md"
+   ],
+   "disposition": "apply"
+  },
+  {
+   "bucket": "unverified",
+   "index": 2,
+   "scope": "in",
+   "claimKind": "behavior",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4673/fix-lFBGigeI/u2/verdict.json",
+   "remedyFiles": [
+    "docs/components/tier-routing.md"
+   ],
+   "disposition": "apply"
+  },
+  {
+   "bucket": "unverified",
+   "index": 3,
+   "scope": "in",
+   "claimKind": "shape",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4673/fix-lFBGigeI/u3/verdict.json",
+   "remedyFiles": [
+    "docs/specs/2026-10-27-cockpit-tabs-design.md"
+   ],
+   "disposition": "defer",
+   "issue": 4678,
+   "reason": "refuted: No test/build run applies (docs form question); measured by search. Scope: PR head 4c705495 tree, docs/specs, tests/, scripts/, lib/; and base-ref docs/specs for bold precedents. Facts confirmed: cockpit-tabs :206, :602, :750 are bold `**Amended (#4577, implemented by #4645): ...**` paragraphs under the existing `## 5`, `## 7`, `## 10` headings after a blank line; every other note the PR adds (rou"
+  },
+  {
+   "bucket": "unverified",
+   "index": 4,
+   "scope": "in",
+   "claimKind": "shape",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4673/fix-lFBGigeI/u4/verdict.json",
+   "remedyFiles": [
+    "docs/adr/0013-automatic-supply-relabel-by-cause.md"
+   ],
+   "disposition": "defer",
+   "issue": 4678,
+   "reason": "refuted: No build or test run applies; this is a docs-scope claim, checked by reading the PR diff, the PR body, the tickets and origin/main. (1) The finding itself says the edit is 'defensible scope growth and not a defect'. The ADR 0013 Status line gains exactly one clause, 'Amended by #4577: § 6's exploration draw retires with the Router; every Pull dispatches the run's Baseline Cell.' (grep counted 1 oc"
+  }
+ ]
+}

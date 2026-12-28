@@ -1,0 +1,66 @@
+{
+  "pr": 4688,
+  "head": "0161b25aef2958e9cac05141aaf071b15afe3306",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": false,
+    "reason": "`./agent-test` produced no counts — the shared test run crashed, hit its deadline, or printed no summary (The single suite run (bash job sh-12) did not finish. It was started once, in the foreground-as-requested form, but was backgrounded by the tool and is still running after about 1h55m. Its stated 3600s deadline has passed, yet the job reports 'no deadline'. Its last output was about 51 minutes before the final check, and the log has no summary, no TEST_RUN_EXIT line, and no counts. The log at /Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4688/run-GaumPXF0/test-run.log ends mid-run at a passing test in the suite-slot/claim checks. I did not kill the job or launch the command again, per the one-run rule. Omitted every count. Parent should decide whether to stop sh-12 (proc://sh-12/kill) and then re-dispatch, since the run was not observed to finish.) — a failed run, not a pass"
+  },
+  "dimensionsRun": [
+    "correctness",
+    "tests",
+    "comments"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv`. I made no writes there; those two files were already modified when I started."
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (not written by me; I made no writes there)."
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv,  M docs/metrics/tier-outcomes.tsv. My only command there was `pwd`, and every other command changed into the snapshot, my scratch dir or /tmp first, so these changes came from another agent or the controller."
+    }
+  ],
+  "counts": {
+    "survived": 0,
+    "refuted": 0,
+    "unverified": 2,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4688/run-GaumPXF0/snapshot-0161b25a",
+  "survived": [],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "tests/tier-roles.test.mjs",
+      "line": 480,
+      "claim": "The new one-level assertion discriminates: weakening the slow-empty guard to `efforts.length <= 1` (or `< 2`) in tier-roles.mjs is killed by the named test, which the old zero-level and two-level assertions alone would not catch.",
+      "evidence": "red: ./agent-test tests/tier-roles.test.mjs → exit 1, fail 1 incl 'checkRoutes: an implementer definition whose role's model runs no level is a notice, but for slow, which is a violation'; baseline: ./agent-test tests/tier-roles.test.mjs → exit 0, same test pass (tests 137, pass 137, fail 0, cancelled 0). Same red for `efforts.length < 2` variant; dropping the exemption entirely → exit 1, fail 3 incl the same test.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "claim": "All checked assertions match the tree. I found no stale comment and no false PR-body or commit claim. The diff's new comment and the commit message both say the boundary guard is `efforts.length === 0`, and line 356 of plugin/scripts/tier-roles.mjs reads `!(role === \"slow\" && efforts.length === 0)`. The only untouched comment I checked, at line 32 of that file, still describes the notice text correctly. The PR body names the edited test correctly. The new `one` case expects the notice `runs low`, and line 357 builds `runs ${runs}` in the same form as the existing `runs low, medium` case. 'plugin/scripts/tier-roles.mjs is unchanged' holds: the diff touches only tests/tier-roles.test.mjs. Not checked: the '137 pass' and '136 pass, 1 fail' counts, the mutated worktree run, and the recipe-check ETIMEDOUT history.",
+      "evidence": "cat pr.diff pr-messages.md; sed -n 460,484p tests/tier-roles.test.mjs; grep -n 'efforts.length' plugin/scripts/tier-roles.mjs → 356: if (cell !== null && !(role === \"slow\" && efforts.length === 0)) {; line 357 builds `runs ${runs}`.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

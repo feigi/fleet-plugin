@@ -1,0 +1,427 @@
+{
+  "pr": 4663,
+  "head": "97a359db21d414a8de536a9126c450222a09d259",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "types",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (not written by me; I ran only read commands)."
+    },
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv` and ` M docs/metrics/tier-outcomes.tsv`. I did not write either file; I ran only read-only commands there."
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (I wrote nothing there; I only read from it as cwd and wrote scratch under .fleet/scratch and a /tmp/x I then removed)"
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (this reviewer only ran pwd and this git status there, so it did not make these changes)"
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (I never wrote to this tree: every command cd'd into the snapshot or scratch, so these changes came from elsewhere)"
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (not touched by me; I wrote nothing there, and my only bash commands there were `pwd` and `git status`)"
+    }
+  ],
+  "counts": {
+    "survived": 2,
+    "refuted": 1,
+    "unverified": 23,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4663/run-hgKUZhqr/snapshot-97a359db",
+  "survived": [
+    {
+      "severity": "important",
+      "file": "plugin/scripts/pull.mjs",
+      "line": 957,
+      "claim": "A Router-era pull.json at stage `row`, whose `ledger.mjs row` write had already landed with the routed `tier=`/`cell=` before the process stopped, can never finish: the new stage_row rewrites the row with the receipt's Baseline Cell, and ledger.mjs's cellChangeRefusal refuses it every time while impl-<N> is unsettled. The Pull exits 2 with its claim still standing. The ticket says such a record must not be refused.",
+      "evidence": "In correctness/copy I appended a PROBE test to tests/pull.test.mjs: fixture({baselineCell:'task-high'}), toCollision, then I stopped dispatch-prompt so the row landed, rewrote ledger row to '#12 impl-12 · tier=smol-high' (as the router-era row write would have left it), and set pull.json to {stage:'row', route:<router record>}. `node --test --test-name-pattern=PROBE tests/pull.test.mjs` printed: `STATUS 2 ... pull: #12: ledger.mjs row failed (exit 2) / ledger: row #12: changes the Pull's cell from smol-high to task-high while impl-12 has not settled — the cell binds its implementer`. A second `next --head 12` printed `STATUS2 2 ... STAGE row CLAIMS 1 RELEASES 0`, the same refusal. The PR's own resume test (pull.test.mjs:2010) runs rmSync(ledger.md) before resuming, so it never covers a row that already landed.",
+      "suggested_fix": "When resuming at `row` with a Router-era `st.route` record and the ledger row already holds a live impl member for this Pull, keep the row's existing cell. Alternatively, re-use the row's deciding cell when its unsettled implementer is st.member. Either way, dispatch what the row already binds instead of rewriting it. Then add a resume test where the router-era row has landed with tier=/cell= different from the receipt's Baseline Cell.",
+      "dimension": "correctness",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Reproduced in my own measure-copy at 97a359db (install exit 0). Probe test: fixture baselineCell task-high, toCollision, dispatch-prompt stopped so the row landed, ledger row rewritten to '#12 impl-12 · tier=smol-high', pull.json set to stage row plus a router record. `env -u FORCE_COLOR node --test --test-name-pattern=PROBE tests/pull.test.mjs` printed 'STATUS 2 PULL #12: resumed at row / pull: #12: ledger.mjs row failed (exit 2) / ledger: row #12: changes the Pull's cell from smol-high to task-high while impl-12 has not settled'. The probe test itself is a print-only test, so it reports pass. Positive control: ROWS-BEFORE showed '#12 impl-12 · cell=task-high' and ROWS-REWRITTEN showed '#12 impl-12 · tier=smol-high', so the rewrite took effect. I did not check the ticket wording or run a second resume. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv'. I did not write either file, and my only writes went to the scratch copy."
+        },
+        {
+          "refuted": false,
+          "reason": "I did not build a copy or run a test, so this is code reading only. stage_row (pull.mjs ~L950) has no skip for a row that already landed. It always rewrites the row with `cell=<receipt Baseline Cell>`. ledger.mjs cellChangeRefusal (~L3515) refuses any cell change when unsettledImplementer returns the row's newest impl member. An unsettled, never-dispatched impl-<N> counts as unsettled. A router-era row at `tier=smol-high` with a receipt cell of task-high is therefore refused every time, and the Pull stops with its claim held. Nothing else in the snapshot handles this: I found no skip or idempotent path, and no test pins that case. The reviewer's reproduced refusal matches this code path. The existing resume test removes ledger.md first, so it never covers a landed row. The ticket's 'must not be refused' requirement was not checked by me. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv`. I only ran read-only `sed`, `grep` and `git status`. I did not touch those files, so they were already modified before I started."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/skills/run-team/SKILL.md",
+      "line": 514,
+      "claim": "SKILL.md still gives the bolded rule \"Every 5th Pull by ledger count goes at an exploration cell\" as live, but this diff retires the assignment, so the line contradicts pull.md and the next sentence.",
+      "evidence": "The same line (read from the snapshot) keeps the rule bold and then adds \"The Pull dispatches the run's Baseline Cell\". The retitled section in references/pull.md says \"This assignment is retired: a Pull dispatches the run's Baseline Cell (step 7) and draws nothing.\" A reader of SKILL.md alone takes the rule as in force.",
+      "suggested_fix": "Reword the bullet to say the exploration rule is retired, or drop the bolded rule sentence and keep the Baseline Cell sentence.",
+      "dimension": "comments",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Read snapshot SKILL.md line 514: it still has the bolded 'Every 5th Pull by ledger count goes at an exploration cell.' followed by 'The Pull dispatches the run's Baseline Cell'. pull.md line 417 says 'This assignment is retired: a Pull dispatches the run's Baseline Cell'. The contradiction is real. The diff (pr.diff line 766) shows the PR kept the bold sentence on the changed line. I ran no test, because this is a prose claim checked by reading. CWD-AUDIT: not run, since I made no writes; cwd /Users/chris/dev/fleet-plugin."
+        },
+        {
+          "refuted": false,
+          "reason": "Not refuted. I read the snapshot's SKILL.md line 514. It still opens the exploration-rule bullet with the bold \"Every 5th Pull by ledger count goes at an exploration cell.\" and then says \"The Pull dispatches the run's Baseline Cell\". The PR's diff (pr.diff lines 765-766) edits this line and keeps the bold rule. pr.diff around line 861 adds to references/pull.md \"This assignment is retired: a Pull dispatches the run's Baseline Cell (step 7) and draws nothing.\" Nothing else in SKILL.md qualifies the rule as retired. A grep of SKILL.md for \"5th|exploration cell\" finds only this line. So the claim holds: SKILL.md states the rule as live. The one weaker point is that pull.md keeps the bolded sentence under the retired banner, but the SKILL.md line has no such banner. No tests or mutants were run, because this is a prose claim checked by reading. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/ticket-features.tsv, M docs/metrics/tier-outcomes.tsv (I did not touch these; I wrote nothing there)."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "refuted": [
+    {
+      "severity": "important",
+      "file": "plugin/scripts/pull.mjs",
+      "line": 962,
+      "claim": "Pull's row step takes the Baseline Cell from baselineCellFromReceipt and discards `source`, so a corrupt/non-Cell `baselineCell` in the receipt (or an unresolvable workspace) silently makes the Pull dispatch the bare-row Cell (slow-high) with no row token, no notice and no stderr — the old router path named the Cell in the Routing line the Pull recorded.",
+      "evidence": "Unit probe: baselineOf({state:'ok',receipt:{session:'s',baselineCell:'bogus'}},null) -> {cell:'slow-high',source:'the default'}; same for baselineCell:42; baselineCellFromReceipt({cwd:'/nonexistent/zzz'}) -> {cell:'slow-high',source:'the default (no workspace)'}. E2E probe (throwaway test appended to tests/pull.test.mjs in my copy): fixture({baselineCell:'bogus-cell'}) + pullThrough -> status 0, rows [\"#12 impl-12\"], agent fleet-implementer-slow-high, stderr \"\", stdout never mentions 'bogus'.",
+      "suggested_fix": "Use `source` in stage_row: when the receipt is ok but its baselineCell is present and not a valid Cell (or the workspace is unresolved), stop/leave with a message naming the bad value, or at least log it via this.log, instead of dispatching the default silently.",
+      "dimension": "silent-failure",
+      "verdict": "refuted",
+      "votes": [
+        {
+          "refuted": true,
+          "reason": "The fallback is the documented contract of baselineCellFromReceipt (phase0-receipt.mjs:175-180: \"Never throws… a Cell is no reason for a reader to refuse\"; falls back to the default). The pre-existing ticket-router.mjs:1140 also calls baselineCellFromReceipt().cell and discards `source`, so a corrupt receipt falls back silently there too. I found no router path that names the source in the Routing line. The Pull's row step is therefore consistent with the existing behaviour, not a regression. The claim's probe outputs are plausible, but they show designed behaviour. I only read code and did not run the claim's probe or any tests. CWD-AUDIT: not run; I made no writes. The starting cwd was /Users/chris/dev/fleet-plugin."
+        },
+        {
+          "refuted": true,
+          "reason": "Not run in a copy; read-only check of the snapshot. The fallback is documented, deliberate design: phase0-receipt.mjs:178-180 says an unreadable or non-Cell baselineCell, or an unresolvable workspace, resolves to the default 'a Cell is no reason for a reader to refuse'. The pull.mjs:962 destructuring of `cell` only therefore follows that contract. The finding's probes show only that the fallback happens, not a defect. The row token is also omitted only when the Cell equals the bare-row Cell, which the row grammar reads back as the same Cell. The router-era Routing line is gone, since the router is retired. CWD-AUDIT: not run on /Users/chris/dev/fleet-plugin; I only read files and wrote nothing.",
+          "inconclusive": false
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "plugin/skills/run-team/SKILL.md",
+      "line": 514,
+      "claim": "SKILL.md still states the retired exploration roll as a live rule: '**Every 5th Pull by ledger count goes at an exploration cell.**' In the same bullet it then says 'The Pull dispatches the run's Baseline Cell', so a controller reading it gets two contradictory instructions. The ticket says the exploration roll goes.",
+      "evidence": "`grep -n 'exploration\\|Every 5th' plugin/skills/run-team/SKILL.md` -> 514: '- **The exploration rule.** **Every 5th Pull by ledger count goes at an exploration cell.** See references/pull.md. The Pull dispatches the run's Baseline Cell: …'. tests/within-run-pair-prose.test.mjs:32 still pins that phrase, even though this PR edits that test file.",
+      "suggested_fix": "Retire the bullet's exploration sentence, or reword it as history the way pull.md's section now begins ('This assignment is retired…'), and update the pin in within-run-pair-prose.test.mjs:32.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/skills/run-team/references/close-out.md",
+      "line": 114,
+      "claim": "close-out.md:114 and phase-0.md:359 still say the router appends a ticket-features row for each Pull at dispatch, and metrics-refresh.mjs:22 says '`ticket-router.mjs route` appends one row per Pull'. After this PR no Pull calls route, so no pending row is ever written.",
+      "evidence": "`grep -rn 'ticket-router.mjs route\\|ticket-features' plugin --include=*.md --include=*.mjs` -> close-out.md:114 'the row the router script appended for each Pull at dispatch', metrics-refresh.mjs:22-23, pr-cost.mjs:8 'ticket-features.tsv is written by the router script'. No non-router caller of `ticket-router.mjs route` remains: the same grep, excluding ticket-router.mjs, shows none.",
+      "suggested_fix": "Either add one line to the drain prose saying new Pulls write no pending row, or leave it explicitly to #4645, which removes the Fit/router modules.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/baseline-cell.mjs",
+      "line": 27,
+      "claim": "baseline-cell.mjs now imports tier-roles.mjs, so every receipt reader loads tier-roles.mjs (phase0-receipt.mjs imports baseline-cell.mjs, and fleet-tick, pull and the rest import phase0-receipt.mjs). task-role-baseline.mjs was kept as a separate module so that only phase 0 would load tier-roles.mjs; the PR rewrote that comment instead of keeping the separation. tier-roles.mjs does nothing at import time (its main() is guarded by isCLI), so the effect is load cost only.",
+      "evidence": "`grep -n '^import' plugin/scripts/baseline-cell.mjs` -> line 27 imports OMP_READ_TIMEOUT_MS, catalogEntry, … from ./tier-roles.mjs. `grep -n 'baseline-cell.mjs\"' plugin/scripts/*.mjs` -> phase0-receipt.mjs:14 imports readSavedBaseline. tests/fleet-tick.test.mjs SIBLING_MODULES gained tier-roles.mjs in this diff.",
+      "suggested_fix": "Optional: put installOf/readInstall/defaultCellOf in a phase-0-only module, such as task-role-baseline.mjs or a new install module, so receipt readers stay off tier-roles.mjs.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/pull.mjs",
+      "line": 952,
+      "claim": "stage_route is now a no-op that silently skips a router-era `route` record (its draw/cell, e.g. an exploration draw `tier=`), so a Pull resumed from an old pull.json dispatches at the receipt Baseline Cell with no log line saying the recorded routing was dropped.",
+      "evidence": "Read pull.mjs:951-956 (stage_route sets st.stage='row' and returns null) and stage_row:957-968 (uses only baselineCellFromReceipt; st.route never read). Not executed end to end; the behavior is documented in pull.md prose but nothing is emitted at run time.",
+      "suggested_fix": "If st.route is present at stage_route/row, push a this.log line naming the dropped cell/draw.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/phase0.mjs",
+      "line": 870,
+      "claim": "phase0 discards `why` from readInstall (`const { install } = readInstall();`), and with the diff no Pull calls `ticket-router.mjs route` any more (no non-test caller remains), so an unreadable omp install (config/catalog read fails or times out) is no longer reported anywhere in the run flow; the configured Baseline Cell is kept with no notice even if it is unrunnable.",
+      "evidence": "grep over plugin/ for route invocations: only comments and ticket-router.mjs's own CLI remain; pre-diff, route's main() warned `cannot read what this install runs` (ticket-router.mjs:1185-1190) on every Pull. phase0.mjs:870 line is unchanged by the diff, but its safety net is removed. Read only; failed-read path not executed.",
+      "suggested_fix": "Surface `why` as a phase-0 notice when install === null (e.g. push to result.notices), since phase 0 is now the only place the install is read for the run.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger.mjs",
+      "claim": "`ledger.mjs row` now dies on any argv word equal to or starting with `--routing`, including a legitimate row-text word; the failure is loud so not a swallow, only over-broad.",
+      "evidence": "Read the diff hunk: `rest.some((w) => w === \"--routing\" || w.startsWith(\"--routing=\"))` die(...). Not executed.",
+      "suggested_fix": "None needed unless row text can carry such a token.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/baseline-cell.mjs",
+      "claim": "readInstall's `catalog.models` array validation, which the diff moved here from ticket-router.mjs, is killed by no test: replacing the throw guard with `if (false) throw` leaves the phase0 suite green.",
+      "evidence": "Mutation: `if (!Array.isArray(catalog?.models)) throw` → `if (false) throw` in baseline-cell.mjs. Run: `./agent-test --test-name-pattern='Baseline Cell' tests/phase0.test.mjs` → exit 0, tests 17, pass 17, fail 0. No red, so no baseline half is needed. `grep -n readInstall tests/*.mjs` → no direct test of readInstall at all. The suite only covers an unreadable models file (phase0.test.mjs:1773), never a catalog with no `models` array.",
+      "suggested_fix": "Add a direct unit test of readInstall with `modelRoles` and `catalog` file paths: a catalog with no `models` array, a modelRoles that is an array or null, and a missing file. Assert `{install: null, why: <message>}` for each.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/baseline-cell.mjs",
+      "claim": "The `why` that readInstall returns on failure is never asserted, and phase0.mjs destructures only `{ install }`, so the `why` text is unobserved.",
+      "evidence": "Mutation: `return { install: null, why: e.message }` → `why: null`. Run: `./agent-test --test-name-pattern='Baseline Cell' tests/phase0.test.mjs` → exit 0, tests 17, pass 17, fail 0. phase0.mjs:870 reads `const { install } = readInstall();`.",
+      "suggested_fix": "Either drop `why` from readInstall's return, since its only caller discards it, or assert it in a direct readInstall test.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/metrics-refresh.mjs",
+      "line": 413,
+      "claim": "An untouched comment still attributes readInstall to ticket-router.mjs, but this diff moved it to baseline-cell.mjs.",
+      "evidence": "Line 413-414 reads \"`sources` name the files the install read takes in place of omp's own (ticket-router.mjs's readInstall)\". The diff changes this file's import to `import { readInstall } from \"./baseline-cell.mjs\"`.",
+      "suggested_fix": "Change the comment to \"baseline-cell.mjs's readInstall\".",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 776,
+      "claim": "Two untouched comments say the router routed Pulls (\"a Pull the router routed without a draw\"), but no router routes a Pull now.",
+      "evidence": "ledger.mjs:776-778 says `cell=` is \"the cell a Pull the router routed without a draw did\". ledger.mjs:3586 says \"is the cell the Pull's row step wrote for a Pull routed without a draw\". Per the PR, `cell=` is now written for the receipt's Baseline Cell, and pull.mjs stage_row no longer routes. The sibling comment in ledger-grammar.mjs was updated; these two were not.",
+      "suggested_fix": "Reword both to \"the run's Baseline Cell, when it is not the bare-row Cell\".",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/baseline-cell.mjs",
+      "line": 10,
+      "claim": "The Baseline Cell setting comment still describes it as the Cell \"the router starts from\", though the Router is retired and a Pull now dispatches this Cell.",
+      "evidence": "baseline-cell.mjs lines 10-11, in a file the diff edits: \"the Cell a repository names as the one the router starts from, the cost guard compares every other Cell with and the quality floor reads\". The PR and the ADR status lines say the Router retires and the implementer Cell is the Baseline Cell.",
+      "suggested_fix": "Say the Pull dispatches this Cell instead of that the router starts from it.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/skills/run-team/references/pull.md",
+      "line": 432,
+      "claim": "The retired-exploration section keeps present-tense statements that no longer hold, even after the new \"retired\" lead-in. For example, it says \"A Pull the router routes without a draw records the cell it printed as `cell=<cell>`\" and \"and a draw skipped on a chain head still passes to the next Pull\".",
+      "evidence": "pull.md:415-436 in the snapshot. The lead-in says only that \"The rest of this section is how an earlier run's `tier=` and `cell=` rows read\". Its body still says the router \"draws its cell\" and \"routes without a draw\" in the present tense. Nothing routes now, and the chain head is gone from pull.mjs.",
+      "suggested_fix": "Put the router-era sentences in the past tense, or cut them down to the row-reading rules that are still live.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger-grammar.mjs",
+      "line": 1021,
+      "claim": "BARE_ROW_CELL and DEFAULT_BASELINE_CELL are two independent string literals that are both 'slow-high'. Nothing in the type or the source ties them together. The PR's stage_row (pull.mjs) relies on the distinction, because a row carries `cell=` only when the receipt's Cell differs from BARE_ROW_CELL.",
+      "evidence": "sed -n 1016,1030p ledger-grammar.mjs shows two separate `export const … = \"slow-high\"`; tests/ledger-grammar.test.mjs:1019 imports both, so a test may check the relation. I did not run that test.",
+      "suggested_fix": "Leave them as separate literals if they are meant to diverge. Otherwise derive one from the other. Comment the invariant on both.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/phase0-receipt.mjs",
+      "line": 165,
+      "claim": "baselineOf accepts a receipt's baselineCell if it matches the CELL regex (shape only). It does not check that an implementer definition exists, which the saved-value path does through isBaselineCell(cell, defined). stage_row now writes that Cell as `cell=` into the row. A hand-edited or stale receipt could therefore dispatch a `fleet-implementer-<x>` agent that does not exist.",
+      "evidence": "phase0-receipt.mjs:165 uses `CELL.test(recorded)`. baseline-cell.mjs:48 isBaselineCell also requires `defined.has(value)`. pull.mjs stage_row uses `baselineCellFromReceipt({cwd}).cell` with no further check. Both are read from source only; I did not run a probe.",
+      "suggested_fix": "If the Cell with a definition must hold at dispatch, have stage_row or the render step check it against the agents directory. If phase 0 validated it at write time, say so in the comment.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/baseline-cell.mjs",
+      "line": 171,
+      "claim": "defaultCellOf destructures `CELL.exec(baseline)` unguarded. A non-Cell `baseline` cannot reach it, because isRunnable throws a TypeError first. The Cell string type is enforced only by that runtime throw and by a regex, with no branded or validated type.",
+      "evidence": "The diff's isRunnable calls `CELL.exec(cell)` and throws on null. defaultCellOf calls isRunnable(install, baseline) before `CELL.exec(baseline)`. Source reading only.",
+      "suggested_fix": "None needed. Optionally state in the doc comment that `baseline` must be a valid Cell.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ticket-router.mjs",
+      "line": 419,
+      "claim": "Moving ROLES_BY_PRICE/LEVELS/rank out of ticket-router.mjs left their comment behind (\"// The fleet's roles by price, cheapest first: the model one step along is the bigger one.\"). It now sits above nothing, followed by a blank line and the unrunnableCells doc comment.",
+      "evidence": "`sed -n 414,436p plugin/scripts/ticket-router.mjs` (snapshot): line 419 is the comment, line 420 is blank, line 421 opens the unrunnableCells JSDoc. `grep -n 'ROLES_BY_PRICE' ticket-router.mjs` shows it is now only imported (line 67) and used at 445-447 and 1189. Deleting lines 419-420 in my copy: `node --check` ok; ticket-router.test.mjs passed inside the 1131/1131 narrowed run.",
+      "suggested_fix": "Delete the orphan line. If the 'model one step along is the bigger one' clause is worth keeping, add it to ROLES_BY_PRICE's doc comment in baseline-cell.mjs, which now reads only \"The roles a Cell names, cheapest first.\"",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/phase0.mjs",
+      "line": 287,
+      "claim": "phase0.mjs defines its own `const OMP_READ_TIMEOUT_MS = 10_000`, a copy of tier-roles.mjs's exported constant. phase0.mjs already imports from tier-roles.mjs. The PR rewrote this constant's comment to say it is 'the bound baseline-cell.mjs gives the same read', and baseline-cell.mjs now imports that bound from tier-roles.mjs, so two constants must stay in sync by hand.",
+      "evidence": "`grep -n OMP_READ_TIMEOUT_MS plugin/scripts/*.mjs`: tier-roles.mjs:170 `export const OMP_READ_TIMEOUT_MS = 10_000`; phase0.mjs:287 a local `const OMP_READ_TIMEOUT_MS = 10_000`; baseline-cell.mjs:27 and task-role-baseline.mjs:9 import it from tier-roles.mjs. In my copy I deleted line 287 and added OMP_READ_TIMEOUT_MS to phase0's existing `import { RECURSION_DEPTH_KEY, readOmpConfigValue, ... } from \"./tier-roles.mjs\"`: `node --check` ok; phase0.test.mjs passed inside the 1131/1131 run.",
+      "suggested_fix": "`import { OMP_READ_TIMEOUT_MS, RECURSION_DEPTH_KEY, readOmpConfigValue, readSetting, recursionDepthVerdict } from \"./tier-roles.mjs\";` and delete the local constant and its comment.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/phase0.mjs",
+      "line": 874,
+      "claim": "`substitute: (cell) => (install === null ? cell : defaultCellOf(install, cell))` repeats a check defaultCellOf already makes: defaultCellOf returns `baseline` when isRunnable(install, baseline), and isRunnable returns true for a null install. resolveBaselineCell only passes valid Cells, so isRunnable never throws on this path. (The line itself is unchanged, but the PR rewrote the comment above it and moved defaultCellOf into baseline-cell.mjs.)",
+      "evidence": "Probe in my copy: `node --input-type=module -e` over all 18 role-level Cells gives `defaultCellOf(null, c) === c` → `{ n: 18, bad: 0, fallbackIsCell: true }`. The value reaching substitute is always a valid Cell: an arg/saved value only via isBaselineCell (baseline-cell.mjs:48 requires CELL.test), a derived one via taskRoleBaseline, which returns isBaselineCell-checked `task-<level>` or FALLBACK_BASELINE_CELL (CELL.test true). With the simplified lambda in my copy, phase0.test.mjs passed inside the 1131/1131 run.",
+      "suggested_fix": "`substitute: (cell) => defaultCellOf(install, cell),`",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/pull.test.mjs",
+      "line": 112,
+      "claim": "The pull.test fixture still stubs release-ticket.sh, and line 1870 still asserts `f.calls(\"release-ticket\").length === 0`. The PR removed pull.mjs's only release-ticket.sh call (the router-refusal branch of stage_route) and every test that drove it, so the stub is dead fixture state and the assertion can never fail.",
+      "evidence": "`grep -n 'release-ticket' plugin/scripts/pull.mjs` (snapshot): no match. tests/pull.test.mjs: line 112 `for (const n of [\"inflight\", \"claim-ticket\", \"release-ticket\"])`, line 1870 the zero-calls assertion, and the header comment (line 6, which this PR edited) lists it as a stub. In my copy I removed it from the loop and deleted line 1870: pull.test.mjs passed inside the 1131/1131 run.",
+      "suggested_fix": "Stub only `[\"inflight\", \"claim-ticket\"]`, delete the `release-ticket` assertion at line 1870, and drop `release-ticket.sh` from the header comment.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/ledger.test.mjs",
+      "line": 3987,
+      "claim": "The new test \"row refuses --routing wherever it stands…\" snapshots `const before = bytes()` and ends with `assert.equal(bytes(), before)`. tokenFixture's `refused` helper already asserts the ledger is byte-identical before and after every call, so the outer check repeats it.",
+      "evidence": "`sed -n 3693,3722p tests/ledger.test.mjs`: `refused` reads `before = readFileSync(file)` and asserts `readFileSync(file) === before` (\"a refusal must leave the ledger byte-identical\") on each call. In my copy I removed the two outer lines: ledger.test.mjs passed inside the 1131/1131 run.",
+      "suggested_fix": "Drop `const before = bytes();` and `assert.equal(bytes(), before);`. The loop of `refused(args, /row no longer takes --routing/)` already checks byte-identity for every variant.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 92,
+      "claim": "ledger.mjs keeps a private `AGENTS_DIR = join(dirname(fileURLToPath(import.meta.url)), \"..\", \"agents\")`, the same path baseline-cell.mjs now exports as SHIPPED_AGENTS. The PR merged ticket-router.mjs's AGENTS_DIR into SHIPPED_AGENTS but left this third copy.",
+      "evidence": "`rg -n '\"\\.\\.\", \"agents\"\\)' plugin/scripts`: baseline-cell.mjs:33 (exported SHIPPED_AGENTS) and ledger.mjs:92 build the identical expression from the same directory (board-gather.mjs:927 and tier-roles.mjs:481 are parameterised variants). ledger.mjs already loads baseline-cell.mjs indirectly (ledger.mjs imports phase0-receipt.mjs, which imports baseline-cell.mjs at line 14), and fleet-tick.test's SIBLING_MODULES now lists baseline-cell.mjs. NOT RUN: I did not apply or test this change; the equivalence is by construction (same expression, same directory).",
+      "suggested_fix": "`import { SHIPPED_AGENTS } from \"./baseline-cell.mjs\";` in ledger.mjs, and use it at lines 2545 and 3489 in place of the private AGENTS_DIR.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/pull.mjs",
+      "line": 1289,
+      "claim": "After this PR nothing writes Pull status \"released\": the only writer was stage_route's router-refusal branch, which the PR deleted. The checks for it at pull.mjs:1289 and ledger-grammar.mjs:907 (pullEnded) now only fire for a router-era pull.json, and the header at pull.mjs:45 still describes `released` as a live outcome.",
+      "evidence": "`grep -n 'status = \\|status: \"' plugin/scripts/pull.mjs` (snapshot): the only status writes are \"running\" (435), \"left\" (595) and \"dispatched\" (997). `rg '\"released\"' plugin/scripts`: pull.mjs no longer assigns it; the remaining hits read member-token outcomes (compute-board, fleet-tick, tier-check, ledger-grammar:52) or are the pullEnded check at ledger-grammar.mjs:907. Behaviour must not change for router-era records, which the PR resumes on purpose (stage_route), so the branches stay.",
+      "suggested_fix": "Keep the checks, but mark them router-era only next to stage_route's comment (for example: 'status \"released\": written only by a router-era Pull'). Then a later cleanup can remove stage_route, the `released` check in `starts`, and pullEnded's `released` clause together, instead of leaving them looking live.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/task-role-baseline.mjs",
+      "line": 3,
+      "claim": "task-role-baseline.mjs was split out of baseline-cell.mjs so tier-roles.mjs/omp stayed out of every receipt reader's imports. This PR makes baseline-cell.mjs import tier-roles.mjs and call omp (readInstall), so that reason no longer holds, and the 38-line module, which imports back into baseline-cell.mjs, could be folded in.",
+      "evidence": "`sed -n 1,38p task-role-baseline.mjs`: imports isBaselineCell from baseline-cell.mjs plus OMP_READ_TIMEOUT_MS/readOmpConfigValue/readSetting/resolveRole/resolveRoleLevel/isJsonObject/oneLine from tier-roles.mjs. The PR diff changed its header from 'so that only phase 0 reaches omp and tier-roles.mjs for it' to 'so that only phase 0 asks omp for the `task` role'. baseline-cell.mjs:27 now imports catalogEntry/implementerCell/readOmpConfigValue/readOmpModelCatalog/resolveRole/OMP_READ_TIMEOUT_MS from tier-roles.mjs. `rg taskRoleBaseline plugin tests --glob '!*.md'`: the only caller is phase0.mjs:873. NOT RUN: I did not apply or test the fold.",
+      "suggested_fix": "Move FALLBACK_BASELINE_CELL, readModelRoles and taskRoleBaseline into baseline-cell.mjs, next to resolveBaselineCell, whose `derive` they feed. Import them from there in phase0.mjs, delete task-role-baseline.mjs, and update the citations to it in baseline-cell.mjs:14/82, ledger-grammar.mjs:1026 and phase0.mjs:177.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

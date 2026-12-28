@@ -1,0 +1,111 @@
+{
+  "pr": 4694,
+  "head": "55ee701c2a1b82304fdd793d11b773c20ff3c02c",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "comments"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "comments",
+      "state": "clean",
+      "line": "CWD-AUDIT: clean /Users/chris/dev/fleet-plugin"
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv` and ` M docs/metrics/tier-outcomes.tsv` (this review wrote neither file; they look like the controller's mid-run bookkeeping, and I did not write anything there)"
+    }
+  ],
+  "counts": {
+    "survived": 1,
+    "refuted": 0,
+    "unverified": 4,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4694/run-AvranRE3/snapshot-55ee701c",
+  "survived": [
+    {
+      "severity": "important",
+      "file": "README.md",
+      "line": 19,
+      "claim": "README's untouched sentence 'Two install-time preconditions, operator-set. The first … The second …' is now contradicted by the added paragraph 'A third applies only behind a proxy', so the stated count of two is stale.",
+      "evidence": "sed -n 19,60p README.md in the snapshot shows 'Two install-time preconditions' at line 19, 'The second:' at line 31, and the diff adds 'A third applies only behind a proxy' after them. Other docs state the same count: docs/adr/0040-…md:27 ('now two settings') and CONTEXT.md ('Two exist, both session-wide').",
+      "suggested_fix": "Reword the README opener, for example 'Two install-time preconditions, and a third behind a proxy', or phrase the proxy paragraph as a conditional extra rather than a 'third'. Check that CONTEXT.md and the ADR wording are not made false by it.",
+      "dimension": "comments",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "README.md:19 still says 'Two install-time preconditions' (untouched by the diff), and the diff adds 'A third applies only behind a proxy' after the first two. Read in the snapshot and in pr.diff; doc-only claim, nothing to run. The conditional wording does not remove the contradiction, since the stated count of two is now stale. ADR 0040:27 ('now two settings') and CONTEXT.md:419 ('Two exist, both session-wide') also exist, though I did not check whether they are about the same count. CWD-AUDIT: not run; I used only read-only sed/grep in /Users/chris/dev/fleet-plugin and wrote no files."
+        },
+        {
+          "refuted": false,
+          "reason": "I grepped README.md in the snapshot. Line 19 still says 'Two install-time preconditions', line 31 says 'The second:', and line 47 (added by the PR) says 'A third applies only behind a proxy'. So the stated count of two is stale. The third item is conditional, which softens the claim but does not remove the inconsistency. I ran only greps, no test suite. I did not check the ADR and CONTEXT.md citations. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/ticket-features.tsv, M docs/metrics/tier-outcomes.tsv (I did not modify these)."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "plugin/skills/run-team/references/phase-0.md",
+      "line": 175,
+      "claim": "Behind a required proxy with an HTTPS `origin`, phase 0 fails at the `fast-forward` step's `git fetch origin` before it reaches `labels`, and the PR puts its proxy diagnosis only on the `labels` exit-2 passage, so those operators get a git connect error with no pointer to `eval.envPassthrough.names`.",
+      "evidence": "`sed -n 774,780p plugin/scripts/phase0.mjs` shows the STEPS order alarm, branch, fast-forward, pin, baseline, labels. `grep -n fetch plugin/scripts/phase0.mjs` shows line 329, `run(\"git\", [\"fetch\", \"origin\"], …)`, with a refusal on non-zero exit. git reads the proxy variables the eval kernel drops: `https_proxy=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9 git ls-remote https://github.com/feigi/fleet-plugin HEAD` printed `fatal: unable to access 'https://github.com/feigi/fleet-plugin/': Failed to connect to 127.0.0.1 port 9`, and the same command without the proxy variables answered with a sha. The Fast-forward section (phase-0.md:80-101) and `rg -n -i proxy plugin/` have no proxy hint. The ticket's own reproduction failed at labels, so its origin was presumably SSH or had git's http.proxy set; the HTTPS-origin case is the one this PR leaves out. The README's sentence 'the first `gh` call fails' is still literally true. I did not run phase 0 behind a real proxy.",
+      "suggested_fix": "Widen the phase-0.md sentence to cover a network failure in `git fetch origin` (the fast-forward step) as well as gh's `dial tcp … i/o timeout`. Or move the sentence to a spot both steps share, and in requirements.md say 'the first network step (`fast-forward`'s `git fetch` over HTTPS, else `labels`)'.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "docs/requirements.md",
+      "line": 47,
+      "claim": "The new Check command `env | grep -i '_proxy='` prints each proxy variable's value as well as its name, so proxy credentials get echoed to the terminal. They also land in the session transcript if an agent runs the Check through its bash tool, the exposure the ticket brief itself warned about.",
+      "evidence": "Ran `HTTPS_PROXY=http://user:s3cret@proxy.example:3128 no_proxy=localhost env | grep -i '_proxy='`, which printed `HTTPS_PROXY=http://user:s3cret@proxy.example:3128` and `no_proxy=localhost`. The names-only form `env | cut -d= -f1 | grep -i '_proxy$'` printed `HTTPS_PROXY` and `no_proxy`. README.md:52 uses the same command.",
+      "suggested_fix": "Use `env | cut -d= -f1 | grep -i '_proxy$'` in both README.md and docs/requirements.md. It prints only the names the check compares against `omp config get eval.envPassthrough.names`.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "README.md",
+      "line": 19,
+      "claim": "The README still opens the Installation preconditions with 'Two install-time preconditions, operator-set.' The PR then adds 'A third applies only behind a proxy…', so the count in the lead sentence is now stale.",
+      "evidence": "`sed -n 8,20p README.md` in the snapshot shows line 19: 'Two install-time preconditions, operator-set. The first: …'. The diff adds 'A third applies only behind a proxy and needs omp 19.4.3 or later' after the second precondition and leaves line 19 unchanged.",
+      "suggested_fix": "Reword line 19, e.g. 'Two install-time preconditions, operator-set, and a third behind a proxy.', or drop the count.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "claim": "PR body: it says phase-0.md gets 'one sentence', but the diff adds two sentences to the failed-`labels` passage.",
+      "evidence": "The phase-0.md hunk adds 'A `gh` `dial tcp … i/o timeout` while the shell uses a proxy means the eval kernel lacks the proxy variables: list them in omp's `eval.envPassthrough.names`.' This is a single sentence; the claim holds on a close reading. The body's other assertions match the diff: three files only, and the `### 1.2` / `### 1.3` headings unchanged.",
+      "suggested_fix": "None needed.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

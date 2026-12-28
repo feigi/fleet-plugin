@@ -1,0 +1,66 @@
+{
+ "head": "55ee701c2a1b82304fdd793d11b773c20ff3c02c",
+ "run": "run-AvranRE3",
+ "entries": [
+  {
+   "bucket": "survived",
+   "index": 0,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "remedyFiles": [
+    "README.md"
+   ],
+   "charge": "none",
+   "chargeReason": "not-the-implementers-text"
+  },
+  {
+   "bucket": "unverified",
+   "index": 0,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4694/fix-C9vDrw8i/u0/verdict.json",
+   "remedyFiles": [
+    "plugin/skills/run-team/references/phase-0.md",
+    "docs/requirements.md",
+    "README.md"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 1,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4694/fix-C9vDrw8i/u1/verdict.json",
+   "remedyFiles": [
+    "README.md",
+    "docs/requirements.md"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 2,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "issue": 4697,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4694/fix-C9vDrw8i/u2/verdict.json",
+   "reason": "refuted: the line-19 rewording breaks the pin in tests/fleet-tick-prose.test.mjs; the stale count was fixed via survived[0] instead",
+   "remedyFiles": [
+    "README.md"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 3,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "issue": 4697,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4694/fix-C9vDrw8i/u3/verdict.json",
+   "reason": "refuted: the phase-0.md hunk adds one sentence, as the PR body says"
+  }
+ ]
+}

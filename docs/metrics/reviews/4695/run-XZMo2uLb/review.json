@@ -1,0 +1,75 @@
+{
+  "pr": 4695,
+  "head": "80c3f0be5c2b59e2357cacd00c6ccb0191dcd183",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "comments"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (I ran only read-only commands and did not write these.)"
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv,  M docs/metrics/tier-outcomes.tsv (I did not write either file; every command I ran in that tree was read-only)"
+    }
+  ],
+  "counts": {
+    "survived": 0,
+    "refuted": 0,
+    "unverified": 3,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4695/run-XZMo2uLb/snapshot-80c3f0be",
+  "survived": [],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "plugin/skills/run-team/SKILL.md",
+      "line": 49,
+      "claim": "The new step-0 paragraph tells the controller to re-arm both watchers on every phase-0 exit 0 without first checking whether they are still running, so if a watcher survives (for example, a new run started in an omp process whose earlier run's persistent Monitors still live), the controller arms a duplicate. Two CI watchers would print every CI TERMINAL line twice and spend twice the REST budget the watcher's floor/pass gates assume.",
+      "evidence": "`grep -n -i '\\barm\\b|arm one|arms' SKILL.md` lists lines 50, 173, 175, 646, and only the new line 50 says when to arm. It is unconditional: 'Once phase 0 exits 0, re-arm the CI watcher … and … the ready-to-merge watcher'. ci-watcher.md budgets one watcher's pass (`200 + per × count`). I did not reproduce a surviving watcher across a restart: the omp restart was not runnable here, so this is reasoned, not executed.",
+      "suggested_fix": "Say 'arm each controller watcher that is not already running (check proc:// / the job list)' instead of an unconditional re-arm.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/skills/run-team/SKILL.md",
+      "line": 49,
+      "claim": "SKILL.md states 'A new omp process ends both controller watchers with no wake' as a plain fact. The reference it points to hedges the same claim as measured once, on omp 19.7.1, in another repository, and not re-run here, so the two statements of one rule carry different certainty.",
+      "evidence": "Diff lines 9 and 28-29 in pr.diff: SKILL.md 'A new omp process ends both controller watchers with no wake.' against ci-and-staleness.md 'Measured 2026-12-17 on omp 19.7.1, in a run in a different repository and not re-run here'. This is a reading of the text; nothing executable is involved.",
+      "suggested_fix": "Either keep the hedge only in the reference and phrase SKILL.md as the action ('after a new omp process, re-arm …'), or add '(measured on omp 19.7.1)' to the SKILL.md line.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "claim": "PR body: 'ci-state.mjs'/'fleet-tick.mjs reads open PRs with --json number,labels,…' is accurate, but the new ci-and-staleness.md section's 'every open PR' and the ready-to-merge 'seeded with the labelled PRs open when it arms' claims were checked only against the CI block's per-PR loop and the existing prose at line 209, not against a ready-to-merge watcher script (none exists in the tree; it is described in prose only).",
+      "evidence": "grep for 'You own the watcher' and 'seeded before the loop' shows only prose in ci-and-staleness.md:207-209 and SKILL.md:171-173; no watcher block to verify the seed against.",
+      "suggested_fix": "None required; all other factual assertions (seen= seed, CI TERMINAL key format, fleet-event.mjs skip header, tick label read, byte count 74721 < 75000, cross-reference anchors) matched the tree.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

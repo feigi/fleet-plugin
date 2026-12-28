@@ -1,0 +1,182 @@
+{
+ "head": "ccd8ca17f8b8425f605e3291d66de7cf77ae0e9a",
+ "run": "run-UU8Zp8bk",
+ "entries": [
+  {
+   "bucket": "survived",
+   "index": 0,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "remedyFiles": [
+    "plugin/scripts/main-checkout.mjs",
+    "plugin/scripts/closeout.mjs"
+   ],
+   "charge": "unmet",
+   "reason": "Kept docs/metrics/ticket-features.tsv in RUN_METRICS and closeout METRICS as history; main-checkout test restores the exemption (kills dropping it again), new closeout test pins that drained rows are committed. Charged unmet: the ticket's Resume rule (a resumed run finishes Pulls and close-out with no error) failed — dispatch held MAIN-CHECKOUT-DIRTY."
+  },
+  {
+   "bucket": "survived",
+   "index": 1,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "apply",
+   "remedyFiles": [
+    "tests/support/gate-corpus.mjs"
+   ],
+   "charge": "false-claim",
+   "reason": "Deleted tests/support/gate-corpus.mjs. Charged false-claim: the PR body says the removed modules went 'and their tests and support files', but this support file of the split gate's Fit tests was left behind, unloadable."
+  },
+  {
+   "bucket": "unverified",
+   "index": 0,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4666/fix-Mu6MLsYB/u0/verdict.json",
+   "reason": "Router draw, guard and readout prose removed from pull.md and SKILL.md; row-reading facts kept; prose tests updated."
+  },
+  {
+   "bucket": "unverified",
+   "index": 1,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "issue": 4667,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4666/fix-Mu6MLsYB/u1/verdict.json",
+   "reason": "refuted: behaviour predates the PR, no test or ticket decides it; filed on the suggestion-band record #4667"
+  },
+  {
+   "bucket": "unverified",
+   "index": 2,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4666/fix-Mu6MLsYB/u2/verdict.json",
+   "reason": "Mixed-case names added to the EXCLUDED_MEMBER test; it kills the /i-drop mutant."
+  },
+  {
+   "bucket": "unverified",
+   "index": 3,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "issue": 4667,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4666/fix-Mu6MLsYB/u3/verdict.json",
+   "reason": "refuted: paired with survived[0], which wins; the test was changed to pin the restored exemption; filed on #4667"
+  },
+  {
+   "bucket": "unverified",
+   "index": 4,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "defer",
+   "issue": 4667,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4666/fix-Mu6MLsYB/u4/verdict.json",
+   "reason": "refuted: lastSegment is read by both the cost report and the Board; filed on #4667"
+  },
+  {
+   "bucket": "unverified",
+   "index": 5,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4666/fix-Mu6MLsYB/u5/verdict.json"
+  },
+  {
+   "bucket": "unverified",
+   "index": 6,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "issue": 4667,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4666/fix-Mu6MLsYB/u6/verdict.json",
+   "reason": "refuted: 20e7a1c1 is the reviewed head's tree; filed on #4667"
+  },
+  {
+   "bucket": "unverified",
+   "index": 7,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4666/fix-Mu6MLsYB/u7/verdict.json",
+   "reason": "verified accurate by its refuter; its remedy is no change, so nothing was edited"
+  },
+  {
+   "bucket": "unverified",
+   "index": 8,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4666/fix-Mu6MLsYB/u8/verdict.json"
+  },
+  {
+   "bucket": "unverified",
+   "index": 9,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4666/fix-Mu6MLsYB/u9/verdict.json"
+  },
+  {
+   "bucket": "unverified",
+   "index": 10,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4666/fix-Mu6MLsYB/u10/verdict.json"
+  },
+  {
+   "bucket": "unverified",
+   "index": 11,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4666/fix-Mu6MLsYB/u11/verdict.json"
+  },
+  {
+   "bucket": "unverified",
+   "index": 12,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4666/fix-Mu6MLsYB/u12/verdict.json"
+  },
+  {
+   "bucket": "unverified",
+   "index": 13,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4666/fix-Mu6MLsYB/u13/verdict.json",
+   "reason": "applied to six names; GH_PR_LIMIT keeps its export, since this PR deleted no consumer of it (refuter measured)"
+  },
+  {
+   "bucket": "unverified",
+   "index": 14,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4666/fix-Mu6MLsYB/u14/verdict.json",
+   "reason": "took the finding's alternative: the card build calls anchorId, so the id scheme has one owner"
+  },
+  {
+   "bucket": "unverified",
+   "index": 15,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4666/fix-Mu6MLsYB/u15/verdict.json"
+  },
+  {
+   "bucket": "unverified",
+   "index": 16,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "defer",
+   "issue": 4667,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4666/fix-Mu6MLsYB/u16/verdict.json",
+   "reason": "refuted: the name still fits the Cost report's PR source and the ticket keeps pr-cost.mjs in place; filed on #4667"
+  }
+ ]
+}

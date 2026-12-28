@@ -1,0 +1,403 @@
+{
+  "pr": 4722,
+  "head": "2f2e1c5a59f2157a987cb6154cc6e21648269d2c",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "types",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (I wrote nothing there)."
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (my probes ran only in my scratch dir and never targeted these files)."
+    },
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (this pass wrote neither)"
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (I wrote nothing in that checkout and did not trace where these changes came from)"
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/ticket-features.tsv; M docs/metrics/tier-outcomes.tsv (I wrote nothing there; who changed them was not determined)"
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (this pass wrote neither)."
+    }
+  ],
+  "counts": {
+    "survived": 5,
+    "refuted": 0,
+    "unverified": 17,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4722/run-e0rfYkHK/snapshot-2f2e1c5a",
+  "survived": [
+    {
+      "severity": "important",
+      "file": "plugin/scripts/controller-alarm.mjs",
+      "line": 88,
+      "claim": "Following the new alarm restart line on a run started with `--in-flight 2` rewrites the receipt's In-flight bound to the default 5, so later ticks that take the bound from the receipt can dispatch up to 5 tickets.",
+      "evidence": "Ran PROBE A in my copy: `node --test --test-name-pattern=PROBE tests/zz-probe.test.mjs`. It runs phase 0 with `--in-flight 2 --spend-dir <dir>`, stands in a restart with the PR's own `restartController`, then runs phase 0 with exactly the arguments in `restartLine(session)`.\n\nOutput (paths shortened):\nA before 2 {\"args\":[\"--in-flight\",\"2\"]}\nA line [fleet-alarm] this run's controller process was restarted: run .../fleet-run phase0.mjs --session <session>\nA after 0 5 {\"args\":[\"--in-flight\",\"5\"]} [[\"serve\",\"--open\",\"--spend-dir\",\"<dir>\"],[\"serve\",\"--open\"]]\nA tier-roles calls [[\"--check\",\"--in-flight\",\"2\"]] every tier route resolves (in-flight bound 2)\n\nThe `args` object is `tickCaps()`, which fleet-event.mjs passes to the tick when it is given no `--in-flight` (fleet-event.mjs:1147). The receipt then says 5 while its carried tier-roles step was only checked at 2. The relaunched cockpit also loses the operator's `--spend-dir`.\n\nThe cause is phase0.mjs:934, `positive(\"in-flight\") ?? IN_FLIGHT_DEFAULT`, which ignores `previous.inFlight` on a resume. That line predates this PR, and the PHASE0-INCOMPLETE line already gave the same flagless command. This PR makes that command the automatic recovery path. SKILL.md:58 and :379 call the bound \"fixed for the run\". Partial mitigation: SKILL.md:380 tells the controller to pass `--in-flight` on every tick when `$ARGUMENTS` set it, but the `[fleet-alarm]` heartbeat command carries no flag.",
+      "suggested_fix": "On a resume, default to the receipt's bound: move the `inFlight` resolution below `resumed` and use `positive(\"in-flight\") ?? (resumed ? previous.inFlight : null) ?? IN_FLIGHT_DEFAULT`. Extend the finished-run restart test with a non-default `--in-flight`. For the cockpit, either record `spendDir` in the receipt and reuse it on relaunch, or state that a restart drops it.",
+      "dimension": "correctness",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Reproduced in my own measure-copy (pin 2f2e1c5a). A temporary PROBE test in tests/phase0.test.mjs ran phase 0 with `--in-flight 2 --spend-dir`, simulated a restart with the PR's restartController, then ran phase 0 with exactly the arguments in restartLine(session). Both runs exited 0. The receipt's inFlight went from 2 to 5, and tickCaps() went from [\"--in-flight\",\"2\"] to [\"--in-flight\",\"5\"]. tier-roles had been called only once, with 2, and its step was carried as `ok`. The relaunched board call had no `--spend-dir`. The cause is at phase0.mjs:934, `positive(\"in-flight\") ?? IN_FLIGHT_DEFAULT`, which never reads previous.inFlight, although merge and baselineCell are kept on resume. fleet-event.mjs passes caps.args to the tick when no `--in-flight` is given, and the [fleet-alarm] heartbeat line carries no flag.\n\nLimits on the claim: the missing carry-over line predates this PR; what the PR adds is an automatic wake-up that names the flagless command. SKILL.md tells the controller to add `--in-flight` when $ARGUMENTS set it, both at phase 0 step 0 and on every tick, so a controller that follows the skill rather than the literal line avoids the problem. The restart was simulated with fixtures, not a real omp restart, and I did not run a tick that actually dispatches 5.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (I wrote nothing there).",
+          "counter_evidence": "./agent-test --test-name-pattern=PROBE tests/phase0.test.mjs → exit 0, tests 1, pass 1. Output: `first 0 2 {\"args\":[\"--in-flight\",\"2\"]}`; `after 0 5 {\"args\":[\"--in-flight\",\"5\"]}`; `tier [[\"--check\",\"--in-flight\",\"2\"]]`; `board [[\"serve\",\"--open\",\"--spend-dir\",\"<dir>/spend\"],[\"serve\",\"--open\"]]`. The test file was restored afterwards."
+        },
+        {
+          "refuted": false,
+          "reason": "Reproduced; I could not refute it. In my measure-copy at pin 2f2e1c5a I appended a PROBE test to tests/phase0.test.mjs and ran `env -u FORCE_COLOR ./agent-test --test-name-pattern=PROBE tests/phase0.test.mjs` (tests 1, pass 1, fail 0, cancelled 0). The probe prints values rather than asserting, so this is not a red/green kill.\n\nRun: phase 0 with --in-flight 2, then restartController, then phase 0 with only `--session`, which is what restartLine emits. The receipt went from 2 to 5 and tickCaps went from [--in-flight 2] to [--in-flight 5]. The carried tier-roles step was still the one checked at bound 2, and neither the NEED lines nor the output I filtered said the bound changed. Positive control: the same sequence with `--in-flight 2` added on the resume kept 2.\n\nHandled elsewhere? Only partly. plugin/scripts/phase0.mjs:934 is `positive(\"in-flight\") ?? IN_FLIGHT_DEFAULT` and never reads previous.inFlight on a resume, although merge and baselineCell are carried over. fleet-event.mjs:1147 uses the receipt's bound whenever no --in-flight is given. SKILL.md:380 tells the controller to pass --in-flight on every tick when $ARGUMENTS set it, which masks the rewrite for flagged ticks. The alarm heartbeat command carries no flag, and SKILL.md:312-313 says to run the restart line's command as given. SKILL.md step 0's 'add --in-flight' instruction is for the eval-cell run. phase-0.md:82 offers 'a Python eval cell or ... the command the alarm's restart line gives' and says only the receipt's merge and baselineCell stand. A controller following the text literally therefore gets bound 5 on any flagless tick.\n\nWeaker than claimed? The claim says 'can dispatch', which matches: I observed the bound the tick is handed, not an actual dispatch of 5 tickets [inference from fleet-event.mjs:1147]. The phase0.mjs line predates the PR, but the PR's restart line is the new automatic path that reaches it.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote nothing there; all my writes are under my scratch dir)."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "tests/phase0.test.mjs",
+      "line": 1571,
+      "claim": "The assertion \"the cockpit is not launched a third time\" cannot fail, because `boardCalls(f, 2)` returns as soon as 2 calls are logged and the detached third launch has not logged yet, so relaunching the cockpit on every resume passes the whole suite.",
+      "evidence": "Mutant at plugin/scripts/phase0.mjs:1045, `(name === \"cockpit\" && restarted)` -> `name === \"cockpit\"`: `./agent-test tests/phase0.test.mjs` exit 0, 174/174. It also survived the full `./agent-test` (8994/8994). With only `wait(5000);` added before the assertion: red: ./agent-test --test-name-pattern='^restart: a finished run' tests/phase0.test.mjs (mutant) → exit 1, fail 1 incl 'restart: a finished run resumes under the new controller'; baseline: the same command unmutated → exit 0, that test pass.",
+      "suggested_fix": "Make the negative check wait long enough for a detached launch to log, or assert on something synchronous. For example, check the cockpit step's receipt `at` or output is unchanged on the `next` run, which shows the step was carried and not rerun.",
+      "dimension": "tests",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "The finding reproduces at the pinned head (copy built by measure-copy, receipt exit 0). Mutant at plugin/scripts/phase0.mjs:1045, `(name === \"cockpit\" && restarted)` -> `name === \"cockpit\"`, applied and confirmed by grep: `./agent-test tests/phase0.test.mjs` exited 0 with 174/174 pass in two consecutive runs. A third loop iteration was cut off by my command deadline and is not counted. Positive control: with the mutant kept and only `wait(5000);` added before line 1571, the named test fails with 3 !== 2 ('merge: and the cockpit is not launched a third time'). So the mutant does relaunch the cockpit, and the assertion as written reads the call log before the detached third launch has been logged. 'Cannot fail' is strictly timing-dependent, but it did not fail in the observed runs. red (mutant + wait): ./agent-test --test-name-pattern='^restart: a finished run' tests/phase0.test.mjs → exit 1, fail 1 incl 'restart: a finished run resumes under the new controller'; baseline (mutant reverted, wait kept): same command → exit 0, that test pass. I did not rerun the full 8994-test suite, so the whole-suite survival is the finder's claim. A grep for `phase0\\.mjs` in tests/*.mjs found other files naming the script, and the cockpit call-count assertions I searched for are only in tests/phase0.test.mjs. I did not search those other files for indirect cockpit checks.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv,  M docs/metrics/tier-outcomes.tsv (I wrote nothing there)",
+          "counter_evidence": ""
+        },
+        {
+          "refuted": false,
+          "reason": "Confirmed in a measure-copy of the reviewed head. With phase0.mjs:1045 mutated to `name === \"cockpit\"`, the named test passed 8/8 recorded narrowed runs, plus 1 earlier narrowed run. tests/phase0.test.mjs passed 174/174, exit 0. phase0-receipt, fleet-tick, closeout, board-gather and shared-refusal passed 647/647, so nothing else I ran catches it. I did not re-run the full suite. An earlier whole-file attempt hit my 900s command deadline under load average about 36; it is discarded, and the rerun completed green.\n\nPositive control: with only `wait(5000);` inserted before line 1571, the mutant fails with actual 3, expected 2. So the injection reaches the test, and the assertion passes only because it reads the call log before the detached third launch has written to it. Kill evidence for that strengthened test: red: ./agent-test '--test-name-pattern=^restart: a finished run' tests/phase0.test.mjs (mutant + wait) → exit 1, fail 1 incl 'restart: a finished run resumes under the new controller'; baseline: the same command, mutant reverted and wait kept → exit 0, that test pass.\n\nCaveat on wording: 'cannot fail' is strictly a race, not an impossibility, since a fast detached child could log before the check. I never observed that in these runs, so in practice the assertion does not guard the behaviour.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote nothing there; all my writes were in my scratch dir).",
+          "counter_evidence": "None. Mutant survived: `./agent-test tests/phase0.test.mjs` → exit 0, tests 174, pass 174, fail 0."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/controller-alarm.mjs",
+      "line": 171,
+      "claim": "No test checks that the extension passes the heartbeat's `ticked` and `acted` marks to restartDue, so dropping them silences the restart line for a long run whose beat is old but whose ledger was written recently.",
+      "evidence": "Mutant `ticked, acted, session, receipt` -> `ticked: null, acted: null, session, receipt`: `./agent-test tests/controller-alarm.test.mjs` exit 0, 25/25, and it survived the full `./agent-test` (8994/8994). A probe test (beat and `at` 10h old, `acted` now) gave: red: ./agent-test --test-name-pattern='^PROBE' tests/controller-alarm.test.mjs (mutant) → exit 1, fail 1 incl PROBE; baseline: the same command unmutated → exit 0, PROBE pass.",
+      "suggested_fix": "Add an extension test with an old beat and a fresh `acted.at` (and/or `ticked.at`) that expects `restartLine(SESSION)` to be sent.",
+      "dimension": "tests",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Confirmed by running in a measure-copy at the reviewed head (receipt exit 0, pin 2f2e1c5a). The mutant at controller-alarm.mjs:171 (`ticked, acted, session, receipt` -> `ticked: null, acted: null, session, receipt`) was applied (grep count 1) and survived tests/controller-alarm.test.mjs (25/25, exit 0) and the full ./agent-test (8994/8994, exit 0). The extension-level restart tests use a beat only 100s old, so the marks never decide the result. A probe with beat and controller `at` 10h old and `acted` now is the positive control: it sends the restart line unmutated and sends nothing under the mutant, so the consequence in the claim holds. red: ./agent-test --test-name-pattern='^PROBE' tests/controller-alarm.test.mjs (mutant, probe test appended) → exit 1, fail 1 incl PROBE: old beat and at, recent acted; baseline: same command unmutated → exit 0, PROBE pass (tests 1, cancelled 0). The probe varied only `acted`; `ticked` was not probed separately, though the same mutant drops both and both are unpinned at the extension level. The pure restartDue test does cover how ticked/acted are used inside the function, just not the extension's passing of them. Search scope: tests/ grep for controller-alarm|controllerAlarm matched only tests/controller-alarm.test.mjs; the full-suite survival covers any indirect coverage.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote nothing there)",
+          "counter_evidence": ""
+        },
+        {
+          "refuted": false,
+          "reason": "Confirmed by running in a fresh measure copy of the pinned head. With the mutant `ticked: null, acted: null, session, receipt`, `./agent-test tests/controller-alarm.test.mjs` passes 25/25 and the full `./agent-test` passes 8994/8994 (0 fail, 0 cancelled), so no test catches it. The pure restartDue test covers `ticked` and `acted` only when they are passed in directly. The extension restart tests use a beat 100s old with no marks, so they never exercise the pass-through, and no other test or caller covers it. A probe with beat, receipt run and controller.at 10h old and `acted` now goes red on the mutant (nothing sent) and green unmutated, so dropping the marks does silence the restart line. The probe exercised `acted` only; `ticked` follows the same stallsAt path by reading the code, not by a run.\nred: ./agent-test --test-name-pattern='^PROBE' tests/controller-alarm.test.mjs (mutant) → exit 1, fail 1 incl PROBE: old beat, recent ledger write, restart line still sent; baseline: the same command unmutated → exit 0, PROBE pass\nThe copy was clean after restoring. I wrote nothing in the inherited checkout.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv",
+          "counter_evidence": ""
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 55,
+      "claim": "The header says every write subcommand except `rotate` rewrites the whole ledger from what it loaded, but the new write subcommand `adopt` neither loads nor writes the ledger.",
+      "evidence": "`adopt` is in WRITE_COMMANDS (line 716). Ran `ledger.mjs --file probe/.fleet/ledger.md adopt` against a dead recorded controller: it printed {\"adopted\":true} and exited 0. `stat -f '%m %i'` on the ledger was `1798078274 5934427129` both before and after, although that ledger text is one load() would not parse as a normal ledger. The same stale premise is at line 596, 'Held from before load() through save() on every write subcommand'.",
+      "suggested_fix": "Write 'Every write subcommand except `rotate` and `adopt` (which never loads or writes it, see runAdopt())', and qualify the lock comment at line 596 the same way.",
+      "dimension": "comments",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "The claim holds in the reviewed head. The header says every write subcommand except `rotate` rewrites the whole file from what it loaded. `adopt` is in WRITE_COMMANDS, but it gets `data = null` without calling load(), and runAdopt() never calls save(). The comment above runAdopt() itself says the ledger is neither read nor written.\n\nI ran `adopt` on a measure-copy at the pin, with a dead recorded controller and a ledger that was chmod 000. It printed {\"adopted\":true} and exited 0. The ledger's mtime, inode and size were unchanged (`1798078337 5934450608 30` before and after), and heartbeat.json got the new controller pid and `acted`, so the command did its work. As a control, `read` on the same ledger failed with EACCES and exit 2, so any load() would have failed. `adopt` also exited 0 with no ledger file at all and created none.\n\nThe second premise, 'Held from before load() through save() on every write subcommand' near line 596, is stale for `adopt` in the same way. This is a comment-accuracy defect only; runtime behaviour is as intended. I did not run the test suite, since no test can decide a comment claim.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote nothing there)",
+          "counter_evidence": "node copy/plugin/scripts/ledger.mjs --file probe/.fleet/ledger.md adopt -> {\"adopted\":true}, exit 0, ledger stat unchanged; `read` on the same file -> EACCES, exit 2"
+        },
+        {
+          "refuted": false,
+          "reason": "The finding holds; it is a comment-accuracy defect only. The header at ledger.mjs:55-58 says every write subcommand except `rotate` rewrites the whole file from what it loaded. `adopt` is in WRITE_COMMANDS but gets `data = null` without load(), and runAdopt() writes only heartbeat.json. In a probe on my measure-copy, I chmod 000'd a ledger. `adopt` exited 0 with {\"adopted\":true} and moved the heartbeat controller and `acted`. `read` on the same file exited 2 with EACCES, so the ledger really was unreadable and `adopt` did not load it. The ledger's mtime, inode and size were unchanged (1798078338 5934451125 31). `./agent-test tests/ledger-adopt.test.mjs` gave tests 5, pass 5, cancelled 0, exit 0, including the test that asserts the ledger is left alone.\n\nNot handled elsewhere: the header's later paragraph (lines 64-67) mentions `adopt` only for stamping `acted`. The comments at ~728 and above runAdopt() say the ledger is not read or written, which contradicts the header sentence rather than qualifying it. The lock comment at line 596 ('save() on every write subcommand') is stale in the same way. It was already loose for `rotate` before this PR, and this PR adds `adopt` as a further exception.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote nothing there)",
+          "counter_evidence": ""
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/fleet-state.mjs",
+      "line": 38,
+      "claim": "The rewritten `acted` entry calls `adopt` a subcommand that writes the ledger and defines `acted` as when a ledger write last landed, but `adopt` stamps `acted` with no ledger write.",
+      "evidence": "Same probe: the ledger's mtime and inode were unchanged after `adopt`, while heartbeat.json gained \"acted\": {\"at\": 1798078275679}. The added text reads 'every subcommand that writes the ledger stamps it, rotate and adopt in the same write as `controller`'.",
+      "suggested_fix": "'When a ledger write or an adoption last landed: every subcommand that writes the ledger stamps it (rotate in the same write as `controller`), and so does an `adopt` that moves the record.'",
+      "dimension": "comments",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "The claim holds. plugin/scripts/fleet-state.mjs:37-39 says of `acted`: \"When a ledger write last landed: every subcommand that writes the ledger stamps it, rotate and adopt in the same write as `controller`\". That counts adopt among the ledger-writing subcommands. In the code, runAdopt() in ledger.mjs calls writeState on the heartbeat file only, with {controller, acted}. It never loads or writes the ledger, and its own comment says \"The ledger is neither read nor written\". I ran adopt against a dead-controller fixture in my copy: exit 0, {\"adopted\":true}. The ledger's inode, mtimeNs and ctimeNs were identical before and after, while heartbeat.json's acted.at went from 1 to 1798078339387. The narrowed run `env -u FORCE_COLOR ./agent-test tests/ledger-adopt.test.mjs` completed with tests 5, pass 5, cancelled 0, including the test asserting that adopt stamps acted and leaves the ledger contents unchanged. So after an adopt, `acted` does not mean a ledger write landed. The strongest counter-reading is that ledger.mjs lists adopt in WRITE_COMMANDS as a \"write subcommand\". The fleet-state text says \"writes the ledger\", which adopt does not do. This is a comment-accuracy defect only; I found no behaviour claim to refute. Scope: I checked runAdopt, the stamp block and the two headers. I did not search other docs for the same wording.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote nothing there)",
+          "counter_evidence": "cd .../verify-comments/f2-l1 && node probe.mjs → exit 0, {\"adopted\":true}; ledger ino/mtimeNs/ctimeNs unchanged; heartbeat acted.at 1 → 1798078339387 (this confirms the finding)."
+        },
+        {
+          "refuted": false,
+          "reason": "Confirmed by running it. In a pinned copy (head d0b8ffe, pin 2f2e1c5a), `ledger.mjs adopt` against a dead recorded controller exited 0 with {\"adopted\":true}. The ledger's inode and mtime_ns were identical before and after (5934453884 / 1798078342974688214), and heartbeat.json's `acted.at` moved from 1 to 1798078343078. The named test 'adopt: a dead recorded controller is replaced ... leaving the ledger alone' also passed (tests 1, pass 1, fail 0).\n\nThe PR diff edits the `acted` entry in plugin/scripts/fleet-state.mjs from 'rotate in the same write' to 'rotate and adopt in the same write as `controller`'. That sits under 'When a ledger write last landed: every subcommand that writes the ledger stamps it', so it lists adopt among the ledger writers, and the definition is false after an adoption. runAdopt() and its own comment ('The ledger is neither read nor written') agree with the probe.\n\nNot handled at that site. ledger.mjs:64-66 calls adopt a 'write subcommand' that stamps `acted` only when it moves the record, and ledger.mjs's adopt block says the ledger is untouched. Neither corrects the definition in fleet-state.mjs. The impact is documentation accuracy only, so low severity.\n\nNot checked: no mutant was applied, since this is a comment claim. Separately from this PR's change, no-op ledger calls also stamp `acted`, per the ledger.mjs comment near line 940; I read that and did not run it.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote nothing there).",
+          "counter_evidence": "node probe.mjs (in f2-l2/) → exit 0 {\"adopted\":true}; ledger inode/mtime unchanged; heartbeat acted.at 1 → 1798078343078. ./agent-test --test-name-pattern='dead recorded controller is replaced' tests/ledger-adopt.test.mjs → tests 1, pass 1, fail 0."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/phase0.mjs",
+      "line": 1024,
+      "claim": "If the first receipt write after an adoption fails, that call prints neither NEED line, and for a receipt with no `handover` field the next call also skips both NEED lines and the cockpit relaunch for good.",
+      "evidence": "Ran PROBE B in my copy (same command), with a preload that throws ENOSPC only for the `phase0.json.<pid>.tmp` write.\n\nReceipt with `handover`:\nfailed call 3 [] ... record pid==OMP true tick holds false\nnext call 0 [NEED rearm-watchers..., NEED census...] board calls 2\n\nLegacy receipt without `handover`:\nfailed call 3 [] ... record pid==OMP true tick holds false\nnext call 0 [] board calls 1\n\nIn the legacy case the record already names the new process, so `previous.handover ?? processOf(record)` equals it and `restarted` is false. In both cases the whole old receipt plus the adopted record opens the tick gate after the failed call. The ruling says both lines print on every call after an adoption, up to the first that exits 0, so that a failed step or a crash cannot lose them. Rated a suggestion because it needs a write failure or crash between the adoption and the first receipt write, and the permanent loss also needs a receipt from before this change.",
+      "suggested_fix": "For a resumed receipt with no `handover`, write `handover: processOf(record)` into it before running `ledger.mjs adopt`. That write must happen only when the adoption will go ahead, or be undone on refusal, because a refusal has to leave the receipt byte-identical. Also print the `handoverNeeds` lines on the early return at the receipt-write failure (line 1072).",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 55,
+      "claim": "The ledger.mjs header still says every write subcommand except `rotate` rewrites the whole ledger file, which is false for the new `adopt` write subcommand.",
+      "evidence": "Ran `sed -n 52,72p plugin/scripts/ledger.mjs` in the snapshot: \"Every write subcommand except `rotate` — which moves the file whole and never loads it, see runRotate() — rewrites the WHOLE file from what it loaded\". The diff adds `adopt` to `WRITE_COMMANDS` and sets `data` to null for it, and `runAdopt()`'s own comment says \"The ledger is neither read nor written\". The ticket lists the ledger.mjs header comment among the text this change makes false; the PR updated only the `acted` paragraph below it. Similarly, tick-rows.md:219 still explains \"a run whose controller has exited\" only as the previous run's finished receipt, though a restarted controller now gives the same line.",
+      "suggested_fix": "Name `adopt` beside `rotate` in that sentence, for example: \"except `rotate`, which moves the file whole, and `adopt`, which touches only the heartbeat file\". Add the restarted-controller case to the tick-rows.md sentence.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 1847,
+      "claim": "`adopt`'s single ProcUnreadable catch always says 'the controller recorded in <heartbeat> cannot be judged', including when there is no controller record (where its header says nothing changes, yet it refuses) and when the recorded controller was already judged dead and only reading this call's own omp start time failed.",
+      "evidence": "Ran probe-adopt.sh. (1) No heartbeat.json, FLEET_PROC_TABLE pointing at a missing file, `ledger.mjs --file a/.fleet/ledger.md adopt` printed 'refusing to adopt: cannot read the process table .../nope.json: ENOENT ... — the controller recorded in .../a/.fleet/heartbeat.json cannot be judged', exit 2. `rotate` in the same state said '— this run's own controller cannot be determined'. (2) Recorded pid 999999 (dead), fake `ps` that answers -A and fails the lstart query, run under a process named omp: 'refusing to adopt: cannot read the start time of pid 3778: ps exited 2: ps: simulated failure — the controller recorded in .../b/.fleet/heartbeat.json cannot be judged', exit 2. Pid 3778 is this call's omp, not the recorded controller. phase0.mjs turns a non-zero adopt into exit 3 on every resume (read, not run). The trigger is rare (an unreadable process table), and the underlying error text is preserved.",
+      "suggested_fix": "Return {adopted:false} when `controller` is null, before touching the process table. Choose the suffix by what failed, e.g. `verdict === \"dead\" ? \"this run's own controller cannot be determined\" : \"the controller recorded in ... cannot be judged\"`.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/controller-alarm.mjs",
+      "line": 157,
+      "claim": "The new restart gate turns an unreadable phase-0 receipt into null and drops readReceipt's reason, so after a restart a corrupt or malformed .fleet/phase0.json means the controller is never woken and nothing is printed.",
+      "evidence": "Ran probe-alarm.mjs (mock pi, real extension, dead recorded pid, due beat, two polls each). A valid receipt gave sent=1. A truncated-JSON receipt gave sent=0 console=0. A receipt with a step lacking status gave sent=0 console=0. A sessionManager without getArtifactsDir also gave sent=0 console=0: that is a new dereference at line 168 inside the poll's bare catch, but the API does exist in the installed omp (session-manager.ts:3290), so it is not a live fault. The file header documents silence for an unreadable heartbeat file, not for an unreadable receipt. phase0.mjs writes the receipt by tmp+rename, so corruption is unlikely.",
+      "suggested_fix": "If intended, state in the header that an unreadable receipt is also 'not due'. Otherwise, for a dead controller with an unreadable receipt, send the restart line once so phase 0 reports the receipt fault.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/phase0.mjs",
+      "line": 497,
+      "claim": "No test fails if the `rotate` step stops recording `handover`, because `restartController` in the tests writes `handover` into the receipt by hand.",
+      "evidence": "Removing `ctx.receipt.handover = processOf(controller);`: `./agent-test --test-name-pattern=^restart tests/phase0.test.mjs` exit 0, 6/6, and it survived the full `./agent-test` (8994/8994).",
+      "suggested_fix": "After a fresh run, assert `f.receipt().handover` equals the recorded controller's pid and lstart.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/phase0.mjs",
+      "line": 1026,
+      "claim": "Restart detection is only tested with both pid and lstart changed, so comparing either one alone passes.",
+      "evidence": "Comparing only `now.pid !== handover.pid` passed the ^restart phase0 tests (6/6) and the full `./agent-test` (8994/8994). Comparing only `now.lstart !== handover.lstart` passed the ^restart phase0 tests (6/6); it was not run against the full suite.",
+      "suggested_fix": "Add a case with the same pid and a different lstart (a reused pid).",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 716,
+      "claim": "No test fails if `adopt` is removed from WRITE_COMMANDS and so runs without the write lock.",
+      "evidence": "Removing `\"adopt\"` from the set: `./agent-test tests/ledger-adopt.test.mjs tests/phase0.test.mjs` exit 0, 179/179, and it survived the full `./agent-test` (8994/8994).",
+      "suggested_fix": "Add a test that holds the ledger lock and expects `adopt` to wait for it or refuse.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 1858,
+      "claim": "The \"keeping at and prior\" adopt tests only use `prior: \"ancestor\"`, so an adopt that overwrites `prior` with \"ancestor\" passes.",
+      "evidence": "`{ ...controller, ...ours }` -> `{ ...controller, ...ours, prior: \"ancestor\" }`: `./agent-test tests/ledger-adopt.test.mjs tests/phase0.test.mjs` exit 0, 179/179, and it survived the full `./agent-test` (8994/8994).",
+      "suggested_fix": "Give the adopt fixture's record a different `prior`, such as \"dead\", and assert it is kept.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/skills/run-team/references/phase-0.md",
+      "line": 538,
+      "claim": "The unchanged sentence 'every write subcommand stamps [`acted`] from then on' is no longer true, because `adopt` is a write subcommand that stamps only when it moves the record.",
+      "evidence": "Read only. ledger.mjs:947 excludes `adopt` from the trailing stamp, and runAdopt() returns {adopted:false} for an ancestor's record or no record without calling writeState.",
+      "suggested_fix": "Add 'except an `adopt` that changes nothing'.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/skills/run-team/SKILL.md",
+      "line": 49,
+      "claim": "'A new omp process ends both controller watchers … run phase 0 again in it. Its `NEED rearm-watchers` names …' holds only when the session was kept, because a new omp process in a different session starts a new run that prints neither NEED line.",
+      "evidence": "Read only. phase0.mjs:987 requires previous.session === session for `resumed`, and `restarted` is set only inside `if (resumed)` (line 1017). The old text told the controller to re-arm after any exit 0. references/ci-and-staleness.md has the same unqualified 'it prints `NEED rearm-watchers` and `NEED census`'.",
+      "suggested_fix": "Say 'A restart that keeps the session …', and state that a new run arms its watchers as usual.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/fleet-state.mjs",
+      "line": 603,
+      "claim": "The unchanged comment 'a controller gone is a run whose claims without a PR the next phase 0 resumes' does not cover a restart with the session kept, where the next phase 0 adopts and continues the same run.",
+      "evidence": "Read only, not probed. phase0.mjs now runs `ledger.mjs adopt` on a resume, keeping `at` and `prior`. The same wording is in the 'controller gone' report tail and in SKILL.md's stall-line bullet. The PR body says stallsAt and judgeController are left out; it does not address this text.",
+      "suggested_fix": "Add 'unless its own session is restarted and runs phase 0, which adopts the run'.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/phase0.mjs",
+      "line": 1024,
+      "claim": "The new receipt field `handover` is described as `{ pid, lstart }` or null only in the header comment: neither readReceipt() nor main() checks its shape, although main() does check the resumed `merge` and `baselineCell` values.",
+      "evidence": "`grep -rn 'handover\\b' plugin/scripts` shows the only non-comment uses are in phase0.mjs: the write at :497, `previous.handover ?? processOf(record)` at :1024, the field comparison at :1026, the receipt literal at :1039 and the rewrite at :1094. readReceipt() (phase0-receipt.mjs) validates only `run`, `session`, `steps` and each step's `status`. Reasoned, not run: a malformed non-null value such as a string makes `now.pid !== handover.pid` true. That reads as a restart, re-runs the cockpit and prints both NEED lines until a call exits 0 and overwrites the value. It fails in the safe direction and repairs itself.",
+      "suggested_fix": "Optionally normalise on read: use `previous.handover` only when it has an integer `pid` and a string `lstart`, and otherwise fall back to `processOf(record)`. Or leave it as is, since a bad value repairs itself.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/phase0.mjs",
+      "line": 1094,
+      "claim": "main() reads the heartbeat file again at the end to get the controller process it already computed at line 1025, where it is held in a block-scoped `now` that shadows main()'s ISO-timestamp `now` (line 971).",
+      "evidence": "`grep -n 'const now = '` on phase0.mjs shows line 971 (`new Date().toISOString()`) and line 1025 (`processOf(readState(...).controller)`), both in main(). In my copy I hoisted the second as `current` and assigned `receipt.handover = current`. The 4-file narrowed run passed 234 of 234, including the restart tests in phase0.test.mjs. Limit: the two forms can differ only if another process rewrites the controller record, or the heartbeat file becomes unreadable, while this call is running. I did not exercise that case.",
+      "suggested_fix": "Declare `let current = null;` beside `handover`, set `current = processOf(readState(stateFileIn(fleetDir), NAME).controller);` after the adoption, and replace line 1094 with `receipt.handover = current;`. This removes the shadowed name and the second read.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/phase0.mjs",
+      "line": 1026,
+      "claim": "The `handover !== null && now !== null` guards in the `restarted` expression are redundant for any state the scripts write, because `handover` and the re-read process are either both null or both set.",
+      "evidence": "From reading the code: `handover = previous.handover ?? processOf(record)` is null only when there is no record, and `ledger.mjs adopt` then writes nothing, so the re-read is null too. With no record, a resume needs `previous.run === null`, and rotate() sets `run` and `handover` from the same controller read. In my copy I used the optional-chaining form below, and the 4-file narrowed run passed 234 of 234. Limit: a hand-edited receipt with `run: null` and a non-null `handover`, with no controller record, would read as restarted under the simpler form. I did not test that.",
+      "suggested_fix": "`restarted = current?.pid !== handover?.pid || current?.lstart !== handover?.lstart;` (null against null compares equal, so it stays false).",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/phase0.mjs",
+      "line": 1095,
+      "claim": "The new try/catch around the final writeReceipt() duplicates the step loop's receipt-write failure handling: the same stderr message and the same exit code 3.",
+      "evidence": "`grep -n 'cannot write ${receiptPath}'` on phase0.mjs shows the identical stderr line at 1072 and 1098. In my copy I replaced both with one local helper, and the 4-file narrowed run passed 234 of 234. Limit: `grep -n 'cannot write' tests/phase0.test.mjs` finds only a preflight fixture, and I did not probe a failing receipt write. For that arm, equivalence rests on reading the code. In the loop the stdout status line would be written after the stderr line instead of before it; each stream's own content is unchanged.",
+      "suggested_fix": "Add a local `const saved = () => { try { writeReceipt(receiptPath, receipt); return true; } catch (e) { process.stderr.write(`${NAME}: cannot write ${receiptPath}: ${e.message}\\n`); process.exitCode = 3; return false; } };`. In the loop use `if (!saved()) { say(`phase0: ${name}: ${result.status}`); return; }`, and end main() with `saved();`.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/controller-alarm.mjs",
+      "line": 125,
+      "claim": "restartDue()'s last three statements and arm()'s `receipt` closure carry null and negation plumbing that shorter forms express with the same result.",
+      "evidence": "I ran `node equiv.mjs` in my scratch dir. It compares the snapshot's restartDue with the simplified one over 2700 input combinations, covering NaN `now`, null and empty session, null controller, a null controller `at`, null, foreign and matching receipts, and dead true or false. It compares both the return value and which of receipt()/dead() were called. Output: `{ n: 2700, bad: 0, fired: 15 }`. The closure change is covered by the extension tests in controller-alarm.test.mjs, part of the 234 of 234 narrowed run. readReceipt() returns a `receipt` key only when its state is `ok`, so the property is undefined otherwise.",
+      "suggested_fix": "In restartDue: `if (run?.run !== controller.at || run.session !== session) return false; return now <= stallsAt({ beat, ticked, acted, controller }) && dead();`. In arm(): `const receipt = () => readReceipt(receiptFile).receipt;`. Make both changes together, since the old `run === null` check does not cover undefined, and update the doc comment's 'null when there is none to use' to match.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/phase0.test.mjs",
+      "line": 1610,
+      "claim": "The `prior` parameter of the test helper restartController() never varies: every call uses the default or passes that same value, \"ancestor\".",
+      "evidence": "`grep -n 'restartController(' tests/*.mjs` shows four calls: 1546, 1579 and 1644 pass only `f`, and 1610 passes `f, \"ancestor\"`, which is the default. With the parameter removed in my copy, phase0.test.mjs passed as part of the 234 of 234 narrowed run.",
+      "suggested_fix": "`const restartController = (f) => { setController(f, { ...BEFORE_RESTART, prior: \"ancestor\" }); ... };`, and call `restartController(f)` at line 1610.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "head": "ad2b7452857883c0124b968e92cbd4abf5e6c2ec",
+  "run": "run-TlF3UyWG",
+  "entries": [
+    {
+      "bucket": "unverified",
+      "index": 0,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "reason": "refuted by its in-scope refuter: pr-cost.mjs exit 3 is a designed guard verdict (metrics-refresh GUARD_VERDICT_EXITS {0,3,4}); closeout marks metrics failed whenever metrics-refresh exits non-zero, so no failure is recorded ok — filed on the suggestion-band record",
+      "issue": 4662,
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4661/fix-xq89urAa/u0/verdict.json"
+    },
+    {
+      "bucket": "unverified",
+      "index": 1,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "reason": "refuted by its in-scope refuter: PREFLIGHT SKIPPED is printed only on a cached pass of the identical check set, and reclaim's kept-key lines are its designed keep reasons, both surfaced in the step output — filed on the suggestion-band record",
+      "issue": 4662,
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4661/fix-xq89urAa/u1/verdict.json"
+    }
+  ]
+}

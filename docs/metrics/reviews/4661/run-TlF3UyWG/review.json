@@ -1,0 +1,86 @@
+{
+  "pr": 4661,
+  "head": "ad2b7452857883c0124b968e92cbd4abf5e6c2ec",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "types",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (pre-existing; I made no writes there)"
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv'. I did not write these. They are not in the PR's file list, so most likely another agent or the controller changed them."
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv` and ` M docs/metrics/tier-outcomes.tsv` (this read-only review wrote neither file; some other agent in that checkout modified them)"
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv` and ` M docs/metrics/tier-outcomes.tsv`. I ran no write commands there, so I did not make these two modifications. They were already there when I ran the check, and I can't tell who made them."
+    },
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (not produced by this review; I only ran read-only commands there, other agents share the checkout)."
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv,  M docs/metrics/tier-outcomes.tsv (not written by this reviewer; consistent with the controller's mid-run metrics refresh that phase0.mjs says the catch-up branch deliberately leaves out)"
+    }
+  ],
+  "counts": {
+    "survived": 0,
+    "refuted": 0,
+    "unverified": 2,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4661/run-TlF3UyWG/snapshot-ad2b7452",
+  "survived": [],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "docs/metrics/runs/2026-12-13T072924Z/closeout.json",
+      "claim": "The recorded closeout marks the `metrics` step status \"ok\" even though its own output says `pr-cost.mjs exit 3` and the cost guard verdict was \"tripped\". The same record also reports the `tier-outcomes` step's \"579 checked, 0 failed\" alongside \"47 with several member rows\", so a non-zero tool exit is recorded as success. This is a snapshot of the run recorder's behavior, not something the diff introduces.",
+      "evidence": "Read the diff lines for closeout.json (pr.diff ~2691-2763). The metrics step shows status \"ok\" with output containing \"cost guard: verdict tripped (tripped: smol-high (floor)), pr-cost.mjs exit 3\". I did not run the recorder, so I have not confirmed that the recorder maps exit 3 to \"ok\".",
+      "suggested_fix": "If exit 3 is meant as a verdict and not a failure, document it in the step schema. If not, have the run recorder mark such steps \"warn\" or \"tripped\" instead of \"ok\".",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "docs/metrics/runs/2026-12-14T102749Z/phase0.json",
+      "claim": "Phase 0 records \"ok\" for the `preflight` step although the output says \"PREFLIGHT SKIPPED: this check set already passed\". It does the same for `reclaim`, where three sibling keys were \"kept (no checkout file: checkout-path is missing)\". A skipped or degraded check is therefore indistinguishable from a passing one in the record.",
+      "evidence": "Read phase0.json in pr.diff (~3026-3148). preflight.status is \"ok\" with output \"preflight.mjs passed (PREFLIGHT SKIPPED: this check set already passed ...)\". reclaim.status is \"ok\" with three \"kept ... (no checkout file: checkout-path is missing)\" lines. Reading only; the generator was not run.",
+      "suggested_fix": "Give skipped or degraded steps a distinct status such as \"skipped\" or \"degraded\" in the phase0 recorder.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

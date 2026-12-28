@@ -1,0 +1,163 @@
+{
+  "pr": 4671,
+  "head": "02ab67b55c2b26dfcbc3f6751b1da3937f51eea0",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "types",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv' and ' M docs/metrics/tier-outcomes.tsv'. I did not write to this checkout, so these are other agents' changes."
+    },
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv`. I did not write either file; I assume other agents' work."
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv`. I only read files and wrote nothing there, so these two modifications predate my run and I cannot account for them."
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv` and ` M docs/metrics/tier-outcomes.tsv` (none of this pass's commands wrote there: the only writes went to simplify/eq.mjs and the simplify/copy tree)"
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv` and ` M docs/metrics/tier-outcomes.tsv`. Not written by this reviewer: I ran no command in that directory except `pwd` and the audit itself."
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (not written by me; I only ran read-only git status there)."
+    }
+  ],
+  "counts": {
+    "survived": 0,
+    "refuted": 0,
+    "unverified": 8,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4671/run-CIlIthnn/snapshot-02ab67b5",
+  "survived": [],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "tests/tier-roles.test.mjs",
+      "line": 148,
+      "claim": "The new test 'an exact level and `auto` are themselves; anything omp rejects stays as written' puts \"med \" (trailing space) on the list of suffixes omp rejects. omp 19.6.1's role/model pattern resolver Pt trims the whole value before it parses the `:level` suffix, so omp runs `…:med ` at medium, while the PR resolves it to the level \"med \" and phase 0 falls back to task-high with a notice. The cause is older than this PR: `…:high ` already took the fallback path before it. This test now pins that mismatch under a title that says omp rejects the form.",
+      "evidence": "Ran `awk 'NR>=544766 && NR<=544772' omp-strings.txt` (strings of the omp 19.6.1 binary). It prints `function Pt(e, s, a) { … const l = e.trim(); … const c = ea(l, …)`, and Mr's non-exact role path calls Pt(m, c, {settings}) (omp-strings.txt ~544905). Ran `node -e 'import(\"./copy/plugin/scripts/tier-roles.mjs\").then(m=>console.log(JSON.stringify(m.resolveRoleLevel(\"task\",{task:\"anthropic/claude-sonnet-5-5:med \"}))))'`, which printed \"med \". I did not run omp itself with a padded modelRoles.task, because that needs a config write, and I did not confirm whether `omp config get modelRoles --json` keeps the trailing space.",
+      "suggested_fix": "Either drop \"med \" from the 'omp rejects' list in tier-roles.test.mjs, or trim the raw role value in resolveRoleLevel the way omp's Pt does. Trimming would also fix the existing `…:high ` case. Leading whitespace inside the suffix (\" med\") is correctly left as written: omp's GO rejects it.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/tier-roles.mjs",
+      "line": 128,
+      "claim": "OMP_LEVELS is a hard-coded copy of omp 19.6.0's levels, so omp changing its level set would silently change what an abbreviation expands to, with no notice when the list is stale.",
+      "evidence": "Probe on the snapshot: resolveRoleLevel gives `a/b:ma` -> `max`, `a/b:pe` -> `persistent`, `a/b:in` -> `inherit`. Those answers depend only on the local array. A level added to omp makes a prefix ambiguous, so it stays as written and taskRoleBaseline raises its 'carries the level \"x\"' fallback notice, which is loud. A level removed from omp would keep expanding silently. No code or test cross-checks the list against the installed omp.",
+      "suggested_fix": "Optional: cross-check OMP_LEVELS against the installed omp where one can be read, or keep the list's version comment current when omp is upgraded. No code change is needed for this PR.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/tier-roles.mjs",
+      "line": 138,
+      "claim": "Expansion of an abbreviation is silent: when `:med` becomes `task-medium`, the receipt gives no hint that the suffix was rewritten. This is documented and intended, and every failure case still produces a notice.",
+      "evidence": "Probe on the snapshot: `a/b:Med` -> `Med`, `a/b:m` -> `m`, `a/b:me ` -> `me `, `a/b:au` -> `au`, `a/b:__proto__` -> `__proto__`. Each stays as written, and taskRoleBaseline (task-role-baseline.mjs:34-38) then falls back to task-high with a notice quoting the level. A trailing-colon value (`a/b:`) returns null and gets the 'carries no level' notice, unchanged from before. No swallowed error or masked fault found.",
+      "suggested_fix": "None required.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/tier-roles.mjs",
+      "line": 137,
+      "claim": "The ambiguous-prefix branch of expandLevel (`matches.length === 1 ? matches[0] : suffix`) and the explicit `auto`/exact-level early return are unkillable by any test because no ≥2-char prefix of OMP_LEVELS is ambiguous and neither clause changes the result; the tests' 'ambiguous prefix stays as written' claim (comment line 131) has no case exercising it.",
+      "evidence": "red: n/a (mutants survived). Mutants `matches.length >= 1`, `matches.length ? matches[0] : suffix`, removing `suffix === \"auto\" ||`, removing `|| OMP_LEVELS.includes(suffix)` each ran `./agent-test tests/tier-roles.test.mjs` → exit 0, 134 pass, 0 fail (baseline same, exit 0). Enumerating OMP_LEVELS shows every 2+ char prefix matches exactly one level, so these are equivalent mutants today.",
+      "suggested_fix": "Either drop the dead clauses (simplify to `OMP_LEVELS.find(l => suffix.length>=2 && l.startsWith(suffix)) ?? suffix`) or add a test that injects an ambiguous level list; otherwise future OMP_LEVELS additions with a shared prefix will be unguarded.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/tier-roles.mjs",
+      "line": 125,
+      "claim": "The comment 'thinking levels omp accepts as a `:<level>` suffix, in omp 19.6.0' names a version the tree never pins, and I did not check the nine-level list or the 2+-character prefix rule against omp's source.",
+      "evidence": "`grep -rn '19\\.6\\.0'` over the snapshot, excluding docs, matched only this comment. ci.yml installs @oh-my-pi/pi-coding-agent@18.4.4, and the local `omp --version` printed omp/19.6.1. The comment has no pointer to omp source that a reader could use to re-verify the list and the prefix rule.",
+      "suggested_fix": "Cite where the list was measured (an omp doc or source path), or drop the version number so the claim does not go stale.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "claim": "PR body: its claims about the diff checked out; none is false. I did not verify that omp itself reads suffixes as unique prefixes.",
+      "evidence": "I checked these against the diff and snapshot: resolveRoleLevel is called only by task-role-baseline.mjs line 34 and its own recursion; MODEL_ROUTE_RE and CELL are untouched and keep exact levels; the header edits are in phase0.mjs, baseline-cell.mjs and phase-0.md; the tests are in tier-roles.test.mjs and phase0.test.mjs; the OMP_LEVELS prefix mappings (me, med, xhi, lo, ma, mi, pe, of, in) are each unique. The commit message is consistent with the diff. The body says 'Router tests since removed by #4666' and '8919 pass'. The suite log counts match for 8919 and for 0 failures, but 8919 is the test total and 8918 passed. The #4666 claim is outside this diff.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/tier-roles.mjs",
+      "line": 128,
+      "claim": "OMP_LEVELS is a plain mutable array that hand-copies omp 19.6.0's level list. Nothing ties it to omp, and a comment is the only thing warning that adding a level can make an existing prefix ambiguous.",
+      "evidence": "Read lines 126-128. The array is not frozen and not an `as const` tuple. grep of plugin/scripts found no other level list, so it is not duplicated elsewhere. The only guard is the comment and the tests in tier-roles.test.mjs, which pin the prefixes `me`, `hi`, `xh`, `lo`, `ma`, `mi`, `of`, `in` and `pe`.",
+      "suggested_fix": "Wrap the array in Object.freeze. Optionally add a test that fails when a level is added that makes one of the pinned prefixes ambiguous.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/tier-roles.mjs",
+      "line": 135,
+      "claim": "In expandLevel, the `suffix === \"auto\"` disjunct is a redundant branch: \"auto\" is not in OMP_LEVELS, and no level starts with \"auto\", so it already falls through to `return suffix` unchanged. The two early returns can merge into one condition.",
+      "evidence": "Ran simplify/eq.mjs, which compares the PR's expandLevel with a version that drops the `suffix === \"auto\"` disjunct and merges the length check into the same guard. The inputs were every prefix of every level and of \"auto\" (plain, uppercased, and with an \"x\" appended), all 1-3 letter lowercase strings, and \"\", \" med\", \"Med\", \"MED\", \"bogus\", \"mx\", \"autox\". Output: `inputs 18386 diffs 0`. Then I applied the merge in the copy (git diff --stat: tier-roles.mjs 1 insertion, 2 deletions) and ran `node --test tests/tier-roles.test.mjs`: tests 134, pass 134, fail 0. I also ran `node --test --test-name-pattern=\"Baseline Cell\" tests/phase0.test.mjs`: tests 20, pass 20, fail 0. Those runs include the PR's new tests asserting that `auto` → \"auto\" and that \"au\"/\"aut\" stay as written.",
+      "suggested_fix": "function expandLevel(suffix) {\n  if (OMP_LEVELS.includes(suffix) || suffix.length < 2) return suffix;\n  const matches = OMP_LEVELS.filter((l) => l.startsWith(suffix));\n  return matches.length === 1 ? matches[0] : suffix;\n}\nThe comment above it can say that anything that is not a unique prefix, `auto` included, stays as written.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

@@ -1,0 +1,107 @@
+{
+  "head": "02ab67b55c2b26dfcbc3f6751b1da3937f51eea0",
+  "run": "run-CIlIthnn",
+  "entries": [
+    {
+      "bucket": "unverified",
+      "index": 0,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "reason": "Refuter survived: omp 19.6.1 runs a trailing-space `:med ` at medium (it trims the whole value), so the test wrongly listed \"med \" as omp-rejected. Applied the cheapest correct remedy: dropped \"med \" from that list and named the rejected padding in expandLevel's comment as a leading space. The older trim divergence is filed as #4677.",
+      "issue": 4677,
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4671/fix-WthVHSTM/U0/U0.verdict.json",
+      "remedyFiles": [
+        "tests/tier-roles.test.mjs",
+        "plugin/scripts/tier-roles.mjs"
+      ]
+    },
+    {
+      "bucket": "unverified",
+      "index": 1,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "reason": "Refuted by its refuter; filed on the suggestion-band record #4676. Refuted: not a defect, and the reviewer's own fix is 'no code change needed'. Ran: extracted expandLevel/OMP_LEVELS from the pinned tier-roles.mjs (sed 125-140) into scratch probe.mjs, `node probe.mjs` -> exit 0: ma->max, pe->persistent, in->inherit, med->medium, xhi->xhigh, m/o/a stay, Med stays, ' med' stays, auto stays (matches ticket). Probed installed omp 19.6.1 (`strings` on /Users/chris/.bu",
+      "issue": 4676,
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4671/fix-WthVHSTM/U1U4/U1.verdict.json",
+      "remedyFiles": [
+        "plugin/scripts/tier-roles.mjs"
+      ]
+    },
+    {
+      "bucket": "unverified",
+      "index": 2,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "reason": "Refuted by its refuter; filed on the suggestion-band record #4676. No defect and no remedy: the finding itself says 'None required' and calls the silent expansion documented and intended (ticket #4655 says an omp abbreviation is read as the level omp runs it at). I reproduced the reviewer's probe on a git-archive of 02ab67b into scratch (no code in the worktree touched): `node p.mjs` (exit 0) gives resolveRoleLevel a/b:med->medium, a/b:xhi->xhigh, a/b:Med->Med, a",
+      "issue": 4676,
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4671/fix-WthVHSTM/U2/U2.verdict.json"
+    },
+    {
+      "bucket": "unverified",
+      "index": 3,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "reason": "Refuted by its refuter; filed on the suggestion-band record #4676. All runs in my copy of pin 02ab67b via `/Users/chris/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run suite-slot.mjs './agent-test' tests/tier-roles.test.mjs` (env -u FORCE_COLOR), baseline → exit 0, tests 134 pass 134 fail 0 cancelled 0. Mutant injection proven (git diff --stat 1 file each; positive control `suffix.length < 1` → exit 1, fail 1 incl 'resolveRoleLevel: an exact level an",
+      "issue": 4676,
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4671/fix-WthVHSTM/U3U6U7/U3.verdict.json",
+      "remedyFiles": [
+        "plugin/scripts/tier-roles.mjs",
+        "tests/tier-roles.test.mjs"
+      ]
+    },
+    {
+      "bucket": "unverified",
+      "index": 4,
+      "scope": "in",
+      "claimKind": "shape",
+      "disposition": "defer",
+      "reason": "Refuted by its refuter; filed on the suggestion-band record #4676. Refuted (comment nit, no defect). The version 19.6.0 is not invented: the ticket #4655 body names 'omp 19.6.0's set', and the tree routinely cites measured omp versions in comments without pinning them (member-record.mjs:302 'omp 18.8.6', report-schema.mjs:65 'omp/18.10.3', tier-roles.mjs:361 'omp 18.4.10'); ci.yml's 18.4.4 pin is the smoke-test installer, unrelated to when the list was measured. ",
+      "issue": 4676,
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4671/fix-WthVHSTM/U1U4/U4.verdict.json",
+      "remedyFiles": [
+        "plugin/scripts/tier-roles.mjs"
+      ]
+    },
+    {
+      "bucket": "unverified",
+      "index": 5,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "reason": "Refuted by its refuter; filed on the suggestion-band record #4676. The finding asserts no defect and offers no remedy (SUGGESTED_FIX None): it states the PR body's diff claims check out and that the reviewer did not verify omp's own prefix reading. Nothing to apply, so the blast radius is zero files. Checks I ran: (1) `omp --version` -> omp/19.6.1; `omp --help` lists --thinking levels off, minimal, low, medium, high, xhigh, max, persistent, auto, consistent with ",
+      "issue": 4676,
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4671/fix-WthVHSTM/U5/U5.verdict.json"
+    },
+    {
+      "bucket": "unverified",
+      "index": 6,
+      "scope": "in",
+      "claimKind": "shape",
+      "disposition": "defer",
+      "reason": "Refuted by its refuter; filed on the suggestion-band record #4676. All runs in my copy of pin 02ab67b via `/Users/chris/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run suite-slot.mjs './agent-test' tests/tier-roles.test.mjs` (env -u FORCE_COLOR), baseline → exit 0, tests 134 pass 134 fail 0 cancelled 0. Mutant injection proven (git diff --stat 1 file each; positive control `suffix.length < 1` → exit 1, fail 1 incl 'resolveRoleLevel: an exact level an",
+      "issue": 4676,
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4671/fix-WthVHSTM/U3U6U7/U6.verdict.json",
+      "remedyFiles": [
+        "plugin/scripts/tier-roles.mjs",
+        "tests/tier-roles.test.mjs"
+      ]
+    },
+    {
+      "bucket": "unverified",
+      "index": 7,
+      "scope": "in",
+      "claimKind": "shape",
+      "disposition": "defer",
+      "reason": "Refuted by its refuter; filed on the suggestion-band record #4676. All runs in my copy of pin 02ab67b via `/Users/chris/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run suite-slot.mjs './agent-test' tests/tier-roles.test.mjs` (env -u FORCE_COLOR), baseline → exit 0, tests 134 pass 134 fail 0 cancelled 0. Mutant injection proven (git diff --stat 1 file each; positive control `suffix.length < 1` → exit 1, fail 1 incl 'resolveRoleLevel: an exact level an",
+      "issue": 4676,
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4671/fix-WthVHSTM/U3U6U7/U7.verdict.json",
+      "remedyFiles": [
+        "plugin/scripts/tier-roles.mjs"
+      ]
+    }
+  ]
+}

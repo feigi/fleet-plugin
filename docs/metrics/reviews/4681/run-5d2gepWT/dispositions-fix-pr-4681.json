@@ -1,0 +1,78 @@
+{
+  "head": "fa21ec9aa9384c6b26498586a858ced42fcffd2f",
+  "run": "run-5d2gepWT",
+  "entries": [
+    {
+      "bucket": "survived",
+      "index": 0,
+      "scope": "out",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "issue": 4682,
+      "reason": "Out of ticket #4677's scope: a pre-existing gap in checkRoutes' slow-unrunnable coverage (tier-roles.mjs:354, tests/tier-roles.test.mjs:478), lines the PR's diff does not touch; filed as its own needs-triage issue.",
+      "remedyFiles": [
+        "tests/tier-roles.test.mjs"
+      ],
+      "charge": "none",
+      "chargeReason": "claim-about-untouched-code"
+    },
+    {
+      "bucket": "unverified",
+      "index": 0,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4681/fix-8nwKZQVP/u0/verdict.json",
+      "remedyFiles": [
+        "tests/tier-roles.test.mjs"
+      ]
+    },
+    {
+      "bucket": "unverified",
+      "index": 1,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "issue": 4684,
+      "reason": "Refuted: omp itself treats a trimmed-empty role value as unset (model-resolver.ts), and ticket #4677 requires it, so 'is unset' is accurate; filed on the suggestion-band record.",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4681/fix-8nwKZQVP/u1/verdict.json",
+      "remedyFiles": [
+        "plugin/scripts/tier-roles.mjs"
+      ]
+    },
+    {
+      "bucket": "unverified",
+      "index": 2,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "reason": "The refuter confirmed the absence claim (no new quiet default across 1940 padded/malformed inputs); the claim needs no code change, so applying it changes nothing.",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4681/fix-8nwKZQVP/u2/verdict.json",
+      "remedyFiles": []
+    },
+    {
+      "bucket": "unverified",
+      "index": 3,
+      "scope": "out",
+      "claimKind": "shape",
+      "disposition": "defer",
+      "issue": 4684,
+      "reason": "Out of ticket #4677's scope (implementerCell and baseline-cell.mjs, untouched by the diff) and a shape claim below the claim bar: no refuter, filed under 'Below the claim bar' on the suggestion-band record.",
+      "remedyFiles": [
+        "plugin/scripts/ledger-grammar.mjs",
+        "plugin/scripts/baseline-cell.mjs"
+      ]
+    },
+    {
+      "bucket": "unverified",
+      "index": 4,
+      "scope": "in",
+      "claimKind": "shape",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4681/fix-8nwKZQVP/u4/verdict.json",
+      "remedyFiles": [
+        "plugin/scripts/tier-roles.mjs"
+      ]
+    }
+  ]
+}

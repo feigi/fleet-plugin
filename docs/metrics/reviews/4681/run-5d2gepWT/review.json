@@ -1,0 +1,172 @@
+{
+  "pr": 4681,
+  "head": "fa21ec9aa9384c6b26498586a858ced42fcffd2f",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": false,
+    "reason": "`./agent-test` produced no counts — the shared test run crashed, hit its deadline, or printed no summary (The suite run (suite-slot.mjs ./agent-test, launched once in the snapshot root) produced no summary and hit the 3600s command deadline. It was still running after 2h37m, with no new output for over an hour, and its log shows only per-test lines and no SUITE_SLOT_WAIT_MS line. I stopped it by sending TERM then KILL to its process group 62169, and the wrapper printed TEST_RUN_EXIT=143 (SIGTERM). The log at /Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4681/run-5d2gepWT/test-run.log has no pass/fail counts. No counts are reported. The command was not re-run. Note: I could not kill via the proc:// virtual path, so I killed the process group by PID.) — a failed run, not a pass"
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv` and ` M docs/metrics/tier-outcomes.tsv`. I did not write these (I only ran read commands and one status check); they are presumably the controller's own metrics files."
+    },
+    {
+      "dimension": "types",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv' and ' M docs/metrics/tier-outcomes.tsv' (I wrote nothing there; they pre-existed or came from another agent)."
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv`. I never wrote to that checkout; my probe files went under the silent-failure scratch dir and I did not look into where the modifications come from."
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv` and ` M docs/metrics/tier-outcomes.tsv` (I did not write these; every write of mine went under …/run-5d2gepWT/simplify/)"
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (not written by me; I only wrote under the scratch dir and /tmp)."
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv` and ` M docs/metrics/tier-outcomes.tsv` (every command I ran chained a cd into the snapshot or scratch, apart from read-only git diff/cat-file/merge-base, so these modifications are not mine)"
+    }
+  ],
+  "counts": {
+    "survived": 1,
+    "refuted": 1,
+    "unverified": 5,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4681/run-5d2gepWT/snapshot-fa21ec9a",
+  "survived": [
+    {
+      "severity": "important",
+      "claim": "The slow-with-no-levels boundary is not pinned from above: changing `efforts.length === 0` to `efforts.length <= 1` (slow running exactly one level then becomes a violation instead of a notice) is killed by no test.",
+      "evidence": "red: n/a (mutant survived); mutant M3 at plugin/scripts/tier-roles.mjs:354 `efforts.length === 0` → `efforts.length <= 1`; `node --test tests/tier-roles.test.mjs` → exit 0, tests 137, fail 0; baseline same command unmutated → exit 0, tests 137, pass 137. The slow tests use none (0 levels) and two levels (low, medium) but never a slow model running exactly one level that differs from the cell's level.",
+      "file": "tests/tier-roles.test.mjs",
+      "line": 478,
+      "suggested_fix": "Add a case with THINKING_OF(\"claude-opus-5\", [\"low\"]) and `@slow:high` asserting violations [] and the notice `... runs low`.",
+      "dimension": "tests",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Mutant applied in my own copy (git diff --stat showed tier-roles.mjs 1 line changed, `efforts.length === 0` → `<= 1` at the slow-role check). `env -u FORCE_COLOR node --test tests/tier-roles.test.mjs` → exit 0 (the pipeline masked it; the counts were read from the output), tests 137, pass 137, fail 0. The mutant survives, so no test pins the one-level slow case. Scope: only tests/tier-roles.test.mjs was run, not phase0 or the full ./agent-test, so a kill elsewhere would not show here. I did not run an unmutated baseline in this copy. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/ticket-features.tsv, M docs/metrics/tier-outcomes.tsv (I did not touch these; I only ran commands in the scratch copy)."
+        },
+        {
+          "refuted": false,
+          "reason": "The claim holds. In my own copy of the snapshot I applied M3 (`efforts.length === 0` → `efforts.length <= 1` at plugin/scripts/tier-roles.mjs:354). The `git diff --stat` printed 1 insertion and 1 deletion, so the mutation reached the file. `env -u FORCE_COLOR node --test tests/tier-roles.test.mjs` then gave exit 0, tests 137, pass 137, fail 0, so the mutant survived. The slow cases at tests/tier-roles.test.mjs:465-479 and :497 use only `null` (0 levels), `[\"low\",\"medium\"]` (2 levels) and `null` again. No test has slow running exactly one level that differs from the cell's level. I did not run `./agent-test` or an unmutated baseline: this is a surviving-mutant claim, not a kill, so there is no red to confirm. Mutant reverted with `git checkout`. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (I did not touch these; I only wrote in the scratch copy)."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "refuted": [
+    {
+      "severity": "important",
+      "file": "plugin/scripts/tier-roles.mjs",
+      "line": 351,
+      "claim": "The Cell named in an `unrunnable` notice comes from the file name (implementerCell), but the role and level that decide runnability come from the frontmatter `model:`. Nothing ties the two together, so a definition whose file name and route disagree is reported as a legal 'cell unrunnable' notice instead of a violation.",
+      "evidence": "Fixture a/fleet-implementer-task-max.agent.md with `model: \"@smol:max\"`, smol→a/h (runs only `low`). `node tier-roles.mjs --check --in-flight 1 --agents a ...` printed `notice: cell task-max unrunnable: modelRoles.smol → a/h runs low` and exited 0. The notice labels the Cell task-max with a smol role, a combination that cannot exist, and no violation was raised for the name/route mismatch.",
+      "suggested_fix": "Check the invariant that `implementerCell(file) === `${fm.role}-${fm.level}``. Emit a violation on mismatch, or derive `cell` from `fm` (`${role}-${level}`) and use the file name only to decide whether the definition is an implementer.",
+      "dimension": "types",
+      "verdict": "refuted",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Read snapshot tier-roles.mjs: the cell label comes from implementerCell(file) (file name, line 351), while role/level come from frontmatter; no check ties the file-name cell to the frontmatter route (grep for CELL_DEF only finds the import and implementerCell). A mismatched file such as task-max with @smol:max therefore yields a notice, not a violation. I did not run the fixture, and the claim's severity is unjudged. CWD-AUDIT: not run, no writes made in /Users/chris/dev/fleet-plugin."
+        },
+        {
+          "refuted": true,
+          "reason": "Name/route consistency is already enforced elsewhere: tests/implementer-model-tier.test.mjs:214 ('every implementer definition is named for a cell and declares exactly the route its name derives') fails any shipped definition whose file name disagrees with its `model:` route. The checker's notice path only labels cells by file name; the mismatched fixture is a hand-built case the repo test prevents from shipping. I did not run the PR fixture and did not run the test; this verdict rests on reading the test source and tier-roles.mjs:351-357. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/ticket-features.tsv, M docs/metrics/tier-outcomes.tsv (I wrote nothing there; these changes were already present, from other agents)."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "tests/tier-roles.test.mjs",
+      "line": 157,
+      "claim": "No test pins leading whitespace on an unsuffixed alias in resolveRoleLevel. A mutant that uses value.trimEnd() in resolveRoleLevel passes every test, yet returns null instead of 'low' for {task:\" @slow\", slow:\"anthropic/x:low\"}.",
+      "evidence": "In the copy, `perl` replaced resolveRoleLevel's `value.trim()` with `value.trimEnd()`. `node --test tests/tier-roles.test.mjs` -> pass 137, fail 0. `node --test --test-name-pattern=\"padded with whitespace|abbreviation of the task role\" tests/phase0.test.mjs` -> pass 2, fail 0. `node -e` resolveRoleLevel(\"task\",{task:\" @slow\",slow:\"anthropic/x:low\"}) -> mutant: null; after git checkout (PR code) -> \"low\". The existing ' @slow:high' case takes the suffix branch, and the phase0 ' …:medium' case has a suffix of its own, so neither case reaches the leading-space alias path.",
+      "suggested_fix": "Add `assert.equal(resolveRoleLevel(\"task\", { task: \" @slow\", slow: \"anthropic/claude-opus-5-5:low\" }), \"low\");` to the new resolveRoleLevel trim test. The production code is already correct.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/tier-roles.mjs",
+      "line": 333,
+      "claim": "A whitespace-only `modelRoles.<role>` value is now reported by checkRoutes as \"is unset\", where before the diff it was reported as a model the catalog does not list. The fault is still loud (violation, exit 1), but the message no longer shows that the operator set a blank string.",
+      "evidence": "In my copy, `checkRoutes({agentsDir, modelRoles:{task:\"   \"}, overrides:{}, catalog:{models:[]}})` returned violations [\"modelRoles.task is unset — needed by fleet-implementer-task-high.agent.md\"]. taskRoleBaseline gives the same wording, \"modelRoles.task is unset or names no model\", and then falls back to task-high with a notice.",
+      "suggested_fix": "Optional: when the value is a non-empty-before-trim string, say it is blank rather than unset. Do this only if the distinction matters to operators.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/tier-roles.mjs",
+      "line": 122,
+      "claim": "No new swallowed error, hidden fallback or newly widened try/catch came from the diff. The change adds `.trim()` and an `=== \"\"` check inside two pure functions. Padded input never takes a quiet default, and malformed levels such as `: med`, `:` or `:  ` still yield an explicit notice or violation naming the raw value.",
+      "evidence": "Probe output: `a/b:med ` gives level medium and Cell task-medium. `a/b: med` (space and NBSP variants) gives level \" med\" and a task-high fallback notice that quotes the value. `a/b:` and `a/b:  ` give null and a \"carries no level\" notice. `\"   \"` gives null and the \"unset or names no model\" notice. `a/b:med<NBSP>` is trimmed to medium, matching JS `trim`. checkRoutes with `x/y:high ` gives violations [] and notices []. Both resolvers still run outside every try/catch in checkRoutes, taskRoleBaseline and installOf, and in hook.mjs they run outside the try. The one try that wraps readOmpConfigValue and readOmpModelCatalog in hook.mjs was not changed by this diff.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/tier-roles.mjs",
+      "line": 180,
+      "claim": "implementerCell returns `string|null` and callers have to remember the `!== null` check. In baseline-cell.mjs:150 and compute-board.mjs:393 they do. Its null handling is stated in comments only. The `.slice(\"fleet-implementer-\".length)` hard-codes the prefix that CELL_DEF builds separately, so the two can drift apart.",
+      "evidence": "Read tier-roles.mjs:180 and the callers found with `grep -n implementerCell`. baseline-cell.mjs:41 repeats the same replace/CELL_DEF.test/slice pipeline inline instead of calling implementerCell.",
+      "suggested_fix": "Export the prefix or a capture group from ledger-grammar.mjs, and have baseline-cell.mjs:41 reuse implementerCell.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/tier-roles.mjs",
+      "line": 118,
+      "claim": "The PR adds the same 4-line prologue (read `modelRoles?.[role]`, check it is a string, trim it, treat empty as unset) to both resolveRole (lines 120-123) and resolveRoleLevel (lines 158-161), and it repeats 'Each hop's value is trimmed first, as omp trims it' in both doc comments. One private helper would make it a single rule, so the two resolvers can't disagree about which values count as unset.",
+      "evidence": "In copy2, I swapped both prologues for a `roleValue` helper (diff stat: 11 insertions, 8 deletions in tier-roles.mjs), kept the original file as tier-roles.orig.mjs, and ran a differential fuzz (`node simplify/eq.mjs copy2`). It covered 200k random modelRoles objects: values built from spaces, tabs, '@', role names, ':', level words, '/' and '\\n', plus undefined/null/number/object/array/'' values and an occasional undefined modelRoles. Each object was checked for roles task/slow/smol/''/nope, and both exported functions were compared on every input. Output: `{ n: 1000000, bad: 0 }`. Then `node --test tests/tier-roles.test.mjs` on the changed copy: tests 137, pass 137, fail 0.",
+      "suggested_fix": "// A role's `modelRoles` value trimmed as omp trims it; null when unset, non-string or blank.\nfunction roleValue(role, modelRoles) {\n  const value = modelRoles?.[role];\n  const raw = typeof value === \"string\" ? value.trim() : \"\";\n  return raw === \"\" ? null : raw;\n}\n\nIn both resolveRole and resolveRoleLevel, after `if (depth > 8) return null;`:\n  const raw = roleValue(role, modelRoles);\n  if (raw === null) return null;\n\nThen drop the repeated 'Each hop's value is trimmed first' sentence from the two doc comments, since the helper's comment now states it. resolveRoleLevel's comment keeps its own note that a space inside the suffix (`: med`) is not trimmed.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}
