@@ -649,6 +649,15 @@ test("receipt: a relative --ledger is resolved against the cwd, before the recei
   assert.equal(w.row(), "#7 impl-7 · class=routine · tier-ok=impl-7:fleet-implementer-slow-high");
 });
 
+test("session: an entry's relative session is resolved against the cwd, not the --batch file's directory", () => {
+  const w = implWorld();
+  const batch = join(dir(), "batch.json");
+  writeFileSync(batch, JSON.stringify([{ member: "impl-7", session: "session" }]));
+  const r = runCli(["--batch", batch, "--ledger", w.ledger, "--model-roles", modelRolesFile(w.d)], w.d);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(w.row(), "#7 impl-7 · class=routine · tier-ok=impl-7:fleet-implementer-slow-high");
+});
+
 test("receipt: a --ledger in a directory that does not exist refuses through the unreadable-receipt path — exit 2, nothing written", () => {
   const w = implWorld();
   withReceipt(w, receiptFor(join(w.d, "session")));
@@ -1067,12 +1076,12 @@ test("CLI: --repo is refused by name — a stray flag, not a data root to resolv
 // A transcript whose `session_init` line is absent is a missing transcript:
 // only the line's presence matters, so a line naming the wrong agent (or none)
 // is still a mismatch, judged by the ordinary path.
-function noSessionInitWorld({ settle = null } = {}) {
-  const w = implWorld();
+function noSessionInitWorld({ settle = null, onLedger = true } = {}) {
+  const w = implWorld(onLedger ? {} : { row: "class=routine" });
   const full = readFileSync(join(w.d, "session", "impl-7.jsonl"), "utf8");
   const kept = full.split("\n").filter((l) => l && !l.includes('"type":"session_init"'));
   writeFileSync(join(w.d, "session", "impl-7.jsonl"), kept.join("\n") + "\n");
-  ledgerCli(w.ledger, "dispatch", "7", "impl-7");
+  if (onLedger) ledgerCli(w.ledger, "dispatch", "7", "impl-7");
   if (settle) ledgerCli(w.ledger, "settle", "impl-7", settle);
   return { ...w, bytes: () => readFileSync(w.ledger, "utf8") };
 }
@@ -1107,8 +1116,29 @@ test("no session_init, member settled any other way: exit 2, nothing written", (
   const before = w.bytes();
   const r = w.check();
   assert.equal(r.status, 2, r.stdout + r.stderr);
-  assert.match(r.stderr, /has no session_init line/);
+  assert.match(r.stderr, /settled bailed but impl-7\.jsonl under .* has no session_init line/);
+  assert.doesNotMatch(r.stderr, /ledger\.mjs settle/);
   assert.equal(w.bytes(), before);
+});
+
+test("no session_init, member on the ledger nowhere: exit 2 says to dispatch it, never to settle it", () => {
+  const w = noSessionInitWorld({ onLedger: false });
+  const before = w.bytes();
+  const r = w.check();
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /impl-7: not on the ledger/);
+  assert.doesNotMatch(r.stderr, /ledger\.mjs settle/);
+  assert.equal(w.bytes(), before);
+});
+
+test("no session_init: a non-implementer entry is judged off its model turn, not held as a missing transcript", () => {
+  const d = dir();
+  writeFileSync(join(d, "fleet-implementer.agent.md"), agentMd("@slow:xhigh"));
+  const kept = ompTranscript("anthropic/claude-opus-5", "xhigh").split("\n").filter((l) => !l.includes('"type":"session_init"'));
+  writeFileSync(join(d, "omp-impl.jsonl"), kept.join("\n"));
+  writeFileSync(join(d, "batch.json"), JSON.stringify([{ member: "NoInitWordPair", agentFile: "fleet-implementer.agent.md", transcript: "omp-impl.jsonl" }]));
+  const r = runCli(["--batch", "batch.json"], d, ["--model-roles", modelRolesFile(d)]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
 });
 
 test("a session_init naming no agent, or the wrong one, is a mismatch, never read as a missing transcript", () => {

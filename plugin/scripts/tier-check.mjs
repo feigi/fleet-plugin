@@ -82,18 +82,19 @@
 // at least one implementer was recorded `tier-unverifiable=impl-<N>:no-transcript`
 // — settled `killed` or `released` anywhere on the ledger (a row or
 // `## Dispatched`) while its `session` names an existing directory holding no
-// `<member>.jsonl`, the trace of a dispatch that failed before a transcript
-// was written. That token clears the tick's unchecked hold without claiming
-// the tier was right. Every other case with no transcript is still exit 2: a
-// LIVE member may yet write one; a member settled `PR#M`, `bailed`, `blocked`
-// or `tier-mismatch` ran, so its transcript exists and the `session` is the
-// wrong directory; a `session` that is empty, missing or not a directory,
-// or omitted with none in the phase-0 receipt — a `--ledger` outside any
-// repository or in a directory that does not exist among them, since no
-// workspace holds it and so there is no receipt to read — is exit 2 whether
-// the member is live or settled; and a session
-// directory that cannot be searched (EACCES) is exit 2 naming the errno,
-// never read as holding no transcript.
+// `<member>.jsonl`, or while the transcript read for it, wherever it was
+// named, holds no `session_init` line: each the trace of a dispatch that
+// failed before that was written. That token clears the tick's unchecked hold
+// without claiming the tier was right. Every other case with no transcript
+// file is still exit 2: a LIVE member may yet write one; a member settled
+// `PR#M`, `bailed`, `blocked` or `tier-mismatch` ran, so its transcript exists
+// and the `session` is the wrong directory; a `session` that is empty, missing
+// or not a directory, or omitted with none in the phase-0 receipt — a
+// `--ledger` outside any repository or in a directory that does not exist
+// among them, since no workspace holds it and so there is no receipt to read —
+// is exit 2 whether the member is live or settled; and a session directory
+// that cannot be searched (EACCES) is exit 2 naming the errno, never read as
+// holding no transcript.
 //
 // A transcript with no `session_init` line is a missing one, for an
 // implementer whether its entry gives `session`, `transcript` or neither, and
@@ -103,8 +104,9 @@
 // confirmed dead, the controller kills it and runs `ledger.mjs settle
 // impl-<N> killed` — after which the same check records
 // `tier-unverifiable=`, exit 3, as it does for `released`. A member settled
-// any other way is exit 2, writing nothing. A `session_init` that is present
-// but names no agent, or the wrong one, is a mismatch.
+// any other way, or on the ledger nowhere, is exit 2, writing nothing. A
+// `session_init` that is present but names no agent, or the wrong one, is a
+// mismatch.
 
 import { readFileSync, existsSync, statSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -251,12 +253,12 @@ export function cellFrontmatter(definition) {
   return { model, ...parseModelRoute(model) };
 }
 
-// One implementer, both halves. `frontmatter` is the Cell's declared route
-// (`cellFrontmatter`), never null.
-export function evaluateImplementer({ member, definition, frontmatter, transcriptText, resolvedModel, resolvedThinkingLevel, modelRoles }) {
-  const agent = foldOmpTranscript(transcriptText).agent;
-  const tier = evaluateMember({ member, frontmatter, transcriptText, resolvedModel, resolvedThinkingLevel, modelRoles });
-  return { member, definition, agent, tier, ok: agent === definition && tier.ok === true };
+// One implementer, both halves. `definition` is a Cell (main() refuses any
+// other), and `agent` is the one `transcriptText`'s `session_init` line names,
+// null when it names none.
+export function evaluateImplementer({ member, definition, agent, transcriptText, resolvedModel, resolvedThinkingLevel, modelRoles }) {
+  const tier = evaluateMember({ member, frontmatter: cellFrontmatter(definition), transcriptText, resolvedModel, resolvedThinkingLevel, modelRoles });
+  return { member, definition, agent, tier, ok: agent === definition && tier.ok };
 }
 
 // Every reason an implementer failed, one line each, in the order printed.
@@ -276,9 +278,10 @@ export const tierOkToken = (member, definition) => `tier-ok=${member}:${definiti
 export const tierMismatchToken = (member, definition) => `tier-mismatch=${member}:${definition}`;
 // The third verdict: an implementer settled `killed` or `released` whose
 // `<session>/<member>.jsonl` does not exist under a session directory that
-// does — a dispatch that failed before any transcript was written. It clears
-// the tick's unchecked hold and is never read as `tier-ok=`
-// (tier-outcomes.mjs falls through past it). The check exits
+// does, or whose transcript, wherever it was named, holds no `session_init`
+// line — a dispatch that failed before either was written. `no-transcript`
+// names both. It clears the tick's unchecked hold and is never read as
+// `tier-ok=` (tier-outcomes.mjs falls through past it). The check exits
 // UNVERIFIABLE_EXIT when it records one.
 export const tierUnverifiableToken = (member) => `tier-unverifiable=${member}:no-transcript`;
 export const UNVERIFIABLE_EXIT = 3;
@@ -341,12 +344,13 @@ function resolveViaSession(sessionPath, member, where) {
 }
 
 // True only for a session path that IS a directory and holds no
-// `<member>.jsonl`: the one shape that can mean a dispatch which never wrote
-// a transcript. A path that does not exist, or is not a directory, is a
-// caller's mistake and stays resolveViaSession's refusal. Only ENOENT reads
-// as "no transcript": a directory that cannot be searched throws (EACCES),
-// which main() dies on by name — `existsSync` would swallow it and record a
-// transcript that exists as one that never was.
+// `<member>.jsonl`: the one shape of a missing file that can mean a dispatch
+// which never wrote a transcript (a file that exists with no `session_init`
+// line is main()'s to judge). A path that does not exist, or is not a
+// directory, is a caller's mistake and stays resolveViaSession's refusal. Only
+// ENOENT reads as "no transcript": a directory that cannot be searched throws
+// (EACCES), which main() dies on by name — `existsSync` would swallow it and
+// record a transcript that exists as one that never was.
 function sessionLacksTranscript(sessionPath, member) {
   const root = resolvePath(sessionPath);
   if (statSync(root, { throwIfNoEntry: false })?.isDirectory() !== true) return false;
@@ -359,10 +363,12 @@ function sessionLacksTranscript(sessionPath, member) {
 // `bailed`, `blocked` and `tier-mismatch` each prove the member ran — it
 // opened a PR, reported its own bail or block, or had its transcript read by
 // this check — so for them a missing `<member>.jsonl` means the `session` is
-// the wrong directory,
+// the wrong directory, a transcript with no `session_init` line is not theirs,
 // and recording `tier-unverifiable` would clear the hold on a member whose
 // tier can still be judged.
 const NO_TRANSCRIPT_OUTCOMES = new Set(["killed", "released"]);
+
+const NOT_ON_LEDGER = "not on the ledger — `ledger.mjs dispatch` records a member before its tier can be settled";
 
 // Where the phase-0 receipt is read from: the workspace the ledger in use
 // belongs to, so a `--ledger` naming another workspace's judges that
@@ -417,10 +423,10 @@ function recordImplementer(ledgerFile, r) {
   }
   const lines = implementerFailures(r);
   for (const line of lines) console.error(line);
-  if (r.tier && !r.tier.ok) console.error(formatOmpExpectation(r.tier));
+  if (!r.tier.ok) console.error(formatOmpExpectation(r.tier));
   const outcome = memberOutcome(data, r.member);
   if (outcome === undefined) {
-    die(`${r.member}: not on the ledger — \`ledger.mjs dispatch\` records a member before its tier can be settled`);
+    die(`${r.member}: ${NOT_ON_LEDGER}`);
   }
   // A member already settled some other way (`bailed`, `blocked`, `killed`,
   // `released`, `PR#M`) cannot be re-settled — `settle` refuses — so the
@@ -435,12 +441,13 @@ function recordImplementer(ledgerFile, r) {
   if (outcome === null) runLedger(ledgerFile, ["settle", r.member, "tier-mismatch"], `settle ${r.member} tier-mismatch`);
 }
 
-// A settled implementer whose transcript does not exist can never be judged,
-// and holding the tick on it forever is the deadlock this verdict ends: the
-// token clears `HOLD (tier unchecked …)` without claiming the tier was right,
-// which is why it is neither `tier-ok=` nor `tier-mismatch=`. Only for a
-// member settled one of NO_TRANSCRIPT_OUTCOMES. Appended once, on the
-// ticket's row, under the same presence rule as the other two.
+// A settled implementer whose transcript does not exist, or holds no
+// `session_init` line, can never be judged, and holding the tick on it forever
+// is the deadlock this verdict ends: the token clears `HOLD (tier unchecked …)`
+// without claiming the tier was right, which is why it is neither `tier-ok=`
+// nor `tier-mismatch=`. Only for a member settled one of
+// NO_TRANSCRIPT_OUTCOMES. Appended once, on the ticket's row, under the same
+// presence rule as the other two.
 function recordUnverifiable(ledgerFile, r) {
   const token = tierUnverifiableToken(r.member);
   console.error(`${r.member}: settled ${r.outcome} with ${r.lacks} — nothing to check; recorded ${token}`);
@@ -510,7 +517,8 @@ function main() {
       die(`${raw.member}: an impl- entry carries no agentFile — its definition is the one its ## Dispatched entry recorded at dispatch, else the one its ledger row's tier= token, or cell= when it has none, names`);
     }
     const hasJobRecord = raw.resolvedModel && raw.resolvedThinkingLevel;
-    let frontmatter = null, transcriptText = null, ticket = null, definition = null;
+    let frontmatter = null, transcriptText = null, ticket = null, definition = null, agent = null;
+    const unverifiable = (outcome, lacks) => ({ impl: true, unverifiable: true, member: raw.member, ticket, outcome, lacks });
     try {
       if (impl) {
         ticket = parsed.number;
@@ -522,8 +530,7 @@ function main() {
         const malformed = (ledgerData.dispatched ?? []).find((t) => t.split(/[\s=]/)[0] === raw.member && parseToken(t)?.error !== null);
         if (malformed !== undefined) throw new Error(`## Dispatched entry '${malformed}' is malformed, so the definition it recorded cannot be read`);
         definition = ledgerData.agents?.[raw.member] ?? expectedDefinition(rowText(ledgerData, ticket));
-        frontmatter = cellFrontmatter(definition);
-        if (frontmatter === null) throw new Error(`${definition} is not an implementer Cell (fleet-implementer-<role>-<level>), so it declares no tier to judge the member against`);
+        if (cellFrontmatter(definition) === null) throw new Error(`${definition} is not an implementer Cell (fleet-implementer-<role>-<level>), so it declares no tier to judge the member against`);
       } else {
         frontmatter = parseFrontmatter(readFileSync(resolvePath(raw.agentFile), "utf8"));
       }
@@ -548,7 +555,7 @@ function main() {
           // transcript names the wrong session and refuses here.
           if (impl && sessionLacksTranscript(session, raw.member)) {
             const outcome = memberOutcome(ledgerData, raw.member);
-            if (NO_TRANSCRIPT_OUTCOMES.has(outcome)) return { impl: true, unverifiable: true, member: raw.member, ticket, outcome, lacks: `no ${raw.member}.jsonl under ${where}` };
+            if (NO_TRANSCRIPT_OUTCOMES.has(outcome)) return unverifiable(outcome, `no ${raw.member}.jsonl under ${where}`);
             if (outcome) throw new Error(`settled ${outcome} with no ${raw.member}.jsonl under ${where} — a member settled ${outcome} ran, so its transcript exists: name the session directory that dispatched it`);
           }
           lacks = `${raw.member}.jsonl under ${where}`;
@@ -571,11 +578,16 @@ function main() {
         // written it yet or one that never will. A `session_init` that is
         // present but names no agent, or the wrong one, is still a
         // mismatch, judged below.
-        if (impl && !foldOmpTranscript(transcriptText).sessionInit) {
-          const outcome = memberOutcome(ledgerData, raw.member);
-          if (NO_TRANSCRIPT_OUTCOMES.has(outcome)) return { impl: true, unverifiable: true, member: raw.member, ticket, outcome, lacks: `no session_init line in ${lacks}` };
-          if (outcome) throw new Error(`settled ${outcome} but ${lacks} has no session_init line — a member settled ${outcome} ran, so this is not its transcript: name the one that holds its dispatch`);
-          throw new Error(`${lacks} has no session_init line yet, so the definition the member was dispatched as cannot be read — if the member is confirmed dead, kill it and run \`ledger.mjs settle ${raw.member} killed\`, then run this check again`);
+        if (impl) {
+          const folded = foldOmpTranscript(transcriptText, lacks);
+          if (!folded.sessionInit) {
+            const outcome = memberOutcome(ledgerData, raw.member);
+            if (NO_TRANSCRIPT_OUTCOMES.has(outcome)) return unverifiable(outcome, `no session_init line in ${lacks}`);
+            if (outcome === undefined) throw new Error(NOT_ON_LEDGER);
+            if (outcome) throw new Error(`settled ${outcome} but ${lacks} has no session_init line — a member settled ${outcome} ran, so this is not its transcript: name the one that holds its dispatch`);
+            throw new Error(`${lacks} has no session_init line yet, so the definition the member was dispatched as cannot be read — if the member is confirmed dead, kill it and run \`ledger.mjs settle ${raw.member} killed\`, then run this check again`);
+          }
+          agent = folded.agent;
         }
       }
     } catch (e) {
@@ -583,13 +595,13 @@ function main() {
     }
 
     const entry = {
-      member: raw.member, frontmatter, transcriptText,
+      member: raw.member, transcriptText,
       resolvedModel: raw.resolvedModel, resolvedThinkingLevel: raw.resolvedThinkingLevel,
       modelRoles,
     };
     return impl
-      ? { impl: true, ticket, ...evaluateImplementer({ ...entry, definition }) }
-      : { impl: false, ...evaluateMember(entry) };
+      ? { impl: true, ticket, ...evaluateImplementer({ ...entry, definition, agent }) }
+      : { impl: false, ...evaluateMember({ ...entry, frontmatter }) };
   });
 
   for (const r of results) {

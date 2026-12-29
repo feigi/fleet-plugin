@@ -10,7 +10,7 @@
     ],
     [
       "An unchecked tier is `tick --apply`'s to check, and the hold stays while the check writes no verdict (its `tier-ok=`, or `tier-unverifiable=` for a member settled `killed` or `released` with no transcript, clears it); a mismatch is yours to clear, by dispatching the replacement at the right tier (phase 2).",
-      "An unchecked tier is `tick --apply`'s to check, and the hold stays while the check writes no verdict (its `tier-ok=`, or `tier-unverifiable=` for a member settled `killed` or `released` with no transcript, clears it); a mismatch is yours to clear, by dispatching the replacement at the right tier."
+      "An unchecked tier is `tick --apply`'s to check, and the hold stays while the check writes no verdict (its `tier-ok=`, or `tier-unverifiable=` for a member settled `killed` or `released` with no transcript, or one holding no `session_init` line, clears it); a mismatch is yours to clear, by dispatching the replacement at the right tier."
     ],
     [
       "One line per ticket, rewritten in place (`ledger.mjs row <ticket> <text>`):",

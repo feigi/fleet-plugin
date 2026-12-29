@@ -136,10 +136,10 @@ The full text of each row `fleet-tick.mjs` prints and what it asks of the contro
   fix-applier has cleared. An unchecked tier is `tick --apply`'s to check, and
   the hold stays while the check writes no verdict (its `tier-ok=`, or
   `tier-unverifiable=` for a member settled `killed` or `released` with no
-  transcript, clears it); a mismatch is yours to clear, by dispatching the
-  replacement at the right tier. Each prints its clearing step in
-  the row's detail. For a mismatch that is the replacement's name —
-  `impl-<N>-b` on a first retry, else one letter past the highest the ticket
+  transcript, or one holding no `session_init` line, clears it); a mismatch
+  is yours to clear, by dispatching the replacement at the right tier. Each
+  prints its clearing step in the row's detail. For a mismatch that is the
+  replacement's name — `impl-<N>-b` on a first retry, else one letter past the highest the ticket
   has used, or that no retry letter is left. For an unchecked tier, which
   `tick --apply` has already tried, it is the `tier-check.mjs` command to run
   by hand when the tick ran without `--apply` or the check wrote no verdict,
