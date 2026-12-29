@@ -17,7 +17,7 @@ import launchGuard from "../plugin/scripts/launch-guard.mjs";
 import { tempDir } from "./support/temp-dir.mjs";
 import { seedLabelMap } from "./support/label-map-seed.mjs";
 import { rendering } from "./support/rendered-brief.mjs";
-import { writeQueueGh } from "./support/queue-gh.mjs";
+import { seedOrigin, writeQueueGh } from "./support/queue-gh.mjs";
 
 const LEDGER = fileURLToPath(new URL("../plugin/scripts/ledger.mjs", import.meta.url));
 
@@ -35,6 +35,7 @@ function world() {
   const bin = join(root, "bin");
   mkdirSync(bin);
   writeQueueGh(bin);
+  seedOrigin(root);
   const env = { ...gitEnv(), PATH: bin };
   const ledger = rendering(fleet, (...args) =>
     spawnSync(process.execPath, [LEDGER, "--file", ledgerFile, ...args], { cwd: root, env, encoding: "utf8" }));

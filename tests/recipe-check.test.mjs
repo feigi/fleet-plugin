@@ -157,6 +157,11 @@ exec '${realGit}' "$@"
       return dir;
     },
     dispatch: (n, member) => {
+      if (member.startsWith("fix-pr-")) {
+        // `dispatch` reads the head PR 6's branch stands at off origin.
+        if (git(work, "ls-remote", "origin", "refs/heads/feat") === "") git(work, "push", "-q", "origin", `${main}:refs/heads/feat`);
+        prHead("feat");
+      }
       const r = cli("dispatch", n, member);
       assert.equal(r.status, 0, `dispatch ${member}: ${r.stderr}`);
     },
@@ -1001,7 +1006,6 @@ function pushedElsewhere(f, { green = true } = {}) {
   const head = f.git(other, "rev-parse", "HEAD");
   assert.throws(() => f.git(f.work, "cat-file", "-e", `${head}^{commit}`), "the ledger's checkout lacks the head's object");
   f.dispatch("6", "fix-pr-6");
-  f.prHead("feat");
   f.fixReport(head);
   return head;
 }

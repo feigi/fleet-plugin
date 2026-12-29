@@ -16,6 +16,7 @@ import { rowPr, rowNums } from "../plugin/scripts/ledger-grammar.mjs";
 import { parseRow } from "../plugin/scripts/compute-board.mjs";
 import { unrecordedReviewedPrs } from "../plugin/scripts/tier-outcomes.mjs";
 import { rendering } from "./support/rendered-brief.mjs";
+import { seedOrigin, writeQueueGh } from "./support/queue-gh.mjs";
 
 const LEDGER = fileURLToPath(new URL("../plugin/scripts/ledger.mjs", import.meta.url));
 
@@ -48,6 +49,9 @@ function ledger(t, rows = null) {
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const bin = join(dir, "bin");
   mkdirSync(bin);
+  writeQueueGh(bin);
+  assert.equal(spawnSync("git", ["init", "-q", dir]).status, 0);
+  seedOrigin(dir);
   const env = { ...process.env, PATH: bin };
   delete env.GIT_DIR;
   delete env.GIT_WORK_TREE;

@@ -154,6 +154,10 @@ export function isOmpSessionDirName(name) {
   return OMP_SESSION_DIR_RE.test(name);
 }
 
+const HEAD = "[0-9a-f]{40}";
+/** The one shape of a `head=` value: `dispatch` writes no other, since the entry pattern below reads no other. */
+export const DISPATCHED_HEAD = new RegExp(`^${HEAD}$`);
+
 // A `## Dispatched` entry is a member token, followed by `brief=<hash>` when
 // `ledger.mjs dispatch` recorded the brief the member was dispatched with:
 // the first 8 hex of the sha256 the brief's sidecar carries. A merge bot's
@@ -163,45 +167,53 @@ export function isOmpSessionDirName(name) {
 // implementer's entry then carries `agent=<definition>`, the definition
 // `dispatch` printed for it, which tier-check judges it against. The value
 // becomes a file name under `agents/`, so it is held to `[a-z0-9]` words
-// joined by `-`, the shape of a `tier=` value. An implementer's entry a
-// rotation carried ends with `session=<name>`, the omp session directory the
-// implementer ran in — its name alone, never a path, held to
-// isOmpSessionDirName() — which the cockpit reads its transcript from once
-// the next run's receipt names a session of its own. `settle` rewrites the
-// token and keeps the words beside it.
-const DISPATCHED_ENTRY = /^([^ ]*) brief=([0-9a-f]{8})(?: queued=(none|[1-9][0-9]*(?:,[1-9][0-9]*)*))?(?: agent=([a-z0-9]+(?:-[a-z0-9]+)*))?(?: session=([^ ]+))?$/;
+// joined by `-`, the shape of a `tier=` value. A fix-applier's entry then
+// carries `head=<sha>`, the full SHA origin's branch of its PR stood at when
+// `dispatch` recorded it, which a `no-op` is judged against at
+// `settle --from-report`; no other family's entry takes the word. An
+// implementer's entry a rotation carried ends with `session=<name>`, the omp
+// session directory the implementer ran in — its name alone, never a path,
+// held to isOmpSessionDirName() — which the cockpit reads its transcript from
+// once the next run's receipt names a session of its own. `settle` rewrites
+// the token and keeps the words beside it.
+const DISPATCHED_ENTRY = new RegExp(`^([^ ]*) brief=([0-9a-f]{8})(?: queued=(none|[1-9][0-9]*(?:,[1-9][0-9]*)*))?(?: agent=([a-z0-9]+(?:-[a-z0-9]+)*))?(?: head=(${HEAD}))?(?: session=([^ ]+))?$`);
 
 /**
- * `{token, brief, queued, agent, session}` for one `## Dispatched` entry: the
- * member token, the brief's hash or null, the PR numbers of its `queued=`
- * word or null for an entry without one, the definition of its `agent=` word
+ * `{token, brief, queued, agent, head, session}` for one `## Dispatched`
+ * entry: the member token, the brief's hash or null, the PR numbers of its
+ * `queued=` word or null for an entry without one, the definition of its
+ * `agent=` word or null for an entry without one, the SHA of its `head=` word
  * or null for an entry without one, and the session directory name of its
  * `session=` word or null for an entry without one. An entry that is not a
  * member token plus a well-formed `brief=` word, optionally followed by a
- * well-formed `queued=` word, a well-formed `agent=` word and a well-formed
- * `session=` word, is returned whole as `token`, so a reader parsing it with
- * parseToken() refuses it exactly as it refuses any other entry this grammar
- * cannot parse.
+ * well-formed `queued=` word, a well-formed `agent=` word, a well-formed
+ * `head=` word on a fix-applier's token and a well-formed `session=` word, is
+ * returned whole as `token`, so a reader parsing it with parseToken() refuses
+ * it exactly as it refuses any other entry this grammar cannot parse.
  */
 export function parseDispatchedEntry(entry) {
   const m = DISPATCHED_ENTRY.exec(entry);
-  if (m === null || parseToken(m[1]) === null || (m[5] !== undefined && !isOmpSessionDirName(m[5]))) {
-    return { token: entry, brief: null, queued: null, agent: null, session: null };
+  const member = m === null ? null : parseToken(m[1]);
+  if (member === null || (m[5] !== undefined && member.family !== "fix-pr") || (m[6] !== undefined && !isOmpSessionDirName(m[6]))) {
+    return { token: entry, brief: null, queued: null, agent: null, head: null, session: null };
   }
   const queued = m[3] === undefined ? null : m[3] === "none" ? [] : m[3].split(",").map(Number);
-  return { token: m[1], brief: m[2], queued, agent: m[4] ?? null, session: m[5] ?? null };
+  return { token: m[1], brief: m[2], queued, agent: m[4] ?? null, head: m[5] ?? null, session: m[6] ?? null };
 }
 
 /**
- * The `## Dispatched` entry for `token`, with `brief=<brief>` unless brief is
- * null and, after it, `queued=…` unless queued is null, `agent=<agent>`
- * unless agent is null and `session=<session>` unless session is null.
+ * The `## Dispatched` entry for the fields parseDispatchedEntry() returns:
+ * `token`, with `brief=<brief>` unless brief is null and, after it, `queued=…`
+ * unless queued is null, `agent=<agent>` unless agent is null, `head=<head>`
+ * unless head is null and `session=<session>` unless session is null. A field
+ * left out is null.
  */
-export function dispatchedEntry(token, brief, queued = null, agent = null, session = null) {
+export function dispatchedEntry({ token, brief = null, queued = null, agent = null, head = null, session = null }) {
   if (brief === null) return token;
   let entry = `${token} brief=${brief}`;
   if (queued !== null) entry += ` queued=${queued.join(",") || "none"}`;
   if (agent !== null) entry += ` agent=${agent}`;
+  if (head !== null) entry += ` head=${head}`;
   if (session !== null) entry += ` session=${session}`;
   return entry;
 }
