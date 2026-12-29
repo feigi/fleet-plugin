@@ -1,0 +1,92 @@
+{
+ "head": "a834d6736bf324861703114881dd5e1e992ebd44",
+ "run": "run-gi6utR7R",
+ "entries": [
+  {
+   "bucket": "survived",
+   "index": 0,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "charge": "false-claim",
+   "reason": "PR body corrected with gh pr edit: the top-level .status mutation, re-measured on a834d673 (fleet-run suite-slot.mjs ./agent-test tests/watcher-degraded-block.test.mjs \u2192 exit 1, tests 47, fail 6), fails every new case that expects an edge, not all eight; the two silence-expecting cases pass under it."
+  },
+  {
+   "bucket": "unverified",
+   "index": 0,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4672/fix-xUWYDfvw/unverified-0/verdict.json",
+   "remedyFiles": [
+    "plugin/skills/run-team/references/ci-watcher.md",
+    "tests/watcher-degraded-block.test.mjs",
+    "tests/run-team-shape-prose.test.mjs"
+   ],
+   "reason": "seen keyed $pr:$key; shared-run test added. red: env -u FORCE_COLOR fleet-run suite-slot.mjs ./agent-test tests/watcher-degraded-block.test.mjs (seen keyed $key alone) \u2192 exit 1, fail 1 incl 'a run two open PRs share fires under each PR's number, once each'; baseline: same cmd \u2192 exit 0, tests 48, that test pass. Non-catch control ($pr/$key separator) \u2192 exit 0, tests 48, pass 48."
+  },
+  {
+   "bucket": "unverified",
+   "index": 1,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4672/fix-xUWYDfvw/unverified-1/verdict.json",
+   "remedyFiles": [
+    "plugin/skills/run-team/references/ci-watcher.md"
+   ],
+   "reason": "Paragraph no longer gives the rate-limited payload as the reason for .runs[]?: the verdict guard skips it first; ? guards any payload without runs."
+  },
+  {
+   "bucket": "unverified",
+   "index": 2,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4672/fix-xUWYDfvw/unverified-2/verdict.json",
+   "remedyFiles": [
+    "tests/watcher-degraded-block.test.mjs"
+   ],
+   "reason": "Test comment now calls the runs-less case defensive; no-ci and --quiet payloads both carry runs."
+  },
+  {
+   "bucket": "unverified",
+   "index": 3,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4672/fix-xUWYDfvw/unverified-3/verdict.json",
+   "reason": "No change needed: the finding asserts the CI-edge tests discriminate, and its refuter confirmed it with a kill for each of five extraction mutants."
+  },
+  {
+   "bucket": "unverified",
+   "index": 4,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4672/fix-xUWYDfvw/unverified-4/verdict.json",
+   "issue": 4675,
+   "reason": "Refuted by its refuter; recorded on the suggestion-band record."
+  },
+  {
+   "bucket": "unverified",
+   "index": 5,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4672/fix-xUWYDfvw/unverified-5/verdict.json",
+   "issue": 4675,
+   "reason": "Refuted by its refuter: the measurement is the ticket #4669's own Measured cost; recorded on the suggestion-band record."
+  },
+  {
+   "bucket": "unverified",
+   "index": 6,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4672/fix-xUWYDfvw/unverified-6/verdict.json",
+   "issue": 4675,
+   "reason": "Refuted by its refuter as non-actionable (it asserts accuracy and proposes no change); recorded on the suggestion-band record."
+  }
+ ]
+}

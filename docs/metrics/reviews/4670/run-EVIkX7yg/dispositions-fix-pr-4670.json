@@ -1,0 +1,132 @@
+{
+ "head": "5cc5cdce8ec5f9b55c42ea0368f8cf8e671b4dd6",
+ "run": "run-EVIkX7yg",
+ "entries": [
+  {
+   "bucket": "survived",
+   "index": 0,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "charge": "none",
+   "chargeReason": "defect-outside-acceptance",
+   "remedyFiles": [
+    "tests/ci-state.test.mjs"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 0,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4670/fix-K05k2WMW/unverified-0/verdict.json",
+   "remedyFiles": [
+    "tests/ci-state.test.mjs"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 1,
+   "scope": "out",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "reason": "refuted by its refuter; filed on the suggestion-band record",
+   "issue": 4674,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4670/fix-K05k2WMW/unverified-1/verdict.json",
+   "remedyFiles": [
+    "docs/research/external-assumptions/tracker-node.md"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 2,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "reason": "refuted by its refuter; filed on the suggestion-band record",
+   "issue": 4674,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4670/fix-K05k2WMW/unverified-2/verdict.json",
+   "remedyFiles": [
+    "plugin/scripts/ci-state.mjs"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 3,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "reason": "refuted by its refuter; filed on the suggestion-band record",
+   "issue": 4674,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4670/fix-K05k2WMW/unverified-3/verdict.json",
+   "remedyFiles": [
+    "plugin/scripts/ci-state.mjs"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 4,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "reason": "refuted by its refuter; filed on the suggestion-band record",
+   "issue": 4674,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4670/fix-K05k2WMW/unverified-4/verdict.json",
+   "remedyFiles": [
+    "tests/ci-state.test.mjs"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 5,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "reason": "refuted by its refuter; filed on the suggestion-band record",
+   "issue": 4674,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4670/fix-K05k2WMW/unverified-5/verdict.json",
+   "remedyFiles": [
+    "plugin/scripts/ci-state.mjs"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 6,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "defer",
+   "reason": "refuted by its refuter; filed on the suggestion-band record",
+   "issue": 4674,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4670/fix-K05k2WMW/unverified-6/verdict.json",
+   "remedyFiles": [
+    "plugin/scripts/ci-state.mjs"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 7,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "reason": "refuted by its refuter; filed on the suggestion-band record",
+   "issue": 4674,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4670/fix-K05k2WMW/unverified-7/verdict.json",
+   "remedyFiles": [
+    "tests/ci-state.test.mjs"
+   ]
+  },
+  {
+   "bucket": "unverified",
+   "index": 8,
+   "scope": "out",
+   "claimKind": "shape",
+   "disposition": "defer",
+   "reason": "below the claim bar (shape); out of scope, the ticket keeps the guard unchanged; filed on the suggestion-band record",
+   "issue": 4674,
+   "remedyFiles": [
+    "plugin/scripts/ci-state.mjs"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,346 @@
+{
+  "pr": 4666,
+  "head": "ccd8ca17f8b8425f605e3291d66de7cf77ae0e9a",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "types",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv`. I wrote nothing in that checkout and issued only read-only commands there, so I did not cause these modifications."
+    },
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (I did not write there; I ran only read-only commands.)"
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv` and ` M docs/metrics/tier-outcomes.tsv`. I made no writes there, and my only commands that touched it were read-only greps and one git status. Those two modifications are not mine, so another agent or the user made them."
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv` and ` M docs/metrics/tier-outcomes.tsv` (`git diff --stat`: +5 and +6 lines). I did not write either: every probe ran under the scratch dir. These are the controller run's own uncommitted metrics, which bear on the first finding."
+    },
+    {
+      "dimension": "tests",
+      "state": "clean",
+      "line": "CWD-AUDIT: clean /Users/chris/dev/fleet-plugin"
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv` and ` M docs/metrics/tier-outcomes.tsv` (I did not write either: every command I ran used my scratch dir or absolute paths outside this checkout)."
+    }
+  ],
+  "counts": {
+    "survived": 2,
+    "refuted": 1,
+    "unverified": 17,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4666/run-UU8Zp8bk/snapshot-ccd8ca17",
+  "survived": [
+    {
+      "severity": "critical",
+      "file": "plugin/scripts/main-checkout.mjs",
+      "line": 143,
+      "claim": "Removing docs/metrics/ticket-features.tsv from RUN_METRICS (and from closeout METRICS) breaks the ticket's resume rule: a run whose phase-0 metrics step had already moved pending rows into ticket-features.tsv, under the old plugin and after the baseline was recorded, has every dispatching row held as MAIN-CHECKOUT-DIRTY on each tick once the plugin updates. Close-out then never commits those rows.",
+      "evidence": "Fixture repo correctness/fx1 with docs/metrics/ticket-features.tsv committed and origin/main set. `node main-checkout.base.mjs --record` → `recorded 0 porcelain entries`. Then `printf 'c\\td\\n' >> docs/metrics/ticket-features.tsv`, which is what the old drain writes. Base `--check` → `main-checkout: clean …` rc=0. Head `--check` → `MAIN-CHECKOUT-DIRTY docs/metrics/ticket-features.tsv — changed since the run's baseline — dispatch held: …` rc=1. phase0.mjs records `baseline` before its `metrics` step (phase0.mjs header, steps baseline→metrics), and fleet-tick.mjs:2429-2433 turns any answer but clean into a hold on dispatch. The state is live right now: `git -C /Users/chris/dev/fleet-plugin status --porcelain -uall` shows ` M docs/metrics/ticket-features.tsv` (+5 rows), drained by the current run. The ticket requires that \"a run resumed across the update must not refuse … a pending ticket-features file\".",
+      "suggested_fix": "Keep \"docs/metrics/ticket-features.tsv\" in main-checkout.mjs RUN_METRICS and in closeout.mjs METRICS as a history file. commitAndPr's onBranch already filters `tsvs` to tracked or existing paths, and an unchanged file adds nothing. That way a file drained before the update is still tolerated and gets committed. Add a test: a baseline recorded, then ticket-features.tsv modified, `--check` reads clean.",
+      "dimension": "correctness",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Not refuted. The snapshot's main-checkout.mjs:143 now has RUN_METRICS = {tier-outcomes.tsv, member-outcomes.tsv}. I built a fixture repo with ticket-features.tsv committed and origin/main set. `--record` wrote the baseline. I then appended a row to ticket-features.tsv, as the old drain does. `--check` printed MAIN-CHECKOUT-DIRTY ... docs/metrics/ticket-features.tsv — changed since the run's baseline — dispatch held, exit rc=1. The same output also lists the fixture's own .fleet/main-checkout.sha, which is an artifact of my fixture, but ticket-features.tsv is flagged on its own. phase0.mjs runs `baseline` (line 361) before `metrics` (line 441), so a run resumed across the update hits this. I did not run the old script, so the contrast with the pre-PR behaviour is not measured here. This is a direct run of the merged script, not a test-suite red, so there is no red:/baseline: line. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv`. These are the live run's own metrics changes; I wrote nothing there."
+        },
+        {
+          "refuted": false,
+          "reason": "Not refuted, but I didn't run the fixture myself; I read the head's main-checkout.mjs and the PR diff. RUN_METRICS at the head has only tier-outcomes.tsv and member-outcomes.tsv, so ticket-features.tsv is no longer exempt from the dirty check. The diff has no baseline VERSION bump, no re-record step, and no deletion of ticket-features.tsv (the file is still tracked in the snapshot's docs/metrics/). The old drain in metrics-refresh.mjs is deleted, so only a run that already drained under the old plugin leaves the file modified. That run's --check then reports the file dirty and dispatch is held, as claimed. CWD-AUDIT: not run — read-only session, no files written, no copy made."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "tests/support/gate-corpus.mjs",
+      "line": 1,
+      "claim": "tests/support/gate-corpus.mjs, which the diff does not touch, is now an orphan: its header says it is a corpus 'for the split gate's Fit tests' and its comments describe 'the Fit' and 'fitTree', but the PR deleted the split gate and Fit. It also imports FEATURE_COLUMNS and parseFeatures from pull-attribution.mjs, which now exports only EXCLUDED_MEMBER, lastSegment and admissibleRow.",
+      "evidence": "`rg -n 'FEATURE_COLUMNS|parseFeatures' plugin tests` shows only gate-corpus.mjs:7,52,58. `rg -l 'gate-corpus' . ` finds no importer in tests/ or plugin/. The diff's only gate-corpus references are removed import lines in deleted tests (pr.diff:11644, 15494). The file's imports of `WINDOW_START` from pr-cost.mjs and the other names at gate-corpus.mjs:5-8 are likewise dead code.",
+      "suggested_fix": "Delete tests/support/gate-corpus.mjs in this PR. It is part of the retired Fit/split-gate machinery and cannot load: its import of nonexistent exports would throw if anything imported it.",
+      "dimension": "comments",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Ran rg in the snapshot. tests/support/gate-corpus.mjs line 1 still says it is a corpus 'for the split gate's Fit tests'. Line 7 imports FEATURE_COLUMNS and parseFeatures from pull-attribution.mjs, which exports only EXCLUDED_MEMBER, lastSegment and admissibleRow. `rg -l gate-corpus` finds no importer in plugin/ or tests/; its only hits are two docs/metrics review JSON files. FEATURE_COLUMNS and parseFeatures appear only in gate-corpus.mjs (lines 7, 52, 58). I did not execute the file or import it. I also did not check that the diff leaves the file untouched, and the search pattern would miss dynamic imports built from a computed path. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/ticket-features.tsv, M docs/metrics/tier-outcomes.tsv (I did not write to the directory; those edits were there before I ran anything)."
+        },
+        {
+          "refuted": false,
+          "reason": "Ran rg in the snapshot. FEATURE_COLUMNS/parseFeatures appear only in tests/support/gate-corpus.mjs (lines 7, 52, 58). pull-attribution.mjs exports only EXCLUDED_MEMBER, lastSegment and admissibleRow. No file in plugin/ or tests/ imports gate-corpus; the only other matches are docs/metrics review JSONs, which are not importers. The header still says 'split gate's Fit tests'. Nothing else handles this: the file is dead and would fail on import. I did not build a measure copy or run ./agent-test, since the rg output settles the claim. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv'. I made no changes there, so these were already modified."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "refuted": [
+    {
+      "severity": "important",
+      "file": "plugin/scripts/compute-board.mjs",
+      "line": 378,
+      "claim": "For any Pull with no `## Routed` entry, which after S1 means every new Pull, cellLine never shows `rescue at <cell>`. A replacement's `tier=` overrides the row's `cell=`, so the card shows the rescue Cell as the Pull's Cell and the model of the rescuing implementer. The PR body says the line shows \"the row's Cell (then a rescue, if any)\", and the brief asks for 'rescue at <cell>'.",
+      "evidence": "`node correctness/probe-cellline.mjs` against the head compute-board.mjs. Case 1: row `#4 impl-4=killed impl-4-b=PR#40 · cell=task-high · tier-ok=impl-4:fleet-implementer-task-high · tier=slow-high`, agents impl-4→fleet-implementer-task-high and impl-4-b→fleet-implementer-slow-high → `{\"cell\":\"slow-high\",\"lines\":[\"slow-high\",\"claude-opus-5 · high\"],\"mark\":null}`. Case 2: bare row `#5 impl-5=killed impl-5-b · tier=task-high` → `{\"cell\":\"task-high\",\"lines\":[\"task-high\",\"claude-sonnet-5 · high\"],\"mark\":null}`. No rescue part in either. The cause is `under = names.slice(-1)` when no entry exists, and `cell` preferring tierValues over cellValues. The behaviour carries over from base, but it is now the only path a new ledger takes. Yet the row's `cell=`, or BARE_ROW_CELL, plus the `## Dispatched` agent= map still name the Pull's own Cell and each implementer's.",
+      "suggested_fix": "When no Routed entry exists, take the Pull's Cell from `cellValues(row)[0] ?? BARE_ROW_CELL` and set `under` to all of the row's implementers. Then a later implementer whose ranAs names another Cell reads as a rescue. Alternatively, narrow the PR body and test wording so they no longer claim a rescue is shown.",
+      "dimension": "correctness",
+      "verdict": "refuted",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Snapshot compute-board.mjs lines ~378-395: with no `## Routed` entry, start=-1 so `under = names.slice(-1)` (one implementer). The rescue map gives `at: null` for i===0, so no rescue part is ever pushed. `cell` comes from `tierValues(row)[0]` before `cellValues(row)[0]`, so a rewritten `tier=` overrides `cell=`. I re-ran the reviewer's probe (`node probe-cellline.mjs`). It imports a different copy of compute-board.mjs than the snapshot, which I did not check. Output matched the claim: `{\"cell\":\"slow-high\",\"lines\":[\"slow-high\",\"claude-opus-5 · high\"],\"mark\":null}` and `{\"cell\":\"task-high\",\"lines\":[\"task-high\",\"claude-sonnet-5 · high\"],\"mark\":null}`. I did not build my own measuring copy or run ./agent-test; this is a behavioural finding, not a failing-test one. I did not check the PR body's wording. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (I wrote nothing there; these were already modified)."
+        },
+        {
+          "refuted": true,
+          "reason": "The behaviour is deliberate and documented in the code comment at compute-board.mjs ~line 371. For a row with no `## Routed` entry, the latest Pull begins at its latest impl token and `tier=` is rewritten to the Cell each later implementer runs at, so 'an earlier one cannot be told off a rescue'. The claim itself concedes the behaviour carries over from base: the base code had the same `names.slice(-1)` and `tierValues` over `cellValues` logic. The diff also shows tests that pin no-rescue output for a row with no entry (diff ~9759-9761, 'ran at the Pull's own Cell: no rescue'). The finding is a design gap in the PR body's wording or the brief, not a defect this PR introduced. I read the source and the diff only and did not run the probe, so this rests on reading. No copy was made. CWD-AUDIT: clean /Users/chris/dev/fleet-plugin (not run; I made no writes)."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "plugin/skills/run-team/references/pull.md",
+      "line": 416,
+      "claim": "pull.md still carries the exploration section's Router, draw and guard prose (\"the router drew its cell\", \"the guard has not tripped\"), framed as how earlier rows read. The brief lists \"Router, Fit and guard prose in … pull.md\" under Remove, and S3 is scoped to spec, CONTEXT.md and component edits, not run-team references.",
+      "evidence": "`sed -n 414,440p plugin/skills/run-team/references/pull.md` shows lines 420-432 still describing the draw `k = 1 + (sha256(...) mod K)`, the guard and burn_in. The PR body's \"Not done\" section defers these to S3. I did not run any check for this one: it is a scope reading.",
+      "suggested_fix": "Cut the section down to the row-grammar facts that still hold (`tier=` decides over `cell=`, a replacement's `ledger.mjs token <N> tier=<cell>`), or have the maintainer confirm the deferral to S3.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/compute-board.mjs",
+      "line": 363,
+      "claim": "cellLine now shows no sign that a `## Routed` entry was unparseable: such an entry still counts as a Pull start (entries.has is true) with routing null, so the card falls back to the row's tier=/cell= Cell or slow-high with mark null. The diff removed the old `recorded as <raw>` text that used to name the bad entry.",
+      "evidence": "Probe in the copy. For row `#3 impl-3 · tier=task-high` with routed [`impl-3 POLICY=slow-high CELL=bogus`], cellLine returned {cell:\"task-high\", lines:[\"task-high\",\"not on record\"], mark:null}. For row `#3 impl-3` with routed [`impl-3 garbage`] it returned cell slow-high, mark null. A garbled entry on impl-3-b changed neither the Cell nor the mark. tests/compute-board-cell-line.test.mjs ('an entry that is no Routing starts no Pull's Cell, and its row's Cell stands') pins the Cell fallback, so it is intentional, but the board does not say the record was unreadable.",
+      "suggested_fix": "Optional: when parseRoutedEntry returns null for a well-formed `impl-N <text>` entry, add an amber mark such as `⚑ Routed entry unreadable`, or at least log it to stderr once. Also, do not let an unparseable entry count as a Pull start in `entries.has`, which matches what the test name says.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/pull-attribution.test.mjs",
+      "line": 23,
+      "claim": "EXCLUDED_MEMBER's case-insensitive flag (/i) is not pinned: the test only feeds lowercase names, so dropping /i survives.",
+      "evidence": "mutation: sed 's#|__advisor$)/i;#|__advisor$)/;#' plugin/scripts/pull-attribution.mjs; ./agent-test tests/pull-attribution.test.mjs tests/compute-board-cell-line.test.mjs → exit 0, fail 0, 24 pass (survives); baseline same command → exit 0, 24 pass. The regex moved here from a deleted pr-cost line that already carried /i.",
+      "suggested_fix": "Add a case such as EXCLUDED_MEMBER.test('Merge-Bot') === true to the EXCLUDED_MEMBER test.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/main-checkout.test.mjs",
+      "line": 306,
+      "claim": "The rewritten bookkeeping test discriminates: it kills both a re-added ticket-features.tsv exemption and a dropped member-outcomes.tsv exemption, and stays green on a no-op change. This is a positive result, not a defect.",
+      "evidence": "red: ./agent-test tests/main-checkout.test.mjs → exit 1, fail 1 incl 'the run's own bookkeeping is not a stray write: the controller's metrics appends stay clean, anything beside them does not' (both mutants); baseline: ./agent-test tests/main-checkout.test.mjs → exit 0, 59 pass incl that test; no-op trailing-comment mutant → exit 0, 59 pass. Separately, pull-attribution mutants dropping `effort === level`, dropping `dispatchModel`, and narrowing lastSegment to split('/') were each killed by named admissibleRow/cellLine/lastSegment tests (fail 4, 2 and 1 of 24; baseline exit 0, 24 pass).",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/pull-attribution.mjs",
+      "line": 1,
+      "claim": "The header says the file holds reads 'two surfaces share', but it then lists three exports: `EXCLUDED_MEMBER` (cost-report.mjs only), `lastSegment` (board-gather.mjs and compute-board.mjs) and `admissibleRow` (compute-board.mjs only). Only the cost report and the Board are named, and no single read is shared by both.",
+      "evidence": "`rg -n 'EXCLUDED_MEMBER|lastSegment|admissibleRow' plugin` shows EXCLUDED_MEMBER only in cost-report.mjs:77, admissibleRow only in compute-board.mjs:39,388, and lastSegment in board-gather.mjs and compute-board.mjs. cost-report.mjs:162 uses EXCLUDED_MEMBER together with lastSegment, which is imported at line 77 (`import { EXCLUDED_MEMBER, lastSegment }`).",
+      "suggested_fix": "Reword to say which surface uses which export (cost report: EXCLUDED_MEMBER; Board: lastSegment and admissibleRow) instead of calling them 'shared'.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/compute-cost-tab.test.mjs",
+      "line": 210,
+      "claim": "The comment 'the inputs Cell evidence takes left out' refers to a Cell evidence input set that no longer exists in the tree; the PR deleted compute-cell-evidence.mjs and the Cell evidence tab.",
+      "evidence": "`rg -n 'Cell evidence' plugin` finds nothing. The only remaining matches are tests/compute-cost-tab.test.mjs:210 and tests/cockpit-tabs.test.mjs:103, a negative assertion. computeBoard no longer has guard/Fit/features inputs.",
+      "suggested_fix": "Reword the comment, or drop it, since the board no longer takes those inputs.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "claim": "PR body: 'recipe-check.mjs ran ./agent-test green on this tree (20e7a1c1)', but the reviewed head is ccd8ca17, so the claim names a different commit.",
+      "evidence": "pr-messages.md body line quotes `20e7a1c1`; the sole commit line is `ccd8ca17f8b8425f605e3291d66de7cf77ae0e9a`. I did not test whether the two trees are identical. The review's own run of ./agent-test at ccd8ca17 reported 8919 pass, 0 fail.",
+      "suggested_fix": "Update the body to cite ccd8ca17, or confirm that the tree hash is unchanged since 20e7a1c1.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "claim": "PR body: the claim that `rg -n \"ticket-router|router-fit|cost-guard|EXPLORE_EVERY|ADOPT_RATIO|trip-reasons|split-gate|cell-readout\" plugin/` matches exactly one comment, in ledger-grammar.mjs, is accurate for `plugin/`. The same pattern still matches tests/ (e.g. tests/metrics-refresh.test.mjs:153, tests/phase0.test.mjs:1790, tests/fleet-tick.test.mjs:2457) and tests/fixtures, but these are retired-file regression pins, not stale claims.",
+      "evidence": "Ran the body's exact rg over plugin/ in the snapshot: only plugin/scripts/ledger-grammar.mjs:1029. The `ticket-router.mjs route` mention in that comment is accurate: the `## Routed` reader (parseRoutedEntry, ledger-grammar.mjs:1137) and compute-board.mjs's cellLine still exist, as the comment says.",
+      "suggested_fix": "None needed.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/board-gather.mjs",
+      "line": 31,
+      "claim": "`readdirSync` is still imported from node:fs, but its only caller (`readAgents`) was deleted by this PR, so the import is dead.",
+      "evidence": "In the copy, an unused-import scan printed `plugin/scripts/board-gather.mjs unused import readdirSync`. `grep -n readdirSync plugin/scripts/board-gather.mjs` returns only line 31. pr.diff:219 shows the removed `files = readdirSync(dir).filter((f) => f.endsWith(\".agent.md\"))`. With the name dropped from the import, the 58 targeted test files pass (3364/3364).",
+      "suggested_fix": "import { readFileSync, existsSync, statSync } from \"node:fs\";",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/support/gate-corpus.mjs",
+      "line": 7,
+      "claim": "tests/support/gate-corpus.mjs no longer has any importer, because the PR removed both of them (split-fit.test.mjs and metrics-refresh.test.mjs). It can no longer even be loaded, since it imports `FEATURE_COLUMNS` and `parseFeatures`, which the PR deleted from pull-attribution.mjs. The whole file is dead and should be deleted.",
+      "evidence": "`grep -rl gate-corpus tests plugin bin` (excluding reviews/) finds nothing. The orphan-module check flagged only this file. pr.diff:11644 and :15494 are the two removed importers. `node -e 'import(\"./tests/support/gate-corpus.mjs\")'` printed `ERR The requested module '../../plugin/scripts/pull-attribution.mjs' does not provide an export named 'FEATURE_COLUMNS'`. After `git rm` of the file in the copy, the targeted test run passes (3364/3364).",
+      "suggested_fix": "Delete tests/support/gate-corpus.mjs.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/support/gh-pr-search.mjs",
+      "line": 40,
+      "claim": "The exports `fillerPrs` (line 40) and `searchesOf` (line 45) lost their only users when the PR cut the cap-slicing tests from metrics-refresh.test.mjs and pr-cost.test.mjs, so they are dead.",
+      "evidence": "The tests/support export-orphan check printed `gh-pr-search.mjs fillerPrs internal=1 removed=6` and `searchesOf internal=1 removed=4`, i.e. each name appears once in the file (its own definition), is referenced nowhere else, and appears in removed lines. Those removed uses are at pr.diff:11639/11869/11880 and pr.diff:12514/12767/12777/12798/12832. With both deleted, the targeted run passes (3364/3364).",
+      "suggested_fix": "Delete `fillerPrs` and `searchesOf` with their doc comments. Also drop \"and the fixture helpers those suites share\" from the file header, since only `searchPrs` and `SEARCH_STUB_SRC` are left.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/member-outcomes-header.test.mjs",
+      "line": 4,
+      "claim": "`import { spawnSync } from \"node:child_process\"` is dead: the PR removed the test that spawned cell-readout.mjs, which was its only use.",
+      "evidence": "The unused-import scan printed `tests/member-outcomes-header.test.mjs unused import spawnSync`. `grep -n spawnSync` on the file returns only line 4. The removed use is at pr.diff:11522-11580 (`- const r = spawnSync(process.execPath, [script], …)`). With the line removed, the file passes in the targeted run.",
+      "suggested_fix": "Delete the import line.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/tier-outcomes.test.mjs",
+      "line": 13,
+      "claim": "The PR rewrote this file's import line, and it still imports `parseTierOutcomes`, which the file no longer uses: its only uses were in the rulingsByTicket/rulingFor tests that the PR deleted.",
+      "evidence": "The unused-import scan printed `tests/tier-outcomes.test.mjs unused import parseTierOutcomes`. `grep -n parseTierOutcomes` on the file returns only the import at line 13. The removed uses are in pr.diff:19847+ (`- const rows = parseTierOutcomes(…)`, `- rulingsByTicket(parseTierOutcomes(…))`). With it dropped, the file passes in the targeted run. The PR's new comment at plugin/scripts/tier-outcomes.mjs:139-140, which lists parseTierOutcomes among the names imported directly, would need the same trim.",
+      "suggested_fix": "import { COLUMNS, LEGACY_WIDTH, TIER_SWITCH_DATE, deriveRuling, isDerivedNote } from \"../plugin/scripts/tier-outcomes.mjs\"; and remove parseTierOutcomes from the comment at tier-outcomes.mjs:139-140.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/baseline-cell.mjs",
+      "line": 143,
+      "claim": "The PR deleted every outside consumer of `SHIPPED_AGENTS` (32), `ROLES_BY_PRICE` (130), `installOf` (143) and `isRunnable` (157). Each is now used only inside baseline-cell.mjs, so its `export` is a public surface nobody uses. The same holds for `isRulePath` (ledger-grammar.mjs:1068), `GH_PR_LIMIT` (pr-cost.mjs:19) and `VERDICT_COLUMNS` (tier-outcomes.mjs:163).",
+      "evidence": "The export-orphan check (zero references outside the defining file across plugin/, tests/ and bin/, crossed with the diff's removed lines) printed: baseline-cell SHIPPED_AGENTS removed-refs=2, ROLES_BY_PRICE 5, installOf 20, isRunnable 12; ledger-grammar isRulePath 6; pr-cost GH_PR_LIMIT 2; tier-outcomes VERDICT_COLUMNS 5. Each name is still used inside its own file, so these are export-only removals. `grep -rnE \"import \\* as|import\\(\"` finds no namespace or dynamic import that could reach these names. The only other mention is docs/research/consumer-burn-in-derive.mjs, which says it runs against commit e5040b9a. With all 7 `export` keywords dropped, the targeted run passes (3364/3364).",
+      "suggested_fix": "Drop `export` from those 7 declarations (for example `const ROLES_BY_PRICE = …`, `function installOf(…)`).",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/board.html",
+      "line": 161,
+      "claim": "Once the Cells tab and its `cells-row-…`/`cell-…` targets were removed, `anchorId(tab, target)` became the one-line wrapper `anchorId(target) { return \"card-\" + target; }` with one caller (line 636). Meanwhile the same `\"card-\"` scheme is spelled out separately at line 562 (`c.id = \"card-\" + t.issue`), so the wrapper adds indirection without being the single owner of the id format.",
+      "evidence": "pr.diff (board.html hunk) shows `-function anchorId(tab, target)` with its row/ and cell- branches, replaced by `+function anchorId(target)`. `grep -n '\"card-\"' plugin/scripts/board.html` returns 162 (anchorId) and 562 (card build). `grep -n anchorId` returns only the definition and line 636. With the function removed and line 636 inlined, tests/cockpit-tabs.test.mjs and the other board.html tests in the targeted run pass (3364/3364).",
+      "suggested_fix": "Delete anchorId and write `const hit = target && document.getElementById(\"card-\" + target);`. Alternatively, keep it and call `anchorId(t.issue)` at line 562 so the id scheme lives in one place.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/compute-board.mjs",
+      "line": 376,
+      "claim": "In cellLine, the `entries` map now keeps the whole parsed Routing object, but after the PR the only thing read from it is `routing?.cell`. The `const routing` step only exists to pass `.cell` along.",
+      "evidence": "In the snapshot, cellLine (363-424) has one use of `routing` (`const cell = routing?.cell ?? tierValues(row)[0] ?? …` at 380). Before the PR, the removed lines used it for draw/reason/stratum (pr.diff compute-board hunk). In the copy I changed it to `entries.set(key, parseRoutedEntry(e)?.routing.cell ?? null)` and `const cell = (start === -1 ? null : entries.get(names[start])) ?? tierValues(row)[0] ?? cellValues(row)[0] ?? BARE_ROW_CELL;`. `entries.has` behaves the same because an unparseable entry still stores null. The compute-board-cell-line, compute-board and board tests in the targeted run pass (3364/3364).",
+      "suggested_fix": "Store the cell instead of the Routing (`parseRoutedEntry(e)?.routing.cell ?? null`) and drop the `routing` local: `const cell = (start === -1 ? null : entries.get(names[start])) ?? tierValues(row)[0] ?? cellValues(row)[0] ?? BARE_ROW_CELL;`.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/pr-cost.mjs",
+      "line": 1,
+      "claim": "The PR cut pr-cost.mjs down to `readPrs`/`listPrSlice` (87 lines). It no longer computes any cost, and its only production consumer is cost-report.mjs, so its file name now names functionality that no longer exists. It could be folded into cost-report.mjs or renamed (for example to merged-prs.mjs). Not mutation-tested.",
+      "evidence": "`wc -l plugin/scripts/pr-cost.mjs` → 87. `grep -rn 'pr-cost.mjs' plugin tests --include='*.mjs'` shows one importer in plugin/ (cost-report.mjs:76 `import { listPrSlice, readPrs } from \"./pr-cost.mjs\"`); the rest are tests importing WINDOW_START/readPrs, plus gh-spawn-bound.test.mjs's file lists. The module's own new header says it exists \"for the cost report (cost-report.mjs)\". I did not apply this move in the copy, because it touches tests/gh-spawn-bound.test.mjs's file lists and 5 test importers.",
+      "suggested_fix": "Rename pr-cost.mjs to a name that says what it reads (for example merged-prs.mjs), or move readPrs/listPrSlice/WINDOW_START/PrListIncomplete into cost-report.mjs. In the same change, update cost-report.mjs:76, the test importers (pr-cost, metrics-refresh, run-team-local-hook, gh-pr-search) and gh-spawn-bound.test.mjs's lists.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "head": "80c3f0be5c2b59e2357cacd00c6ccb0191dcd183",
+  "run": "run-XZMo2uLb",
+  "entries": [
+    {
+      "bucket": "unverified",
+      "index": 0,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "reason": "refuted by its in-scope refuter; filed on the suggestion-band record #4696",
+      "issue": 4696,
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4695/fix-62HYr3n3/u0/verdict.json",
+      "remedyFiles": [
+        "plugin/skills/run-team/SKILL.md"
+      ]
+    },
+    {
+      "bucket": "unverified",
+      "index": 1,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "reason": "refuted by its in-scope refuter; filed on the suggestion-band record #4696",
+      "issue": 4696,
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4695/fix-62HYr3n3/u1/verdict.json",
+      "remedyFiles": [
+        "plugin/skills/run-team/SKILL.md"
+      ]
+    },
+    {
+      "bucket": "unverified",
+      "index": 2,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "reason": "refuted by its in-scope refuter; filed on the suggestion-band record #4696",
+      "issue": 4696,
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4695/fix-62HYr3n3/u2/verdict.json"
+    }
+  ]
+}

@@ -1,0 +1,235 @@
+{
+  "pr": 4709,
+  "head": "828707c1d15b9079d6516324a675204c442805f1",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "types",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (I only ran git status there and wrote nothing, so these changes are not mine)."
+    },
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (I did not write to this checkout; these are not mine)"
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv`. I did not edit or touch these two files; I read nothing from that checkout beyond this status call."
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv` and ` M docs/metrics/tier-outcomes.tsv` (this pass never wrote under that path; every command chained its own cd into the snapshot or my scratch copy)"
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv' and ' M docs/metrics/tier-outcomes.tsv' (this agent ran no command that writes there; every write went to .../simplify/)"
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (not touched by me; no writes were made there)."
+    }
+  ],
+  "counts": {
+    "survived": 1,
+    "refuted": 2,
+    "unverified": 8,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4709/run-n8yFXy7h/snapshot-828707c1",
+  "survived": [
+    {
+      "severity": "important",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 3398,
+      "claim": "The guard decides only from briefs/<member>.json. Ledger rotation archives briefs/ to briefs.<stamp> but carries rows forward, so in a carried row a red-check fix-applier has no sidecar. For such a member the verb goes on, writes the phantom `dispositions-mismatch`, sets the tick to DISPATCH fix-pr and refuses the finisher: the ticket's bug, unchanged.",
+      "evidence": "ledger.mjs:1697-1705 moves [BRIEFS, briefsArchiveName] on rotation, and carryOf (1831-1844) keeps every parseable row. In my copy, PROBE1 (red-check fix-pr-40-b dispatched and settled no-op, then `rmSync(briefs/fix-pr-40-b.json)`, then `dispositions fix-pr-40-b`) printed: `PROBE1 status 1`, row `... dispositions-ok=fix-pr-40:run-Rv40Aa01 · fix-pr-40-b=no-op · dispositions-mismatch=fix-pr-40-b:run-Rv40Aa01`, `PROBE1 fixDue [40]`, `PROBE1 finisher 2 ledger: finisher-pr-40: dispositions mismatch — fix-pr-40-b's disposition record fails ...`.",
+      "suggested_fix": "Key the decision on something that survives rotation. Options: record the brief kind on the ledger's dispatched entry (it already carries brief=), or treat 'no disposition record for this member, and an earlier same-run ok from a lower-suffix fixer' as no verdict instead of a mismatch.",
+      "dimension": "correctness",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Reproduced in my own copy. A red-check fix-applier fix-pr-40-b was dispatched and settled no-op. I then deleted briefs/fix-pr-40-b.json, which mimics the sidecar being gone after rotation to briefs.<stamp> while the row is carried forward. `dispositions fix-pr-40-b` did not refuse with status 2. It exited 1 and wrote `dispositions-mismatch=fix-pr-40-b:run-...` to the row, so the guard lets a member with no sidecar through. The pre-existing test 'a member with no sidecar' also pins that a missing sidecar means the verb goes on. I did not run the DISPATCH fix-pr tick or the finisher refusal, and I did not run a real rotation. I removed the sidecar by hand and read rotation's move of briefs/ and carryOf's row-keeping from ledger.mjs. Evidence: `./agent-test tests/ledger-dispositions.test.mjs` (probe asserted status 2) printed `PROBE status 1 ... dispositions-mismatch=fix-pr-40-b`, then `✖ PROBE rotated sidecar`, `ℹ tests 71 / pass 70 / fail 1`. The one failure is my probe, which asserted the guarded behavior (status 2). I ran no baseline on an unmutated tree, so this is not a kill claim. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv'. I did not touch these; they were already modified when I started. My writes were all in scratch."
+        },
+        {
+          "refuted": false,
+          "reason": "I did not build a copy or run a probe. I read the snapshot's ledger.mjs only. The mechanism holds. runDispositions (ledger.mjs ~3398) reads only briefs/<member>.json, and a missing or unreadable sidecar is swallowed in the catch with 'no ruling'. Rotation moves briefs/ to briefs.<stamp> (1697-1705, with BRIEFS in the list), and carryOf keeps whole rows of streams that hold a live token. dispositions-check.mjs has no fallback to an archived briefs directory (its only matches for 'briefs' are the imports and the 'BRIEFS' import list). So a carried red-check fix-applier has no sidecar, and the verb proceeds to judge it, as the claim says. Caveat: the claim's evidence deletes the sidecar by hand, so it shows the no-sidecar behaviour but not rotation itself. I did not check whether a carried fix-applier row is always settled and so possibly never reaches the verb. CWD-AUDIT: clean /Users/chris/dev/fleet-plugin"
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "refuted": [
+    {
+      "severity": "important",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 1959,
+      "claim": "The PR only guards the writer and leaves the dispositions fold unchanged, while the ticket's ruling was that the fold count only review/dispositions-retry fix-appliers. So a ledger that already carries the phantom `dispositions-mismatch=fix-pr-<M>-b` (the PR #2399 shape in the ticket's evidence) stays gated. The finisher refusal then tells the controller to run `ledger.mjs dispositions fix-pr-<M>-b`, and the new guard refuses exactly that, so the two point at each other and give no way out.",
+      "evidence": "In my copy: PROBE2 renders fix-pr-40-b as red-check, dispatches it and settles it no-op. It then writes the pre-fix phantom by checking -b with its sidecar removed, and restores the sidecar. Output: `PROBE2 rerun -b 2 ledger: dispositions: fix-pr-40-b's brief is kind red-check — ... nothing written`; `PROBE2 rerun review fixer 0`; row `... fix-pr-40=applied:a114471 · dispositions-ok=fix-pr-40:run-Rv40Aa01 · fix-pr-40-b=no-op · dispositions-mismatch=fix-pr-40-b:run-Rv40Aa01`; `PROBE2 fixDue [40]`; `PROBE2 finisher 2 ledger: finisher-pr-40: dispositions mismatch — fix-pr-40-b's disposition record fails the check against review run-Rv40Aa01; ledger.mjs dispositions fix-pr-40-b --scratch <scratch> names each violating entry ... — not dispatching finisher-pr-40`.",
+      "suggested_fix": "Do what the ticket ruled and make the fold (fleet-tick verdict selection, plus the finisher gate's dispositionsRefusal) skip verdicts from fix-appliers whose kind answers no review. Failing that, at least have the mismatch refusal stop sending the controller to a verb that refuses a red-check member, and give it a documented way to clear an existing phantom token.",
+      "dimension": "correctness",
+      "verdict": "refuted",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Code read, not run. The PR diff has no change to the dispositions fold (foldLedger/fleet-tick). It only adds the guard at ledger.mjs:3405 and the REVIEW_FIX_KINDS move, and it rewords the fixLive refusal. Issue #4704's 'Rule as' says the fold should consider only review/dispositions-retry members, not red-check ones. So a ledger that already carries dispositions-mismatch=fix-pr-<M>-b still gates the finisher. The finisher refusal names `ledger.mjs dispositions fix-pr-<M>-b`, and the new guard exits 2 for a red-check sidecar, so the two point at each other. That matches the claimant's probe output. I did not rerun the probe or build a measuring copy. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (already modified before my work; I wrote nothing there)."
+        },
+        {
+          "refuted": true,
+          "reason": "Not a dead end by the claim's own evidence. The claim's output shows `fixDue [40]` for the phantom ledger, so the tick offers a fix-applier (mismatchDue in fleet-tick.mjs ~1155 stays true until a higher-suffix fix-applier lands). Dispatching that retry (-c, a dispositions-retry kind) is in REVIEW_FIX_KINDS, so the guarded verb accepts it, writes a fresh verdict, and clears the gate. The finisher refusal's `run ledger.mjs dispositions fix-pr-40-b` hint is misleading for that one legacy shape, but the controller isn't stuck. The guard is also aimed at the writer. The producer in fleet-event.mjs fixReport already skips non-review kinds and now uses the shared REVIEW_FIX_KINDS. A phantom already on a pre-fix ledger is legacy data, not something the PR creates. I did not build a copy or run any test. I read the diff and the snapshot source (fleet-tick.mjs currentDispositions/mismatchDue, fleet-event.mjs fixReport) only, so the conclusion is source-reading plus the claim's own probe output. The fold being unchanged is true; the 'no way out' part is not supported. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (pre-existing modifications; I wrote nothing there)."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 3396,
+      "claim": "In `runDispositions`, a bare `catch {}` around the sidecar read and parse swallows every failure, including an unreadable file (EACCES) and corrupt JSON. Any such failure makes the new guard fail open, so a red-check or conflict fix-applier with a damaged sidecar gets judged and a phantom `dispositions-mismatch` is written. That is the defect this PR exists to prevent.",
+      "evidence": "Probe in my copy: I rendered a `red-check` sidecar for fix-pr-40-b, dispatched and settled it, then overwrote briefs/fix-pr-40-b.json with `{ truncated`. `ledger.mjs dispositions fix-pr-40-b` exited 1 and wrote to the ledger: `fix-pr-40=applied:05605d5 · dispositions-ok=fix-pr-40:run-Rv40Aa01 · fix-pr-40-b=no-op · dispositions-mismatch=fix-pr-40-b:run-Rv40Aa01`. That mismatch for the red-check applier sits in the highest-suffix fold in place of the earlier ok. There is no diagnostic of any kind. The sibling reader in fleet-event.mjs (~line 665-669) treats the same failure as an actionable fault. It calls `ev.need(... its brief is unreadable (${e.code ?? e.message}) ...)` and does not run the verb. The new test `the verb judges ... a member with no sidecar or an unreadable one, as it always did` pins the silent behaviour on purpose.",
+      "suggested_fix": "Swallow only ENOENT, meaning no brief and no ruling. For any other read or parse error, `die()` with the code and path and write nothing. That matches fleet-event's `need()`. Alternatively, print the swallowed reason on stderr before proceeding. Then change the pinned `{ not json` case in the test to expect a refusal.",
+      "dimension": "silent-failure",
+      "verdict": "refuted",
+      "votes": [
+        {
+          "refuted": false,
+          "inconclusive": false,
+          "reason": "Read ledger.mjs:3396 in the snapshot: a bare `catch {}` around readFileSync and JSON.parse leaves sidecar=null on any failure (EACCES or corrupt JSON), so the kind guard is skipped and the verb judges the member. That matches the claim's mechanism. I did not run the probe, because the task treated the reported evidence as fact. The in-code comment ('No sidecar, or one that does not read or parse: no ruling on the kind') and the PR test show the silent fail-open is deliberate, which makes this a design weakness rather than an accident. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (I wrote nothing there; these were already modified)."
+        },
+        {
+          "refuted": true,
+          "reason": "I read the snapshot's runDispositions (ledger.mjs ~3396) and the PR diff but ran nothing, so I could not reproduce the probe. The claim says the catch swallows every failure and is the defect the PR exists to prevent. The evidence shows something weaker. The catch is documented in a code comment (\"No sidecar, or one that does not read or parse: no ruling on the kind\"). The PR's own test, \"the verb judges … a member with no sidecar or an unreadable one, as it always did\", pins it on purpose. A missing sidecar (ENOENT) has to fail open, because members dispatched before sidecars existed have none. Only a corrupt or EACCES sidecar is the questionable case. That case needs an externally damaged file, and it keeps the verb's earlier behaviour. The guard blocks the intended case, a readable sidecar whose kind is not a review-fix kind. A missing diagnostic for a damaged file is a hardening suggestion, not a regression. fleet-event.mjs treating the same read as a fault is a different verb with a different contract. CWD-AUDIT: not run; I changed nothing in /Users/chris/dev/fleet-plugin."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 3405,
+      "claim": "The new comment says 'a sidecar that is absent or does not parse is no ruling', but sidecars that parse to the wrong shape are handled inconsistently. `[]`, `{}` and `{\"kind\":null}` refuse with 'brief is kind none' (exit 2), while a JSON string such as `\"x\"` is treated as no ruling and the verb goes on to judge.",
+      "evidence": "In my copy, PROBE3 overwrote briefs/fix-pr-40.json (a review fix-applier) and ran `dispositions fix-pr-40`: `PROBE3 [] status 2 ... fix-pr-40's brief is kind none ...`; `PROBE3 \"x\" status 0 wrote .../ledger.md`; `PROBE3 {} status 2`; `PROBE3 {\"kind\":null} status 2`.",
+      "suggested_fix": "Decide one rule and document it. Either refuse only when `sidecar.kind` is a string outside REVIEW_FIX_KINDS (anything malformed is no ruling), or validate the object shape the way renderedBrief() does (rejecting null, non-object and Array).",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 3405,
+      "claim": "The guard only refuses when the parsed sidecar is a non-null object. Valid JSON that is not an object (`null`, `[]`, a string) skips the check silently. A sidecar object with a missing `kind` is refused as `none`. The two shapes of damaged sidecar therefore get opposite outcomes.",
+      "evidence": "Read from the source: `sidecar !== null && typeof sidecar === \"object\" && !REVIEW_FIX_KINDS.has(sidecar.kind)`. A parsed `null` leaves `sidecar` at null, so the check is skipped and the verb proceeds. A parsed array is an object with `kind` undefined and dies as `none`. I did not run this case.",
+      "suggested_fix": "Treat any parse result that is not an object carrying a string `kind` as an unreadable sidecar, and handle it like the read/parse error above.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 3404,
+      "claim": "The refusal branch for a sidecar that parses to an object with a missing or null `kind` (message says `kind none`) is not killed by any test; tolerating a missing kind survives.",
+      "evidence": "red: ./agent-test tests/ledger-dispositions.test.mjs → exit 0, fail 0 (mutant C: `&& sidecar.kind != null` added to the die condition) — a surviving mutant, so no valid red; baseline: ./agent-test tests/ledger-dispositions.test.mjs → exit 0, 70 pass. The renderBrief test helper always sets kind to 'review' for a fix-applier, so a kind-less sidecar is never exercised.",
+      "suggested_fix": "Add a case that writes a fix-applier sidecar with kind null or absent and asserts exit 2 with 'kind none', or drop the `?? \"none\"` branch if it cannot occur.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 3355,
+      "claim": "The new header comment says the verb 'exits 2 for it before any read or lock', but the verb has already loaded the ledger (`let data = ... load()` at line 726) and reads the sidecar file itself before refusing; only the git/gh reads and the lock are actually avoided (the commit message says 'before any git/gh read or lock', which is accurate).",
+      "evidence": "sed -n 3353,3360p ledger.mjs shows 'before any read or lock'; grep -n 'data = load' ledger.mjs shows line 726 loads the ledger at startup; the refusal at 3405 follows readFileSync of briefs/<member>.json.",
+      "suggested_fix": "Reword to 'before any git/gh read or lock' (or 'before judging anything').",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger-grammar.mjs",
+      "line": 47,
+      "claim": "REVIEW_FIX_KINDS is exported as a mutable `Set`, so any importer (fleet-event.mjs, ledger.mjs) can call .add/.delete and change which fix-applier kinds write a disposition record; the invariant is held only by convention.",
+      "evidence": "grep shows the export at ledger-grammar.mjs:47 and only `.has` / spread uses at fleet-event.mjs:671 and ledger.mjs:3405-3407, so nothing mutates it today.",
+      "suggested_fix": "Wrap it in Object.freeze, or export a predicate such as isReviewFixKind(kind). A frozen Set still allows .add, so a predicate is the stronger option.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 3405,
+      "claim": "The sidecar is read with JSON.parse and used unvalidated: a parsed `null` or any non-object (string, number) is treated as 'no ruling' and the verb proceeds; only an object whose `kind` is not in the set is refused. This looks deliberate and matches the new tests; the shape is trusted by comment, not by a type.",
+      "evidence": "Read ledger.mjs 3396-3408. The guard `sidecar !== null && typeof sidecar === \"object\"` means a sidecar that parses to a non-object does not block, and an array has kind undefined and is refused as \"none\".",
+      "suggested_fix": "None required. If tightened, validate the sidecar through one shared reader that returns { kind } or null.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 3401,
+      "claim": "The new kind gate in runDispositions rebuilds the briefs directory inline as `resolve(dirname(file), BRIEFS)`, which is the same expression renderedBrief computes at ledger.mjs:2603, so the same location is now written out twice in one file.",
+      "evidence": "grep -n 'dirname(file)' plugin/scripts/ledger.mjs printed 2603 `const dir = resolve(dirname(file), BRIEFS);` and 3401 `sidecar = JSON.parse(readFileSync(join(resolve(dirname(file), BRIEFS), `${member}.json`), \"utf8\"));`. In my measure-copy I added `function briefsDir() { return resolve(dirname(file), BRIEFS); }` above renderedBrief and pointed both sites at it. ./agent-test tests/ledger-dispositions.test.mjs tests/ledger-dispatch.test.mjs then gave EXIT 0, tests 227, pass 227, fail 0. The arrow-const form `const briefsDir = () => …` failed many dispatch tests with 'ReferenceError: Cannot access 'briefsDir' before initialization', so it must be a function declaration.",
+      "suggested_fix": "Add a hoisted `function briefsDir() { return resolve(dirname(file), BRIEFS); }` next to renderedBrief. Use `const dir = briefsDir();` in renderedBrief and `readFileSync(join(briefsDir(), `${member}.json`), \"utf8\")` in runDispositions. Do not use a const arrow: top-level dispatch runs before line 2602 and would hit the TDZ.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/ledger-dispositions.test.mjs",
+      "line": 1352,
+      "claim": "`assert.ok(existsSync(sidecar))` right before `rmSync(sidecar)` is a redundant precondition, because rmSync without `force` already throws ENOENT when the sidecar is missing, so the test fails in exactly the same cases without it.",
+      "evidence": "node -e 'require(\"fs\").rmSync(\"<missing path>\")' printed 'throws ENOENT'. In my measure-copy I deleted the assert.ok line and ran ./agent-test tests/ledger-dispositions.test.mjs tests/ledger-dispatch.test.mjs: EXIT 0, tests 227, pass 227, fail 0.",
+      "suggested_fix": "Drop `assert.ok(existsSync(sidecar));` and keep `rmSync(sidecar);`. The comment above it already says the fixture's dispatch rendered the sidecar.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

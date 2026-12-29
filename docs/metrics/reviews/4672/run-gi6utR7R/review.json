@@ -1,0 +1,148 @@
+{
+  "pr": 4672,
+  "head": "a834d6736bf324861703114881dd5e1e992ebd44",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "tests",
+    "comments"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv`. I never wrote there and ran no command in it beyond `pwd` and `git status`, so I did not make these changes. Not checked: the `measured 2026-12-11 … five hours late` claim (no source found in the tree) and the PR body's tick-1 firing claim, which I did not run."
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (not written by me; I ran nothing there)."
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (this pass did not write them: every write and probe here went under …/run-gi6utR7R/correctness/)"
+    }
+  ],
+  "counts": {
+    "survived": 1,
+    "refuted": 0,
+    "unverified": 7,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4672/run-gi6utR7R/snapshot-a834d673",
+  "survived": [
+    {
+      "severity": "important",
+      "claim": "PR body: 'reading `.status` off the payload fails all eight new cases' is false: that mutation fails only 6 of the 8; the in-progress/all-null case and the no-`runs` case still pass.",
+      "evidence": "In the copy I replaced `.runs[]? | select(.status == \"completed\")` with `select(.status == \"completed\")` (a top-level read) and ran `node --test tests/watcher-degraded-block.test.mjs`. Result: `ℹ pass 41 / ℹ fail 6`. Failing: a completed run fires once; not a WATCHER line; completes after being seen in progress; rerun fires again; several runs in one payload; per-PR numbering. Passing: 'a run that is not completed never fires…' and 'a payload with no runs at all fires nothing…'. Both pass because they assert that nothing fires, and the broken reader fires nothing either. The second mutation claim (dropping the `select(.status == \"completed\")` filter fails the in-progress and completes-later cases) held: exactly those 2 tests failed.",
+      "suggested_fix": "Reword to 'fails the six cases that expect an edge; the two cases that expect silence cannot see it', or name the cases.",
+      "dimension": "comments",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Applied the mutation (`.runs[]? | select(...)` -> `select(...)`) in my own measure-copy; `env -u FORCE_COLOR node --test tests/watcher-degraded-block.test.mjs` gave tests 47, pass 41, fail 6. The PR body says all eight new cases fail, so it overstates. The two cases that assert nothing fires pass under the broken reader, as the claim says. I did not re-run the unmutated tree or identify the failing test names, because the claim concerns only the failure count. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (not written by me; I only read and ran in the scratch copy)."
+        },
+        {
+          "refuted": false,
+          "reason": "Mutation `.runs[]? | select(.status` → `select(.status` (top-level read) in the ci-watcher.md block the test reads. red: `node --test tests/watcher-degraded-block.test.mjs` → fail 6 of 47 (completed fires once, not a WATCHER line, completes after in-progress, rerun, several runs, per-PR numbering); baseline same cmd → 47 pass, 0 fail. The mutation took effect (6 failures vs 0), and the 'never fires' cases pass because the broken reader also fires nothing. So 'fails all eight' is false; it fails 6. CWD-AUDIT: not run on /Users/chris/dev/fleet-plugin (nothing was written there); the copy was reverted via git checkout and its status is clean."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "plugin/skills/run-team/references/ci-watcher.md",
+      "line": 98,
+      "claim": "The `seen` set is keyed `runId:attempt:conclusion` without the PR number, so when two open PRs bind the same run (two PRs from one head branch into different bases), only the first PR's `CI TERMINAL` line fires and the second PR's CI wake is silently suppressed.",
+      "evidence": "Throwaway probe test in the copy (deleted afterwards): stub payloads for PRS=\"7 9\" each carry runs:[{runId:101, attempt:1, status:\"completed\", conclusion:\"success\"}]; one tick under `set -eu`. Output — `PROBE sh: [\"CI TERMINAL #7 101:1:success\"]` and `PROBE zsh: [\"CI TERMINAL #7 101:1:success\"]`; #9 never fires. The existing test 'each open PR's terminal run fires under its own PR number' uses distinct run ids (101 and 202), so it cannot see this. This is rare in fleet's one-branch-per-ticket flow, but the block watches every open PR in the repo.",
+      "suggested_fix": "Dedupe on the PR as well: `case \" $seen \" in *\" $pr:$key \"*) ;; *) seen=\"$seen $pr:$key\"; echo \"CI TERMINAL #$pr $key\" ;; esac`, and add a shared-run case beside the per-PR test.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/skills/run-team/references/ci-watcher.md",
+      "line": 109,
+      "claim": "The new paragraph says a rate-limited payload lacking `runs` is 'why the loop reads `.runs[]?`', but a rate-limited payload never reaches the loop: the verdict guard's `.verdict != \"rate-limited\"` arm `continue`s first, and every payload ci-state.mjs emits that passes the guard includes `runs` (ci-state.mjs:1101 builds the payload with `runs` unconditionally). The stated reason is therefore false.",
+      "evidence": "In the copy I mutated `.runs[]?` to `.runs[]` and ran the block once per stub mode under `set -eu`. ratelimited gave `stderr=\"\"` with stdout `[\"WATCHER DEGRADED: no usable ci-state reading for #7 …\",\"SLEEP 120\"]`, so the extraction was never reached. Only the stub's hand-made `normal` mode (not-green with no `runs`) reached jq: `stderr=\"jq: error (at <stdin>:0): Cannot iterate over null (null)\"`. `grep -n 'const payload = { pr, branch' plugin/scripts/ci-state.mjs` gives `1101:const payload = { pr, branch, prHead, selector, runs, behind, verdict, reasons };`.",
+      "suggested_fix": "Reword the paragraph so `?` is a guard against any payload without `runs`, and drop the rate-limited payload as the reason. The rate-limited shape can stay as a fact about the payload.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/watcher-degraded-block.test.mjs",
+      "line": 761,
+      "claim": "The comment on the runs-less test says a not-green payload without `runs` 'is what a no-ci repository, or a quiet reading, prints'. ci-state.mjs does neither: a no-ci payload has verdict \"no-ci\" and still carries `runs` (an empty array), and `--quiet` drops only jobs/missing/dropped.",
+      "evidence": "ci-state.mjs:1101-1102 as read: `const payload = { pr, branch, prHead, selector, runs, behind, verdict, reasons }; if (!quiet && !noCi) Object.assign(payload, { jobs, missing, dropped });` and :1083 `const verdict = noCi ? \"no-ci\" : …`. Only the comment is wrong. The test itself still pins the `?` (mutant `noq` was killed by this test alone).",
+      "suggested_fix": "Describe the case as a defensive one (a payload missing `runs` must not error or write to stderr) rather than tying it to no-ci or --quiet output.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/watcher-degraded-block.test.mjs",
+      "claim": "The new CI-edge tests discriminate: all five mutants of the doc's extraction line were killed by named tests.",
+      "evidence": "red: ./agent-test tests/watcher-degraded-block.test.mjs → exit≠0, fail 1 incl 'each open PR's terminal run fires under its own PR number' (hardcoded #7 mutant); also fail 1 incl 'a payload with no runs at all fires nothing...' (.runs[] mutant), fail 6 (attempt dropped), fail 4 (seen not updated), fail 2 (status filter); baseline: ./agent-test tests/watcher-degraded-block.test.mjs → exit 0, tests 47, pass 47. Mutation was in the shell block extracted from the doc.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "claim": "PR body: 'seen is not seeded before the loop' contradicts the same bullet, which says the block seeds `seen=` with its other seeds; the diff adds `seen=` on the seed line before `while :; do`.",
+      "evidence": "pr.diff, ci-watcher.md hunk @@ -14,7: `budget_out= hidden_out= list_out= cap_out= blind= seen= # seed the latches and the seen-set…`. The doc's own wording is 'seen starts empty', which is the intended meaning.",
+      "suggested_fix": "Say 'seen is not pre-populated with existing runs' or 'starts empty'.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "claim": "The ci-watcher.md paragraph's parenthetical '(measured 2026-12-11: six CI-terminal edges arrived about five hours late after the extraction path was fixed)' cites a measurement I could not trace to any file in the snapshot, and its wording is ambiguous: 'after the extraction path was fixed' reads as a different fix from this PR's.",
+      "evidence": "`grep -rn '2026-12-11\\|five hours' --include=*.md --include=*.mjs` over the snapshot matched only the new line in ci-watcher.md. No ledger, metrics or docs entry corroborates it.",
+      "suggested_fix": "Cite the source, such as the ticket #4669 or a metrics row, or drop the number.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "claim": "Everything else checked is accurate: the payload shape `{pr, branch, prHead, selector, runs[], behind, verdict, reasons}` plus `jobs[]`/`missing[]`/`dropped[]` unless `--quiet` or no-ci; the rate-limited payload `{pr, verdict, reasons}`; the run entry fields; the all-null entry; the `seen` seeding; the 8 new test cases; the `fleet-event.mjs` idempotency; and the updated THE CEILING comment. The commit message matches the diff.",
+      "evidence": "ci-state.mjs L1101-1102 (`const payload = { pr, branch, prHead, selector, runs, behind, verdict, reasons }; if (!quiet && !noCi) Object.assign(payload, { jobs, missing, dropped })`), L120-123 (`emitRateLimited`), L929 and L982 (run entries), fleet-event.mjs L13 ('Every kind is idempotent'). `grep -c '^+test('` on pr.diff = 8.",
+      "suggested_fix": "None.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

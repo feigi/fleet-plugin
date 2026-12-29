@@ -1,0 +1,441 @@
+{
+  "pr": 4715,
+  "head": "756c30282b3fd2e9deeb764887caee0aa8dd2f13",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "types",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (no command of mine wrote there; my writes were under the run's types/ scratch dir)"
+    },
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I ran no command that writes there)"
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (both already present at my first command; I did not write there)"
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/ticket-features.tsv, M docs/metrics/tier-outcomes.tsv (no command in this pass wrote there; all my writes went to the correctness/ scratch dir. No baseline was taken at the start, so I cannot say when they changed)"
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv,  M docs/metrics/tier-outcomes.tsv (I ran no command that writes there; I took no status before starting, so I cannot say when these changes appeared)"
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I never wrote to that checkout)"
+    }
+  ],
+  "counts": {
+    "survived": 8,
+    "refuted": 2,
+    "unverified": 11,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4715/run-AVIMh059/snapshot-756c3028",
+  "survived": [
+    {
+      "severity": "important",
+      "file": "plugin/agents/fleet-finisher.agent.md",
+      "line": 32,
+      "claim": "Making the finisher run duty 1 as `cd <abs-path> && ... finisher-audit.mjs --worktree <abs-path>` makes the script's `missing` halt unreachable and turns `unreadable` into exit 2 (cause `other`) when the worktree's gitfile dangles, because the audit now has to start inside the tree it is diagnosing.",
+      "evidence": "Ran `/bin/bash probe/audit.sh`, which builds a scratch repo with worktrees ok/dangling/nolink/missing and runs the copy's finisher-audit.mjs from the main checkout (old form) and after `cd <worktree>` (new form).\n- dangling, old: `\"cause\":\"unreadable\"`, exit 1. New: `finisher-audit: worktree-audit.sh failed: worktree-audit: not inside a git repository`, `\"cause\":null`, exit 2.\n- missing, old: `\"cause\":\"missing\"`, exit 1. New: `cd: .../.worktrees/missing: No such file or directory`, the script never runs.\n- ok and nolink: same result in both forms.\nThen ran `node probe/fin.mjs`, which drives the real guard as `fleet-finisher`/`finisher-pr-7`. The missing worktree gives `member-write-guard: refused bash — it opens with a `cd` into .../.worktrees/missing, which is not a directory`; `cd <main checkout> && ...` gives ALLOWED.\nThe finisher body names only the worktree or the duty 2 tree as `<dir>`, and the brief (plugin/skills/run-team/briefs/finisher.md) passes no main-checkout path. The label-map read before duty 1 and the report-schema print/validate commands use the same `cd <abs-path>`, so with a missing worktree every prescribed command is refused, including the ones that report the halt. The body still lists `unreadable`, `missing` and `absent` as causes this script returns.",
+      "suggested_fix": "Give the finisher the main checkout as a brief argument, as this PR does for the merge bot with `--repo`. Open duty 1, the label-map read and the report-schema commands with `cd <repo> && `; the guard already allows a finisher to name the main checkout.",
+      "dimension": "correctness",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Reproduced on my own measure-copy of the pinned head (receipt exit 0). I built a scratch repo with ok, dangling, nolink and missing worktrees and ran finisher-audit.mjs from the main checkout (old form) and after `cd <worktree>` (new form, as fleet-finisher.agent.md prescribes; the diff shows the `cd <abs-path> &&` prefix is added by this PR).\n\n- dangling: old gives cause `unreadable`, exit 1. New gives `worktree-audit.sh failed: worktree-audit: not inside a git repository`, cause null, exit 2.\n- missing: old gives cause `missing`, exit 1. New fails at `cd: ... No such file or directory` with exit 1, and the script never runs.\n- ok and nolink: cause and exit code are the same in both forms.\n\nI drove the real guard's decide() as a sub agent, fleet-finisher / finisher-pr-7. `cd <missing worktree> && true` is refused as `not a directory`. `cd <main checkout> && true` and `cd <some other existing dir> && true` are allowed. So the guard itself leaves a way out, but the finisher body names only the worktree or the duty 2 tree as `<dir>`, and its label-map and audit commands use `cd <abs-path>`. The grep of the brief shows its report-schema print and validate lines use the same prefix.\n\nLimits: the guard check called decide() with mainRoot and isDirectory supplied by my script, not through a live omp session. 'Unreachable' holds for the prescribed command form; a finisher that improvised another cd target is outside it. I ran no test suite or mutant, since the claim is about runtime behaviour.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote nothing in that checkout; all my writes went to my scratch directory).",
+          "counter_evidence": "node finisher-audit.mjs --worktree <wt> --pin <sha> --sample-seconds 0, old vs new form: dangling exit 1 `unreadable` vs exit 2 `not inside a git repository`; missing exit 1 `missing` vs `cd: No such file or directory`. node fin.mjs: missing worktree refused by member-write-guard; main checkout ALLOWED."
+        },
+        {
+          "refuted": false,
+          "reason": "Not refuted: the behaviour reproduces on my own measure-copy of the reviewed head. In a scratch repo, finisher-audit.mjs run from the main checkout against a dangling-gitfile worktree gives cause `unreadable`, exit 1. Run after `cd <worktree>` it gives cause null, `worktree-audit.sh failed: worktree-audit: not inside a git repository`, exit 2. A missing worktree gives cause `missing`, exit 1, from the main checkout. In the prescribed `cd <worktree> &&` form, `cd` fails and the script never runs. Driving the real guard `decide()` as fleet-finisher/finisher-pr-7: `cd <missing> &&` is refused as not a directory, while `cd <dangling>` and `cd <main checkout>` are ALLOWED. The diff adds the `cd <abs-path> &&` prefix to duty 1, the label-map reads and the brief's report-schema commands. Before the PR the guard did not restrict a finisher's bash.\n\nLens 2, limits on the impact. The guard does not require the worktree: `cd <main checkout> && ...` is allowed and still yields the right cause. Neither the finisher body nor the brief tells the finisher to use it, though the refusal text asks only for some directory, so a member could adapt (not tested with a live member). The wrong or missing cause does not let a PR get labelled: SKILL.md's resolution table puts `unreadable`, `missing`, `absent` and `other` in one Escalate row. The effect is therefore a less precise halt diagnosis, and possibly trouble writing the report by the literal commands. It is not an unsafe merge. Severity should be rated accordingly. Search scope: the finisher body, the brief, the diff's finisher and guard hunks, finisher-audit.mjs, and a grep of SKILL.md and ledger.mjs for a pre-dispatch worktree-exists check; I did not read every hit in full.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (not written by me: all my writes were under my scratch dir)",
+          "counter_evidence": "dangling: old exit 1 (unreadable), new exit 2; missing: old exit 1 (missing), new `cd: ...: No such file or directory`; decide(): missing -> refused, main checkout -> ALLOWED"
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/member-write-guard.mjs",
+      "line": 205,
+      "claim": "A `fleet-fix-applier` whose omp id carries a numeric dedupe suffix, such as `fix-pr-2285-2`, may still `cd` into the main checkout, because `ownTreeOnly` recognises a fix-applier only by `FIX_APPLIER_ID` (`/^fix-pr-\\d+(-[a-z])?$/`) and never by its definition name.",
+      "evidence": "Ran `node probe/guard.mjs`, which drives the extension's real handler from the copy with a scratch repo as session cwd and agent name `fleet-fix-applier`:\n- id fix-pr-2285, `cd <main> && true`: REFUSED\n- id fix-pr-2285-b, `cd <main> && true`: REFUSED\n- id fix-pr-2285-2, `cd <main> && true`: ALLOWED\n- id fix-pr-2285-2, `true`: REFUSED (so the agent is guarded, but not held to its own tree)\n- control, name fleet-implementer-task-high with id impl-1583-2, `cd <main> && true`: REFUSED, because Cells match by name\nSuch ids occur: `find ~/.omp/agent/sessions/-dev-fleet-plugin -maxdepth 2 -name 'fix-pr-*.jsonl'` filtered for a numeric suffix lists fix-pr-1516-2.jsonl and fix-pr-2285-2.jsonl. I did not establish which definition those two sessions ran. omp's task/output-manager.ts (18.19.0 source on disk) names a repeated id `${id}-${n}` from n = 2. The ticket's acceptance says `cd <main> &&` is refused for the fix-applier. The id-only match predates this PR, but this PR rewrites the rule around it.",
+      "suggested_fix": "Also match the definition: `CELL_DEF.test(agent.name ?? \"\") || agent.name === \"fleet-fix-applier\" || FIX_APPLIER_ID.test(agent.id ?? \"\")`, and add a test with id `fix-pr-88-2`.",
+      "dimension": "correctness",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Confirmed by running the extension's real handler from a measure-copy of the reviewed head (pin 756c3028, receipt exit 0) with a fresh scratch git repo as cwd. With name fleet-fix-applier, `cd <main> && true` was REFUSED for ids fix-pr-2285 and fix-pr-2285-b and ALLOWED for fix-pr-2285-2. Bare `true` was REFUSED for fix-pr-2285-2, so that agent is guarded but not held to its own tree. The control, fleet-implementer-task-high with id impl-1583-2, was REFUSED. The code agrees: line 204 is `CELL_DEF.test(agent.name) || FIX_APPLIER_ID.test(agent.id)`, and CELL_DEF matches only fleet-implementer-<cell>, so nothing matches the fix-applier by definition name. Numeric-suffixed fix-pr ids exist on disk (fix-pr-1516-2, fix-pr-2285-2), and member-record.mjs documents that shape as a re-dispatch retry. I did not establish which definition those two sessions ran, or that current omp passes the definition name as agent.name beyond what the guard itself relies on.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv,  M docs/metrics/tier-outcomes.tsv (I wrote nothing there; all my writes went to the scratch dir).",
+          "counter_evidence": "node f2-l1/probe.mjs f2-l1 → exit 0: fix-pr-2285 cd main REFUSED; fix-pr-2285-b cd main REFUSED; fix-pr-2285-2 cd main ALLOWED; fix-pr-2285-2 true REFUSED; impl-1583-2 cd main REFUSED"
+        },
+        {
+          "refuted": false,
+          "reason": "Not refuted: the behaviour reproduces. I drove the real handler from a measure-copy.mjs copy (tree f00efed2, pin 756c3028) against a scratch repo. With name fleet-fix-applier, `cd <main> && true` is REFUSED for ids fix-pr-2285 and fix-pr-2285-b, but ALLOWED for fix-pr-2285-2 and fix-pr-2285-b-2. `true` is REFUSED for all of them, so the agent is guarded but not held to its own tree. The controls behave as expected: fleet-implementer-task-high with id impl-1583-2 is REFUSED, and a worktree cd is ALLOWED. The cause is `ownTreeOnly = CELL_DEF.test(agent.name) || FIX_APPLIER_ID.test(agent.id)`, which has no match on the definition name. No other guard code prevents it.\n\nLens 2, limits on reachability (these lower severity but do not make the claim false): the fleet normally avoids omp's numeric suffix. `ledger.mjs dispatch` refuses names on record or retired, and the run-team docs say to use the next letter suffix. A `-2` id therefore needs a dispatch that bypasses or misses the ledger. The two transcripts on disk do not show a fleet-fix-applier hit: fix-pr-1516-2 ran the `task` agent, and fix-pr-2285-2 ran `fleet-implementer`. The id-only match predates this PR, as the finding says.\n\nSearch scope: I ran rg over the snapshot's plugin/ and CONTEXT.md for dedupe, suffix and already-taken wording, plus the two local transcripts. That would miss handling worded differently or living outside the snapshot, such as in omp itself. I did not run ./agent-test because the claim names no test.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv,  M docs/metrics/tier-outcomes.tsv (not written by me; all my writes went under the f2-l2 scratch directory)",
+          "counter_evidence": "cd .../verify-correctness/f2-l2 && node probe.mjs → `fix-pr-2285 cd <main>` REFUSED; `fix-pr-2285-b cd <main>` REFUSED; `fix-pr-2285-2 cd <main>` ALLOWED; `fix-pr-2285-b-2 cd <main>` ALLOWED; `impl-1583-2 cd <main>` (fleet-implementer-task-high) REFUSED"
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/agents/fleet-implementer-task-high.agent.md",
+      "line": 35,
+      "claim": "Two commands that implementers are told to run still lack the `cd <dir> &&` opening, so the new guard refuses them as written: `main-checkout.mjs --root` in all 15 implementer bodies, and `push-sync.mjs --branch <branch> --force-with-lease` at plugin/skills/next-ticket/SKILL.md:181.",
+      "evidence": "Ran `node probe/guard.mjs` with agent fleet-implementer-task-high / impl-1:\n- `~/.omp/.../fleet-run main-checkout.mjs --root`: `REFUSED member-write-guard: refused bash — the command does not open with `cd <dir> &&` over a literal directory`\n- `~/.omp/.../fleet-run push-sync.mjs --branch b --force-with-lease`: REFUSED with the same reason\n`grep -c 'what `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run main-checkout.mjs --root`' plugin/agents/fleet-implementer-*.agent.md | grep -c ':1'` printed 15. The body says of that command `which you run yourself`. This PR did convert the same main-checkout.mjs sentence in fleet-fix-applier.agent.md. The ticket requires every agent body and emitted command of a guarded role to use the form. The cost is a refused call and a retry, since the refusal message teaches the form.",
+      "suggested_fix": "Write both as `cd <abs-path> && ~/.omp/...` (`cd <worktree> && ` in next-ticket step 7), in the implementer source and its generated bodies and fixture.",
+      "dimension": "correctness",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Confirmed by running decide() from my own pinned copy (measure-copy exit 0) as fleet-implementer-task-high / impl-1. `fleet-run main-checkout.mjs --root` and `fleet-run push-sync.mjs --branch b --force-with-lease` are both refused with 'the command does not open with `cd <dir> &&`'. Positive control: `cd /tmp && fleet-run main-checkout.mjs --root` is allowed.\n\nText check: line 35 of the implementer bodies still gives the bare main-checkout command, followed by 'which you run yourself', and the count was 15. plugin/skills/next-ticket/SKILL.md:181 still gives the bare push-sync command, while the fenced commands at lines 117 and 123 use `cd <worktree> &&`. The PR converted the same main-checkout sentence in fleet-fix-applier.agent.md. The ticket #4702 ruling says 'Every agent body, brief, review prompt and emitted command of a guarded role uses the form'.\n\nThis limits severity: the implementer body (line 19, 'Every `bash` command you run starts with `cd <dir> &&`') and SKILL.md line 114 ('opens with `cd <worktree> && ` every time') state a blanket rule. A member following it would add the prefix, so the cost is at most one refused call and a retry. This is a real but minor consistency gap.\n\nSearch scope: the pinned snapshot's plugin/agents and plugin/skills, searched for main-checkout.mjs and push-sync.mjs only. Other scripts named without the prefix were not searched.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote nothing there)",
+          "counter_evidence": "node verify-correctness/f3-l1/probe.mjs → exit 0: main-checkout --root => refused; push-sync => refused; `cd /tmp && … main-checkout.mjs --root` => allowed"
+        },
+        {
+          "refuted": false,
+          "reason": "Not refuted, but it is minor. I ran decide() from my own measure-copy of the pinned head, with fleet-implementer-task-high / impl-1. Bare `fleet-run main-checkout.mjs --root` and bare `push-sync.mjs --branch b --force-with-lease` were both REFUSED. The same commands prefixed with `cd /repo/.worktrees/1-x &&` were both ALLOWED. All 15 implementer bodies carry the bare main-checkout sentence. The PR converted the identical sentence in fleet-fix-applier.agent.md:17. The ticket requires every agent body and emitted command of a guarded role to use the form, and the PR body's 'Deliberately left' list covers neither site.\n\nMitigation: all 15 bodies also say 'Every `bash` command you run starts with `cd <dir> && `' (line 19, about 16 lines above), and next-ticket/SKILL.md:114 says a member's bash call opens with `cd <worktree> && ` every time. So 'refused as written' holds only if a member copies the inline span literally and ignores the blanket rule. The evidence shows the literal string is refused, not that any member would be.\n\nThe push-sync half is weaker than the main-checkout half. It is an inline span in a detached-worktree branch of step 7, which implementers normally do not hit, because claimed worktrees are on a branch. The main-checkout half is a real consistency gap with a one-line fix per body.\n\nSearch scope: the snapshot and copy at the pinned head; the implementer bodies, the fix-applier body and next-ticket/SKILL.md. I did not sweep other files for further bare commands, and did not run the test suite, since no test or mutant is claimed.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (not written by me; all my writes went to the scratch dir)",
+          "counter_evidence": "node verify-correctness/f3-l2/probe.mjs → exit 0: bare commands refused; `cd <worktree> && …` forms ALLOWED; 15 implementer bodies, 15 with the bare sentence, 15 with the blanket `starts with cd <dir> &&` rule."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/member-write-guard.mjs",
+      "line": 103,
+      "claim": "The test \"the directory must be a literal word the shell does not expand\" does not test literalness for `$`, backticks, globs, braces, operators, backslash, `#`, `-` or `~user`: removing all those exclusions leaves the whole suite green, because every negative case is also refused for naming a directory that does not exist.",
+      "evidence": "Narrowed `./agent-test tests/member-write-guard.test.mjs`: each single exclusion removed from LEADING_CD (unquoted $ ` * ? [ { <> ( \\, double-quoted $ ` \\, single-quoted $), and the `#`, `-` and `~user` checks removed -> exit 0, 28/28. Full `./agent-test` with the quote-class and unquoted-class exclusions, `#`, `-`, `~user` removed together (plus the input.cwd mutation below) -> exit 0, tests 8946, fail 0. The behaviour did change: a finisher's `cd $D/.. && true` and `cd \"$D/..\" && true` from /repo are refused unmutated and allowed by the mutant, since path.resolve collapses `$D/..` to an existing directory. Unmutated narrowed baseline: exit 0, 28/28.",
+      "suggested_fix": "Run the negative cases against a directory check that always succeeds (call decide() with isDirectory: () => true), or add cases whose literal path exists, such as `cd $D/.. && true` and a real directory named `#x`, `-` or `~nobody`.",
+      "dimension": "tests",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "The claim holds. In my measure-copy of 756c3028 I removed every exclusion at once: unquoted $ ` * ? [ { ( ) ; & | < > \\, the double- and single-quoted exclusions, and the `#`, `-` and `~user` checks. The named test stayed green, 28/28 in the narrowed file and 8946/8946 in the full suite. Removing only the regex exclusions, or only the post-checks, was also 28/28. I did not remove each exclusion singly, but the combined mutant covers them, since no test failed with all of them gone.\n\nPositive control: calling decide() as a finisher from a .worktrees/a fixture, `cd $D/.. && true`, `cd \"$D/..\" && true` and ``cd `x`/.. && true`` were all refused unmutated and all allowed by the mutant. So the mutation reached the code and changes behaviour that no test pins. I did not check the finding's additional input.cwd mutation.\n\nNo valid red was produced: the mutant survived. Commands: `env -u FORCE_COLOR ./agent-test tests/member-write-guard.test.mjs` exited 0 with tests 28, fail 0, cancelled 0 both on the baseline and on the mutant. `env -u FORCE_COLOR ./agent-test` on the mutant exited 0 with tests 8946, pass 8946, fail 0.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (I wrote nothing there; all my writes were under my scratch directory).",
+          "counter_evidence": ""
+        },
+        {
+          "refuted": false,
+          "reason": "The finding holds. In my own copy at the pinned head I removed every listed exclusion at once: all LEADING_CD character exclusions (quoted and unquoted, operators included), the `#` and `-` checks and the `~user` check. The named test \"bash: the directory must be a literal word the shell does not expand\" still passed, and the guard file ran 28/28, the same as the unmutated baseline.\n\nThe injection reached the code: with an existing-directory stub, `cd $D/.. && true`, `cd \"$D/..\" && true` and `cd $X;/.. && true` were all refused unmutated and all allowed by the mutant.\n\nIt is not covered elsewhere: all six test files that mention member-write-guard passed 198/198 under the mutant. Limits: that file list comes from a text grep of tests/*.test.mjs, so it would miss an indirect importer. My full `./agent-test` run on the mutant hit my 1200 s deadline, so I have not confirmed the whole-suite figure of 8946/0. I did not run the single-exclusion mutants separately; the combined removal implies the test does not pin them. I restored the mutated file afterwards.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (I wrote nothing there)",
+          "counter_evidence": "None. Survival run: `env -u FORCE_COLOR ./agent-test tests/member-write-guard.test.mjs` → baseline exit 0, tests 28, pass 28; combined mutant exit 0, tests 28, pass 28, fail 0, cancelled 0, named test passing."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/member-write-guard.mjs",
+      "line": 214,
+      "claim": "No test fails if the bash rule goes back to resolving a relative `cd` operand against `input.cwd`, which the PR says is ignored.",
+      "evidence": "`fsPath(named, cwd)` -> `fsPath(named, input?.cwd ?? cwd)`: `./agent-test tests/member-write-guard.test.mjs` -> exit 0, 28/28 (baseline exit 0, 28/28). The combined full `./agent-test` above, which included this mutation, was also exit 0, 8946/8946. Probe: an implementer's `{command:\"cd . && true\", cwd:\"/repo/.worktrees/1-x\"}` with session cwd /repo is refused unmutated and allowed by the mutant.",
+      "suggested_fix": "Add refusedBash(IMPL, \"cd . && true\", ROOT, \"a relative cd resolves against the session cwd, not input.cwd\", { cwd: WT }).",
+      "dimension": "tests",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Not refuted: the claim holds on a fresh copy built at pin 756c3028. In plugin/scripts/member-write-guard.mjs:214 I changed `fsPath(named, cwd)` to `fsPath(named, input?.cwd ?? cwd)`; git diff showed the one-line change. The mutant survived `./agent-test tests/member-write-guard.test.mjs` (exit 0, tests 28, pass 28, fail 0, cancelled 0), the same result as the unmutated baseline. It also survived a run of that file plus submodule-main-checkout, review-core-cwd-isolation, ambient-git-vars-mjs-prose, dispatch-block-pins-prose and run-team-war-stories-prose (exit 0, 198/198, cancelled 0). Positive control: a probe calling decide() for an implementer with `cd . && true`, input.cwd=/repo/.worktrees/1-x and session cwd /repo printed REFUSED unmutated and ALLOWED with the mutant, so the mutation is live and changes behaviour. The mutant was reverted and the copy was clean afterwards.\nScope limits: I did not rerun the full suite. Test files were chosen by `grep -rln member-write-guard tests plugin` (output capped at 20 lines), so a test that reaches the guard without naming it, or one past the cap, would be missed. The finding reports the full suite passing 8946/8946 with this mutation included; I did not verify that.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (I wrote nothing in that directory)",
+          "counter_evidence": "baseline: ./agent-test tests/member-write-guard.test.mjs -> exit 0, 28/28, probe REFUSED; mutant: same command -> exit 0, 28/28, probe ALLOWED"
+        },
+        {
+          "refuted": false,
+          "reason": "The finding holds. In my own copy of 756c3028 I changed line 214 to `fsPath(named, input?.cwd ?? cwd)`, and no test in any file that references the guard failed. The probe shows the mutation reaches behavior: for implementer `impl-1` (`fleet-implementer-slow-high`), `{command:\"cd . && true\", cwd:\"<root>/.worktrees/1-x\"}` with session cwd <root> is REFUSED unmutated and ALLOWED by the mutant.\n\nIt is not covered elsewhere. The only test I saw that passes a `cwd` argument together with an allowed `cd` (member-write-guard.test.mjs, around line 236) uses an absolute `cd ${SCRATCH}`, which the mutation cannot change. The relative-`cd` cases use `allowedBash`/`refusedBash` without a `cwd` argument.\n\nRuns:\n- member-write-guard + submodule-main-checkout: baseline, mutant and reverted were each exit 0, 58/58, fail 0, cancelled 0.\n- member-write-guard + review-core-cwd-isolation + ambient-git-vars-mjs-prose, mutant only: exit 0, 77/77.\n\nI did not run the full suite. My search matched test files naming `member-write-guard.mjs`, so it would miss a test that reaches the guard indirectly without naming it.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv,  M docs/metrics/tier-outcomes.tsv (I wrote nothing there; all my writes were in my scratch directory)",
+          "counter_evidence": "env -u FORCE_COLOR ./agent-test tests/member-write-guard.test.mjs tests/submodule-main-checkout.test.mjs → mutant exit 0, 58 pass, 0 fail; baseline exit 0, 58 pass. node probe.mjs → baseline REFUSED, mutant ALLOWED."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/review-core.mjs",
+      "line": 805,
+      "claim": "No test fails if copyRule's `measure-copy.mjs` command, given to every specialist and refuter, loses its `cd ${snap.path} &&` prefix, although the guard would then refuse that command.",
+      "evidence": "Removed `cd ${snap.path} && ` on line 805: the 18 review-core*.test.mjs files -> exit 0, 249/249. Full `./agent-test` with this and the line 1479 mutation -> exit 0, tests 8946, pass 8946, fail 0. The new decide() block check reads only the snapshot prompt.",
+      "suggested_fix": "Run the same every-command-block-passes-decide() assertion over the rendered specialist and refuter prompts in review-core-cwd-isolation.test.mjs.",
+      "dimension": "tests",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "The claim holds at the reviewed head. In my own measure-copy of pin 756c3028 (exit 0), I removed only `cd ${snap.path} && ` from review-core.mjs:805; `git diff` confirmed that one line changed. The full `./agent-test` then completed with exit 0: tests 8946, pass 8945, fail 0, cancelled 0, skipped 1. The skip is a CLI port-held test unrelated to copyRule, so the mutant survives. The copyRule test (tests/review-core-install-step.test.mjs:126-139) pins the command only from `~/.omp/...` onward, not the `cd` prefix. The guard half also holds: calling member-write-guard's decide() as a `fleet-review-verifier` subagent blocked the command without `cd` and allowed it with `cd /tmp && `. The mutation was reverted afterwards.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (I wrote nothing there; all my writes were under my scratch directory).",
+          "counter_evidence": "Mutant: `env -u FORCE_COLOR ./agent-test` → exit 0, tests 8946, pass 8945, fail 0, skipped 1 (no red, so no kill). Guard probe: \"~/x/fleet-run measure-copy.mjs\" blocked=true; \"cd /tmp && ~/x/fleet-run measure-copy.mjs\" blocked=false."
+        },
+        {
+          "refuted": false,
+          "reason": "The finding holds. In my own measure-copy of the reviewed head, I removed only `cd ${snap.path} && ` from review-core.mjs:805. The full ./agent-test then completed with exit 0: tests 8946, pass 8946, fail 0, cancelled 0, skipped 0. No test fails, so there is no handling elsewhere in the suite. copyRule's test in tests/review-core-install-step.test.mjs pins the command from `~/.omp/...` onward, without the `cd` prefix.\n\nThe guard half also holds. I called member-write-guard's decide() with a sub-agent named fleet-review-verifier or fleet-review-tests and a main root set. The unprefixed command returned block:true ('the command does not open with `cd <dir> &&` over a literal directory'). The prefixed command returned undefined, so it was allowed. My first two probe attempts passed a malformed agent object, which decide() ignored. Only the corrected run counts.\n\nScope: the guard check used the pure decide() function with stubbed isDirectory and mainRoot, not a live omp session. The CI-only steps (smoke-omp, install-and-smoke and the others) were not run.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (I wrote nothing there; all my writes were under my scratch directory).",
+          "counter_evidence": "mutant (line 805 prefix removed): env -u FORCE_COLOR ./agent-test → exit 0, tests 8946, pass 8946, fail 0, cancelled 0. node probe.mjs → unprefixed: {\"block\":true,...}; `cd /s/snap && ` prefixed: undefined."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "claim": "PR body: \"A `<dir>` holding a backslash is refused\" is false for a single-quoted `<dir>`, which the guard accepts.",
+      "evidence": "Called decide() from the copy's plugin/scripts/member-write-guard.mjs with isDirectory: () => true. `cd '/tmp/a\\b' && ls` was allowed, while `cd \"/tmp/a\\b\" && ls` and `cd /tmp/a\\b && ls` were REFUSED. LEADING_CD's single-quoted alternative `'[^'$`]*'` does not exclude a backslash.",
+      "suggested_fix": "Say: \"A `<dir>` holding a backslash is refused unless single-quoted\".",
+      "dimension": "comments",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Confirmed by running decide() from a fleet-run measure-copy of 756c3028 (receipt exit 0), with agent fleet-finisher, a string mainRoot, a real statSync-based isDirectory and a real directory named `a\\b`. `cd '<dir>' && ls` was allowed, while `cd \"<dir>\" && ls` and the unquoted `cd <dir> && ls` were refused as not opening with a literal cd. A single-quoted nonexistent `nope\\x` was refused only as 'not a directory', which shows the backslash word is parsed and passed to the directory check. LEADING_CD's `'[^'$`]*'` alternative does not exclude a backslash. The PR body says without qualification that \"A `<dir>` holding a backslash is refused\", so the sentence is false for the single-quoted form. The behaviour itself is harmless, since bash keeps a backslash literal inside single quotes, so this is only an inaccuracy in the PR body. An earlier probe run without mainRoot allowed all four commands and was discarded as uncontrolled.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (not written by this run; all my writes went to the scratch dir)",
+          "counter_evidence": "node probe.mjs (in verify-comments/f1-l1/) → exit 0: single-quoted `a\\b` → allowed; double-quoted → block; unquoted → block; single-quoted nonexistent → block 'not a directory'."
+        },
+        {
+          "refuted": false,
+          "reason": "Confirmed by running the guard from a fresh measuring copy at pin 756c3028. The PR body says \"A `<dir>` holding a backslash is refused; quote a path with spaces instead.\", with no quoting qualifier. With a real directory named `a\\b` and a string mainRoot, a fleet-finisher's `cd '<dir>' && ls` was ALLOWED (decide() returned undefined), while the double-quoted and unquoted spellings were refused. LEADING_CD's single-quoted alternative `'[^'$`]*'` admits a backslash, and nothing later in cdTarget or decideBash rejects it. A missing single-quoted backslash directory is refused, but for not being a directory, not for the backslash. bash itself cds into that directory under single quotes, so the guard's behaviour is consistent with the shell and the defect is the PR body's wording only (low severity). Scope: I checked the guard at the pin only, and grep found no 'backslash' line in the guard source itself.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (not written by me: all my writes went to the f1-l2 scratch dir)",
+          "counter_evidence": "node probe.mjs copy/plugin/scripts/member-write-guard.mjs:\ncd '<scratch>/fx/a\\b' && ls => undefined (allowed)\ncd \"<scratch>/fx/a\\b\" && ls => block: does not open with `cd <dir> &&` over a literal directory\ncd <scratch>/fx/a\\b && ls => block: same\ncd '<scratch>/fx/nope\\b' && ls => block: not a directory"
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/member-write-guard.mjs",
+      "claim": "The bash rule accepts `cd <worktree> && ... & <cmd>` for an implementer, although `&` backgrounds the whole `cd && ...` list in a subshell, so `<cmd>` runs in the main checkout the rule is meant to keep it out of.",
+      "evidence": "`bun probe/p.mjs`: `cd $MAIN/.worktrees/1-x && sleep 0 & pwd -P` -> ALLOW and `cd $MAIN/.worktrees/1-x && true & git commit -am x` -> ALLOW, with cwd=mainRoot and agent fleet-implementer-task-high/impl-1. `bash -c \"cd $PWD/.worktrees/1-x && sleep 0 & pwd -P\"` run from probe/main printed .../types/probe/main, not the worktree. LEADING_CD checks only the prefix up to the first `&&`. The header's listed passes (`git -C`, a later `cd`, a redirect) do not include this one, and here the leading cd never moves the shell at all. `cd dir && server & sleep 2; curl ...` is an ordinary command shape.",
+      "suggested_fix": "For ownTreeOnly agents, refuse when the first and-list ends in a single unquoted `&` (not `&&`, `>&` or `&>`). Alternatively, require a form that moves the shell itself, such as `cd <dir> || exit` followed by a newline. At minimum, list this as a known pass in the header.",
+      "dimension": "types",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "The claim is true at 756c3028. I ran decide() from a fresh measure-copy (exit 0) as agent fleet-implementer-task-high/impl-1 with cwd and mainRoot set to a fixture main checkout. It returned ALLOW for `cd <wt> && sleep 0 & pwd -P` and for `cd <wt> && true & git commit -am x`. The controls `cd <main> && pwd` and bare `pwd -P` were BLOCKED, so the rule was active. Under bash, zsh and sh, `cd <wt> && sleep 0 & pwd -P` run from main printed main, not the worktree. The omp embedded shell also stayed in its starting directory for a `cd ... && ... & pwd -P` chain. So the command after `&` runs in the session checkout. LEADING_CD matches only the prefix up to the first `&&`.\n\nCaveat for severity: the header calls the rule \"a drift guard, not a sandbox\" and says the leading cd is all of the command text that is read. Its listed passes (`git -C`, a later `cd`, a redirect) do not name `&`. This could be argued as an accepted limitation, but the claim's behaviour is real, and here the leading cd never applies to the later command.\n\nScope: I did not search the test files for existing `&` coverage (my glob matched no file), and I did not run the suite.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote nothing there)",
+          "counter_evidence": "bun verify-types/f1-l1/p.mjs -> `cd <wt> && sleep 0 & pwd -P` ALLOW; `cd <wt> && true & git commit -am x` ALLOW; `cd <main> && pwd` BLOCK; `pwd -P` BLOCK. Running `bash|zsh|sh -c \"cd <wt> && sleep 0 & pwd -P\"` from <main> printed <main> each time."
+        },
+        {
+          "refuted": false,
+          "reason": "Reproduced on a fresh measure copy at pin 756c3028 (receipt exit 0). decide() with agent fleet-implementer-task-high/impl-1 and cwd=mainRoot returned ALLOW for `cd $D/main/.worktrees/1-x && sleep 0 & pwd -P` and `... && true & git commit -am x`. Control: `cd $D/main && pwd` returned BLOCK. The same `&` command shape run from main printed the main directory, not the worktree, under both `bash -c` and this session's omp shell. The `git commit` variant was only classified by decide(), never executed.\n\nNothing in the guard handles `&`. The only nuance is that the header (member-write-guard.mjs:52-54) and ADR 0020 say only the leading `cd` is read and call it a drift guard, not a sandbox. That limits severity: it can be read as an accepted limit. But the listed passes (`git -C`, a later `cd`, a redirect) are all deliberate redirections, while `&` silently undoes the leading `cd` itself, so it is not covered by that list. I searched for 'drift guard|a later .cd|background' in the guard files, ADR 0020 and the two isolation docs. That would miss a mention of `&` worded differently elsewhere.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (not written by me; my writes were all under my scratch dir)",
+          "counter_evidence": ""
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "refuted": [
+    {
+      "severity": "important",
+      "file": "plugin/scripts/member-write-guard.mjs",
+      "line": 127,
+      "claim": "The guard allows `cd \"~/dir\" &&` because it expands the quoted tilde, but the shell does not, so the cd fails and any following line of the command runs in the main checkout.",
+      "evidence": "`node probe.mjs` with HOME=probe/home (home/wt exists), implementer agent, cwd a git main checkout, command `cd \"~/wt\" && echo first\\necho leaked > leaked.txt`. Output: `decide: undefined` (allowed), then real bash: `bash status 0 stderr bash: line 1: cd: ~/wt: No such file or directory | leaked.txt in main checkout: true`. The omp bash tool also answered `cd \"~/dev\"` with `No such file or directory` and ran the next line. The refusal text at line 211 tells members that \"quotes and `~` are fine\". Exit status is 0, so the failed cd is visible only on stderr.",
+      "suggested_fix": "In cdTarget, expand `~` only when it is unquoted in the raw word: return null when `dir.startsWith(\"~\")` and not `/^~(\\/|$)/.test(word)`. Change the refusal text to say an unquoted `~`, and add a test for `cd \"~/x\" &&`.",
+      "dimension": "silent-failure",
+      "verdict": "refuted",
+      "votes": [
+        {
+          "refuted": true,
+          "reason": "The guard half is true but the consequence is false in the shell members actually use. member-write-guard is an omp extension (`pi.on(\"tool_call\")`), and omp's bash tool (19.8.9) does not hand a leading `cd <dir> &&` to the shell. `extractLeadingCdTarget` (tools/shell-tokenize.ts) strips the quotes, bash.ts moves the path into `cwd`, and `resolveShellDirectory` expands the `~` before the remainder runs. So for `cd \"~/wt\" && echo first\\necho leaked > leaked.txt`, both lines run in $HOME/wt. The guard's quoted-tilde expansion matches what runs. A missing directory fails the whole call early.\n\nWhat I ran:\n1. My probe against the copy at 756c3028, using `decide` and then plain `bash -c`, reproduced the finder's result: allowed, `cd: ~/wt: No such file or directory`, leaked.txt in the main fixture. It reproduces only because it bypasses omp's bash tool.\n2. In the live omp bash tool, `cd \"~/.fleet/scratch\" && echo first` followed by a second line `echo \"A pwd=$(pwd)\"` printed `first` and `A pwd=/Users/chris/.fleet/scratch`. The quoted tilde was expanded and the second line ran in the target.\n3. The installed omp functions under bun parsed the claim's command to path `~/wt`, rest `echo first\\necho leaked > leaked.txt`, resolved to /Users/chris/wt, for both quote styles.\n4. A non-leading `cd \"~/dev\"` does give `No such file or directory`. That is probably what the finder observed in omp; a leading `cd ... &&` does not behave this way.\n\nCaveat, not tested: hoisting is skipped when the bash call passes an explicit `cwd` parameter (`if (!cwd)`). The bash tool schema visible in my session has no `cwd` parameter, and the claim does not use one.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (not written by me; all my writes went to the f1-l1 scratch dir).",
+          "counter_evidence": "Live omp bash tool: `cd \"~/.fleet/scratch\" && echo first\\necho \"A pwd=$(pwd)\"` -> `first` / `A pwd=/Users/chris/.fleet/scratch`. `bun hoist.ts` -> {\"path\":\"~/wt\",\"rest\":\"echo first\\necho leaked > leaked.txt\",\"separator\":\"&&\"} /Users/chris/wt"
+        },
+        {
+          "refuted": true,
+          "reason": "The guard does return undefined for `cd \"~/wt\" &&` and for `cd '~/wt' &&`. But the consequence, a failed cd with the next line running in the main checkout, only reproduces under a plain `bash -c`. That is not what runs a guarded `bash` call. The guard is an omp extension, and omp 19.8.9's bash tool does not give the leading cd to the shell. `bash.ts` (around line 1267) calls `extractLeadingCdTarget`, which strips the quotes, takes `cd.path` as cwd and passes on `cd.rest`. `resolveShellDirectory` then applies `expandPath`, which expands `~`. So the tool expands the quoted tilde the same way the guard does.\n\nLive runs in this session's omp bash tool:\n1. `cd \"~/dev\" && echo first` plus a second line printed no error, and the second line ran in /Users/chris/dev.\n2. `cd '~/dev' && echo first` plus `pwd` gave /Users/chris/dev.\n3. The claim's shape, `cd \"~/.fleet/.../probe/home/wt\" && echo first` plus `echo leaked > leaked.txt`, ran line 2 in probe/home/wt. leaked.txt was created there, not in the session cwd.\n\nThis contradicts the finding's statement that the omp bash tool answered `No such file or directory`.\n\nNot covered: I did not run omp versions other than 19.8.9 (CI pins 18.4.4). A quoted-tilde path containing `(` would not be hoisted (`extractLeadingCdTarget` returns null), so it would reach the shell; I read that in the source and did not run it. It is a far narrower case than the claim.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (I wrote nothing there).",
+          "counter_evidence": "`HOME=probe/home node probe.mjs` (decide() then `bash -c`): quoted forms gave `decide: undefined`, `cd: ~/wt: No such file or directory`, leaked in main: true. This is plain bash only. omp bash tool: `cd \"~/dev\" && echo first\\necho \"second ran in $PWD\"` → `first` / `second ran in /Users/chris/dev`, with no cd error. ~/.bun/install/global/node_modules/@oh-my-pi/pi-coding-agent/src/tools/bash.ts: `if (!cwd) { const cd = extractLeadingCdTarget(command); ... cwd = cd.path; command = cd.rest; }`."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "claim": "commit 756c30282b3fd2e9deeb764887caee0aa8dd2f13: \"The reviewers' `pwd`-first no-run-zone rule is replaced by the guard\" overstates the guard, which lets a reviewer `cd` into the main checkout and run anything there.",
+      "evidence": "decide() with name fleet-review-comments, mainRoot /repo and command `cd /repo && rm -rf x` returned allowed. ownTreeOnly is true only for CELL_DEF names and fix-applier ids. Keeping reviewers in the snapshot or scratch dir is now prompt prose plus the CWD audit. The PR body itself says reviewers may name the main checkout.",
+      "suggested_fix": "Say the `pwd`-first rule is replaced by the `cd <dir> &&` form, and that the guard does not keep reviewers out of the main checkout.",
+      "dimension": "comments",
+      "verdict": "refuted",
+      "votes": [
+        {
+          "refuted": true,
+          "reason": "The behaviour in the evidence is real, but it does not show the commit sentence misleading anyone. I ran `decide()` in my own copy of 756c3028, with real `isDirectory` and `canonical`. `fleet-review-comments` running `cd <main> && rm -rf x` was allowed, and the same command without the `cd` was refused. `fleet-implementer-task-low` was refused for both.\n\nThe same commit message states the limit just before the quoted sentence: only \"implementers and fix-appliers are also refused a `<dir>` in the main checkout outside `.worktrees/`\". The PR body says outright that reviewers may name it, and the guard's header comment says the same and calls it \"a drift guard, not a sandbox\".\n\nWhat the guard does replace is the `pwd`-first mechanism: a command can no longer land in the inherited checkout because a `cd` was left out. The diff's new review prompts still tell reviewers to `cd` into the snapshot or their scratch dir, and still require the CWD audit. The old no-run zone was prose only, so no enforcement was lost. At most the sentence is loosely worded.\n\nLimits: I probed only those two agent names against a fresh `git init` fixture, not the whole test suite. I read the PR body and commit message only through grep context around the relevant terms.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote nothing there; all my writes went to the scratch dir)",
+          "counter_evidence": "cd .../verify-comments/f2-l1 && node probe.mjs →\nfleet-review-comments \"cd <main> && rm -rf x\" \"allowed\"\nfleet-review-comments \"rm -rf x\" true (blocked)\nfleet-implementer-task-low \"cd <main> && rm -rf x\" true\nfleet-implementer-task-low \"rm -rf x\" true\nCommit 756c3028 message: \"implementers and fix-appliers are also refused a `<dir>` in the main checkout outside `.worktrees/`.\""
+        },
+        {
+          "refuted": true,
+          "reason": "The behaviour is real: in my measured copy of 756c3028, decide() allows `cd /repo && rm -rf x` for fleet-review-comments, refuses a bare `rm -rf x`, and refuses both for an implementer. It does not show that the commit sentence is false in any way that matters. The removed `pwd`-first rule guarded against a command with no `cd` of its own landing in the inherited controller checkout, and the guard now refuses that. The other half of the old instruction, to `cd` into the snapshot or scratch dir, is still in the reviewer prompts in review-core.mjs, and the `CWD-AUDIT:` line is still required. The same commit message also says the main-checkout `<dir>` refusal applies to implementers and fix-appliers, and the PR body says reviewers may name the main checkout. So the limit is disclosed and was not hidden behind 'replaced by the guard'. At most this is loose wording in a commit message. Scope: I ran decide() only, with stub isDirectory and isIgnored, not the live hook, and did not check git history beyond the saved diff and messages.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (my commands wrote nothing there; I only read status and wrote under my scratch dir)",
+          "counter_evidence": "cd .../verify-comments/f2-l2 && node probe.mjs → fleet-review-comments: `cd /repo && rm -rf x` allow, `rm -rf x` BLOCK, `cd /repo/.worktrees/a && rm -rf x` allow; fleet-implementer-task-low: BLOCK, BLOCK, allow."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/member-write-guard.mjs",
+      "line": 205,
+      "claim": "An implementer recognised only by its task id (`impl-<n>` under a generic definition) may `cd` into the main checkout, while a fix-applier recognised the same way is refused.",
+      "evidence": "Ran `node probe/guard.mjs`: name `task`, id `impl-1583`, `cd <main> && true` gives ALLOWED; name `task`, id `fix-pr-1583`, same command, gives REFUSED. The file header says a member named by id is caught whatever definition name its dispatch gave it. The header and the ADR amendment limit this rule to `fleet-implementer-<cell>`, and the asymmetry predates the PR, so it may be intended; I found no evidence of such a dispatch happening today.",
+      "suggested_fix": "If untyped implementers can still be dispatched, include `/^impl-\\d+/` ids in `ownTreeOnly`; otherwise say in the header why only the fix-applier is matched by id.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/member-write-guard.mjs",
+      "line": 205,
+      "claim": "When git cannot resolve the main checkout, every guarded agent other than an implementer or fix-applier runs any bash command unchecked and with no message, even though the `cd <dir> &&` existence check does not depend on mainRoot.",
+      "evidence": "`node probe.mjs` with cwd holding `.git` = `gitdir: /nonexistent/gitdir`: `reviewer no-cd: undefined`, `refuter no-cd: undefined`, `reviewer cd-to-missing: undefined` (`cd /no/such && echo x > f` allowed), while `implementer no-cd` returned block:true `could not resolve the main checkout ... exited 128`. The module header documents this (\"other members' `bash` runs as it did\"), so it is a deliberate fail-open. The same branch covers any other Error mainRoot, such as a git timeout (not run).",
+      "suggested_fix": "Skip only the inMainTree test when mainRoot is unusable and ownTreeOnly is false. Still require the literal, existing `cd <dir> &&` for all guarded agents.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/member-write-guard.mjs",
+      "line": 214,
+      "claim": "A command that does open with a literal `cd` to a scheme URL is refused with the message that it does not open with `cd <dir> &&`, which names the wrong fault.",
+      "evidence": "`node probe.mjs`: `cd local://x && ls` -> `refused bash — the command does not open with `cd <dir> &&` over a literal directory.` fsPath returns null for any `scheme://` path, and that shares the branch with an unparsed command.",
+      "suggested_fix": "Give `named !== null && abs === null` its own reason naming the word as not a filesystem path.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/review-core.mjs",
+      "line": 1479,
+      "claim": "The test-run prompt's \"Every bash command you run starts with cd <dir> &&\" rule has no pin, unlike the same rule in the snapshot, specialist and refuter prompts.",
+      "evidence": "Replaced \"starts with `cd <dir> && `\" with \"starts with a directory change\" on line 1479: the review-core tests -> exit 0, 249/249. The full `./agent-test` run above, which included it, was exit 0, 8946/8946. The same mutation on lines 1316, 1577 and 1715 each turned one named test red.",
+      "suggested_fix": "Add the test-run prompt to the CD_FIRST pin loop.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/skills/run-team/references/phase-0.md",
+      "line": 134,
+      "claim": "This untouched sentence still says the guard cannot see a `bash` that `cd`s into the checkout, but the guard now refuses an implementer's or fix-applier's leading `cd` into it.",
+      "evidence": "`grep -n 'cannot see'` gives line 134: \"writes `member-write-guard` cannot see — an `eval` cell, a `bash` that `cd`s or `git -C`s into this checkout\". The PR reworded the parallel header in main-checkout.mjs to \"reaches there past its leading `cd`\" but left this one.",
+      "suggested_fix": "Use the main-checkout.mjs wording: `bash` text that reaches the checkout past its leading `cd`, or from a member whose leading `cd` may name it.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/skills/next-ticket/SKILL.md",
+      "line": 114,
+      "claim": "\"A fleet member's `bash` call opens with `cd <worktree> && ` every time, or it is refused\" is inaccurate, because the guard accepts a `cd` into any existing literal directory outside the protected main checkout, such as scratch.",
+      "evidence": "In tests/member-write-guard.test.mjs, \"bash: every guarded agent must open…\" asserts that `cd ${SCRATCH} && true` is allowed for every guarded agent; that file passed 28/28 in my copy.",
+      "suggested_fix": "Say the call opens with `cd <dir> && ` (here the worktree), or it is refused.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/member-write-guard.mjs",
+      "claim": "decideBash resolves the shell's `cd` word through fsPath, the write tools' path normaliser, which strips a leading `@` or `:` that bash keeps, so the directory checked is not the one the shell enters.",
+      "evidence": "`bun probe/p.mjs`: `cd @$MAIN/.worktrees/1-x && true; pwd -P` -> ALLOW. `bash -c` of the same command printed `cd: @/...: No such file or directory`, then ran `pwd -P` in probe/main. The shape is contrived, hence only a suggestion.",
+      "suggested_fix": "Resolve the cd word as a shell word (only `~` / `~/` expansion, then path.resolve), not through fsPath.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/review-core.mjs",
+      "line": 1609,
+      "claim": "The CWD audit now assumes the review cell's process.cwd() is the directory every dispatch inherits, a fact stated only in a comment and no longer observed by the agent's own `pwd`, and it interpolates that path unquoted into `git -C`.",
+      "evidence": "Read only, not executed: `grep -n process.cwd review-core.mjs` shows the comment at line 1554 and the interpolations at 1609-1610 and 1721-1722. If the two directories differ, the audit reports on the wrong tree. A path containing spaces would split into several git arguments.",
+      "suggested_fix": "Quote the interpolation (`git -C \"${...}\"`), and pass the session cwd in explicitly or assert it where the review is launched.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/member-write-guard.mjs",
+      "line": 205,
+      "claim": "decideBash() repeats the `typeof mainRoot !== \"string\" || mainRoot === \"\"` check that unusable() already makes, so the definition of a usable root is written twice and can drift.",
+      "evidence": "In my copy, replaced the three-line `if` with the two lines in suggested_fix, then ran `node --test` on the 54 test files that `grep -rln 'review-core\\|member-write-guard' tests/*.mjs` lists, which include tests/member-write-guard.test.mjs. Result: exit 0, tests 1282, pass 1282, fail 0. By reading: unusable() returns undefined exactly when root is a non-empty string, and an Error is not a string, so both forms take the same branch for every value.",
+      "suggested_fix": "const cannot = unusable(\"bash\", `the main checkout from ${cwd}`, mainRoot);\n  if (cannot) return ownTreeOnly ? cannot : undefined;\n\nThis is the same `const cannot = unusable(...); if (cannot) ...` shape decide() uses for its two roots.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/member-write-guard.mjs",
+      "line": 124,
+      "claim": "cdTarget() rejects words starting with `#` or `-` in two startsWith() checks after the match, although LEADING_CD, which already defines the accepted word, can exclude them with one lookahead.",
+      "evidence": "Ran a standalone comparison (simplify/fuzz.mjs) of the current regex plus startsWith checks against the lookahead form. It enumerated every word of up to 5 tokens from the alphabet # - space tab a / ~ ' \" && $ . newline, each with two suffixes. Output: { n: 804468, hit: 87440, bad: 0 }, so there was no input where the two results differed. This compared the extracted function only; I did not apply this edit to the guard file or run the test suite on it.",
+      "suggested_fix": "const LEADING_CD = /^cd[ \\t]+(?![#-])((?:'[^'$`]*'|\"[^\"$`\\\\]*\"|[^\\s'\"$`\\\\*?[{();&|<>])+)[ \\t]*&&/;\n\nThen `if (word === undefined) return null;`, with the comment explaining `#` and `-` moved up beside the regex.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/review-core.mjs",
+      "line": 1338,
+      "claim": "The snapshot prompt's two REPO derivations (lines 1338 and 1404) still `cd ${worktree}` inside the command substitution, which is redundant now that the PR puts `cd \"${worktree}\" &&` on the line directly before each.",
+      "evidence": "In my copy, removed both inner cds. With the tests unchanged, `node --test tests/review-core-*.test.mjs tests/member-write-guard.test.mjs` exited 1 with 6 failures, all in tests/review-core-pr-repo.test.mjs. That file pins the inner cd by regex, and its lift() starts at the `REPO=` line, so it executes the block without the new outer cd.\n\nAfter changing five patterns in that test file so the lift and the pin include the outer cd line, the same command exited 0: tests 277, pass 277, fail 0. That run includes the executed 'dispatched from an unrelated repository' and 'no origin remote' cases.\n\nA small sh probe of both shapes gave the same output for an existing directory (resolved) and for a missing one (UNRESOLVED, no error file).\n\nOne difference, by reading and not run: the inner cd is unquoted, so a worktree path containing a space fails there today and would work after the change.",
+      "suggested_fix": "Line 1338: `REPO=$(gh repo view --json url -q .url 2>\"$RUN\"/repo.err)`. Line 1404: `REPO=$(gh repo view --json url -q .url 2>/dev/null)`.\n\nIn tests/review-core-pr-repo.test.mjs, start both lift() patterns and the derivation pin at the `cd \"${worktree}\" &&` line, and narrow the ghLines filter from `gh ` to `gh pr `. The gain is small, so leaving it is reasonable if the test edits are not wanted.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

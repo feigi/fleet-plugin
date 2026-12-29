@@ -1,0 +1,230 @@
+{
+ "head": "97a359db21d414a8de536a9126c450222a09d259",
+ "run": "run-hgKUZhqr",
+ "entries": [
+  {
+   "bucket": "survived",
+   "index": 0,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "charge": "unmet"
+  },
+  {
+   "bucket": "survived",
+   "index": 1,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "charge": "false-claim"
+  },
+  {
+   "bucket": "unverified",
+   "index": 0,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4663/fix-2cXX1U36/u0/verdict.json"
+  },
+  {
+   "bucket": "unverified",
+   "index": 1,
+   "scope": "out",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "issue": 4664,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4663/fix-2cXX1U36/u1/verdict.json",
+   "reason": "out of scope, refuter let it survive: own open issue"
+  },
+  {
+   "bucket": "unverified",
+   "index": 2,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "defer",
+   "issue": 4665,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4663/fix-2cXX1U36/u2/verdict.json",
+   "reason": "refuted by its refuter: suggestion-band record"
+  },
+  {
+   "bucket": "unverified",
+   "index": 3,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "issue": 4665,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4663/fix-2cXX1U36/u3/verdict.json",
+   "reason": "refuted by its refuter: suggestion-band record"
+  },
+  {
+   "bucket": "unverified",
+   "index": 4,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "issue": 4665,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4663/fix-2cXX1U36/u4u7/verdict-u4.json",
+   "reason": "refuted by its refuter: suggestion-band record"
+  },
+  {
+   "bucket": "unverified",
+   "index": 5,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "issue": 4665,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4663/fix-2cXX1U36/u5/verdict.json",
+   "reason": "refuted by its refuter: suggestion-band record"
+  },
+  {
+   "bucket": "unverified",
+   "index": 6,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "issue": 4665,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4663/fix-2cXX1U36/u6/verdict.json",
+   "reason": "refuted by its refuter: suggestion-band record"
+  },
+  {
+   "bucket": "unverified",
+   "index": 7,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "issue": 4665,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4663/fix-2cXX1U36/u4u7/verdict-u7.json",
+   "reason": "refuted by its refuter: suggestion-band record"
+  },
+  {
+   "bucket": "unverified",
+   "index": 8,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4663/fix-2cXX1U36/u8/verdict.json"
+  },
+  {
+   "bucket": "unverified",
+   "index": 9,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4663/fix-2cXX1U36/u9/verdict.json"
+  },
+  {
+   "bucket": "unverified",
+   "index": 10,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4663/fix-2cXX1U36/u10/verdict.json"
+  },
+  {
+   "bucket": "unverified",
+   "index": 11,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4663/fix-2cXX1U36/u11/verdict.json"
+  },
+  {
+   "bucket": "unverified",
+   "index": 12,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "defer",
+   "issue": 4665,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4663/fix-2cXX1U36/u12/verdict.json",
+   "reason": "refuted by its refuter: suggestion-band record"
+  },
+  {
+   "bucket": "unverified",
+   "index": 13,
+   "scope": "out",
+   "claimKind": "behavior",
+   "disposition": "defer",
+   "issue": 4665,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4663/fix-2cXX1U36/u13/verdict.json",
+   "reason": "refuted by its refuter: suggestion-band record"
+  },
+  {
+   "bucket": "unverified",
+   "index": 14,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "defer",
+   "issue": 4665,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4663/fix-2cXX1U36/u14/verdict.json",
+   "reason": "refuted by its refuter: suggestion-band record"
+  },
+  {
+   "bucket": "unverified",
+   "index": 15,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4663/fix-2cXX1U36/u15/verdict.json"
+  },
+  {
+   "bucket": "unverified",
+   "index": 16,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4663/fix-2cXX1U36/u16/verdict.json"
+  },
+  {
+   "bucket": "unverified",
+   "index": 17,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4663/fix-2cXX1U36/u17/verdict.json"
+  },
+  {
+   "bucket": "unverified",
+   "index": 18,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "defer",
+   "issue": 4665,
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4663/fix-2cXX1U36/u18/verdict.json",
+   "reason": "refuted by its refuter: suggestion-band record"
+  },
+  {
+   "bucket": "unverified",
+   "index": 19,
+   "scope": "in",
+   "claimKind": "shape",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4663/fix-2cXX1U36/u19/verdict.json"
+  },
+  {
+   "bucket": "unverified",
+   "index": 20,
+   "scope": "out",
+   "claimKind": "shape",
+   "disposition": "defer",
+   "issue": 4665,
+   "reason": "out of scope, below the claim bar (shape): suggestion-band record"
+  },
+  {
+   "bucket": "unverified",
+   "index": 21,
+   "scope": "in",
+   "claimKind": "behavior",
+   "disposition": "apply",
+   "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4663/fix-2cXX1U36/u21/verdict.json"
+  },
+  {
+   "bucket": "unverified",
+   "index": 22,
+   "scope": "out",
+   "claimKind": "shape",
+   "disposition": "defer",
+   "issue": 4665,
+   "reason": "out of scope, below the claim bar (shape): suggestion-band record"
+  }
+ ]
+}

@@ -1,0 +1,103 @@
+{
+  "pr": 4673,
+  "head": "4c705495acdcd66093ae1f997d8d2d775f7f8a76",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "comments"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (not written by me; read-only review, these are other agents' metric appends)."
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv` and ` M docs/metrics/tier-outcomes.tsv` (not written by this review: every command here cd'd into the snapshot, the copy or the scratch dir, and only read; the source is unknown)"
+    }
+  ],
+  "counts": {
+    "survived": 0,
+    "refuted": 0,
+    "unverified": 5,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4673/run-DfTvMFPB/snapshot-4c705495",
+  "survived": [],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "docs/specs/2026-10-27-cockpit-tabs-design.md",
+      "line": 35,
+      "claim": "The new #4577 amendment that removes the whole Cell evidence tab renders inside the nested 'per live Pull' sub-bullet. Markdown reads it as a lazy continuation of that sub-bullet, not as part of the outer '**Cell evidence**' item it amends.",
+      "evidence": "In the copy, ran `sed -n 20,39p docs/specs/2026-10-27-cockpit-tabs-design.md > frag.md` and rendered it with /Users/chris/.omp/plugins/node_modules/marked. Output: `<li>per live Pull: why it ran on its Cell. That answer sits on the Pull's` and then `<em>Amended (#4577, implemented by #4645): the Cell evidence tab is removed …` in that same <li>, before `</ul>`.",
+      "suggested_fix": "Put the note directly under the outer item's first paragraph (after 'used. It answers three questions, each figure with its trust status:', indented two spaces). It then renders in the Cell evidence item and not in its third sub-bullet.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "CONTEXT.md",
+      "line": 672,
+      "claim": "The reworded Unrunnable Cell entry says an unrunnable Baseline Cell 'is replaced for the run by the nearest level of its role'. This misses one case: when its role runs no level that has a definition, defaultCellOf keeps the unrunnable Baseline Cell, and the Pull dispatches it anyway.",
+      "evidence": "In the copy, ran `node -e` on baseline-cell.mjs defaultCellOf with defined task-low…max: ladders task=[medium,xhigh] → task-medium (downward first); task=[xhigh] → task-xhigh (upward); task=[] → task-high, the unrunnable baseline unchanged. The code comment at baseline-cell.mjs:166 says: '`baseline` again when its role has no such level.'",
+      "suggested_fix": "Add a clause such as: '…downward first, then upward, with a phase-0 notice; where its role runs no such level, it stays.'",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "docs/components/tier-routing.md",
+      "line": 19,
+      "claim": "The new Route step says every Pull runs 'the cell `--baseline-cell` names, else the one `.fleet/baseline-cell.json` saves, else task at the operator's level'. On a resumed run, phase0 keeps the Cell the receipt records, and a valid --baseline-cell is only saved for the next run. The step also leaves out the task-high fallback.",
+      "evidence": "Read only, not executed: plugin/scripts/phase0.mjs:815-840, `result = { cell, source: \"this run's receipt\" … }` and the notice '`--baseline-cell ${named} is saved and applies from the next run: this run keeps ${cell}, as its receipt records`'. task-role-baseline.mjs:12 has `FALLBACK_BASELINE_CELL = \"task-high\"`.",
+      "suggested_fix": "Say 'the run's Baseline Cell, which phase 0 works out once and records in the receipt (CONTEXT.md **Baseline Cell**)' rather than restating the precedence without its exceptions.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "docs/specs/2026-10-27-cockpit-tabs-design.md",
+      "line": 206,
+      "claim": "§5, §7 and §10 open with the bold `**Amended (#4577, …): <claim>.**` paragraph. AGENTS.md § Spec amendments keeps that form for 'a change that adds a whole section'; these notes amend existing sections.",
+      "evidence": "Ran `rg -n '^\\*\\*Amended' docs/specs`. The three new hits are at cockpit-tabs :206, :602 and :750, each under an existing heading. AGENTS.md:73-83 gives the italic `*Amended (#N, implemented by #M): …*` form under the amended paragraph and the bold form only for a section the change adds. No test enforces the form: `rg -l 'Amended \\(' tests` returned nothing.",
+      "suggested_fix": "Use the italic one-line form under each section's heading, or confirm with the maintainer that the bold form also covers retiring a whole section.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "docs/adr/0013-automatic-supply-relabel-by-cause.md",
+      "line": 3,
+      "claim": "The PR adds an 'Amended by #4577' clause to ADR 0013's Status line, a file the ticket's Change list does not name. The ticket defers ADR status lines (0016/0037) to slice S1. The edit does serve the ticket's Goal ('No doc … describes the Router as live'), so it is small, defensible scope growth and not a defect.",
+      "evidence": "Word-diffed pr.diff lines 266-267. The only added words are 'Amended by #4577: § 6's exploration draw retires with the Router; every Pull dispatches the run's Baseline Cell.' The ticket body (`gh issue view 4648`) lists specs, components and CONTEXT.md, and says 'The ADR 0016/0037 status lines are in the dispatch-cutover slice (S1), not here.'",
+      "suggested_fix": "Keep it, but name it in the PR body so S1 does not add a second #4577 clause to ADR 0013. Or move it to S1 alongside 0016/0037.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

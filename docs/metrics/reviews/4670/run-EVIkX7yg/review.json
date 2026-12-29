@@ -1,0 +1,203 @@
+{
+  "pr": 4670,
+  "head": "5cc5cdce8ec5f9b55c42ea0368f8cf8e671b4dd6",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": false,
+    "reason": "no suite slot within 1800 s — the host is at its suite bound; not a test failure"
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "types",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (not touched by me; I only ran read-only commands, so these come from another agent or the controller)."
+    },
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/ticket-features.tsv, M docs/metrics/tier-outcomes.tsv (I never wrote there; I only ran read-only git status)"
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (not written by this review pass; I only ran read-only commands there plus `cd /tmp` probes, so these were already modified by another agent/process)"
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (not touched by me; I only ran read-only git status there)."
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv` and ` M docs/metrics/tier-outcomes.tsv` (this pass ran only `pwd` and this status command there; every other command cd'd into the snapshot, the copy or the scratch dir, so these modifications were already there or came from another agent)"
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv` and ` M docs/metrics/tier-outcomes.tsv`. My only commands in that directory were `pwd` and this read-only `git status`, so I did not cause these changes."
+    }
+  ],
+  "counts": {
+    "survived": 1,
+    "refuted": 0,
+    "unverified": 9,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4670/run-EVIkX7yg/snapshot-5cc5cdce",
+  "survived": [
+    {
+      "severity": "important",
+      "file": "tests/ci-state.test.mjs",
+      "line": 63,
+      "claim": "No test checks the projection expression passed to `-q`: the fake gh serves COMPARE_Q_FILE for any call containing ' -q ' regardless of its value, so changing the projection to drop behind_by (which would make real gh return no behind_by and behind always null) is not caught.",
+      "evidence": "red: n/a (no red). Mutant: sed '\"{behind_by, status}\"'→'\"{status}\"' in plugin/scripts/ci-state.mjs; `./agent-test --test-name-pattern=\"behind-count compare\" tests/ci-state.test.mjs` → exit 0, tests 4 pass 4 fail 0 (survived); baseline same command → pass 4. Only M1 (dropping -q) was killed, via the 1 MiB test, fail 1 incl 'a behind-count compare whose full reply outgrows the 1 MiB default still reads behind_by'.",
+      "suggested_fix": "Have the fake gh capture/echo the argument after -q and assert it selects behind_by (and status), or make the fake evaluate a minimal projection, so a wrong expression yields a missing field in the fixture.",
+      "dimension": "tests",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Fake gh (tests/ci-state.test.mjs:63) matches only *\" -q \"* and ignores the projection value; ci-state.mjs:1050 passes \"{behind_by, status}\". Changing the projection would not change the fake's reply, so no test fails. I did not rerun the mutant; I relied on the claim's own survived run and checked the fake's behaviour in the source. CWD-AUDIT: not run (no files written in cwd /Users/chris/dev/fleet-plugin)",
+          "inconclusive": false
+        },
+        {
+          "refuted": false,
+          "inconclusive": true,
+          "reason": "I did not build a measuring copy or run the mutant, so I have no red or green run of my own. Reading the snapshot: ci-state.mjs:1050 passes \"-q\", \"{behind_by, status}\". The fake gh at tests/ci-state.test.mjs:63 matches only the substring ' -q ' and serves COMPARE_Q_FILE whatever the projection says. A grep of the snapshot's ci-state.test.mjs for '-q' and '{behind_by' found no assertion on the projection value. That matches the claim, but it is not a run. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv,  M docs/metrics/tier-outcomes.tsv (I did not edit these; the output was cut at 3 lines)."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 1
+    }
+  ],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "tests/ci-state.test.mjs",
+      "line": 2227,
+      "claim": "The new 'projection has a null behind_by' case does not guard the typeof check: if the guard is replaced by `behind = cmp?.behind_by`, the case still passes because null passes straight through, so only the non-number ('3') case protects the guard.",
+      "evidence": "In the copy: `sed -i.bak 's|behind = typeof cmp?.behind_by === \"number\" ? cmp.behind_by : null;|behind = cmp?.behind_by;|' plugin/scripts/ci-state.mjs && node --test --test-name-pattern='behind-count' tests/ci-state.test.mjs` → ✔ null behind_by, ✖ 'not a number', pass 3 / fail 1; file restored afterwards.",
+      "suggested_fix": "Make the null-shaped case one whose raw value would leak if the guard were dropped. For example, a projection of `{behind_by: {}}` or `{behind_by: true}`, or check that the key is present with value null rather than undefined. Or accept that the 'not a number' case covers the guard and drop the null case as redundant.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "docs/research/external-assumptions/tracker-node.md",
+      "line": 30,
+      "claim": "This research table row quotes the compare argv without `-q` (and with stale ci-state.mjs line numbers 897/906), so after this PR it no longer matches the call it cites; the ticket's out-of-scope list does not cover this doc, and the PR leaves it unchanged.",
+      "evidence": "`grep -rn 'compare/' plugin docs` in the snapshot → tracker-node.md:30 quotes `tryRun(\"gh\", [\"api\", \"--hostname\", host, \\`repos/${repoView.nameWithOwner}/compare/${base}...${prHead}\\`])`, while snapshot ci-state.mjs:1050 now ends `, \"-q\", \"{behind_by, status}\"]`.",
+      "suggested_fix": "Optional: refresh the quoted argv in a later docs sweep. The row's claim (a numeric .behind_by and a .status) is still true under the projection, so leaving this PR as it is is also reasonable.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 1050,
+      "claim": "A compare reply of the wrong shape, such as a 200 from the wrong endpoint, is not reported as a shape problem. With the new `-q '{behind_by, status}'` projection gh always prints `{\"behind_by\":null,\"status\":null}`. The code reads that as 'behind-count unknown' and never records that the shape was wrong. The verdict still comes out unaffected, as intended.",
+      "evidence": "`gh api repos/cli/cli -q '{behind_by, status}'` printed `{\"behind_by\":null,\"status\":null}` with exit=0. The code then sets behind=null and logs `behind_by=null (status=null)` and `behind-count unknown`, so the fail-soft behaviour holds. Before this change a wrong-shape body at least showed whatever fields it carried in the verbose log. Only the diagnostic for that case is lost.",
+      "suggested_fix": "Optional: when `cmp.behind_by` is not a number, vlog that the compare reply carried no numeric behind_by, so a wrong host or base stays distinguishable from a transient failure.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 1047,
+      "claim": "No new swallowed error or fallback is introduced. The diff only adds `-q` to the argument list inside the existing try, and no new dereference moved into the try. The earlier ENOBUFS-reads-as-unknown path (execFileSync 1 MiB default) is removed for the large-diff case. An ENOBUFS, 404 or timeout still lands in tryRun's `vlog` and null, and under --quiet that vlog is discarded (existing behaviour, unchanged).",
+      "evidence": "Read of tryRun (lines 327-338) and the try block (1045-1070). `gh api repos/cli/cli/compare/nonexistentxx...trunk -q '{behind_by, status}'` gives `gh: Not Found (HTTP 404)` with exit=1, so tryRun returns null and behind stays null. The gojq shorthand `{behind_by, status}` is accepted by gh 2.103.3 and emits 37 bytes for a real compare.",
+      "suggested_fix": "None required.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/ci-state.test.mjs",
+      "line": 2214,
+      "claim": "The two null/non-number behind_by tests pass on the existing validation but were not shown to discriminate; they exercise fixture content only, not the new -q code path.",
+      "evidence": "Not mutated against source validation; only the 4-test narrowed run above was executed (all green on baseline).",
+      "suggested_fix": "Confirm they fail when the Number.isInteger-style check in ci-state.mjs is removed.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 1044,
+      "claim": "The new comment (-q keeps stdout small; full compare reply outgrows execFileSync's 1 MiB default) is accurate for the code as merged. I found no stale references.",
+      "evidence": "Snapshot lines 1044-1050: tryRun(\"gh\",[\"api\",...,\"-q\",\"{behind_by, status}\"]) passes no maxBuffer. spawn() at line 134-148 documents that maxBuffer defaults to execFileSync's 1 MiB. Line 1056 reads behind_by and status, matching the projection. The test comments at tests/ci-state.test.mjs lines 143 and 2204 and the stub case at line 63 match the code. The PR body and commit message claims about the files and behavior of this change (one production file, one test file, the -q argument, the stub's two fixtures, the three tests) match the diff.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 1050,
+      "claim": "The two-field shape of the compare reply ({behind_by, status}) is enforced at runtime, not by a type. Parsing `cmp` goes through `typeof cmp?.behind_by === \"number\" ? … : null`, so a null or string behind_by degrades to null. The `-q` projection is a string literal that the reader must keep in sync by hand.",
+      "evidence": "Read lines 1044-1075: the projection `\"{behind_by, status}\"` and the reader `cmp?.behind_by` / `cmp?.status` are independent. The new tests (null and string behind_by) cover the runtime guard. Inspection only, no execution.",
+      "suggested_fix": "Optional: put the projection string and the field names in one shared constant, or add a one-line JSDoc typedef for the parsed shape, so a field rename cannot drift.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/ci-state.test.mjs",
+      "line": 63,
+      "claim": "The fake gh `api --hostname` branch chooses the fixture by matching ` -q ` in `$*`. A product call that passes `-q` in a different argument position, or as `--jq`, would silently get the full-reply fixture. That is a test-double convention rather than an encoded invariant. The 1 MiB test passes only if the product call includes `-q`.",
+      "evidence": "Diff lines 63-64: `case \"$*\" in *\" -q \"*)`. Inspection only.",
+      "suggested_fix": "None required. The 1 MiB test already fails if `-q` is dropped from the product call.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 1058,
+      "claim": "With the new `-q \"{behind_by, status}\"` projection, gh's stdout on success is always a JSON object. `cmp` can never be null, so the optional chaining in `cmp?.behind_by` and `cmp?.status` guards a case that cannot happen and can be plain property access.",
+      "evidence": "Ran `echo <in> | jq -c '{behind_by, status}'` for in = null, {}, a full compare reply, and a 404-shaped {\"message\":\"Not Found\"}. Output: {\"behind_by\":null,\"status\":null} for all but the full reply, which gave {\"behind_by\":3,\"status\":\"behind\"}. The object constructor outputs an object even for null input. In the measure copy, used perl to change `typeof cmp?.behind_by` → `typeof cmp.behind_by` and `${cmp?.status}` → `${cmp.status}`, then ran `node --test tests/ci-state.test.mjs`: tests 215, pass 215, fail 0. Reverted afterwards. Caveat: only a stub that prints the literal `null` would see a difference, and only in the verbose log: the TypeError path logs 'behind-count unusable' instead of the behind_by line. `behind` stays null either way, so the payload does not change. [INFERENCE] gh's built-in gojq follows the same object-construction rules as the jq binary probed here.",
+      "suggested_fix": "behind = typeof cmp.behind_by === \"number\" ? cmp.behind_by : null;\nvlog(`    behind_by=${behind} (status=${cmp.status})`);",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

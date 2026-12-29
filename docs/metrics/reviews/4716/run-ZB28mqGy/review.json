@@ -1,0 +1,229 @@
+{
+  "pr": 4716,
+  "head": "8ea11f7421a9e059fb1402abade691672fd880de",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run); smoke-omp (needs bun and a globally installed pinned omp binary); install-and-smoke (needs bun and a globally installed pinned omp binary).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote nothing there)"
+    },
+    {
+      "dimension": "types",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote neither)"
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv,  M docs/metrics/tier-outcomes.tsv (I ran no command that edits these files)"
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/ticket-features.tsv; M docs/metrics/tier-outcomes.tsv (no command of mine wrote to that checkout; I did not take a status at the start, so I cannot say when these changed)"
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (none of my commands wrote to either file; I took no status before starting, so I cannot say when they changed)"
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (my commands wrote only under the run's tests/ scratch directory; I did not make these changes)"
+    }
+  ],
+  "counts": {
+    "survived": 1,
+    "refuted": 0,
+    "unverified": 11,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4716/run-ZB28mqGy/snapshot-8ea11f74",
+  "survived": [
+    {
+      "severity": "important",
+      "file": "tests/ci-state.test.mjs",
+      "line": 381,
+      "claim": "The untouched error-policy banner says `no-ci` is reachable one way only, with `.github/workflows/` absent or holding no workflow files \"at the base\", but this PR adds a second route: the base commit holds workflow files and the base tip holds none.",
+      "evidence": "sed -n 376,385p tests/ci-state.test.mjs prints \"The verdict must be reachable one way only: `.github/workflows/` absent at the base, or present and holding no workflow files.\" The new tests in the same file, run with node --test --test-name-pattern='at the base tip|...', pass with verdict no-ci for a base commit that has workflows (10/10).",
+      "suggested_fix": "Say the set is absent or empty at the PR's base commit or at the base branch's tip.",
+      "dimension": "comments",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Not refuted: the claim is true of the code at the reviewed head. tests/ci-state.test.mjs:381-383 still says `no-ci` is reachable one way only, with `.github/workflows/` absent \"at the base\" or present and holding no workflow files. plugin/scripts/ci-state.mjs:620 now sets noCi on `baseYamls.length === 0 || tipYamls.length === 0`, and the second arm is a new route where the base commit holds workflow files and the base tip holds none. The script's own comment (\"at the PR's base commit, or none at the base tip\") and its log line distinguish commit from tip, so the banner can't be read as covering both without ambiguity. In my own measure copy (pin 8ea11f74) I ran `./agent-test --test-name-pattern='at the base tip' tests/ci-state.test.mjs`: exit 0, tests 6, pass 6, fail 0, cancelled 0. This includes the four `base commit with workflows, ... at the base tip ...: no-ci` cases. The fixture REMOVED_FROM_TIP has two workflow files at the base commit. It is a comment-accuracy defect only, with no behavior impact. I did not apply a mutation, and my narrower pattern ran 6 tests rather than the claim's 10.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv,  M docs/metrics/tier-outcomes.tsv (I wrote nothing there)",
+          "counter_evidence": ""
+        },
+        {
+          "refuted": false,
+          "reason": "The finding holds, as a minor stale comment. tests/ci-state.test.mjs:381-383 still says no-ci is reachable only when `.github/workflows/` is absent \"at the base\" or holds no workflow files. The PR's only hunk in that file starts near line 960, so the banner is untouched. A second route exists: the base commit holds workflows and the base tip holds none, giving no-ci. All 4 tests for that case pass on the unmodified copy. Removing `|| tipYamls.length === 0` from ci-state.mjs turns those 4 red, and restoring it turns them green again. Lens 2: the new tests carry their own comment, but nothing amends or qualifies the banner. Reading \"the base\" as covering the tip is weak, because the PR itself rewrote the same \"at the base\" wording elsewhere (CONTEXT.md, requirements.md, ci-workflows.mjs, phase-0.md) to \"at the PR's base commit or at the base tip\". Scope: I checked this banner and the PR diff, not every comment in the repo.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (I wrote nothing there; all my writes were under the scratch directory)",
+          "counter_evidence": "red: ./agent-test --test-name-pattern='at the base tip' tests/ci-state.test.mjs (mutant: tip clause removed) → exit 1, fail 4 incl 'base commit with workflows, no workflows directory at the base tip, no selector: no-ci, exit 1, or 0 under --declare-no-ci'; baseline: same command → exit 0, tests 6 pass 6 cancelled 0, that test passes"
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 852,
+      "claim": "When only the base tip lacks workflow files, the `no-ci` reason still says \"no workflows configured under .github/workflows/\", identical to a repo that never had any, so the JSON payload never says the verdict came from the base tip while the PR's base and head commits still hold workflows.",
+      "evidence": "Ran a temporary test in my copy with `node --test --test-name-pattern=PROBE-R tests/ci-state.test.mjs`. Fixture: base and head commits hold ci.yml and release-label.yml, tip empty, stale cache. Output: status 1, `\"selector\":null,\"runs\":[],...\"verdict\":\"no-ci\",\"reasons\":[\"no workflows configured under .github/workflows/ — pass --declare-no-ci once this repo is verified ...\"]`. A fixture with no workflows anywhere printed the same payload. The only text naming the tip was the stderr vlog line `no workflow files under .github/workflows/ at the base tip — no-ci verdict`, and under `--quiet` that line was absent. Verdict and exit code are correct; only the diagnostic is affected, and the ruling does not list this string.",
+      "suggested_fix": "Optionally name the deciding side in both reason strings (lines 851-852), reusing the vlog's wording: `no workflow files under ${WORKFLOWS_DIR}/ at the base ${baseYamls.length === 0 ? \"commit\" : \"tip\"} — ...`. Keep the `--declare-no-ci` and 'gating on the caller's verified suite run' fragments, which existing tests match.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 492,
+      "claim": "A base-tip reply that did not actually list the directory (`{type:\"tree\", object:null}`, or entries with no `type`) is now read as \"no workflow file\" and yields no-ci (exit 0 under --declare-no-ci, which merge-gate.mjs and closeout.mjs always pass), where the pre-PR script exited 2; this contradicts the new comment \"a tip that cannot be read is exit 2\" (whether GitHub ever sends these shapes is not observed).",
+      "evidence": "PROBE test in my copy: prView.baseRef.target = {oid:'ccc111ccc', file:<shape>}, base commit and head holding ci.yml, args --declare-no-ci. PR script: tree-object-null -> exit 0, verdict no-ci; entry-without-type ([{name:'ci.yml'}]) -> exit 0, verdict no-ci. Pre-PR script (reverse-applied diff): both exit 2 \"the cache's candidates (.github/workflows/ci.yml) differ from the workflow files at the base tip (none)\". Cause: dirAt returns entry.object unchecked and entriesOf maps null to []. After adding `|| !isObject(entry.object)` to dirAt's die condition, tree-object-null -> exit 2 and `node --test tests/ci-state.test.mjs` -> tests 226, pass 226, fail 0. entry-without-type still exits 0 with that change alone.",
+      "suggested_fix": "In dirAt, die when `!isObject(entry.object)` (verified above; it also closes the same gap at the base commit, which predates this PR). In entriesOf, also reject an entry whose `type` or `name` is not a string (not run). Add a tip `object: null` case to the \"exit 2, never no-ci\" table in the tests.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 850,
+      "claim": "When no-ci comes from the base tip while the PR's base commit and head still hold workflows, the payload and reason say only \"no workflows configured under .github/workflows/\"; the commit-or-tip distinction exists only in a vlog line that --quiet suppresses.",
+      "evidence": "Same PROBE, 'genuinely-empty' tip (entries: []) with ci.yml at base commit and head, args --declare-no-ci --quiet: exit 0, payload {\"selector\":null,\"runs\":[],\"verdict\":\"no-ci\",\"reasons\":[\"no workflows configured under .github/workflows/ — --declare-no-ci passed, gating on the caller's verified suite run instead\"]}, and the only matching stderr line is that same verdict line. Without --quiet, stderr also has \"no workflow files under .github/workflows/ at the base tip — no-ci verdict\". The pre-PR script exited 2 for this fixture.",
+      "suggested_fix": "Build the no-ci reason from which read was empty, e.g. \"no workflows ... at the base tip (the PR's base commit still has some)\", so merge-gate's echoed `ci.reasons` shows that a repository with CI dropped it.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 625,
+      "claim": "No test in tests/ci-state.test.mjs checks whether the new no-ci verbose log blames the base commit or the base tip.",
+      "evidence": "Swapped `? \"commit\" : \"tip\"` to `? \"tip\" : \"commit\"`, then ran `./agent-test --test-reporter=tap tests/ci-state.test.mjs` → exit 0, tests 225, pass 225, fail 0 (mutant survived); the unmutated baseline was also 225/225.",
+      "suggested_fix": "If the diagnostic matters, assert `/at the base tip/` on r.log in the tip-removed no-ci tests.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/skills/run-team/references/finisher.md",
+      "line": 144,
+      "claim": "The untouched sentence \"workflow files present with no selection written for them ... exits 2 there rather than reading no-ci\" is now false when the files are present only at the PR's base commit and the base tip holds none.",
+      "evidence": "The test 'base commit with workflows, no workflows directory at the base tip, no selector: no-ci, exit 1, or 0 under --declare-no-ci' passes. The PR reworded the same sentence elsewhere (review-and-fix.md, ci-and-staleness.md: 'workflow files at both') but not here.",
+      "suggested_fix": "\"workflow files at the PR's base commit and the base tip with no selection written for them\".",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "docs/adr/0041-the-ci-selector-is-consumer-fleet-state-beside-the-recipe-and-the-label-map.md",
+      "line": 19,
+      "claim": "Decision 5 still says \"whether CI exists is decided at the base\", while the new amendment line names only §3 and §4 although the base tip now also decides it.",
+      "evidence": "Read ADR 0041 lines 1-30: the added Status line cites (§3) and (§4); §5 is unchanged. This is a reading of the text, not an executed check.",
+      "suggested_fix": "Name §5 in the amendment line too.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "docs/components/ci-state.md",
+      "line": 21,
+      "claim": "The added \"while it holds one, a selector whose candidates differ ... is a refusal\" omits that no refusal happens when the PR's base commit holds no workflow file; the matching sentences in CONTEXT.md, requirements.md and ci-and-staleness.md omit it too.",
+      "evidence": "ci-state.mjs: `tipYamls = flagEntries.length === 0 && baseYamls.length > 0 ? tipEntries()... : []`, then `baseYamls.length === 0` answers no-ci before the cache is read. Read from the code; I did not probe a stale selector against an empty base commit.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 602,
+      "claim": "`tipYamls` uses `[]` both for \"the tip was not read\" and for \"the tip was read and holds no workflow file\", the second of which selects the `no-ci` verdict at line 620, so only the ternary guard and the branch order keep an unread tip from counting as absence.",
+      "evidence": "Read lines 602-620 and 638: the current order is correct, because the `flagEntries` branch comes first and `baseYamls.length === 0 ||` short-circuits, so no present input misbehaves. In the copy, I replaced `: [];` with `: null;` and ran `node --test tests/ci-state.test.mjs`: tests 225, pass 225, fail 0.",
+      "suggested_fix": "Use `: null` as the not-read value. A later change to the guard or branch order that reaches `tipYamls.length` without a read would then throw instead of reporting `no-ci`.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 602,
+      "claim": "The eager `tipYamls` conditional restates the first two conditions of the if/else chain directly below it and uses `[]` to mean both 'tip not read' and 'tip holds no workflow'; a function called from the chain gets the same laziness from short-circuiting.",
+      "evidence": "Applied the suggested form in simplify/copy and ran `./agent-test tests/ci-state.test.mjs`. Baseline: exit 0, tests 225, pass 225, fail 0. Simplified: exit 0, tests 225, pass 225, fail 0. `git diff --stat`: ci-state.mjs, 9 insertions, 14 deletions. The suite includes the cases that need the tip left unread (--workflow-file with baseRef null; base commit with no workflow and baseRef null) and the unreadable-tip exit 2 cases. The tip is still read before the cache, so the order of refusals is unchanged. The cache path filters and sorts the in-memory entries twice, with no extra API call.",
+      "suggested_fix": "Rename `tipEntries()` to `tipYamls()` and have it return `entriesOf(dirAt(baseTip, \"base tip\", TIP_DIR, prRead.notFound), \"base tip\").filter(isYaml).map((e) => `${WORKFLOWS_DIR}/${e.name}`).sort()`. Delete the `const tipYamls = flagEntries.length === 0 && … : [];` block and its comment. Use `else if (baseYamls.length === 0 || tipYamls().length === 0)`, and in the cache branch `const atTip = tipYamls();`, comparing and printing `atTip`.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 640,
+      "claim": "The `|| \"none\"` fallback on `cached.join(\", \")` in the drift message is unreachable, because `readCiWorkflows()` rejects any cache whose `candidates` is empty; the PR already dropped the matching fallback for the tip on this same line.",
+      "evidence": "`readCiWorkflows` throws CiWorkflowsUnreadable whenever `cacheFault(cache) !== null` (ci-workflows.mjs:188-194). Ran cacheFault via node: candidates [] with selected [] gives '`selected` is not a non-empty list of distinct paths'; candidates [] with selected [a.yml] gives '`selected` holds .github/workflows/a.yml, which is not in `candidates`'; one candidate, selected, gives null. With the fallback removed (on top of the tipYamls simplification), `./agent-test tests/ci-state.test.mjs`: exit 0, tests 225, pass 225, fail 0. The fallback itself predates this PR; the line is one the PR edits.",
+      "suggested_fix": "Write `the cache's candidates (${cached.join(\", \")}) differ from …`.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/ci-state.test.mjs",
+      "line": 965,
+      "claim": "The new test fixtures carry redundant options: `REMOVED_FROM_TIP` spells the same file map as both `baseFiles` and `headFiles`, `STALE_CACHE.candidates` repeats its keys, and `tipFiles: {}` (line 1009) and `baseTip` (line 1018) have no effect because `prView` already supplies `baseRef`.",
+      "evidence": "In simplify/copy, instrumented `run()` to dump args, first GraphQL reply, base entry, baseReadOid and the seeded cache (minus derivedAt), then ran `node --test --test-name-pattern '^base commit with workflows|^no workflow file at the base tip|^a base commit with no workflow file' tests/ci-state.test.mjs` with the original and the simplified fixtures. Both: tests 9, pass 9, fail 0. The 16 dumped records were identical (`16 16 identical fixtures: True`).",
+      "suggested_fix": "Give `REMOVED_FROM_TIP` one `repoFiles: { ci.yml, release-label.yml }` in place of `baseFiles` and `headFiles` (`run()` defaults both sides to it). Use `candidates: Object.keys(REMOVED_FROM_TIP.repoFiles)` in `STALE_CACHE`. Drop `tipFiles: {}` from the `tipReading(baseRef)` call at line 1009 and `baseTip: \"ccc111ccc\"` from the call at line 1018.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}
