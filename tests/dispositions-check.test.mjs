@@ -26,6 +26,7 @@ import { viaResult } from "./support/review-result.mjs";
 import {
   LEDGER, IDENTITY, REMAP, cleanEnv, git, fixture, mismatch, okVerdict, H40, coreRun, core, applied, escalated, deferOutside, withSeverity,
 } from "./support/dispositions-fixture.mjs";
+import { seedOrigin } from "./support/queue-gh.mjs";
 
 const SCRIPT = fileURLToPath(new URL("../plugin/scripts/dispositions-check.mjs", import.meta.url));
 
@@ -117,8 +118,10 @@ test("--ledger, --uphold and --send-back are the verb's: refused at exit 2 namin
 // run's `ledger.mjs dispatch` leaves it, and returns its path.
 function seedOwnLedger(f) {
   const ledger = join(f.repo, ".fleet", "ledger.md");
+  // The fix-applier's dispatch reads PR 40's head off origin.
+  seedOrigin(f.repo);
   const run = rendering(dirname(ledger), (...args) => {
-    const r = spawnSync(process.execPath, [LEDGER, "--file", ledger, ...viaResult(f.scratch, args)], { encoding: "utf8", env: cleanEnv() });
+    const r = spawnSync(process.execPath, [LEDGER, "--file", ledger, ...viaResult(f.scratch, args)], { encoding: "utf8", env: f.env() });
     assert.equal(r.status, 0, r.stderr);
   });
   run("row", "10", "impl-10=PR#40 → PR#40");

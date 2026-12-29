@@ -21,7 +21,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stallsAt } from "../plugin/scripts/fleet-state.mjs";
 import { rendering, renderBrief } from "./support/rendered-brief.mjs";
-import { writeQueueGh } from "./support/queue-gh.mjs";
+import { seedOrigin, writeQueueGh } from "./support/queue-gh.mjs";
 import { seedLabelMap } from "./support/label-map-seed.mjs";
 import { viaResult } from "./support/review-result.mjs";
 
@@ -67,6 +67,7 @@ function fixture(t, { ledger = LEDGER, mark = null, controller = null, table = O
   const bin = join(dir, "bin");
   mkdirSync(bin);
   writeQueueGh(bin);
+  seedOrigin(dir);
   const env = { ...process.env, PATH: bin, FLEET_PROC_TABLE: tableFile };
   delete env.GIT_DIR;
   delete env.GIT_WORK_TREE;
@@ -122,7 +123,7 @@ test("rotate with no heartbeat mark moves the ledger byte-identical to ledger.<U
 
   const w = f.cli(["row", "12", "impl-12"]);
   assert.equal(w.status, 0, w.stderr);
-  assert.deepEqual(JSON.parse(f.cli(["read"]).stdout), { rows: ["#12 impl-12"], filed: [], ruled: [], dispatched: [], briefs: {}, queued: {}, agents: {}, sessions: {}, routed: [], drain: null, retired: [] });
+  assert.deepEqual(JSON.parse(f.cli(["read"]).stdout), { rows: ["#12 impl-12"], filed: [], ruled: [], dispatched: [], briefs: {}, queued: {}, agents: {}, heads: {}, sessions: {}, routed: [], drain: null, retired: [] });
   assert.equal(readFileSync(join(f.dir, archive), "utf8"), LEDGER, "a later write must not land in the archive");
 });
 
@@ -594,7 +595,17 @@ test("an ancestor rotate archives the ledger as-is, carries every live row whole
   assert.deepEqual(f.ctl(), { ...OURS, prior: "ancestor" });
   // The tokens riding on a carried row come with it: tier verdicts,
   // `reviewed=`, dispositions, conflict and merge holds.
-  assert.deepEqual(read(f), { rows: LIVE_ROWS, dispatched: CARRIED.dispatched, briefs: {}, queued: {}, agents: {}, sessions: {}, routed: [], filed: [], ruled: [], drain: null, retired: RETIRED });
+  assert.deepEqual(read(f), { rows: LIVE_ROWS, dispatched: CARRIED.dispatched, briefs: {}, queued: {}, agents: {}, heads: {}, sessions: {}, routed: [], filed: [], ruled: [], drain: null, retired: RETIRED });
+});
+
+test("an ancestor rotate carries a fix-applier's head= with its entry, and read prints it under heads", (t) => {
+  const head = "0123456789abcdef0123456789abcdef01234567";
+  const entry = `fix-pr-6 brief=0123abcd head=${head}`;
+  const f = fixture(t, { ledger: ledgerOf({ rows: ["#6 fix-pr-6"], dispatched: [entry] }), controller: ANCESTOR });
+  const r = f.cli(["rotate"]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(read(f).heads, { "fix-pr-6": head });
+  assert.match(readFileSync(f.file, "utf8"), new RegExp(`^- ${entry}$`, "m"));
 });
 
 // A Pull's Routing rides with its row: an ancestor rotate carries each
@@ -900,7 +911,7 @@ test("two ancestor rotates in a row carry a still-live token twice, and retired 
   const rows = LIVE_ROWS.filter((r) => !r.startsWith("#12 "));
   const dispatched = CARRIED.dispatched.filter((e) => e !== "impl-12");
   assert.deepEqual(JSON.parse(again.stdout).carried, { rows, dispatched, routed: [] });
-  assert.deepEqual(read(f), { rows, dispatched, briefs: {}, queued: {}, agents: {}, sessions: {}, routed: [], filed: [], ruled: [], drain: null, retired: [...RETIRED, "impl-12", "merge-bot-2"] });
+  assert.deepEqual(read(f), { rows, dispatched, briefs: {}, queued: {}, agents: {}, heads: {}, sessions: {}, routed: [], filed: [], ruled: [], drain: null, retired: [...RETIRED, "impl-12", "merge-bot-2"] });
   const next = f.cli(["dispatch", "merge-bot"]);
   assert.equal(next.status, 0, next.stderr);
   assert.equal(JSON.parse(next.stdout).member, "merge-bot-3");
@@ -929,7 +940,7 @@ test("an ancestor rotate of a ledger with nothing live leaves only ## Retired be
   assert.deepEqual(f.ctl(), { ...OURS, prior: "ancestor" });
   const retired = [...SETTLED_DISPATCHED.map((e) => e.split("=")[0]), "review-pr-15"];
   assert.deepEqual(JSON.parse(r.stdout), { rotated: true, archive: join(f.dir, f.archives()[0]), carried: { rows: [], dispatched: [], routed: [] }, retired, skipped: [], stamped: {}, unstamped: {} });
-  assert.deepEqual(read(f), { rows: [], dispatched: [], briefs: {}, queued: {}, agents: {}, sessions: {}, routed: [], filed: [], ruled: [], drain: null, retired });
+  assert.deepEqual(read(f), { rows: [], dispatched: [], briefs: {}, queued: {}, agents: {}, heads: {}, sessions: {}, routed: [], filed: [], ruled: [], drain: null, retired });
   assert.match(readFileSync(f.file, "utf8"), /\n## Retired\n\n- impl-3\n/);
 });
 

@@ -20,7 +20,9 @@
 // refuses to dispatch without — for a merge bot, `queued=<pr>,…`, the
 // open `ready-to-merge` PRs gh lists at dispatch, which its report must give
 // a verdict each, and for an implementer, `agent=<definition>`, the
-// definition it prints, which tier-check judges the implementer against —
+// definition it prints, which tier-check judges the implementer against, and
+// for a fix-applier, `head=<sha>`, the head origin's branch of its PR stands
+// at, which it refuses to dispatch without and a `no-op` is judged against —
 // when that brief's sidecar names an absolute
 // scratch, it also clears a report file of the member's there that an earlier
 // run left, so it is not read as this run's, keeps one written since this
@@ -545,15 +547,15 @@ function load() {
 // `## Dispatched` held as its tokens, which is what every reader of `read`
 // parses, `briefs`, each member's `brief=` hash by name, `queued`, each
 // merge bot's `queued=` PR numbers by name, `agents`, each implementer's
-// `agent=` definition by name, and `sessions`, each carried implementer's
-// `session=` directory name by name: one token per member name for
-// the session, so a settle that rewrites the token keeps the name its brief,
-// its queue, its definition and its session are filed under. save() joins
-// them back.
+// `agent=` definition by name, `heads`, each fix-applier's `head=` SHA by
+// name, and `sessions`, each carried implementer's `session=` directory name
+// by name: one token per member name for the session, so a settle that
+// rewrites the token keeps the name its brief, its queue, its definition, its
+// head and its session are filed under. save() joins them back.
 function dispatchedOf(entries) {
   const parsed = entries.map(parseDispatchedEntry);
   const byName = (field) => Object.fromEntries(parsed.filter((p) => p[field] !== null).map((p) => [parseToken(p.token).name, p[field]]));
-  return { dispatched: parsed.map((p) => p.token), briefs: byName("brief"), queued: byName("queued"), agents: byName("agent"), sessions: byName("session") };
+  return { dispatched: parsed.map((p) => p.token), briefs: byName("brief"), queued: byName("queued"), agents: byName("agent"), heads: byName("head"), sessions: byName("session") };
 }
 
 // `## Drain` is written only once there is a marker to hold: an empty section
@@ -569,7 +571,7 @@ function save(d) {
     `# Fleet run ledger\n\n${ROWS}\n\n` + list(d.rows) +
     `\n\n${DISPATCHED}\n\n` + list(d.dispatched.map((t) => {
       const name = parseToken(t)?.name;
-      return dispatchedEntry(t, d.briefs[name] ?? null, d.queued[name] ?? null, d.agents[name] ?? null, d.sessions[name] ?? null);
+      return dispatchedEntry(t, d.briefs[name] ?? null, d.queued[name] ?? null, d.agents[name] ?? null, d.sessions[name] ?? null, d.heads[name] ?? null);
     })) +
     (d.routed.length === 0 ? "" : `\n\n${ROUTED}\n\n` + list(d.routed)) +
     `\n\n${FILED}\n\n` + list(d.filed) +
@@ -725,6 +727,9 @@ const LATE_LOCK = FROM_REPORT || cmd === "dispositions";
 // A merge bot's dispatch reads the queue it records before the lock, for the
 // same reason: a gh call held under the lock stalls every other writer.
 const QUEUED = cmd === "dispatch" && rest.length === 1 && /^merge-bot(-[0-9]+)?$/.test(rest[0]) ? queueSnapshot() : null;
+// So does a fix-applier's, of the head it records.
+const DISPATCHEE = cmd === "dispatch" && rest.length === 2 ? parseMember(rest[1]) : null;
+const DISPATCHED_AT = DISPATCHEE?.family === "fix-pr" ? headSnapshot(DISPATCHEE) : null;
 if (WRITE_COMMANDS.has(cmd) && !LATE_LOCK) await acquireLock();
 // `rotate` never load()s: a ledger load() would refuse is still the previous
 // run's record, and it is archived as-is — and read line by line when it
@@ -1902,13 +1907,14 @@ function carryOf(text) {
       return false;
     }
   });
-  // An entry's `brief=`, `queued=`, `agent=` and `session=` travel with it:
-  // save() writes them only beside the token it writes, so a carried member's
-  // record still names the brief it was dispatched with — a carried merge bot
-  // the queue it is judged against, a carried implementer the definition it
-  // is judged against and the session it ran in — and a dropped member's
-  // does not.
-  const { dispatched: allDispatched, briefs: allBriefs, queued: allQueued, agents: allAgents, sessions: allSessions } = dispatchedOf(ledgerSection(text, DISPATCHED));
+  // An entry's `brief=`, `queued=`, `agent=`, `head=` and `session=` travel
+  // with it: save() writes them only beside the token it writes, so a carried
+  // member's record still names the brief it was dispatched with — a carried
+  // merge bot the queue it is judged against, a carried implementer the
+  // definition it is judged against and the session it ran in, a carried
+  // fix-applier the head it was dispatched at — and a dropped member's does
+  // not.
+  const { dispatched: allDispatched, briefs: allBriefs, queued: allQueued, agents: allAgents, heads: allHeads, sessions: allSessions } = dispatchedOf(ledgerSection(text, DISPATCHED));
   const dispatched = allDispatched.filter((e) => {
     const t = parseToken(e);
     if (t !== null && t.error === null) return true;
@@ -1940,7 +1946,7 @@ function carryOf(text) {
     if (parsed === null) skipped.push({ line: entry, why: "not an implementer's name and a Routing line" });
     else if (named.has(parsed.member)) routed.push(entry);
   }
-  return { ...carried, routed, briefs: allBriefs, queued: allQueued, agents: allAgents, sessions: allSessions, retired, skipped };
+  return { ...carried, routed, briefs: allBriefs, queued: allQueued, agents: allAgents, heads: allHeads, sessions: allSessions, retired, skipped };
 }
 
 // ── dispatch / settle ────────────────────────────────────────────────────────
@@ -2122,6 +2128,13 @@ function checkReaders(where) {
     return r;
   };
   const verifyShaOf = (branch, sha) => look(`verify-sha.sh ${branch} ${sha}`, "sh", [verifySha, branch, sha], [0, 1]);
+  // origin's head of `branch`, or null when origin has no such branch.
+  const remoteHead = (branch) => {
+    const ref = `refs/heads/${branch}`;
+    const r = look(`git ls-remote origin ${ref}`, "git", ["ls-remote", "origin", ref]);
+    const line = r.stdout.split("\n").find((l) => l.endsWith(`\t${ref}`));
+    return line === undefined ? null : line.split("\t")[0];
+  };
   // gh's answer, at exit 1, for a number no issue or PR in the repository has.
   const NO_ISSUE = /Could not resolve to an issue or pull request with the number of /;
   // A gh answer, parsed: `v` the JSON it printed, or null when it printed
@@ -2247,7 +2260,7 @@ function checkReaders(where) {
     const inProgress = roleLabel(repoDir(), "in-progress", where);
     return others.filter((n) => labelsOf(n).includes(inProgress));
   };
-  return { repoDir, look, verifyShaOf, prView, prViewClosing, prCommitClosing, issueRead, prLabels, repoLabels, issueLabels, claimedElsewhere };
+  return { repoDir, look, verifyShaOf, remoteHead, prView, prViewClosing, prCommitClosing, issueRead, prLabels, repoLabels, issueLabels, claimedElsewhere };
 }
 
 // The finisher gate's closing-reference checks for the PR `member` finishes,
@@ -2400,6 +2413,19 @@ function roleLabel(dir, role, where) {
     if (!(e instanceof LabelMapUnreadable) && !(e instanceof FleetDirUnresolvable)) throw e;
     die(`${where}: ${e.message}; nothing written`);
   }
+}
+
+// The head origin's branch of fix-applier `member`'s PR stands at, recorded on
+// its `## Dispatched` entry: `settle --from-report` requires a `no-op` to find
+// the branch still there. gh names the branch and git reads its head, because
+// the PR object's `headRefOid` can lag the ref. A read that fails, or a branch
+// origin lacks, is refused, nothing written.
+function headSnapshot(member) {
+  const { prView, remoteHead } = checkReaders(`dispatch ${member.name}`);
+  const { headRefName } = prView(member.number, "headRefName");
+  const head = remoteHead(headRefName);
+  if (head === null) die(`dispatch ${member.name}: git ls-remote lists no refs/heads/${headRefName} on origin, PR #${member.number}'s head branch; nothing written`);
+  return head;
 }
 
 // The open `ready-to-merge` PRs, ascending, as gh answers from the ledger's
@@ -2660,6 +2686,9 @@ async function runDispatch() {
   // A merge bot's queue is recorded here, beside its brief, where nothing in
   // its report can reach: `settle --from-report` judges the report against it.
   if (QUEUED !== null) data.queued[member.name] = QUEUED;
+  // A fix-applier's head is recorded here for the same reason: its `no-op` is
+  // judged against it, not against anything its report names.
+  if (DISPATCHED_AT !== null) data.heads[member.name] = DISPATCHED_AT;
   // An implementer's definition is recorded here too: tier-check judges the
   // member against it, and a `tier=` replaced after the member settled does
   // not change what it was dispatched under.
@@ -2980,11 +3009,8 @@ function recordFiled(id, subject) {
 //   fix-pr-M=no-op            the report's branch is PR M's head branch, as
 //                             above; then, only once that and every other
 //                             check passed: origin's refs/heads/<branch> is
-//                             PR M's fleet head, as the tick folds it: the
-//                             head of the applied:<head> the fix-applier with
-//                             the greatest retry suffix landed since PR M's
-//                             latest reviewed=, else the head that reviewed=
-//                             names
+//                             still at the head= the member's `## Dispatched`
+//                             entry records, the head it was dispatched at
 //   finisher-pr-M=labelled    PR M's labels carry ready-to-merge, and so does
 //                             the report's labelsReadBack
 //   finisher-pr-M=halted:<c>  cause is in the halted:<cause> vocabulary and
@@ -3021,9 +3047,9 @@ function recordFiled(id, subject) {
 // stderr names each failed check; nothing written. Exit 2: the report is
 // absent, unreadable or invalid, a check could not look (a `gh`, `git` or
 // verify-sha.sh call that failed, printed what it was not asked for, or never
-// finished), a merge bot's `## Dispatched` entry records no queued=, the
-// Label map could not be read, or a refusal the bare form makes; nothing
-// written either.
+// finished), a merge bot's `## Dispatched` entry records no queued=, or a
+// `no-op` fix-applier's no head=, the Label map could not be read, or a
+// refusal the bare form makes; nothing written either.
 //
 // After the settle, in the same write: every `unrecorded` entry goes to `##
 // Filed` the way `filed` records one, for a fix-applier every `deferred`
@@ -3097,14 +3123,7 @@ async function runSettleFromReport() {
   if (report.member !== member) invalid(`$.member: ${JSON.stringify(report.member)} is not ${member}`);
 
   // The gh and git reads this check makes, shared with the finisher gate.
-  const { repoDir, look, verifyShaOf, prView, prViewClosing, prCommitClosing, issueLabels, claimedElsewhere } = checkReaders(where);
-  // origin's head of `branch`, or null when origin has no such branch.
-  const remoteHead = (branch) => {
-    const ref = `refs/heads/${branch}`;
-    const r = look(`git ls-remote origin ${ref}`, "git", ["ls-remote", "origin", ref]);
-    const line = r.stdout.split("\n").find((l) => l.endsWith(`\t${ref}`));
-    return line === undefined ? null : line.split("\t")[0];
-  };
+  const { repoDir, look, verifyShaOf, remoteHead, prView, prViewClosing, prCommitClosing, issueLabels, claimedElsewhere } = checkReaders(where);
 
   const checks = [];
   const check = (name, ok) => {
@@ -3209,28 +3228,15 @@ async function runSettleFromReport() {
       check(`the report's branch is PR #${live.number}'s head branch (report: ${report.branch}, GitHub: ${headRefName})`, report.branch === headRefName);
     }
     outcome = report.outcome === "applied" ? `applied:${report.head}` : report.outcome;
-    // The head origin must hold for a `no-op`, with the reason it is that one.
-    let required = null;
+    // The head origin must still hold for a `no-op`: the one `dispatch` read.
+    let dispatchedAt = null;
     if (report.outcome === "no-op") {
-      let fold;
-      try {
-        fold = deriveRun({ rows: data.rows, dispatched: data.dispatched, drain: data.drain }, []);
-      } catch (e) {
-        if (!(e instanceof LedgerError)) throw e;
-        die(`${where}: ${e.message} — fleet-tick.mjs refuses this ledger, so PR #${live.number}'s latest reviewed= cannot be read off it; nothing written`);
-      }
-      // An earlier fix-applier's push moved the branch past the head the latest
-      // review names, so the head required is the fold's `fleetHead`, which
-      // is that review's head until an `applied:` lands after it. The fold
-      // writes it lowercase, so only origin's head needs lowercasing.
-      const review = fold.reviewed.find((r) => r.pr === live.number);
-      if (review === undefined) {
-        check(`PR #${live.number}'s row names a reviewed= head`, false);
-      } else {
-        const why = review.fleetHead === review.head
-          ? `the head PR #${live.number}'s latest reviewed= names`
-          : `the head PR #${live.number}'s latest applied: names, landed since its latest reviewed= ${review.head}`;
-        required = { head: review.fleetHead, why };
+      // A malformed `head=` leaves its entry unread: name it, rather than
+      // calling it an entry without one.
+      refuseMalformedDispatched();
+      dispatchedAt = data.heads[member];
+      if (dispatchedAt === undefined) {
+        die(`${where}: ## Dispatched records no head= for ${member}, so whether origin's branch moved since its dispatch cannot be judged — settle it by hand; nothing written`);
       }
     }
     const refuted = report.deferred.filter((d) => d.bucket === "refuted");
@@ -3262,8 +3268,7 @@ async function runSettleFromReport() {
           recipeGate(report.head, () => verifyShaOf(report.branch, report.head));
         }
       } else {
-        check(`origin refs/heads/${report.branch} is ${required.head}, ${required.why}`,
-          head !== null && head.toLowerCase().startsWith(required.head));
+        check(`origin refs/heads/${report.branch} is ${dispatchedAt}, the head ${member} was dispatched at`, head === dispatchedAt);
       }
     }
   } else if (live.family === "finisher-pr") {

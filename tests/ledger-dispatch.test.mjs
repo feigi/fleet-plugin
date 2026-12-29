@@ -19,7 +19,7 @@ import { computeBoard } from "../plugin/scripts/compute-board.mjs";
 import { deriveRun, unrecordedLines, LedgerError } from "../plugin/scripts/fleet-tick.mjs";
 import { rowPr } from "../plugin/scripts/ledger-grammar.mjs";
 import { rendering, renderBrief } from "./support/rendered-brief.mjs";
-import { writeQueueGh, closes, titled, failsOn, noIssue, ghCalls, ref, prUrl, labelled, defines, issueLabelled, committed, commit } from "./support/queue-gh.mjs";
+import { writeQueueGh, seedOrigin, closes, titled, failsOn, noIssue, ghCalls, ref, prUrl, labelled, defines, issueLabelled, committed, commit } from "./support/queue-gh.mjs";
 import { writeExecStub } from "./support/exec-stub.mjs";
 import { identityRoles } from "./support/label-map-seed.mjs";
 import { viaResult } from "./support/review-result.mjs";
@@ -56,6 +56,7 @@ function fixture(t, body = null) {
   const bin = join(dir, "bin");
   mkdirSync(bin);
   writeQueueGh(bin);
+  const originHead = seedOrigin(root);
   const env = { ...process.env, PATH: bin };
   delete env.GIT_DIR;
   delete env.GIT_WORK_TREE;
@@ -101,7 +102,7 @@ function fixture(t, body = null) {
     path: join(dir, "briefs", `${member}.md`),
     sha256: JSON.parse(readFileSync(join(dir, "briefs", `${member}.json`), "utf8")).sha256,
   });
-  return { root, dir, file, bin, env, bare, cli, ok, read, bytes, refused, put, briefOf, tierOutcomes, rule };
+  return { root, dir, file, bin, env, bare, cli, ok, read, bytes, refused, put, briefOf, tierOutcomes, rule, originHead };
 }
 
 test("dispatch appends a live member row and records the dispatch in ## Dispatched", (t) => {
@@ -129,11 +130,11 @@ test("dispatch records the definition it prints on an implementer's entry only, 
   ok("dispatch", "70", "fix-pr-70");
   ok("dispatch", "merge-bot");
   const entries = bytes().split("\n").filter((l) => /^- (impl|fix-pr|finisher-pr|merge-bot)-/.test(l) && l.includes(" brief="));
-  assert.deepEqual(entries.map((l) => l.replace(/ brief=[0-9a-f]{8}/, " brief=H")), [
+  assert.deepEqual(entries.map((l) => l.replace(/ brief=[0-9a-f]{8}/, " brief=H").replace(/ head=[0-9a-f]{40}/, " head=H")), [
     "- impl-7=PR#70 brief=H agent=fleet-implementer-slow-high",
     "- impl-8 brief=H agent=fleet-implementer-task-high",
     "- finisher-pr-70 brief=H",
-    "- fix-pr-70 brief=H",
+    "- fix-pr-70 brief=H head=H",
     "- merge-bot-1 brief=H queued=none",
   ]);
   assert.deepEqual(read().agents, { "impl-7": "fleet-implementer-slow-high", "impl-8": "fleet-implementer-task-high" });
@@ -1210,9 +1211,9 @@ test("drain needs a reason", (t) => {
 test("a ledger written before ## Dispatched existed reads as none dispatched, none routed, none retired and not draining, and survives a dispatch", (t) => {
   const { ok, read, briefOf } = fixture(t, "# Fleet run ledger\n\n## Rows\n\n- #7 impl-7 · class=routine\n\n## Filed\n\n- #8 a filed subject\n\n## Ruled\n\n- #9 MERGE · green\n");
   const legacy = { rows: ["#7 impl-7 · class=routine"], filed: ["#8 a filed subject"], ruled: ["#9 MERGE · green"] };
-  assert.deepEqual(read(), { ...legacy, dispatched: [], briefs: {}, queued: {}, agents: {}, sessions: {}, routed: [], drain: null, retired: [] });
+  assert.deepEqual(read(), { ...legacy, dispatched: [], briefs: {}, queued: {}, agents: {}, heads: {}, sessions: {}, routed: [], drain: null, retired: [] });
   assert.equal(ok("dispatch", "merge-bot").member, "merge-bot-1");
-  assert.deepEqual(read(), { ...legacy, dispatched: ["merge-bot-1"], briefs: { "merge-bot-1": briefOf("merge-bot-1").sha256.slice(0, 8) }, queued: { "merge-bot-1": [] }, agents: {}, sessions: {}, routed: [], drain: null, retired: [] });
+  assert.deepEqual(read(), { ...legacy, dispatched: ["merge-bot-1"], briefs: { "merge-bot-1": briefOf("merge-bot-1").sha256.slice(0, 8) }, queued: { "merge-bot-1": [] }, agents: {}, heads: {}, sessions: {}, routed: [], drain: null, retired: [] });
 });
 
 // #1799 fix-applier follow-up: a `## Dispatched` entry this grammar cannot
@@ -1656,7 +1657,9 @@ test("implementer, fix-applier and merge-bot dispatches are not gated on a rulin
   writeQueueGh(f.bin);
   assert.equal(f.ok("dispatch", "merge-bot").member, "merge-bot-1");
   assert.equal(existsSync(f.tierOutcomes), false);
-  assert.deepEqual(ghCalls(f.bin).filter((c) => c.startsWith("pr view") || c.startsWith("issue view")), []);
+  // A fix-applier's dispatch asks for its PR's head branch, and nothing else.
+  assert.deepEqual(ghCalls(f.bin).filter((c) => c.startsWith("pr view") || c.startsWith("issue view")),
+    ["pr view 3606 --json headRefName", "pr view 3610 --json headRefName"]);
 });
 
 // The closing-reference gate, after the ruling. A finisher's PR must close
@@ -2368,6 +2371,29 @@ function refusedBare(f, args, why) {
   assert.equal(f.bytes(), before, `${args.join(" ")}: a refusal must not touch the ledger`);
   return r;
 }
+
+test("dispatch records on a fix-applier's entry, and no other's, the head origin's branch of its PR stands at", (t) => {
+  const f = fixture(t);
+  f.ok("dispatch", "324", "impl-324");
+  f.ok("dispatch", "346", "fix-pr-346");
+  assert.deepEqual(f.read().heads, { "fix-pr-346": f.originHead });
+  assert.match(f.bytes(), new RegExp(`^- fix-pr-346 brief=[0-9a-f]{8} head=${f.originHead}$`, "m"));
+  f.ok("settle", "fix-pr-346", "killed");
+  assert.deepEqual(f.read().heads, { "fix-pr-346": f.originHead });
+});
+
+test("dispatch of a fix-applier whose head cannot be read is exit 2 naming the read, and writes nothing", (t) => {
+  const f = fixture(t);
+  f.ok("dispatch", "324", "impl-324");
+  const git = (...args) => assert.equal(spawnSync("git", ["-C", f.root, ...args]).status, 0, args.join(" "));
+  failsOn(f.bin, "pr", 346);
+  f.refused(["dispatch", "346", "fix-pr-346"], /could not look — gh pr view 346 --json headRefName exited 1/);
+  git("remote", "set-url", "origin", join(f.root, "no-such-origin"));
+  f.refused(["dispatch", "347", "fix-pr-347"], /could not look — git ls-remote origin refs\/heads\/feature\/topic exited 128/);
+  git("remote", "set-url", "origin", f.root);
+  git("update-ref", "-d", "refs/heads/feature/topic");
+  f.refused(["dispatch", "347", "fix-pr-347"], /git ls-remote lists no refs\/heads\/feature\/topic on origin/);
+});
 
 test("dispatch refuses a member with no rendered brief, naming the render command for its family, and writes nothing", (t) => {
   const f = fixture(t);

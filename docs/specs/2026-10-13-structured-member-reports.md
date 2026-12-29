@@ -112,6 +112,11 @@ the latest `reviewed=`'s head alone: the head of the `applied:` that the
 fix-applier with the greatest retry suffix landed since that `reviewed=`,
 else that `reviewed=`'s head — never the one whose token sits last in the
 row.*
+*Amended (#4706): `fix-pr-M=no-op` is checked against the head origin's branch
+stood at when the member was dispatched, which `ledger.mjs dispatch` records
+as `head=` on its `## Dispatched` entry, in place of the #4249 fleet head. A
+push before the dispatch no longer refuses the `no-op`, one after it does, and
+an entry with no `head=` cannot be judged (exit 2).*
 
 A check that fails is exit 3 naming the mismatch, nothing written: the
 member's claim and the world disagree, and the controller rules. A check

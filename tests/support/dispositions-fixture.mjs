@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkDispositions, formatViolation } from "../../plugin/scripts/dispositions-check.mjs";
 import { rendering } from "./rendered-brief.mjs";
-import { ref, prUrl } from "./queue-gh.mjs";
+import { ref, prUrl, seedOrigin } from "./queue-gh.mjs";
 import { seedLabelMap } from "./label-map-seed.mjs";
 import { viaResult } from "./review-result.mjs";
 import { LABEL_ROLES } from "../../plugin/scripts/label-map.mjs";
@@ -43,6 +43,10 @@ const [cmd, sub, n, flag, fields] = argv;
 if (argv.length === 5 && cmd === "pr" && sub === "view" && flag === "--json" && fields === "closingIssuesReferences,url,headRefName") {
   const prs = JSON.parse(fs.readFileSync(FAKE_GH_PRS, "utf8"));
   process.stdout.write(JSON.stringify({ closingIssuesReferences: prs[n]?.closingIssuesReferences ?? [], url: ${JSON.stringify(prUrl(""))} + n, headRefName: "feature/topic" }));
+  process.exit(0);
+}
+if (argv.length === 5 && cmd === "pr" && sub === "view" && flag === "--json" && fields === "headRefName") {
+  process.stdout.write(JSON.stringify({ headRefName: "feature/topic" }));
   process.exit(0);
 }
 if (argv.length === 5 && cmd === "pr" && sub === "view" && flag === "--json" && fields === "commits") {
@@ -111,6 +115,8 @@ export function fixture(t, { labelMap = {} } = {}) {
   // dispatch reads this repository's Label map. No standalone check looks at
   // a ledger at that path, so one must leave it byte-identical.
   if (labelMap !== null) seedLabelMap(dir);
+  // A fix-applier's dispatch reads PR 40's head off origin.
+  seedOrigin(dir);
   mkdirSync(join(root, "docs", "metrics"), { recursive: true });
   writeFileSync(join(root, "docs", "metrics", "tier-outcomes.tsv"), "2026-10-21\t40\t10\troutine\tslow-high\tyes\tno\truled\n");
   const repo = join(dir, "repo");
@@ -139,6 +145,8 @@ export function fixture(t, { labelMap = {} } = {}) {
   const prsFile = join(dir, "prs.json");
   // The `gh` stub first on PATH, and the tracker files it answers from.
   const stubEnv = (base) => ({ ...base, PATH: `${bin}:${base.PATH ?? ""}`, FAKE_GH_ISSUES: issuesFile, FAKE_GH_PRS: prsFile });
+  mkdirSync(bin);
+  writeFileSync(join(bin, "gh"), GH_STUB, { mode: 0o755 });
   const ledgerCli = rendering(dir, (...args) => spawnSync(process.execPath, [LEDGER, "--file", ledger, ...viaResult(scratch, args)], { encoding: "utf8", env: stubEnv(cleanEnv()) }));
   const okLedger = (...args) => {
     const r = ledgerCli(...args);
@@ -184,8 +192,6 @@ export function fixture(t, { labelMap = {} } = {}) {
     writeFileSync(recordPath(member), JSON.stringify({ head: recHead, run: recRun, entries }));
 
   // The tracker the `gh` stub answers from, issue number → {state, title, labels}.
-  mkdirSync(bin);
-  writeFileSync(join(bin, "gh"), GH_STUB, { mode: 0o755 });
   // 77 is the base record's row-6b home; 81 the row-1 home a deferred survivor
   // in these cases is filed to.
   const issues = { 10: openIssue("ready-for-agent"), 77: openIssue("needs-triage"), 81: openIssue("ready-for-agent") };

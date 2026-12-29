@@ -25,7 +25,7 @@ import { fileURLToPath } from "node:url";
 import { rowWriteRefusal } from "../plugin/scripts/ledger-grammar.mjs";
 import { deriveRun } from "../plugin/scripts/fleet-tick.mjs";
 import { rendering } from "./support/rendered-brief.mjs";
-import { writeQueueGh, closes } from "./support/queue-gh.mjs";
+import { writeQueueGh, closes, seedOrigin } from "./support/queue-gh.mjs";
 import { seedLabelMap } from "./support/label-map-seed.mjs";
 import { viaResult } from "./support/review-result.mjs";
 
@@ -51,6 +51,7 @@ function fixture(t, rows = null, { gh = false } = {}) {
     writeQueueGh(bin);
     assert.equal(spawnSync("git", ["init", "-q", root]).status, 0);
     seedLabelMap(root);
+    seedOrigin(root);
   }
   const env = { ...process.env, PATH: bin };
   delete env.GIT_DIR;
@@ -462,7 +463,7 @@ function reviewedAndFixed(f) {
 }
 
 test("#2288: a fix applied after the review it answers ends fixDue, and a newer review with survivors restores it", (t) => {
-  const f = fixture(t);
+  const f = fixture(t, null, { gh: true });
   reviewedAndFixed(f);
   assert.deepEqual(f.rows(), [
     `#658 impl-658=PR#724 · review=member:review-pr-724 · reviewed=${HEAD_REVIEWED}:2/1/0:run-AAAAAAAA · fix-pr-724=applied:${HEAD_FIXED}`,
@@ -491,7 +492,7 @@ test("#2288: a finisher halted past-pin after the fix re-queues the review", (t)
 });
 
 test("#2288: a review recorded before the implementer settles is folded into the ticket row, in write order", (t) => {
-  const f = fixture(t);
+  const f = fixture(t, null, { gh: true });
   f.run("dispatch", "658", "impl-658");
   assert.equal(f.review("724", "review=member:review-pr-724").row, "#724");
   f.review("724", `reviewed=${HEAD_REVIEWED}:2/1/0:run-AAAAAAAA`);
@@ -671,7 +672,7 @@ test("review refuses a launch that settles an open one failed in the same call w
 });
 
 test("review refuses a launch while a fix-applier live in ## Dispatched alone is on the PR, its row token rewritten away", (t) => {
-  const { run, ok, reviewRefused, review } = fixture(t, [`#1 ${IMPL}`]);
+  const { run, ok, reviewRefused, review } = fixture(t, [`#1 ${IMPL}`], { gh: true });
   run("dispatch", "482", "fix-pr-482");
   ok("1", IMPL);
   reviewRefused("482", [A], /fix-pr-482 is still live on PR #482/);

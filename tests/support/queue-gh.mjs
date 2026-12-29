@@ -1,6 +1,9 @@
 // A `gh` stub for `ledger.mjs dispatch`. `gh pr list` answers `prs` as the
-// open `ready-to-merge` queue `dispatch merge-bot` records. A finisher dispatch
-// reads five more answers: `gh pr view <n> --json
+// open `ready-to-merge` queue `dispatch merge-bot` records. A fix-applier
+// dispatch reads `gh pr view <n> --json headRefName`, answered with the branch
+// that is no claim's, and then that branch's head off origin, which
+// `seedOrigin` provides; `failsOn(bin, "pr", n)` fails the gh read. A finisher
+// dispatch reads five more answers: `gh pr view <n> --json
 // closingIssuesReferences,url,headRefName`, `gh issue view <n> --json
 // title,labels`, `gh pr view <n> --json commits`, `gh pr view <n> --json
 // labels` and the repository's label list, `gh label list --json name --limit
@@ -19,10 +22,11 @@
 // Deliberately not a `.test.mjs`, so `node --test` never loads it as a suite.
 
 import { existsSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { writeExecStub } from "./exec-stub.mjs";
 import { LABEL_LIST_ARGS } from "../../plugin/scripts/release-labels.mjs";
+import { gitEnv } from "../../plugin/scripts/git-env.mjs";
 
 /** The repository, as `owner/name`, every PR the stub answers for is in. */
 const OWN_REPO = "fleet-test/own-repo";
@@ -58,8 +62,12 @@ case "$1 $2" in
 "pr list")
   printf '%s\\n' '${JSON.stringify(prs.map((number) => ({ number })))}' ;;
 "pr view")
-  case "$4 $5" in
-  "--json closingIssuesReferences,url,headRefName")
+    case "$4 $5" in
+    "--json headRefName")
+      f='${bin}/pr-'"$3"
+      [ -f "$f.fail" ] && { printf 'gh stub: pr view %s failed\\n' "$3" >&2; exit 1; }
+      printf '{"headRefName":"${NO_CLAIM_HEAD}"}\\n' ;;
+    "--json closingIssuesReferences,url,headRefName")
     f='${bin}/pr-'"$3"
     [ -f "$f.fail" ] && { printf 'gh stub: pr view %s failed\\n' "$3" >&2; exit 1; }
     if [ -f "$f.json" ]; then /bin/cat "$f.json"; else printf '{"closingIssuesReferences":[],"url":"${prUrl("")}%s","headRefName":"${NO_CLAIM_HEAD}"}\\n' "$3"; fi ;;
@@ -91,6 +99,19 @@ esac
 
 /** A head branch that is no claim's: the head every PR the stub answers for has unless `closes` names one. */
 const NO_CLAIM_HEAD = "feature/topic";
+
+/**
+ * Makes the git repository at `repo` its own `origin`, holding the branch the
+ * stub heads a PR on, at a commit of its own. Returns that head.
+ */
+export function seedOrigin(repo) {
+  const env = gitEnv({ GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" });
+  const git = (args, input = "") => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", env, input }).trim();
+  const head = git(["commit-tree", "-m", "the PR's head", git(["mktree"])]);
+  git(["update-ref", `refs/heads/${NO_CLAIM_HEAD}`, head]);
+  git(["remote", "add", "origin", repo]);
+  return head;
+}
 
 /**
  * Answers `gh pr view <pr> --json closingIssuesReferences,url,headRefName`
