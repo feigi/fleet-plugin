@@ -317,6 +317,10 @@ function createdPrNumbers(text) {
 // `fleet-implementer-alt` 17, the default `task` 220, plus the review
 // fan-out's own definitions), absent only where the line itself is.
 //
+// `sessionInit` is whether the transcript carries a `session_init` line at
+// all — `agent` is `null` both then and for a line with no string `agent`,
+// and tier-check.mjs judges the two differently.
+//
 // `entries` is the per-agent tool stream compute-spend.mjs's
 // attributeTools reads: `assistant`/`result` entries. Measured 2026-09-26
 // across 5,085 real `~/.omp/agent/sessions/**/*.jsonl` files, the call is a
@@ -357,7 +361,7 @@ function createdPrNumbers(text) {
 // against their own results, via createdPrNumbers above — distinct PR
 // numbers in first-seen order.
 export function foldOmpTranscript(jsonlText, filePath) {
-  let model = null, thinking = null, task = null, resolvedModelIdentity = null, agent = null;
+  let model = null, thinking = null, task = null, resolvedModelIdentity = null, agent = null, sessionInit = false;
   // For the `work_s` column (member-outcomes.mjs): every timestamped entry's
   // instant, and the member's working parts — each run of timestamped entries
   // between two `session_exit` entries, as [first, last] in epoch ms. The
@@ -404,6 +408,7 @@ export function foldOmpTranscript(jsonlText, filePath) {
     if (d.type === "thinking_level_change" && typeof d.thinkingLevel === "string") thinking = d.thinkingLevel;
     if (d.type === "model_change" && d.resolvedModelIsFallback === true) providerFallback = true;
     if (d.type === "session_init") {
+      sessionInit = true;
       if (typeof d.task === "string") task = d.task;
       if (typeof d.resolvedModelIdentity === "string") resolvedModelIdentity = d.resolvedModelIdentity;
       else if (typeof d.resolvedModel === "string") resolvedModelIdentity = d.resolvedModel;
@@ -459,7 +464,7 @@ export function foldOmpTranscript(jsonlText, filePath) {
   const span = stamps.length ? (latest - earliest) / 1000 : 0;
   const startedAt = stamps.length ? new Date(earliest).toISOString() : null;
   return {
-    model, thinking, task, resolvedModelIdentity, agent,
+    model, thinking, task, resolvedModelIdentity, agent, sessionInit,
     input, cacheWrite, cacheRead, output,
     // The 1h-TTL share of `cacheWrite`, off each turn's `usage.cttl`
     // (`{ephemeral1h}` or `{ephemeral5m}`, present only on a turn that wrote

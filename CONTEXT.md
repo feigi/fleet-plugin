@@ -653,7 +653,8 @@ _Avoid_: silent bail, give-up
 The agent file's own frontmatter `model: "@<role>:<level>"` — a fleet tier
 route with an explicit level; what the file says, version-controlled, and
 the only intent this port records — no dispatch-time ledger entry
-duplicates it.
+duplicates it. For an implementer the dispatch-time check reads it off the
+definition's name, the Cell, whose frontmatter must agree.
 _Avoid_: recorded intent, dispatch-time intent
 
 **Resolved tier**:

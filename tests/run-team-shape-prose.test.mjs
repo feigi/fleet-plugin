@@ -931,6 +931,11 @@ const DELETED = [
     "**On any PR with a returned review, `0/<n>/0` included, it refuses too while a fix-applier on the PR is still live, verdict or not** — `fix-pr-<M>[-x] still live`: settle it, run the check for it, then dispatch again.",
     "the same sentence running `ledger.mjs dispositions` for it",
   ],
+  // tier-check.mjs dropped `--repo` and the definition file it read (#4705).
+  [
+    "`transcript`/`session` resolve relative to `--repo` (defaults to the plugin's own root), and the check reads and writes the run's own ledger unless `--ledger` names another.",
+    "the same sentence resolving them from the working directory: tier-check.mjs takes no `--repo`",
+  ],
 ];
 
 const oldSentences = () => counted(sentencesOf(readFileSync(FIXTURE, "utf8")));

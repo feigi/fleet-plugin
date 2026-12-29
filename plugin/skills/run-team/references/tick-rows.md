@@ -136,10 +136,10 @@ The full text of each row `fleet-tick.mjs` prints and what it asks of the contro
   fix-applier has cleared. An unchecked tier is `tick --apply`'s to check, and
   the hold stays while the check writes no verdict (its `tier-ok=`, or
   `tier-unverifiable=` for a member settled `killed` or `released` with no
-  transcript, clears it); a mismatch is yours to clear, by dispatching the
-  replacement at the right tier. Each prints its clearing step in
-  the row's detail. For a mismatch that is the replacement's name —
-  `impl-<N>-b` on a first retry, else one letter past the highest the ticket
+  transcript, or one holding no `session_init` line, clears it); a mismatch
+  is yours to clear, by dispatching the replacement at the right tier. Each
+  prints its clearing step in the row's detail. For a mismatch that is the
+  replacement's name — `impl-<N>-b` on a first retry, else one letter past the highest the ticket
   has used, or that no retry letter is left. For an unchecked tier, which
   `tick --apply` has already tried, it is the `tier-check.mjs` command to run
   by hand when the tick ran without `--apply` or the check wrote no verdict,
@@ -160,9 +160,12 @@ The full text of each row `fleet-tick.mjs` prints and what it asks of the contro
   **and** `resolvedThinkingLevel` together — the dispatch's own job record —
   may ride beside it and are preferred for the model and level. An `impl-`
   entry carries no `agentFile`: its definition is the row's, never the
-  caller's. `transcript`/`session` resolve relative to `--repo` (defaults to
-  the plugin's own root), and the check reads and writes the run's own ledger
-  unless `--ledger` names another.
+  caller's. `transcript`/`session` resolve from the working directory, and
+  the check reads and writes the run's own ledger unless `--ledger` names
+  another. A transcript with no `session_init` line counts as a missing one:
+  for a live member the check exits 2 and its last stderr line says to settle
+  it `killed` if it is confirmed dead, after which the same check records
+  `tier-unverifiable=`.
   With merging off the In-flight hold reads `HOLD (in-flight <n>/<B>, awaiting
   human merge)`: the merge that brings n below B is the maintainer's, and
   a replacement the detail names is still yours to dispatch.

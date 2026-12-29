@@ -11,7 +11,7 @@ unchecked members and does not drop them.
 The closed-ticket lift for `HOLD (tier mismatch …)` exists because its remedy
 no longer makes sense once the issue is closed. A mismatch is cleared by
 dispatching `impl-<N>-b`, and a closed ticket has nothing left to replace.
-If the definition has been retired, re-checking can never pass either.
+If the definition no longer names a Cell, re-checking can never pass either.
 Without the lift, that hold would last for the rest of the run.
 
 The unchecked hold is a different kind of hold. Its remedy is to run the
@@ -26,7 +26,8 @@ named `session`: `tier-ok=`, or on a failure a tier-mismatch verdict (a live
 member is settled `tier-mismatch`; one already settled some other way carries
 a `tier-mismatch=` token on its row). With no transcript it records
 `tier-unverifiable=` (exit 3) only for a member settled
-`killed` or `released` whose `session` is an existing directory. Every other
+`killed` or `released` whose `session` is an existing directory, or whose
+transcript holds no `session_init` line. Every other
 case with no transcript exits 2 and writes nothing: a live member, a member
 settled `PR#M`, `bailed` or `tier-mismatch` (it ran, so its transcript exists
 and the `session` is the wrong directory), and a `session` that is omitted,

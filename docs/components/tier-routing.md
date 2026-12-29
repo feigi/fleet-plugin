@@ -32,7 +32,9 @@ underneath the [Implementer](implementer.md) role.
    [`tier-check.mjs`](../../plugin/scripts/tier-check.mjs) reads back
    what the harness resolved — `session_init.resolvedModel` plus
    `thinking_level_change.thinkingLevel`, never the frontmatter — and
-   compares it to the Declared tier; a mismatch holds the next Pull
+   compares it to the Declared tier, which for an implementer is the Cell
+   its definition's name carries (`fleet-implementer-task-medium` declares
+   `@task:medium`), no definition file read; a mismatch holds the next Pull
    (`HOLD (tier mismatch impl-<N>)`) until a corrected redispatch
    clears it. omp's `retry.fallbackChains` does not prevent such a
    mismatch: it substitutes only on an in-request failure of a primary

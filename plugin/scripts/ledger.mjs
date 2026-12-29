@@ -90,8 +90,9 @@ import { LabelMapUnreadable, readLabelMap } from "./label-map.mjs";
 import { REVIEWED, prTokens } from "./ledger-grammar.mjs";
 
 const NAME = "ledger";
-// The plugin's own agent definitions — the directory tier-check.mjs reads
-// with its default `--repo`, so the two agree on which definitions exist.
+// The plugin's own agent definitions — the directory `dispatch` checks a
+// definition's file against. tier-check.mjs reads no definition file: it
+// judges an implementer against the tier its Cell name declares.
 const AGENTS_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "agents");
 
 // die() shared with the other fleet scripts (writeSync-based, pipe-safe —
