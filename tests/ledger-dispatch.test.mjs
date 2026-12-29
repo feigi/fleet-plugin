@@ -275,8 +275,8 @@ test("dispatch merge-bot records the ready-to-merge queue gh lists on its ## Dis
   assert.deepEqual(ok("dispatch", "merge-bot").queued, []);
   assert.match(bytes(), /^- merge-bot-2 brief=[0-9a-f]{8} queued=none$/m);
   assert.deepEqual(read().queued, { "merge-bot-1": [12, 30], "merge-bot-2": [] });
-  // No other member's dispatch reads the queue: a gh that fails every call
-  // stops none of them.
+  // No other member's dispatch reads the queue: an implementer's goes through
+  // with a gh that fails every call.
   writeExecStub(join(bin, "gh"), "#!/bin/sh\nexit 1\n");
   assert.equal(ok("dispatch", "412", "impl-412").queued, null);
   assert.deepEqual(read().queued, { "merge-bot-1": [12, 30], "merge-bot-2": [] });
@@ -2393,6 +2393,32 @@ test("dispatch of a fix-applier whose head cannot be read is exit 2 naming the r
   git("remote", "set-url", "origin", f.root);
   git("update-ref", "-d", "refs/heads/feature/topic");
   f.refused(["dispatch", "347", "fix-pr-347"], /git ls-remote lists no refs\/heads\/feature\/topic on origin/);
+});
+
+// A read held under the lock stalls every other writer.
+test("dispatch of a fix-applier asks gh and git for the head before it takes the ledger lock", (t) => {
+  const f = fixture(t);
+  const log = join(f.dir, "reads");
+  const note = (tool) => `if [ -e '${f.file}.lock' ]; then echo '${tool} locked'; else echo '${tool} free'; fi >> '${log}'`;
+  writeExecStub(join(f.bin, "gh"), `#!/bin/sh\n${note("gh")}\nprintf '{"headRefName":"feature/topic"}\\n'\n`);
+  // The fixture's git is a link to the real one, so it is replaced, not written through.
+  const git = realpathSync(join(f.bin, "git"));
+  rmSync(join(f.bin, "git"));
+  writeExecStub(join(f.bin, "git"), `#!/bin/sh\nif [ "$1" = ls-remote ]; then ${note("git")}; fi\nexec '${git}' "$@"\n`);
+  f.ok("dispatch", "346", "fix-pr-346");
+  assert.deepEqual([...new Set(readFileSync(log, "utf8").trim().split("\n"))], ["gh free", "git free"]);
+});
+
+// A head the entry grammar cannot read back would make every later dispatch
+// and settle refuse the ledger.
+test("dispatch of a fix-applier onto a SHA-256 origin is exit 2 naming the head, and writes nothing", (t) => {
+  const f = fixture(t);
+  const sha256 = join(f.root, "sha256");
+  assert.equal(spawnSync("git", ["init", "-q", "--object-format=sha256", sha256]).status, 0);
+  const head = seedOrigin(sha256);
+  assert.match(head, /^[0-9a-f]{64}$/);
+  assert.equal(spawnSync("git", ["-C", f.root, "remote", "set-url", "origin", sha256]).status, 0);
+  f.refused(["dispatch", "346", "fix-pr-346"], new RegExp(`origin as '${head}', not 40 lowercase hex; nothing written`));
 });
 
 test("dispatch refuses a member with no rendered brief, naming the render command for its family, and writes nothing", (t) => {

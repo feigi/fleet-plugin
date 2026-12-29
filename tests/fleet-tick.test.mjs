@@ -1447,6 +1447,11 @@ test("deriveRun: a second review at the same head is answered by none of the fir
   assert.deepEqual(once.fixDue, []);
 });
 
+test("deriveRun: the reviewed head is lowercase, whatever case its reviewed= token spells", () => {
+  const r = run({ rows: ["#20 impl-20=PR#21 → PR#21 · reviewed=ABC1234:1/0/0:run-abc1234r"] }, [pr(21)]);
+  assert.equal(r.reviewed[0].head, "abc1234");
+});
+
 // A verdict naming a run that is not the eight characters `mktemp` chose is no
 // verdict token at all, not one that merely answers another review: at the
 // gate the two read alike, so only the token's own shape tells them apart.

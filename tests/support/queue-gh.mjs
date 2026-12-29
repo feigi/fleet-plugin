@@ -106,7 +106,7 @@ const NO_CLAIM_HEAD = "feature/topic";
  */
 export function seedOrigin(repo) {
   const env = gitEnv({ GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" });
-  const git = (args, input = "") => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", env, input }).trim();
+  const git = (args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", env, input: "" }).trim();
   const head = git(["commit-tree", "-m", "the PR's head", git(["mktree"])]);
   git(["update-ref", `refs/heads/${NO_CLAIM_HEAD}`, head]);
   git(["remote", "add", "origin", repo]);

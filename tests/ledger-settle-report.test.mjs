@@ -134,12 +134,12 @@ cat "$f"
   const issue = (n, body) => writeFileSync(join(ghDir, `issue-${n}.json`), JSON.stringify(body));
   // gh's answer that no issue or PR has number `n`, as it gives for a number with none.
   const noIssue = (n) => writeFileSync(join(ghDir, `issue-${n}.none`), "");
-  // `member` dispatched onto PR 6 while gh heads it on `feat`, the branch whose
-  // head on origin the dispatch records. gh has no answer for PR 6 afterwards.
+  // `member` dispatched onto PR 6, which gh heads on `feat` from here on: the
+  // branch whose head on origin the dispatch records, and the one its settle
+  // asks GitHub for before it reads origin.
   const fixer = (member) => {
     pr(6, { headRefName: "feat" });
     ok("dispatch", "6", member);
-    rmSync(join(ghDir, "6.json"));
   };
   return { root, work, fleet, file, reports, env, git, head, stray, run, cli, ok, bytes, report, pr, issue, noIssue, queue, settle, settled, refused, fixer };
 }
@@ -158,9 +158,6 @@ const finisherReport = (f, over = {}) => ({
   member: "finisher-pr-6", outcome: "labelled", cause: null, evidence: null, pin: f.head,
   labelsReadBack: ["patch", "ready-to-merge"], kill: null, filed: [], unrecorded: [], confirmation: [], ...over,
 });
-// PR 6 headed on the branch fix-pr-6's report names, `feat`: what the fix-pr
-// settle asks GitHub before it reads origin.
-const onFeat = (f) => f.pr(6, { headRefName: "feat" });
 // The first check of an `applied` or `no-op` settle on PR 6 headed on `feat`.
 const BRANCH_CHECK = { name: "the report's branch is PR #6's head branch (report: feat, GitHub: feat)", ok: true };
 const botReport = (f, over = {}) => ({
@@ -727,7 +724,6 @@ test("impl-N=blocked: a block that names a PR or a head is not a report — exit
 test("fix-pr-M=applied:<head>: origin's branch at the reported head settles", () => {
   const f = fixture();
   f.fixer("fix-pr-6");
-  onFeat(f);
   f.report("fix-pr-6", fixReport(f));
   const receipt = f.settled("fix-pr-6");
   assert.equal(receipt.outcome, `applied:${f.head}`);
@@ -738,7 +734,6 @@ test("fix-pr-M=applied:<head>: origin's branch at the reported head settles", ()
 test("fix-pr-M=applied:<head>: origin's branch elsewhere is exit 3", () => {
   const f = fixture();
   f.fixer("fix-pr-6");
-  onFeat(f);
   f.report("fix-pr-6", fixReport(f, { head: f.stray }));
   f.refused("fix-pr-6", 3, new RegExp(`failed: origin refs/heads/feat is ${f.stray}`));
 });
@@ -754,7 +749,6 @@ test("fix-pr-M=applied:<head>: a branch origin does not have is exit 3", () => {
 test("could not look: a git ls-remote that fails is exit 2", () => {
   const f = fixture();
   f.fixer("fix-pr-6");
-  onFeat(f);
   f.report("fix-pr-6", fixReport(f));
   f.git(f.work, "remote", "set-url", "origin", join(f.root, "no-such-origin.git"));
   f.refused("fix-pr-6", 2, /could not look — git ls-remote origin refs\/heads\/feat exited 128/);
@@ -770,7 +764,6 @@ test("fix-pr-M: an applied or no-op report naming another pushed branch that hol
     const f = fixture();
     f.ok("review", "6", "review=member:review-pr-6", `reviewed=${f.head.slice(0, 12)}:0/0/0:run-abcd1234`);
     f.fixer("fix-pr-6");
-    onFeat(f);
     // CLAIM is on origin at the head the report names, and is not PR 6's branch.
     f.report("fix-pr-6", fixReport(f, { outcome, branch: CLAIM }));
     const r = f.refused("fix-pr-6", 3, /failed: the report's branch is PR #6's head branch \(report: implementer\/5-impl-5, GitHub: feat\)/);
@@ -784,7 +777,6 @@ test("fix-pr-M: a report naming a branch origin lacks, with the PR headed elsewh
     const f = fixture();
     f.ok("review", "6", "review=member:review-pr-6", `reviewed=${f.head.slice(0, 12)}:0/0/0:run-abcd1234`);
     f.fixer("fix-pr-6");
-    onFeat(f);
     f.report("fix-pr-6", fixReport(f, { outcome, branch: "gone" }));
     const r = f.refused("fix-pr-6", 3, /failed: the report's branch is PR #6's head branch \(report: gone, GitHub: feat\)/);
     assert.doesNotMatch(r.stderr, /origin refs\/heads/, outcome);
@@ -796,7 +788,6 @@ test("fix-pr-M: a refused branch check reads nothing from git, so an origin that
     const f = fixture();
     f.ok("review", "6", "review=member:review-pr-6", `reviewed=${f.head.slice(0, 12)}:0/0/0:run-abcd1234`);
     f.fixer("fix-pr-6");
-    onFeat(f);
     f.report("fix-pr-6", fixReport(f, { outcome, branch: CLAIM }));
     f.git(f.work, "remote", "set-url", "origin", join(f.root, "no-such-origin.git"));
     f.refused("fix-pr-6", 3, /failed: the report's branch is PR #6's head branch/);
@@ -806,7 +797,6 @@ test("fix-pr-M: a refused branch check reads nothing from git, so an origin that
 test("fix-pr-M: the branch check is the first of the receipt's checks and every git read follows it", () => {
   const f = fixture();
   f.fixer("fix-pr-6");
-  onFeat(f);
   f.report("fix-pr-6", fixReport(f));
   const receipt = f.settled("fix-pr-6");
   assert.deepEqual(receipt.checks.map((c) => c.name), [BRANCH_CHECK.name, `origin refs/heads/feat is ${f.head}`]);
@@ -816,7 +806,6 @@ test("fix-pr-M: the branch check is the first of the receipt's checks and every 
 test("fix-pr-M: a refused check other than the branch check keeps git unread, so an origin that cannot be reached is still exit 3", () => {
   const f = fixture();
   f.fixer("fix-pr-6");
-  onFeat(f);
   const record = join(f.root, "dispositions-fix-pr-6.json");
   writeFileSync(record, JSON.stringify({ head: f.head, run: "run-abcd1234", entries: [{ bucket: "refuted", index: 2, reason: "" }] }));
   f.report("fix-pr-6", fixReport(f, { deferred: [{ bucket: "refuted", index: 2, issue: 43 }] }));
@@ -831,6 +820,7 @@ test("could not look: a gh pr view that fails, or answers without a string headR
     f.fixer("fix-pr-6");
     f.report("fix-pr-6", fixReport(f, { outcome }));
     // No answer file for PR 6: the stub exits 1, as gh does when it cannot reach GitHub.
+    rmSync(join(f.root, "gh", "6.json"));
     f.refused("fix-pr-6", 2, /could not look — gh pr view 6 --json headRefName exited 1/);
     writeFileSync(join(f.root, "gh", "6.json"), "<html>rate limited</html>");
     f.refused("fix-pr-6", 2, /could not look — gh pr view 6 --json headRefName printed no JSON object/);
@@ -846,11 +836,9 @@ test("fix-pr-M: a replacement fix-pr-M-x whose report names PR M's head branch s
   f.fixer("fix-pr-6");
   f.ok("settle", "fix-pr-6", "failed");
   f.fixer("fix-pr-6-b");
-  onFeat(f);
   f.report("fix-pr-6-b", fixReport(f, { member: "fix-pr-6-b" }));
   assert.deepEqual(f.settled("fix-pr-6-b").checks, [BRANCH_CHECK, { name: `origin refs/heads/feat is ${f.head}`, ok: true }]);
   f.fixer("fix-pr-6-c");
-  onFeat(f);
   f.report("fix-pr-6-c", fixReport(f, { member: "fix-pr-6-c", branch: CLAIM }));
   f.refused("fix-pr-6-c", 3, /failed: the report's branch is PR #6's head branch \(report: implementer\/5-impl-5, GitHub: feat\)/);
 });
@@ -887,7 +875,6 @@ const pushOnFeat = (f, message) => {
 // `member` dispatched, its no-op report written and not settled.
 const reportNoOp = (f, member) => {
   f.fixer(member);
-  onFeat(f);
   f.report(member, fixReport(f, { member, outcome: "no-op" }));
 };
 const dispatchedAtCheck = (member, head) => `origin refs/heads/feat is ${head}, the head ${member} was dispatched at`;
@@ -906,7 +893,6 @@ test("fix-pr-M=no-op: origin's branch at the head the member was dispatched at s
 test("fix-pr-M=no-op: a report with no dispositions record and no test run settles the same", () => {
   const f = fixture();
   f.fixer("fix-pr-6");
-  onFeat(f);
   f.report("fix-pr-6", fixReport(f, { outcome: "no-op", dispositionsRecord: null, testRun: null }));
   assert.equal(f.settled("fix-pr-6").outcome, "no-op");
   assert.equal(dispatched(f, "fix-pr-6"), "fix-pr-6=no-op");
@@ -917,7 +903,6 @@ test("fix-pr-M=no-op: a push no member is recorded as making, landing before the
   f.ok("review", "6", "review=member:review-pr-6", `reviewed=${f.head.slice(0, 12)}:1/0/0:run-abcd1234`);
   f.fixer("fix-pr-6");
   const applied = pushOnFeat(f, "the fix");
-  onFeat(f);
   f.report("fix-pr-6", fixReport(f, { head: applied }));
   f.settled("fix-pr-6");
   const moved = pushOnFeat(f, "a push no member records");
@@ -931,7 +916,10 @@ test("fix-pr-M=no-op: a push no member is recorded as making, landing before the
 test("fix-pr-M=no-op: a push landing after the dispatch is exit 3 naming the head it was dispatched at, the member unsettled", () => {
   const f = fixture();
   reportNoOp(f, "fix-pr-6");
-  pushOnFeat(f, "a push after the dispatch");
+  const moved = pushOnFeat(f, "a push after the dispatch");
+  f.refused("fix-pr-6", 3, new RegExp(`failed: ${dispatchedAtCheck("fix-pr-6", f.head)}`));
+  // The report naming the pushed head changes nothing: the dispatched one decides.
+  f.report("fix-pr-6", fixReport(f, { outcome: "no-op", head: moved }));
   f.refused("fix-pr-6", 3, new RegExp(`failed: ${dispatchedAtCheck("fix-pr-6", f.head)}`));
   assert.equal(dispatched(f, "fix-pr-6"), "fix-pr-6");
 });
@@ -1310,7 +1298,6 @@ test("unrecorded filings reach ## Filed and refuted deferrals reach ## Ruled, on
       { bucket: "refuted", index: 2, scope: "in", claimKind: "behavior", disposition: "defer", reason: "the red run reproduces it", issue: 43 },
     ],
   }));
-  onFeat(f);
   f.report("fix-pr-6", fixReport(f, {
     deferred: [{ bucket: "survived", index: 0, issue: 42 }, { bucket: "refuted", index: 2, issue: 43 }],
     filed: [{ issue: 41, subject: "filed by the member itself" }],
@@ -1338,7 +1325,6 @@ test("a refuted deferral the disposition record gives no reason, or only whitesp
   const f = fixture();
   f.fixer("fix-pr-6");
   const record = join(f.root, "dispositions-fix-pr-6.json");
-  onFeat(f);
   f.report("fix-pr-6", fixReport(f, { deferred: [{ bucket: "refuted", index: 2, issue: 43 }] }));
   for (const reason of ["", "  "]) {
     writeFileSync(record, JSON.stringify({ head: f.head, run: "run-abcd1234", entries: [{ bucket: "refuted", index: 2, reason }] }));
@@ -1355,7 +1341,6 @@ test("a member already settled by hand still has its report's new filings and ru
   writeFileSync(record, JSON.stringify({
     head: f.head, run: "run-abcd1234", entries: [{ bucket: "refuted", index: 2, reason: "the red run reproduces it" }],
   }));
-  onFeat(f);
   f.report("fix-pr-6", fixReport(f, {
     deferred: [{ bucket: "refuted", index: 2, issue: 43 }],
     unrecorded: [{ issue: 40, subject: "a late filing" }],
@@ -1391,7 +1376,6 @@ cat '${join(f.root, "gh")}'/"$3.json"
 test("a refuted deferral whose disposition record cannot be read is exit 2", () => {
   const f = fixture();
   f.fixer("fix-pr-6");
-  onFeat(f);
   f.report("fix-pr-6", fixReport(f, { deferred: [{ bucket: "refuted", index: 2, issue: 43 }] }));
   f.refused("fix-pr-6", 2, /could not look — the disposition record .* could not be read as JSON: ENOENT/);
 });

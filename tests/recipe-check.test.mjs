@@ -1006,7 +1006,6 @@ function pushedElsewhere(f, { green = true } = {}) {
   const head = f.git(other, "rev-parse", "HEAD");
   assert.throws(() => f.git(f.work, "cat-file", "-e", `${head}^{commit}`), "the ledger's checkout lacks the head's object");
   f.dispatch("6", "fix-pr-6");
-  f.prHead("feat");
   f.fixReport(head);
   return head;
 }

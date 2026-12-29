@@ -78,7 +78,7 @@ import { spawnSync, execFileSync } from "node:child_process";
 import { makeDie, isFlagLike, hasEqualsForm, isDigits, writeAll } from "./arg.mjs";
 import { fleetFile, FleetDirUnresolvable } from "./fleet-dir.mjs";
 import { readReceipt } from "./phase0-receipt.mjs";
-import { parseMember, parseToken, memberTokens, nextMergeBot, sessionMemberNames, priorUse, replacementName, liveOnLedger, settledOnLedger, retiredOnLedger, retiredName, readRetired, agentDefinition, expectedDefinition, CELL, BARE_ROW_CELL, tierValues, cellValues, decidingCell, rowPr, rowNums, rowWriteRefusal, isReviewToken, addedReviewToken, isDispositionsWord, gateVerdictWriter, gateVerdictRefusal, settledMemberRefusal, newSplitRow, splitRowClause, added, premisesOf, MEMBER_FAMILIES, HALT_CAUSES, ROWS, DISPATCHED, ROUTED, FILED, RULED, DRAIN, RETIRED, RECEIPT, archiveStamp, receiptArchiveName, CLOSEOUT_RECEIPT, closeoutArchiveName, BRIEFS, REVIEW_FIX_KINDS, briefsArchiveName, memberRole, parseDispatchedEntry, dispatchedEntry, parseRoutedEntry, headerRe, escapeText, ledgerSection, nextReviewerName, isOmpSessionDirName } from "./ledger-grammar.mjs";
+import { parseMember, parseToken, memberTokens, nextMergeBot, sessionMemberNames, priorUse, replacementName, liveOnLedger, settledOnLedger, retiredOnLedger, retiredName, readRetired, agentDefinition, expectedDefinition, CELL, BARE_ROW_CELL, tierValues, cellValues, decidingCell, rowPr, rowNums, rowWriteRefusal, isReviewToken, addedReviewToken, isDispositionsWord, gateVerdictWriter, gateVerdictRefusal, settledMemberRefusal, newSplitRow, splitRowClause, added, premisesOf, MEMBER_FAMILIES, HALT_CAUSES, ROWS, DISPATCHED, ROUTED, FILED, RULED, DRAIN, RETIRED, RECEIPT, archiveStamp, receiptArchiveName, CLOSEOUT_RECEIPT, closeoutArchiveName, BRIEFS, REVIEW_FIX_KINDS, briefsArchiveName, memberRole, parseDispatchedEntry, dispatchedEntry, DISPATCHED_HEAD, parseRoutedEntry, headerRe, escapeText, ledgerSection, nextReviewerName, isOmpSessionDirName } from "./ledger-grammar.mjs";
 import { deriveRun, foldLedger, liveFixers, LedgerError, labelOffMember, CONFLICT_HOLD, PARKED } from "./fleet-tick.mjs";
 import { stateFileIn, readState, writeState, assessBeat, stallsAt } from "./fleet-state.mjs";
 import { processSource, ancestry, controllerOf, judgeController, ProcUnreadable } from "./proc.mjs";
@@ -571,7 +571,7 @@ function save(d) {
     `# Fleet run ledger\n\n${ROWS}\n\n` + list(d.rows) +
     `\n\n${DISPATCHED}\n\n` + list(d.dispatched.map((t) => {
       const name = parseToken(t)?.name;
-      return dispatchedEntry(t, d.briefs[name] ?? null, d.queued[name] ?? null, d.agents[name] ?? null, d.sessions[name] ?? null, d.heads[name] ?? null);
+      return dispatchedEntry({ token: t, brief: d.briefs[name], queued: d.queued[name], agent: d.agents[name], head: d.heads[name], session: d.sessions[name] });
     })) +
     (d.routed.length === 0 ? "" : `\n\n${ROUTED}\n\n` + list(d.routed)) +
     `\n\n${FILED}\n\n` + list(d.filed) +
@@ -2089,12 +2089,12 @@ async function rulingOf(pr) {
     + "then dispatch the finisher again" };
 }
 
-// The reads a check makes of GitHub and git, shared by settle --from-report
-// and the finisher gate. Every child runs from the ledger's repository with
-// runCheck()'s environment, for runCheck()'s reasons: GH_REPO would point gh
-// at another tracker whatever the cwd, and GIT_DIR/GIT_WORK_TREE git at
-// another repo. A read that cannot answer dies, naming itself, so nothing is
-// written past it.
+// The reads of GitHub and git shared by settle --from-report, the finisher
+// gate and a fix-applier dispatch's headSnapshot(). Every child runs from the
+// ledger's repository with runCheck()'s environment, for runCheck()'s reasons:
+// GH_REPO would point gh at another tracker whatever the cwd, and
+// GIT_DIR/GIT_WORK_TREE git at another repo. A read that cannot answer dies,
+// naming itself, so nothing is written past it.
 function checkReaders(where) {
   // The bound on each child a check runs: generous, because verify-sha.sh
   // fetches, and still a bound, because the child may never answer at all.
@@ -2418,13 +2418,15 @@ function roleLabel(dir, role, where) {
 // The head origin's branch of fix-applier `member`'s PR stands at, recorded on
 // its `## Dispatched` entry: `settle --from-report` requires a `no-op` to find
 // the branch still there. gh names the branch and git reads its head, because
-// the PR object's `headRefOid` can lag the ref. A read that fails, or a branch
-// origin lacks, is refused, nothing written.
+// the PR object's `headRefOid` can lag the ref. A read that fails, a branch
+// origin lacks, or a head the entry grammar would not read back — a SHA-256
+// repository's — is refused, nothing written.
 function headSnapshot(member) {
   const { prView, remoteHead } = checkReaders(`dispatch ${member.name}`);
   const { headRefName } = prView(member.number, "headRefName");
   const head = remoteHead(headRefName);
   if (head === null) die(`dispatch ${member.name}: git ls-remote lists no refs/heads/${headRefName} on origin, PR #${member.number}'s head branch; nothing written`);
+  if (!DISPATCHED_HEAD.test(head)) die(`dispatch ${member.name}: git ls-remote reads refs/heads/${headRefName} on origin as '${head}', not 40 lowercase hex; nothing written`);
   return head;
 }
 
@@ -3229,12 +3231,11 @@ async function runSettleFromReport() {
     }
     outcome = report.outcome === "applied" ? `applied:${report.head}` : report.outcome;
     // The head origin must still hold for a `no-op`: the one `dispatch` read.
-    let dispatchedAt = null;
+    const dispatchedAt = data.heads[member];
     if (report.outcome === "no-op") {
       // A malformed `head=` leaves its entry unread: name it, rather than
       // calling it an entry without one.
       refuseMalformedDispatched();
-      dispatchedAt = data.heads[member];
       if (dispatchedAt === undefined) {
         die(`${where}: ## Dispatched records no head= for ${member}, so whether origin's branch moved since its dispatch cannot be judged — settle it by hand; nothing written`);
       }

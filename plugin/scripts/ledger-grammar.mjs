@@ -154,6 +154,10 @@ export function isOmpSessionDirName(name) {
   return OMP_SESSION_DIR_RE.test(name);
 }
 
+const HEAD = "[0-9a-f]{40}";
+/** The one shape of a `head=` value: `dispatch` writes no other, since the entry pattern below reads no other. */
+export const DISPATCHED_HEAD = new RegExp(`^${HEAD}$`);
+
 // A `## Dispatched` entry is a member token, followed by `brief=<hash>` when
 // `ledger.mjs dispatch` recorded the brief the member was dispatched with:
 // the first 8 hex of the sha256 the brief's sidecar carries. A merge bot's
@@ -172,7 +176,7 @@ export function isOmpSessionDirName(name) {
 // held to isOmpSessionDirName() — which the cockpit reads its transcript from
 // once the next run's receipt names a session of its own. `settle` rewrites
 // the token and keeps the words beside it.
-const DISPATCHED_ENTRY = /^([^ ]*) brief=([0-9a-f]{8})(?: queued=(none|[1-9][0-9]*(?:,[1-9][0-9]*)*))?(?: agent=([a-z0-9]+(?:-[a-z0-9]+)*))?(?: head=([0-9a-f]{40}))?(?: session=([^ ]+))?$/;
+const DISPATCHED_ENTRY = new RegExp(`^([^ ]*) brief=([0-9a-f]{8})(?: queued=(none|[1-9][0-9]*(?:,[1-9][0-9]*)*))?(?: agent=([a-z0-9]+(?:-[a-z0-9]+)*))?(?: head=(${HEAD}))?(?: session=([^ ]+))?$`);
 
 /**
  * `{token, brief, queued, agent, head, session}` for one `## Dispatched`
@@ -198,12 +202,13 @@ export function parseDispatchedEntry(entry) {
 }
 
 /**
- * The `## Dispatched` entry for `token`, with `brief=<brief>` unless brief is
- * null and, after it, `queued=…` unless queued is null, `agent=<agent>`
- * unless agent is null, `head=<head>` unless head is null and
- * `session=<session>` unless session is null.
+ * The `## Dispatched` entry for the fields parseDispatchedEntry() returns:
+ * `token`, with `brief=<brief>` unless brief is null and, after it, `queued=…`
+ * unless queued is null, `agent=<agent>` unless agent is null, `head=<head>`
+ * unless head is null and `session=<session>` unless session is null. A field
+ * left out is null.
  */
-export function dispatchedEntry(token, brief, queued = null, agent = null, session = null, head = null) {
+export function dispatchedEntry({ token, brief = null, queued = null, agent = null, head = null, session = null }) {
   if (brief === null) return token;
   let entry = `${token} brief=${brief}`;
   if (queued !== null) entry += ` queued=${queued.join(",") || "none"}`;
