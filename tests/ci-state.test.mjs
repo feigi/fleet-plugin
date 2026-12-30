@@ -1781,6 +1781,38 @@ test("the rate-limited payload is emitted byte for byte too: one line, one trail
   assert.equal(r.stdout, `${JSON.stringify(r.payload)}\n`);
 });
 
+// The CI watcher and `fleet-event.mjs ci` print the last non-empty stderr line
+// as why a reading is unusable, so that line has to name the cause.
+const lastLine = (r) => r.stderr.trim().split("\n").at(-1);
+
+test("a quota refusal's last stderr line names the quota, whichever read was refused", () => {
+  const list = ghFailure(RATE_LIMIT_STDERR);
+  assert.equal(lastLine(list), "ci-state: gh run list was refused by the GitHub API rate limit");
+  const view = run([], { repoView: null, ghFailMsg: RATE_LIMIT_STDERR });
+  assert.equal(view.payload.verdict, "rate-limited");
+  assert.equal(lastLine(view), "ci-state: gh repo view was refused by the GitHub API rate limit");
+});
+
+test("a multi-line non-JSON reply is refused on a last line that names the read and holds none of the body", () => {
+  const html = "<html>\n<body>ray 52606</body>\n</html>\n";
+  const r = run([], { repoFiles: { ".github/workflows/ci.yml": CI_WORKFLOW }, runList: html });
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.equal(lastLine(r), "ci-state: gh run list returned no JSON");
+  assert.match(r.stderr, /ray 52606/, "the body is still on stderr");
+});
+
+test("an uncaught error ends stderr on its own message, at the exit 1 Node gives a crash", () => {
+  // ci-state calls Object.entries on its way to the PR read, so a preload that
+  // breaks it is an error no refusal catches.
+  const crash = 'Object.entries = () => { throw new TypeError("two\\nlines"); };';
+  const r = run([], {
+    repoFiles: { ".github/workflows/ci.yml": CI_WORKFLOW },
+    spawnEnv: { NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(crash)}` },
+  });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.equal(lastLine(r), "ci-state: crashed — TypeError: two lines");
+});
+
 // --- #840: a non-numeric --pr must refuse, never ship an unnamed payload -----
 // `--pr` was validated for truthiness alone, so `--pr abc` reached both payload
 // sites. Each builds `pr: Number(pr)`, and `JSON.stringify(NaN)` is `null` — the
@@ -2466,6 +2498,7 @@ test("a selected file the PR's base commit lacks is judged on the other file alo
   assert.deepEqual(both.payload.runs.map((x) => x.workflowFile), ["test.yml", "lint.yml"]);
   const none = run([], { repoFiles: TWO_FILES, baseFiles: { ".github/workflows/other.yml": CI_WORKFLOW }, tipFiles: TWO_FILES, baseTip: "ccc111ccc", selected: ["test.yml", "lint.yml"] });
   assert.equal(none.status, 2, none.stdout + none.stderr);
+  assert.match(none.stderr, /none of the selected ones \(\.github\/workflows\/test\.yml, \.github\/workflows\/lint\.yml\)/);
 });
 
 test("every selected file renamed on the base branch: a PR whose base commit holds none of them is refused naming the rebase, and reads green once its base is the tip", () => {

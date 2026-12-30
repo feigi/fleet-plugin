@@ -18,8 +18,8 @@ account, the payload is one PR:
 ```sh
 budget_out= hidden_out= list_out= cap_out= seen= # seed the latches and the seen-set: set -u reads each below before tick 1 ever assigns one
 pr_cap=200                                   # the open-PR read's --limit; gh stops there with exit 0 and no warning
-errf=$(mktemp)                               # ci-state's stderr, whose last line is why a reading is unusable
-trap 'rm -f "$errf"' EXIT
+nl='
+'                                            # a newline: splits ci-state's payload from its reason below
 while :; do                                   # one tick
   rl=$(gh api rate_limit --jq '.resources.core.remaining' 2>/dev/null || echo ERR)
   case "$rl" in ''|*[!0-9]*) rl=ERR;; esac    # a non-numeric read is an outage, not a budget
@@ -86,10 +86,12 @@ while :; do                                   # one tick
             hidden_out=
           fi
           for pr in $(printf '%s\n' "$prs"); do # inline $(...): `for pr in $prs` is ONE iteration under zsh
-            st=$(~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run ci-state.mjs --pr "$pr" 2>"$errf") || : # not-green exits non-zero; the payload is the verdict
+            # stdout, then a last line `why:<last non-empty stderr line>`, why a reading is unusable;
+            # without the inner braces zsh sends stdout down the pipe as well
+            st=$({ { ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run ci-state.mjs --pr "$pr" 2>&1 >&3; } | awk 'NF { last = $0 } END { print "\nwhy:" last }'; } 3>&1) || : # not-green exits non-zero; the payload is the verdict
+            why=${st##*"${nl}why:"} st=${st%"${nl}why:"*}
             eval "said=\${blind_$pr-}"        # latch keyed BY PR: blind_<pr> is the line its outage last printed
             if ! printf '%s' "$st" | jq -e '.verdict and .verdict != "rate-limited"' >/dev/null 2>&1; then
-              why=$(awk 'NF { last = $0 } END { print last }' "$errf")
               line="WATCHER DEGRADED: no usable ci-state reading for #$pr — silence is NOT green${why:+ — $why}"
               if [ "$line" != "$said" ]; then # a lasting cause speaks once, a changed one again
                 printf '%s\n' "$line"         # printf: echo reads backslashes in the reason
@@ -132,14 +134,16 @@ last printed: a lasting cause speaks once, a changed cause speaks again, and one
 RECOVERED line follows the first usable reading. `fleet-event.mjs ci <pr>`
 prints the same line for a reading it cannot use.
 
-**Two reasons are yours to clear.** Every other one is an unread PR and nothing
-more.
+**Some reasons are yours to clear.** One that names neither step below is an
+unread PR and nothing more.
 
-- **The reason says the cache's candidates differ from the workflow files at the
-  base tip.** A workflow file was added, renamed or removed on the base branch.
+- **The reason names `ci-workflows.mjs ensure`.** The cache's candidates differ
+  from the workflow files at the base tip — one was added, renamed or removed on
+  the base branch — or the CI selector is missing, does not parse or is invalid.
   Run `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run ci-workflows.mjs ensure` in
   the main checkout, once per change and not once per PR: every open PR prints
-  the same reason. Exit 3 is the maintainer's question, asked as phase 0 asks it
+  the same reason. A reason naming a filesystem fault names its repair, which
+  comes first. Exit 3 is the maintainer's question, asked as phase 0 asks it
   (references/phase-0.md).
 - **The reason says the PR needs a rebase onto its base branch and a push.** Its
   base commit holds workflow files but none of the selected ones. Run
@@ -150,8 +154,8 @@ more.
   that member settles, run
   `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run ci-state.mjs --pr <pr>`
   and record the hold if the refusal still stands. A PR carrying
-  `ready-to-merge` gets no hold for this reason: the merge bot rebases it before
-  it reads CI.
+  `ready-to-merge` gets no hold for this reason: with merging on, the merge bot
+  rebases it before it reads CI; with merging off, the maintainer merges it.
 
 **Guard every probe, not just the ones with a verdict field.** Capture its status (`prs=$(…) || prs=ERR`), latch it globally, and fall
 through to the same tail sleep. **Then iterate with the inline `$(printf '%s\n'

@@ -45,7 +45,7 @@
 // While a PR sits on a conflict hold no fix-applier has cleared, `dispatch`
 // refuses a fix-applier for it whose brief is of any kind but `conflict`,
 // naming the kind to render: the first fix-applier to land after a hold clears
-// it, and only that kind rebases.
+// it, and only that kind always rebases.
 //
 // Writer policy: a Gate verdict — a dispositions verdict, an Escalation
 // answer, a `reviewed=` — is written only by its own verb, whoever calls it:
@@ -2676,8 +2676,8 @@ async function runDispatch() {
   const { brief, scratch, kind } = renderedBrief(member.name, memberRole(member.family));
 
   // The first fix-applier to land after a conflict hold clears it, whatever it
-  // was briefed to do, and only the `conflict` kind rebases: any other kind
-  // would lift the hold with the branch where it was.
+  // was briefed to do, and only the `conflict` kind always rebases: any other
+  // kind could lift the hold with the branch where it was.
   if (fixOnHold && kind !== "conflict") {
     die(`${member.name}: PR #${member.number} is on a conflict hold no fix-applier has cleared, and its brief is kind ${kind ?? "none"} — the rebase goes first: `
       + `run \`dispatch-prompt.mjs render fix-applier --kind conflict --member ${member.name} …\`, then dispatch again; `

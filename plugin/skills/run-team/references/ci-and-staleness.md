@@ -44,10 +44,11 @@ workflow never satisfies a file. The payload's
 and event of each failure. A selected file the PR's base commit does not yet have
 contributes no expected jobs: the PR is judged on the files its base has, and
 the merge bot's read after its rebase expects the new file's jobs. A base commit
-holding workflow files but none of the selected ones — each renamed or replaced
-on the base branch — has nothing to be judged on: exit 2, saying the PR needs a
-rebase onto its base branch and a push, which a conflict fix-applier does
-(**Two reasons are yours to clear**, in references/ci-watcher.md). While the
+holding workflow files but none of the selected ones — each added, renamed or
+replaced on the base branch since — has nothing to be judged on: exit 2, saying
+the PR needs a rebase onto its base branch and a push, which a conflict
+fix-applier does (**Some reasons are yours to clear**, in
+references/ci-watcher.md). While the
 PR's base commit and the base branch's tip each hold a workflow file, a selector
 whose candidates differ from the files at the tip is exit 2, naming
 `ci-workflows.mjs ensure`, which asks again with the previous selection

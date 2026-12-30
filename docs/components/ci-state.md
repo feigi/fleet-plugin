@@ -21,8 +21,8 @@ reads all call it rather than reading `gh pr checks` directly.
    none at the base tip, is `no-ci`, selector or none; while each holds
    one, a selector whose candidates differ from the workflow files at the
    tip is a refusal naming `ensure`. A base commit holding workflow files
-   but none of the selected ones — each renamed or replaced on the base
-   branch — is a refusal saying the PR needs a rebase onto its base branch
+   but none of the selected ones — each added, renamed or replaced on the base
+   branch since — is a refusal saying the PR needs a rebase onto its base branch
    and a push; `ensure` cannot clear it. Under the fleet a conflict
    fix-applier does that rebase, sent through a conflict hold; a standalone
    reviewer does it itself and waits for the new run.

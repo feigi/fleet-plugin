@@ -123,7 +123,8 @@
 //       rate-limited`, prints `WATCHER DEGRADED: no usable ci-state reading
 //       for #<pr> — silence is NOT green — <reason>`, the CI watcher's line,
 //       and writes nothing; `<reason>` is the last non-empty line ci-state
-//       wrote to stderr, and with none the line ends at `green`. A payload that
+//       wrote to stderr, or how it ended when it was killed or never ran, and
+//       with neither the line ends at `green`. A payload that
 //       binds no run (`no-ci`, or no run on the head yet) writes nothing either.
 //       A run that binds one but that a `ci=` token cannot spell (a file
 //       name with a space, a conclusion of two words, no attempt) is named in
@@ -929,10 +930,11 @@ function reviewFailed(ev, pr, launch) {
 }
 
 // The line the CI watcher prints for a PR whose ci-state reading it cannot use,
-// `stderr` being what that ci-state call wrote: its last non-empty line is the
-// reason the line carries.
-function degraded(pr, stderr) {
-  const why = stderr.split("\n").findLast((l) => l.trim() !== "");
+// `r` being that ci-state call: the last non-empty line it wrote to stderr is
+// the reason the line carries. A call that was killed or never ran wrote no
+// reason — its stderr ends on whatever it was doing — so how it ended is one.
+function degraded(pr, r) {
+  const why = r.status === null ? `ci-state.mjs: ${r.how}` : r.stderr.split("\n").findLast((l) => l.trim() !== "");
   return `WATCHER DEGRADED: no usable ci-state reading for #${pr} — silence is NOT green${why === undefined ? "" : ` — ${why}`}`;
 }
 
@@ -948,7 +950,7 @@ function ci(ev, pr) {
   // ordinary state.
   const verdict = payload?.verdict;
   if (typeof verdict !== "string" || verdict === "" || verdict === "rate-limited") {
-    ev.print(degraded(pr, r.stderr));
+    ev.print(degraded(pr, r));
     ev.note(`#${pr} ci: no usable ci-state reading, nothing written`);
     return;
   }

@@ -876,15 +876,20 @@ test("a review's survivors outlive a conflict fix-applier's settle: the next fix
 });
 
 // The first fix-applier to land after a hold clears it, so only the kind that
-// rebases is dispatched while the hold stands.
+// always rebases is dispatched while the hold stands.
 test("on an uncleared conflict hold dispatch takes only a conflict fix-applier, and the findings are due again once it settles", (t) => {
   const { ok, read, put, refused, dir } = fixture(t);
   put("20", "impl-20=PR#21 · review=member:review-pr-21 reviewed=abc1234:2/0/0:run-abc1234r · conflict-hold:#21");
   const before = read();
+  // A report an earlier run left: a dispatch that lands clears it, a refused one
+  // may not.
+  const scratch = join(dir, "scratch");
+  staleReport(scratch, "fix-pr-21");
   for (const kind of ["review", "dispositions-retry", "red-check"]) {
-    renderBrief(dir, "fix-pr-21", { sidecar: { kind } });
+    renderBrief(dir, "fix-pr-21", { sidecar: { kind, args: { scratch } } });
     refused(["dispatch", "21", "fix-pr-21"], new RegExp(`brief is kind ${kind} — the rebase goes first: run .*render fix-applier --kind conflict --member fix-pr-21`));
     assert.deepEqual(read(), before);
+    assert.equal(existsSync(reportAt(scratch, "fix-pr-21")), true, `a refused ${kind} dispatch cleared the report`);
   }
   renderBrief(dir, "fix-pr-21", { sidecar: { kind: "conflict" } });
   ok("dispatch", "21", "fix-pr-21");
