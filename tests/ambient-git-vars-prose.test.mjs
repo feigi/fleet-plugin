@@ -55,6 +55,19 @@ const read = (f) => readFileSync(join(DIR, f), "utf8");
 
 const LINE = "unset GIT_DIR GIT_WORK_TREE";
 
+// The scripts that call gh, whose line also drops GH_HOST and GH_REPO (#4725):
+// the checkout decides which host and repository gh asks, never an ambient one.
+const GH_SCRIPTS = [
+  "claim-ticket.sh",
+  "delete-merged-branch.sh",
+  "drop-merged-label.sh",
+  "inflight.sh",
+  "reap.sh",
+  "release-ticket.sh",
+];
+const GH_LINE = `${LINE} GH_HOST GH_REPO`;
+const lineOf = (f) => (GH_SCRIPTS.includes(f) ? GH_LINE : LINE);
+
 // The scripts that carry the line. Written out rather than globbed, for the
 // reason locale-pin-prose.test.mjs writes its own list out: adding a script
 // here is a decision, and a glob would make it an accident.
@@ -114,11 +127,12 @@ for (const f of COVERED) {
     // equality against the whole line rather than a `/unset GIT_DIR/` match,
     // because the failure this guards is `unset GIT_DIR` alone surviving a
     // cleanup — which every substring match on either name still passes.
-    const at = lines.indexOf(LINE);
+    const line = lineOf(f);
+    const at = lines.indexOf(line);
     assert.notEqual(at, -1,
-      `${f} lost \`${LINE}\`. Whichever half is inert in this script today has no behavioural test that can tell, and the other half's fixtures pass on a line that unsets only one of the two.`);
-    assert.equal(lines.filter((l) => l === LINE).length, 1,
-      `${f} carries \`${LINE}\` more than once — one of them is unreachable or redundant, and a reader cannot tell which is the live one`);
+      `${f} lost \`${line}\`. Whichever half is inert in this script today has no behavioural test that can tell, and the other half's fixtures pass on a line that unsets only one of the two.`);
+    assert.equal(lines.filter((l) => l === line).length, 1,
+      `${f} carries \`${line}\` more than once — one of them is unreachable or redundant, and a reader cannot tell which is the live one`);
 
     // The property that actually matters. An unset BELOW the calls it protects
     // is not a fix, exactly as a locale pin below its own pipelines is not a
@@ -153,8 +167,9 @@ for (const f of PINNED_TOO) {
       `${f} lost its locale pin, so this file's placement claim no longer has an anchor; locale-pin-prose.test.mjs owns that failure`);
 
     const next = lines.slice(pin + 1).find((l) => l.trim() !== "" && !/^\s*#/.test(l));
-    assert.equal(next, LINE,
-      `${f}'s first working line below \`export LC_ALL=C\` is ${JSON.stringify(next)}, not \`${LINE}\`. Anything inserted between the two runs under neither correction.`);
+    const line = lineOf(f);
+    assert.equal(next, line,
+      `${f}'s first working line below \`export LC_ALL=C\` is ${JSON.stringify(next)}, not \`${line}\`. Anything inserted between the two runs under neither correction.`);
   });
 }
 
@@ -188,5 +203,21 @@ test("every script that invokes git either unsets the ambient variables or is ex
   // assertion above skipped it.
   for (const f of COVERED) {
     assert.ok(scripts.includes(f), `${f} is listed in COVERED but is not a .sh file in plugin/scripts/`);
+  }
+});
+
+// Every script that runs gh, found rather than listed, so a new one cannot run
+// it under an ambient GH_HOST or GH_REPO unnoticed. drop-merged-label.sh runs
+// no git, so the ordering is asserted against its gh calls here.
+const GH_CALL = /(?:^\s*|[;&|(]\s*|!\s+|\b(?:if|elif|then|else|do|while|until)\s+|\b[A-Z_]+=\S*\s+)gh\s+(?:"\$@"|api|pr|issue|repo|label|run|auth)/;
+
+test("every script that runs gh drops GH_HOST and GH_REPO ahead of its first gh call", () => {
+  const scripts = readdirSync(DIR).filter((n) => n.endsWith(".sh")).sort();
+  const firstGh = (f) => codeLines(read(f)).find(({ l }) => GH_CALL.test(l));
+  assert.deepEqual(scripts.filter(firstGh), GH_SCRIPTS);
+  for (const f of GH_SCRIPTS) {
+    const at = read(f).split("\n").indexOf(GH_LINE);
+    assert.notEqual(at, -1, `${f} lost \`${GH_LINE}\``);
+    assert.ok(at + 1 < firstGh(f).n, `${f} runs gh at line ${firstGh(f).n}, above its unset`);
   }
 });

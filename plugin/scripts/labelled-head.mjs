@@ -56,6 +56,7 @@ import { spawnSync } from "node:child_process";
 import { statSync } from "node:fs";
 import { resolve } from "node:path";
 import { makeDie, defineFlags, writeAll, ghBudget } from "./arg.mjs";
+import { ghHost } from "./gh-host.mjs";
 import { gitEnv } from "./git-env.mjs";
 import { readLabelMap } from "./label-map.mjs";
 import { newestHeadRecord } from "./ready-to-merge-head.mjs";
@@ -116,8 +117,8 @@ const GH_ENV = gitEnv();
 // LABELLED_HEAD_GH_TIMEOUT can only shorten it (arg.mjs's ghBudget()).
 const GH_TIMEOUT_MS = ghBudget(60, process.env.LABELLED_HEAD_GH_TIMEOUT);
 
-function gh(step, args) {
-  const r = spawnSync("gh", args, { encoding: "utf8", env: GH_ENV, stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024, timeout: GH_TIMEOUT_MS, ...(repo === null ? {} : { cwd: repo }) });
+function gh(step, args, env = GH_ENV) {
+  const r = spawnSync("gh", args, { encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024, timeout: GH_TIMEOUT_MS, ...(repo === null ? {} : { cwd: repo }) });
   if (r.error) fail(step, `could not run gh: ${r.error.message}`);
   if (r.signal) fail(step, `gh was killed by ${r.signal}`);
   if (r.status !== 0) fail(step, (r.stderr ?? "").trim() || `gh exited ${r.status}`);
@@ -176,13 +177,16 @@ try {
 // `-q` runs per page, so a paginated timeline answers one JSON value per
 // line however many pages it took.
 // A `head_ref_force_pushed` event carries its SHA in `commit_id`, `sha` null.
+// `gh api` is told the checkout's host, which it would not take from it.
+const { host, why } = ghHost({ cwd: repo ?? process.cwd(), timeoutMs: GH_TIMEOUT_MS });
+if (host === undefined) fail("read-timeline", why);
 const lines = gh("read-timeline", [
   "api",
   `repos/{owner}/{repo}/issues/${pr}/timeline?per_page=100`,
   "--paginate",
   "-q",
   '.[] | select(.event == "labeled" or .event == "committed" or .event == "head_ref_force_pushed") | {event, sha: (.sha // .commit_id), label: .label.name} | tojson',
-]);
+], gitEnv({ GH_HOST: host }));
 let events;
 try {
   events = lines.split("\n").filter((l) => l !== "").map((l) => JSON.parse(l));

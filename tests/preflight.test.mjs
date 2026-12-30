@@ -47,7 +47,8 @@ function fixture({ allowMerge = "true", rulesets = ["main"] } = {}) {
 printf '%s\\n' "$*" >> '${log}'
 case "$1" in
 auth|--version) exit 0 ;;
-api) case "$2" in
+repo) [ -f '${log}.nohost' ] && exit 1; echo '{"url":"https://ghe.example/o/r"}' ;;
+api) printf '%s\\n' "\${GH_HOST-unset}" >> '${log}.hosts'; case "$2" in
   */rulesets) ${lines(rulesets)} ;;
   *) echo '${allowMerge}' ;;
   esac ;;
@@ -89,6 +90,21 @@ test("a second run with the check set unchanged skips every check and calls gh n
   assert.match(r.stdout, /^PREFLIGHT SKIPPED/m);
   assert.doesNotMatch(r.stdout, /^ok /m);
   assert.equal(ghCalls(f), before);
+});
+
+test("the repository checks ask the checkout's own host whatever GH_HOST says, and fail by name with no host", () => {
+  const f = fixture();
+  f.env.GH_HOST = "elsewhere.example";
+  assert.equal(cli(f).status, 0);
+  assert.equal(readFileSync(`${f.log}.hosts`, "utf8"), "ghe.example\nghe.example\n");
+
+  const lost = fixture();
+  writeFileSync(`${lost.log}.nohost`, "");
+  const r = cli(lost);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  for (const name of ["allow-merge-commit", "ruleset"]) assert.match(r.stdout, new RegExp(`${name}.*cannot resolve the checkout's GitHub host`));
+  assert.equal(existsSync(`${lost.log}.hosts`), false, "gh api was called with no host");
+  assert.equal(readFileSync(lost.log, "utf8").match(/^repo view /gm)?.length, 1, "the host is looked up once per run, answered or not");
 });
 
 test("no row checks a label: the Label map derivation step owns them, so the pre-flight makes no `gh label` call", () => {

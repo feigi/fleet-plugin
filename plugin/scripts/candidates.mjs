@@ -45,6 +45,7 @@ import { execFileSync } from "node:child_process";
 import { parseArgs } from "node:util";
 import { makeDie, makeArg, makeHas, ghBudget } from "./arg.mjs";
 import { LABEL_ROLES, readLabelMap } from "./label-map.mjs";
+import { gitEnv } from "./git-env.mjs";
 
 const NAME = "candidates";
 
@@ -466,7 +467,7 @@ function query(label) {
   console.error(`$ gh ${args.join(" ")}`);
   let out;
   try {
-    out = execFileSync("gh", args, { encoding: "utf8", timeout: GH_TIMEOUT_MS });
+    out = execFileSync("gh", args, { encoding: "utf8", timeout: GH_TIMEOUT_MS, env: gitEnv() });
   } catch (e) {
     // Fail closed. A failed query and an empty queue are different facts, and
     // only one of them means "there is no work".

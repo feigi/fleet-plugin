@@ -2223,7 +2223,7 @@ test("a timeoutMs at the Pull.gh() exec line that the environment sets, or that 
   const lines = scripts["pull.mjs"].split("\n");
   const at = execLine(lines);
   const bound = "timeoutMs: NETWORK_TIMEOUT_MS";
-  assert.ok(lines[at - 1].includes(`, ${bound} }`), `the Pull.gh() exec line no longer passes ${bound} as the last key of its options`);
+  assert.ok(lines[at - 1].includes(`{ ${bound} }`), `the Pull.gh() exec line no longer passes ${bound} as the one key of its options`);
   // Every other test here sweeps the script as it stands; this one sweeps it
   // changed.
   const ours = (line) => sweep({ ...scripts, "pull.mjs": lines.map((l, i) => (i === at - 1 ? line : l)).join("\n") })
@@ -2231,7 +2231,7 @@ test("a timeoutMs at the Pull.gh() exec line that the environment sets, or that 
   const envSet = ours(lines[at - 1].replace(bound, "timeoutMs: Number(process.env.X)"));
   assert.equal(envSet.length, 1);
   assert.ok(envSet[0].reaches.length > 0, "timeoutMs: Number(process.env.X)");
-  const left = ours(lines[at - 1].replace(`, ${bound}`, ""));
+  const left = ours(lines[at - 1].replace(`{ ${bound} }`, "{}"));
   assert.equal(left.length, 1);
   assert.ok(left[0].range.length > 0, "no timeoutMs key");
 });

@@ -260,7 +260,7 @@ test("a Pull answered clear runs every step in order and dispatches: DISPATCH pr
   assert.deepEqual(f.calls("staleness")[0].args, ["--path", "plugin/scripts/pull.mjs", "--present", "--", "const NAME"]);
   assert.deepEqual(ghCalls(f, /^issue view/)[0].args, ["issue", "view", "12", "--json", "title,body,comments,labels,createdAt"]);
   assert.equal(readFileSync(join(f.scratch(), "impl-12", "issue.json"), "utf8").trim(), JSON.stringify(f.issue), "issue.json holds gh's answer");
-  assert.equal(ghCalls(f, /^pr list/)[0].GH_REPO, "", "gh is not retargeted by an ambient GH_REPO");
+  assert.equal(ghCalls(f, /^pr list/)[0].GH_REPO, null, "gh is not retargeted by an ambient GH_REPO");
 
   // The row, then the dispatch the ledger itself recorded.
   assert.deepEqual(f.ledgerRows().filter((r) => r.startsWith("#12 ")), ["#12 impl-12"]);
@@ -2154,7 +2154,7 @@ test("an ambient GIT_DIR or GH_REPO naming another repository does not change wh
   assert.equal(asked.stdout.includes(sha), true);
   const closed = f.run(["answer", "12", "close", "yes"], { env });
   assert.equal(closed.status, 1, closed.stdout + closed.err);
-  for (const c of f.calls("gh")) assert.equal(c.GH_REPO, "", `gh ${c.args.join(" ")} was given an ambient GH_REPO`);
+  for (const c of f.calls("gh")) assert.equal(c.GH_REPO, null, `gh ${c.args.join(" ")} was given an ambient GH_REPO`);
   assert.equal(f.state().commands.filter((c) => c.step !== "staleness").every((c) => c.exit === 0), true, "the probe's exit 1 is the fixture's own");
 
   const g = fixture();
@@ -2180,7 +2180,7 @@ test("an ambient GH_REPO does not reach the steps the Pull runs as scripts eithe
   assert.equal(end.status, 0, end.stdout + end.err);
   for (const name of ["inflight", "claim-ticket", "dispatch-prompt"]) {
     assert.equal(f.calls(name).length > 0, true, `${name} ran`);
-    for (const c of f.calls(name)) assert.equal(c.GH_REPO, "", `${name} was given an ambient GH_REPO`);
+    for (const c of f.calls(name)) assert.equal(c.GH_REPO, null, `${name} was given an ambient GH_REPO`);
   }
 });
 

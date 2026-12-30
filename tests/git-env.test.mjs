@@ -37,9 +37,8 @@ test("a base carrying neither name is unaffected beyond the copy", () => {
 
 test("overrides are merged in, alongside the scrub", () => {
   const base = { GIT_DIR: "/somewhere/.git", PATH: "/bin" };
-  const env = gitEnv({ LC_ALL: "C", GH_REPO: "" }, base);
+  const env = gitEnv({ LC_ALL: "C" }, base);
   assert.equal(env.LC_ALL, "C");
-  assert.equal(env.GH_REPO, "");
   assert.equal(env.PATH, "/bin");
   assert.equal("GIT_DIR" in env, false, "an override alongside the scrub must not resurrect it");
 });
@@ -52,6 +51,12 @@ test("an override that itself names GIT_DIR or GIT_WORK_TREE cannot smuggle eith
   const env = gitEnv({ GIT_DIR: "/attacker/.git", GIT_WORK_TREE: "/attacker" }, { PATH: "/bin" });
   assert.equal("GIT_DIR" in env, false);
   assert.equal("GIT_WORK_TREE" in env, false);
+});
+
+test("an ambient GH_HOST or GH_REPO is dropped, a GH_HOST override reaches the child, a GIT_DIR override beside it does not", () => {
+  const base = { GH_HOST: "elsewhere.example", GH_REPO: "someone/else", PATH: "/bin" };
+  assert.deepEqual(gitEnv({}, base), { PATH: "/bin" });
+  assert.deepEqual(gitEnv({ GH_HOST: "ghe.example", GIT_DIR: "/attacker/.git" }, base), { PATH: "/bin", GH_HOST: "ghe.example" });
 });
 
 test("the base object passed in is never mutated", () => {

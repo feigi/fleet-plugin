@@ -36,6 +36,8 @@ import { RECEIPT, RECEIPT_HELD, isOmpSessionDirName } from "./ledger-grammar.mjs
 import { lastSegment } from "./pull-attribution.mjs";
 import { NAME, warnOnce, execRead } from "./board-common.mjs";
 import { ghBudget } from "./arg.mjs";
+import { ghHostAsync } from "./gh-host.mjs";
+import { gitEnv } from "./git-env.mjs";
 import { mergedReadPrs, issuesOfPrs } from "./compute-board.mjs";
 import { isImplementer } from "./member-outcomes.mjs";
 import { COST_REPORT_FILE } from "./cost-report.mjs";
@@ -212,18 +214,22 @@ async function readStates(prNums, issueNums) {
     ...prNums.map((n) => `p${n}:pullRequest(number:${n}){state}`),
     ...issueNums.map((n) => `i${n}:issue(number:${n}){state}`),
   ].join(" ");
+  const failed = (how) => {
+    const n = prNums.length;
+    console.error(`${NAME}: gh api graphql merged read (${n} PR${n === 1 ? "" : "s"}) failed (${how}) with no usable answer`);
+    return none;
+  };
+  const { host, why } = await ghHostAsync({ timeoutMs: GH_TIMEOUT_MS });
+  if (host === undefined) return failed(why);
   const r = await execRead("gh", ["api", "graphql", "-F", "owner={owner}", "-F", "name={repo}",
-    "-f", `query=query($owner:String!,$name:String!){repository(owner:$owner,name:$name){${fields}}}`], { timeout: GH_TIMEOUT_MS });
+    "-f", `query=query($owner:String!,$name:String!){repository(owner:$owner,name:$name){${fields}}}`], { timeout: GH_TIMEOUT_MS, env: gitEnv({ GH_HOST: host }) });
   let repo;
   try { repo = JSON.parse(r.stdout)?.data?.repository; } catch {}
   if (!isJsonObject(repo) || !prNums.some((n) => Object.prototype.hasOwnProperty.call(repo, `p${n}`))) {
     // `how` as runCiState() spells it, but a read this bound killed is named
     // as timed out, as tryRun() names one; never r.error.message, which repeats
     // the whole query — one field per number — into every failed tick's line.
-    const how = r.error?.killed && r.code === null ? `timed out after ${GH_TIMEOUT_MS / 1000}s` : (r.code ?? (r.signal ? `killed by ${r.signal}` : `exit ${r.status}`));
-    const n = prNums.length;
-    console.error(`${NAME}: gh api graphql merged read (${n} PR${n === 1 ? "" : "s"}) failed (${how}) with no usable answer`);
-    return none;
+    return failed(r.error?.killed && r.code === null ? `timed out after ${GH_TIMEOUT_MS / 1000}s` : (r.code ?? (r.signal ? `killed by ${r.signal}` : `exit ${r.status}`)));
   }
   return {
     merged: prNums.filter((n) => repo[`p${n}`]?.state === "MERGED"),

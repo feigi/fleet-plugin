@@ -204,12 +204,12 @@ function run(issues, args = ["--require-label", "ready-for-agent"], unfiltered =
 // For the failure shapes the fixture stub cannot reach — it always `exec`s jq,
 // so it can only ever fail by exit status. A gh that kills itself, or one that
 // is absent, is a different `execFileSync` error object entirely.
-function runWithGh(script) {
+function runWithGh(script, ambient = {}) {
   const dir = mkdtempSync(join(tmpdir(), "candidates-gh-"));
   mapRepo(dir, seedLabelMap);
   const gh = join(dir, "gh");
   writeExecStub(gh, script);
-  const env = { ...process.env, PATH: `${dir}:${process.env.PATH}` };
+  const env = { ...process.env, ...ambient, PATH: `${dir}:${process.env.PATH}` };
   const r = spawnSync(process.execPath, [SCRIPT, "--require-label", "ready-for-agent"], {
     cwd: dir,
     encoding: "utf8",
@@ -245,6 +245,14 @@ const ticket = (n, body, labels = ["ready-for-agent"]) => ({
 // and stay unquoted.
 const IDENTITY_EXCLUSIONS =
   '-label:"in-progress" -label:"onhold" -label:"wontfix" -label:"needs-triage" -label:"needs-info" -label:wayfinder:map -label:wayfinder:research -label:wayfinder:prototype -label:wayfinder:grilling -label:wayfinder:task';
+
+test("the query sees neither an ambient GH_HOST nor GH_REPO (#4725)", () => {
+  const { stderr } = runWithGh(
+    "#!/bin/sh\necho \"saw: ${GH_HOST-unset} ${GH_REPO-unset}\" >&2\necho '[]'\n",
+    { GH_HOST: "elsewhere.example", GH_REPO: "someone/else" },
+  );
+  assert.deepEqual(stderr.split("\n").filter((l) => l.startsWith("saw: ")), ["saw: unset unset"]);
+});
 
 test("the search carries every canonical exclusion term, in order, and the required label last (#1306)", () => {
   const { status, searches } = run([ticket(11, "## What to build\n\nx\n")]);

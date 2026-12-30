@@ -34,6 +34,11 @@ const DARWIN = process.platform === "darwin";
 // errors of its own, GH_RAW replaces the body outright.
 const GH_STUB = `#!${process.execPath}
 const fs = require("fs");
+if (process.argv[2] === "repo") {
+  if (process.env.GH_NO_HOST) { process.stderr.write("no git remotes found\\n"); process.exit(1); }
+  process.stdout.write('{"url":"https://ghe.example/o/r"}');
+  process.exit(0);
+}
 fs.appendFileSync(process.env.GH_LOG, JSON.stringify(process.argv.slice(2)) + "\\n");
 if (process.env.GH_ENV_LOG) fs.appendFileSync(process.env.GH_ENV_LOG, "GH_REPO=" + (process.env.GH_REPO ?? "<unset>") + "\\n");
 if (process.env.GH_FAIL) { process.stderr.write("gh: could not reach api.github.com\\n"); process.exit(1); }
@@ -641,7 +646,43 @@ test("(5) gh failing keeps every keyed entry with the reason; unkeyed entries ar
   assert.deepEqual(paths(r.out.removed), [loose]);
 });
 
-test("(5) gh is asked with GH_REPO empty however the parent's environment names a repository", (t) => {
+test("(5) an unresolved host removes no keyed entry, counts each as unanswered with the reason, and asks no gh api", (t) => {
+  const f = fixture(t);
+  f.ledger();
+  f.states({ 5: PR("MERGED"), 6: ISSUE("CLOSED") });
+  const keyed = [f.dir("pr5", 8), f.dir("impl-6", 8)];
+  const loose = f.file("old.log", 8);
+
+  const r = f.run(["--root", f.root, "--apply"], { env: { GH_NO_HOST: "1" } });
+
+  assert.equal(r.status, 0, r.stderr);
+  const why = "cannot resolve the checkout's GitHub host: gh repo view --json url: exit 1: no git remotes found";
+  assert.equal(r.out.unanswered, 2);
+  for (const p of keyed) {
+    const row = r.out.kept.find((k) => k.path === p);
+    assert.equal(row?.unanswered, true, `${p} carries no marker`);
+    assert.equal(row.why, why);
+    assert.ok(existsSync(p), `${p} was removed with no host to ask`);
+  }
+  assert.deepEqual(r.gh, [], "gh api was called with no host");
+  assert.deepEqual(paths(r.out.removed), [loose]);
+});
+
+test("(5) unanswered counts only the entries whose lookup GitHub did not answer", (t) => {
+  const f = fixture(t);
+  f.ledger();
+  f.states({ 5: PR("OPEN"), 6: { error: { type: "FORBIDDEN", message: "no" } } });
+  f.dir("pr5", 8);
+  const refused = f.dir("pr6", 8);
+
+  const r = f.run(["--root", f.root]);
+
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.out.unanswered, 1);
+  assert.deepEqual(r.out.kept.filter((k) => k.unanswered).map((k) => [k.path, k.why]), [[refused, "FORBIDDEN: no"]]);
+});
+
+test("(5) gh is asked with no GH_REPO however the parent's environment names a repository", (t) => {
   const f = fixture(t);
   f.ledger();
   f.states({ 5: PR("OPEN") });
@@ -651,7 +692,7 @@ test("(5) gh is asked with GH_REPO empty however the parent's environment names 
   const r = f.run(["--root", f.root], { env: { GH_REPO: "someone/else", GH_ENV_LOG: envLog } });
 
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(readFileSync(envLog, "utf8").split("\n").filter(Boolean), ["GH_REPO="], "gh inherited the parent's GH_REPO, which outranks the repository the cwd is bound to");
+  assert.deepEqual(readFileSync(envLog, "utf8").split("\n").filter(Boolean), ["GH_REPO=<unset>"], "gh inherited the parent's GH_REPO, which outranks the repository the cwd is bound to");
 });
 
 test("freshUnder: an entry modified exactly at the cutoff is fresh, one a millisecond older is not", (t) => {
@@ -1131,7 +1172,7 @@ test("(8) --pr <N> and the root sweep print evicted and an empty skipped when no
 
   assert.deepEqual(pr.out.skipped, []);
   assert.deepEqual(Object.keys(pr.out), ["applied", "ledger", "removed", "evicted", "kept", "failed", "skipped"]);
-  assert.deepEqual(Object.keys(sweep.out), ["applied", "ledger", "removed", "evicted", "kept", "failed", "skipped"]);
+  assert.deepEqual(Object.keys(sweep.out), ["applied", "ledger", "removed", "evicted", "kept", "failed", "skipped", "unanswered"]);
   assert.deepEqual(Object.keys(siblings.out), ["applied", "ledger", "removed", "kept", "failed"]);
 });
 

@@ -14,14 +14,14 @@ import { writeExecStub } from "./support/exec-stub.mjs";
 
 const COMMON_URL = pathToFileURL(new URL("../plugin/scripts/board-common.mjs", import.meta.url).pathname).href;
 
-function readThroughExecRead(stubBody) {
+function readThroughExecRead(stubBody, ambient = {}) {
   const bin = tempDir("board-common-bin-");
   writeExecStub(join(bin, "gh"), stubBody);
   const driver = `import { execRead } from ${JSON.stringify(COMMON_URL)};
     process.stdout.write(JSON.stringify(await execRead("gh", [])));`;
   const r = spawnSync(process.execPath, ["--input-type=module", "-e", driver], {
     encoding: "utf8",
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+    env: { ...process.env, ...ambient, PATH: `${bin}:${process.env.PATH}` },
   });
   assert.equal(r.status, 0, r.stderr);
   return { stderr: r.stderr, record: JSON.parse(r.stdout) };
@@ -31,6 +31,14 @@ test("execRead re-emits the stderr of a child that succeeded", () => {
   const { stderr, record } = readThroughExecRead("#!/bin/sh\necho child-stderr-marker >&2\necho out\nexit 0\n");
   assert.equal(stderr, "child-stderr-marker\n");
   assert.deepEqual(record, { stdout: "out\n", error: null, status: 0, code: null, signal: null });
+});
+
+test("execRead's child sees neither an ambient GH_HOST nor GH_REPO (#4725)", () => {
+  const { record } = readThroughExecRead(
+    "#!/bin/sh\necho \"${GH_HOST-unset} ${GH_REPO-unset}\"\n",
+    { GH_HOST: "elsewhere.example", GH_REPO: "someone/else" },
+  );
+  assert.equal(record.stdout, "unset unset\n");
 });
 
 test("execRead re-emits the stderr of a child that failed, and reports its exit code in `status`", () => {

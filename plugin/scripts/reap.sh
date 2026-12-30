@@ -80,7 +80,7 @@ export LC_ALL=C
 # dirt downstream, so this stops short of data loss; what it costs is the
 # `kept` reason an operator acts on, and a dry run that promises a removal the
 # apply cannot perform.
-unset GIT_DIR GIT_WORK_TREE
+unset GIT_DIR GIT_WORK_TREE GH_HOST GH_REPO
 
 NAME=reap
 die() { printf '%s: %s\n' "$NAME" "$1" >&2; exit 2; }
@@ -864,8 +864,8 @@ pr_load() {
       pl_i=$((pl_i + 1))
     done
     pl_query="query($pl_decl){repository(owner:\$owner,name:\$name){$pl_sel}}"
-    # `--hostname` always, github.com included: without it gh asks GH_HOST, or
-    # its own default, rather than the host origin names.
+    # `--hostname` always, github.com included: without it gh asks its own
+    # default rather than the host origin names.
     set -- api graphql --hostname "$pr_host" -f "query=$pl_query" "$@" --jq "$pl_jq"
     pl_to=$pl_hi
     [ "$pl_to" -le "$pl_n" ] || pl_to=$pl_n

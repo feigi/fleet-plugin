@@ -1609,13 +1609,15 @@ export function reapSummary(stdout) {
     + (warned.length ? `, warnings ${warned.length}${typeof first === "string" ? `: ${first}` : ""}` : "");
 }
 
-// reclaim-scratch.mjs's receipt as `removed <k>, [evicted <e>, ]kept <m>, failed <f>`, or
-// null. A removal that failed is in the receipt and exits 0: it is reported
+// reclaim-scratch.mjs's receipt as `removed <k>, [evicted <e>, ]kept <m>,
+// failed <f>[, unanswered <u> (<first why>)]`, or null. The last part is the
+// entries kept because GitHub gave no usable answer. A removal that failed is in the receipt and exits 0: it is reported
 // here, and the pass still counts as reclaimed after.
 export function reclaimSummary(stdout) {
   const r = receiptOf(stdout);
   if (r === null || ![r.removed, r.kept, r.failed].every(Array.isArray)) return null;
-  return `removed ${r.removed.length}, ${Array.isArray(r.evicted) ? `evicted ${r.evicted.length}, ` : ""}kept ${r.kept.length}, failed ${r.failed.length}`;
+  const unanswered = r.unanswered > 0 ? `, unanswered ${r.unanswered} (${r.kept.find((k) => k?.unanswered)?.why})` : "";
+  return `removed ${r.removed.length}, ${Array.isArray(r.evicted) ? `evicted ${r.evicted.length}, ` : ""}kept ${r.kept.length}, failed ${r.failed.length}${unanswered}`;
 }
 
 // evict.mjs's receipt as `evicted <k>, kept <m>, failed <f>`, or null. A tree
@@ -1642,6 +1644,7 @@ import { parseArgs } from "node:util";
 import { makeDie, isDigits, ghBudget } from "./arg.mjs";
 import { gitEnv } from "./git-env.mjs";
 import { ghAliasedRead } from "./gh-aliased-read.mjs";
+import { ghHost } from "./gh-host.mjs";
 import { fleetFile, FleetDirUnresolvable, scratchRoot } from "./fleet-dir.mjs";
 import { LABEL_MAP_FILE, LabelMapUnreadable, readLabelMap } from "./label-map.mjs";
 import { statePath, readState, writeState, assessBeat, isStalled, isReported, stallReport, stallOwner } from "./fleet-state.mjs";
@@ -1779,9 +1782,11 @@ function options() {
 // printing it off a failed query is the silent stall this script exists to end.
 const PR_ROW_SHAPE = "{number,labels,closingIssuesReferences[{number,url|repository{name,owner{login}}}],headRefOid,mergeable,body,url,author{login},isDraft} rows, url ending /pull/<number>, mergeable one of MERGEABLE, CONFLICTING, UNKNOWN";
 function runLogin() {
+  const { host, why } = ghHost({ timeoutMs: GH_TIMEOUT_MS });
+  if (host === undefined) die(`gh ${GH_LOGIN_ARGS.join(" ")} failed: ${why} — a failed read is not a login that owns nothing`);
   let out;
   try {
-    out = execFileSync("gh", GH_LOGIN_ARGS, { encoding: "utf8", maxBuffer: MAX_BUFFER, timeout: GH_TIMEOUT_MS });
+    out = execFileSync("gh", GH_LOGIN_ARGS, { encoding: "utf8", maxBuffer: MAX_BUFFER, timeout: GH_TIMEOUT_MS, env: gitEnv({ GH_HOST: host }) });
   } catch (e) {
     die(`gh ${GH_LOGIN_ARGS.join(" ")} failed: ${execFailure(e)} — a failed read is not a login that owns nothing`);
   }
@@ -1793,7 +1798,7 @@ function openPrs() {
   let out;
   try {
     out = execFileSync("gh", ["pr", "list", "--state", "open", "--limit", String(PR_LIMIT),
-      "--json", "number,labels,closingIssuesReferences,headRefOid,mergeable,body,url,author,isDraft"], { encoding: "utf8", maxBuffer: MAX_BUFFER, timeout: GH_TIMEOUT_MS });
+      "--json", "number,labels,closingIssuesReferences,headRefOid,mergeable,body,url,author,isDraft"], { encoding: "utf8", maxBuffer: MAX_BUFFER, timeout: GH_TIMEOUT_MS, env: gitEnv() });
   } catch (e) {
     die(`gh pr list failed: ${execFailure(e)} — a failed read is not an empty queue`);
   }
@@ -1900,14 +1905,15 @@ function readShortlist(path) {
 
 // A gh state read of one Exclusion premise, scrubbed as shortlist.mjs's
 // probeState() is: gh's remote resolution follows GIT_DIR/GIT_WORK_TREE, and
-// GH_REPO outranks both. The state it printed, or null when it could not
-// answer — a nonzero exit, or exit 0 with a body carrying no state (an HTML
-// error page, JSON with no state). Either way the unanswered probe is
+// GH_REPO outranks both; gitEnv() drops all three. The state it printed, or
+// null when it could not answer — a nonzero exit, or exit 0 with a body
+// carrying no state (an HTML error page, JSON with no state). Either way the
+// unanswered probe is
 // disclosed, not dropped: every other gh call in this file either dies or
 // logs its failure, so a bare empty catch here would be the one silent
 // exception in a file whose whole design goal is "no silent stall".
 function premiseState(noun, target, label) {
-  const r = spawnSync("gh", [noun, "view", target, "--json", "state"], { encoding: "utf8", timeout: GH_TIMEOUT_MS, env: gitEnv({ GH_REPO: "" }) });
+  const r = spawnSync("gh", [noun, "view", target, "--json", "state"], { encoding: "utf8", timeout: GH_TIMEOUT_MS, env: gitEnv() });
   if (r.error || r.status !== 0) {
     console.error(`${NAME}: ${failure(r, `gh ${noun} view ${target}`)} — ${label} premise unconfirmed, exclusion stands`);
     return null;
@@ -1980,7 +1986,7 @@ function closedTickets(mismatched, owed, surfacing) {
       : owedNumbers.has(number)
         ? `replacement owed on #${number} unconfirmed closed, ticket stays counted`
         : `#${number} unconfirmed closed, its closed-PR line stands`;
-    const r = spawnSync("gh", ["issue", "view", String(number), "--json", "state"], { encoding: "utf8", timeout: GH_TIMEOUT_MS, env: gitEnv({ GH_REPO: "" }) });
+    const r = spawnSync("gh", ["issue", "view", String(number), "--json", "state"], { encoding: "utf8", timeout: GH_TIMEOUT_MS, env: gitEnv() });
     if (r.error || r.status !== 0) {
       console.error(`${NAME}: ${failure(r, `gh issue view ${number}`)} — ${unconfirmed}`);
       continue;
@@ -2159,7 +2165,7 @@ function applyTierChecks(members, session) {
 // run stranded nothing.
 function claimed(label) {
   const r = spawnSync("gh", ["issue", "list", "--label", label, "--state", "open",
-    "--limit", String(CLAIMED_LIMIT), "--json", "number", "--jq", "length"], { encoding: "utf8", timeout: GH_TIMEOUT_MS });
+    "--limit", String(CLAIMED_LIMIT), "--json", "number", "--jq", "length"], { encoding: "utf8", timeout: GH_TIMEOUT_MS, env: gitEnv() });
   if (r.error || r.status !== 0) {
     // Disclosed, not dropped: a real gh failure must be distinguishable from
     // the deliberately-undiagnosed case.

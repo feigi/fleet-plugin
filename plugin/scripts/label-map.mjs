@@ -334,10 +334,10 @@ export const LIVE_LABEL_LIMIT = 1000;
 // network is `ensure`'s exit 2 rather than a hang.
 const GH_TIMEOUT_MS = 60_000;
 
-// `gh` run in `cwd` with GH_REPO blanked, since an ambient one would point the
+// `gh` run in `cwd` with GH_REPO dropped (gitEnv()), since an ambient one would point the
 // call at another repository's labels.
 function spawnGh(args, cwd) {
-  return spawnSync("gh", args, { cwd, encoding: "utf8", env: gitEnv({ GH_REPO: "" }), stdio: ["ignore", "pipe", "pipe"], timeout: GH_TIMEOUT_MS });
+  return spawnSync("gh", args, { cwd, encoding: "utf8", env: gitEnv(), stdio: ["ignore", "pipe", "pipe"], timeout: GH_TIMEOUT_MS });
 }
 
 /**

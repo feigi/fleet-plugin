@@ -935,14 +935,14 @@ test("ensure from a linked worktree reads the main checkout's cache and the work
   assert.deepEqual(cacheOf(ws).roles, identity());
 });
 
-test("ensure: an ambient GIT_DIR or GH_REPO naming another repository does not change what it reads: the table comes from the checkout it runs in, and gh is run with GH_REPO empty", () => {
+test("ensure: an ambient GIT_DIR or GH_REPO naming another repository does not change what it reads: the table comes from the checkout it runs in, and gh is run with no GH_REPO", () => {
   const ws = repo();
   writeTable(ws, fiveRows({ "ready-for-agent": "agent-ready" }));
   const other = repo();
   writeTable(other, fiveRows());
   const r = ensure(join(ws, "docs"), [...LABEL_ROLES, "agent-ready"], { env: { GIT_DIR: join(other, ".git"), GH_REPO: "other/repo" } });
   assert.equal(mapOf(r)["ready-for-agent"], "agent-ready");
-  assert.deepEqual(r.repos, ["[]"]);
+  assert.deepEqual(r.repos, ["[unset]"]);
   assert.equal(cacheOf(ws).origin["ready-for-agent"], "table");
 });
 
@@ -1342,12 +1342,12 @@ test("set --create accepts a wontfix answer holding an apostrophe", () => {
   assert.deepEqual(g.calls(), [LIST, "label create Won't Fix", LIST]);
 });
 
-test("set: an ambient GH_REPO does not move the label create; gh is run with GH_REPO empty", () => {
+test("set: an ambient GH_REPO does not move the label create; gh is run with no GH_REPO", () => {
   const ws = repo();
   const g = setRig([]);
   const r = spawnSync(process.execPath, [SCRIPT, "set", "--accept-suggestions", "--create"], { cwd: ws, env: { ...g.env, GH_REPO: "other/repo" }, encoding: "utf8" });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.deepEqual(g.repos(), LABEL_ROLES.flatMap(() => ["[]"]).concat(["[]", "[]"]));
+  assert.deepEqual(g.repos(), LABEL_ROLES.flatMap(() => ["[unset]"]).concat(["[unset]", "[unset]"]));
 });
 
 test("set: gh failing, no repository or an unreadable cache is exit 2, nothing written", (t) => {

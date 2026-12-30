@@ -145,7 +145,7 @@ const SCRIPT = join(SCRIPTS, "closeout.mjs");
 // `gh-merge`. Every other call is answered with gh.json.
 const GH_STUB = `#!/bin/sh
 printf 'gh\\n' >> "$CLOSEOUT_STUBS/order.log"
-printf '%s GH_REPO=[%s] GIT_DIR=[%s]\\n' "$(printf '%s' "$*" | tr '\\n' '|')" "\${GH_REPO-}" "\${GIT_DIR-}" >> "$CLOSEOUT_STUBS/gh.calls"
+printf '%s GH_REPO=[%s] GIT_DIR=[%s]\\n' "$(printf '%s' "$*" | tr '\\n' '|')" "\${GH_REPO-unset}" "\${GIT_DIR-}" >> "$CLOSEOUT_STUBS/gh.calls"
 if [ -f "$CLOSEOUT_STUBS/gh.fail" ]; then echo "gh boom" >&2; exit 1; fi
 if [ "$1 $2 $4 $5" = "pr view --json closingIssuesReferences,url" ] && [ -f "$CLOSEOUT_STUBS/gh.refs" ]; then
   printf '{"closingIssuesReferences":%s,"url":"%s%s"}\\n' "$(cat "$CLOSEOUT_STUBS/gh.refs")" "${prUrl("")}" "$3"
@@ -1373,7 +1373,7 @@ test("an ambient GIT_DIR or GH_REPO naming another repository does not change wh
     assert.equal(f.calls(call)[0].GIT_DIR, null, `${call} inherited GIT_DIR`);
   }
   const gh = readFileSync(join(f.stubs, "gh.calls"), "utf8").trim().split("\n");
-  assert.deepEqual(gh.filter((l) => !l.endsWith(" GH_REPO=[] GIT_DIR=[]")), [], "every gh call ran with GH_REPO blank and no GIT_DIR");
+  assert.deepEqual(gh.filter((l) => !l.endsWith(" GH_REPO=[unset] GIT_DIR=[]")), [], "every gh call ran with GH_REPO dropped and no GIT_DIR");
 });
 
 // ── the command line ─────────────────────────────────────────────────────────

@@ -84,6 +84,7 @@ import { fileURLToPath } from "node:url";
 import { spawnSync, execFileSync } from "node:child_process";
 import { makeDie, isFlagLike, hasEqualsForm, isDigits, writeAll } from "./arg.mjs";
 import { fleetFile, FleetDirUnresolvable } from "./fleet-dir.mjs";
+import { gitEnv } from "./git-env.mjs";
 import { readReceipt } from "./phase0-receipt.mjs";
 import { parseMember, parseToken, memberTokens, nextMergeBot, sessionMemberNames, priorUse, replacementName, liveOnLedger, settledOnLedger, retiredOnLedger, retiredOnTranscripts, transcriptStems, retiredName, readRetired, agentDefinition, expectedDefinition, CELL, BARE_ROW_CELL, tierValues, cellValues, decidingCell, rowPr, rowNums, rowWriteRefusal, isReviewToken, addedReviewToken, isDispositionsWord, gateVerdictWriter, gateVerdictRefusal, settledMemberRefusal, newSplitRow, splitRowClause, added, premisesOf, MEMBER_FAMILIES, HALT_CAUSES, ROWS, DISPATCHED, ROUTED, FILED, RULED, DRAIN, RETIRED, RECEIPT, archiveStamp, receiptArchiveName, CLOSEOUT_RECEIPT, closeoutArchiveName, BRIEFS, REVIEW_FIX_KINDS, briefsArchiveName, memberRole, parseDispatchedEntry, dispatchedEntry, DISPATCHED_HEAD, parseRoutedEntry, headerRe, escapeText, ledgerSection, nextReviewerName, isOmpSessionDirName } from "./ledger-grammar.mjs";
 import { deriveRun, foldLedger, liveFixers, LedgerError, labelOffMember, CONFLICT_HOLD, PARKED } from "./fleet-tick.mjs";
@@ -1260,13 +1261,10 @@ function runCheck() {
     // hypothetical here either: this repo's own
     // .github/workflows/release-label.yml exports GH_REPO to every step that
     // shells out to gh.
-    // Empty string is the documented fall-back-to-cwd value (measured — unset
-    // and "" behave alike), so this composes with cwd rather than fighting it.
+    // gitEnv() drops it, so this composes with cwd rather than fighting it.
     //
     // With all three off, the ledger and the queried tracker cannot disagree.
-    const queryEnv = { ...process.env, GH_REPO: "" };
-    delete queryEnv.GIT_DIR;
-    delete queryEnv.GIT_WORK_TREE;
+    const queryEnv = gitEnv();
     let ledgerDir = dirname(resolve(file));
     // `check` runs before the run's FIRST ledger write, and `.fleet/` is
     // gitignored and created lazily by save()'s mkdirSync — so on a fresh
@@ -2137,9 +2135,7 @@ function checkReaders(where) {
   // fetches, and still a bound, because the child may never answer at all.
   const checkTimeoutMs = 60_000;
   const verifySha = join(dirname(fileURLToPath(import.meta.url)), "verify-sha.sh");
-  const env = { ...process.env, GH_REPO: "" };
-  delete env.GIT_DIR;
-  delete env.GIT_WORK_TREE;
+  const env = gitEnv();
   let repo = null;
   const repoDir = () => {
     if (repo !== null) return repo;
@@ -2481,10 +2477,7 @@ function queueSnapshot() {
   // An argv, never `what` split on spaces: a mapped string may hold one.
   const args = ["pr", "list", "--state", "open", "--label", ready, "--limit", String(limit), "--json", "number"];
   const what = `gh ${args.join(" ")}`;
-  const env = { ...process.env, GH_REPO: "" };
-  delete env.GIT_DIR;
-  delete env.GIT_WORK_TREE;
-  const r = spawnSync("gh", args, { encoding: "utf8", cwd: dir, env, timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] });
+  const r = spawnSync("gh", args, { encoding: "utf8", cwd: dir, env: gitEnv(), timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] });
   const refuse = (why) => die(`dispatch merge-bot: could not read the queue to record — ${what}${why}; nothing written`);
   if (r.status !== 0) {
     const why = cause(r.error && r.error.message, r.stderr);

@@ -46,6 +46,12 @@ const OTHER = "c".repeat(40);
 
 const STUB = `#!/bin/sh
 d="\${0%/*}"
+case "$1" in api) printf '%s\\n' "\${GH_HOST-unset}" >> "$d/api.hosts" ;; esac
+if [ "$1 $2" = "repo view" ]; then
+  [ -f "$d/host.fail" ] && { cat "$d/host.fail" >&2; exit 1; }
+  case "$PWD" in */repo) echo '{"url":"https://ghe.example/o/r"}' ;; *) echo '{"url":"https://not-the-repo.example/o/r"}' ;; esac
+  exit 0
+fi
 printf '%s\\n' "$*" >> "$d/calls.log"
 pwd >> "$d/cwd.log"
 env | grep -E '^(GIT_DIR|GIT_WORK_TREE)=' >> "$d/env.log"
@@ -109,7 +115,7 @@ function rig({ prView, pages = [], raw = null, fails = {}, hangs = {}, roles = {
     }
     return { status: r.status, stderr: r.stderr, out };
   };
-  return { repo, calls: () => log("calls.log"), cwds: () => log("cwd.log"), envs: () => log("env.log"), run };
+  return { repo, calls: () => log("calls.log"), cwds: () => log("cwd.log"), envs: () => log("env.log"), apiHosts: () => log("api.hosts"), run };
 }
 
 const VIEW = "pr view 42 --json comments,headRefOid";
@@ -342,4 +348,19 @@ test("usage: a missing --pr, an unknown flag and a --repo that is not a readable
   assert.equal(unreadable.status, 2, unreadable.stderr);
   assert.equal(unreadable.out.step, "read-pr");
   assert.match(unreadable.out.error, /--repo cannot be read: .*ELOOP/);
+});
+
+// #4725: `gh api` takes no host from the checkout, so the timeline read is
+// named the one `gh repo view` resolves for it.
+test("the timeline read asks the checkout's own host whatever GH_HOST says, and with no host it is a failed read", () => {
+  const t = rig({ pages: [[label("ready-to-merge")]] });
+  assert.equal(t.run(undefined, { env: { GH_HOST: "elsewhere.example" } }).status, 0);
+  assert.deepEqual(t.apiHosts(), ["ghe.example"]);
+
+  const lost = rig({ fails: { host: "no git remotes found" } });
+  const r = lost.run();
+  assert.equal(r.status, 2, r.stderr);
+  assert.equal(r.out.step, "read-timeline");
+  assert.equal(r.out.error, "cannot resolve the checkout's GitHub host: gh repo view --json url: exit 1: no git remotes found");
+  assert.deepEqual(lost.apiHosts(), []);
 });

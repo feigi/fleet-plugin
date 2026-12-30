@@ -109,7 +109,7 @@ export LC_ALL=C
 # (checked: no assignment to GIT_DIR or GIT_WORK_TREE anywhere upstream of
 # `release-ticket.sh` in this repo), so this closes the class with nothing
 # left depending on the ambient value.
-unset GIT_DIR GIT_WORK_TREE
+unset GIT_DIR GIT_WORK_TREE GH_HOST GH_REPO
 
 NAME=release-ticket
 

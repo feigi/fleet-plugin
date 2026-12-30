@@ -42,6 +42,7 @@ import { dirname, join } from "node:path";
 import { isCLI } from "./is-cli.mjs";
 import { makeDie } from "./arg.mjs";
 import { fleetFile } from "./fleet-dir.mjs";
+import { ghHost } from "./gh-host.mjs";
 import { gitEnv } from "./git-env.mjs";
 
 export const MARKER_FILE = "preflight.json";
@@ -81,7 +82,15 @@ function probe({ argv, want }, cwd, env, timeoutMs) {
   const shown = argv.join(" ");
   if (argv.some((a) => a.startsWith("~/")) && !env.HOME) return `${shown} did not run: HOME is not set`;
   const [cmd, ...args] = argv.map((a) => (a.startsWith("~/") ? join(env.HOME, a.slice(2)) : a));
-  const r = spawnSync(cmd, args, { cwd, env, encoding: "utf8", timeout: timeoutMs });
+  // `gh api` does not take the host from the checkout, so it is named to it.
+  // The row's argv stays as written, and hashed.
+  let childEnv = env;
+  if (cmd === "gh" && args[0] === "api") {
+    const { host, why } = ghHost({ cwd, env, timeoutMs });
+    if (host === undefined) return `${shown} did not run: ${why}`;
+    childEnv = gitEnv({ GH_HOST: host }, env);
+  }
+  const r = spawnSync(cmd, args, { cwd, env: childEnv, encoding: "utf8", timeout: timeoutMs });
   // ENOENT and EACCES mean it never started; ETIMEDOUT and ENOBUFS mean it ran
   // and was killed, so a hung `gh` is not reported as a missing binary.
   if (r.error?.code === "ETIMEDOUT") return `${shown} timed out after ${timeoutMs}ms`;
