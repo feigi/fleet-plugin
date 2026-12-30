@@ -96,7 +96,9 @@
 //   metrics       `metrics-refresh.mjs`. A non-zero exit fails the step.
 //   cockpit       `board.mjs serve --open` launched detached, `--spend-dir`
 //                 passed through. Recorded; never fails the run.
-//   rotate        `ledger.mjs rotate`. Exit 2 is a refusal and fails the step.
+//   rotate        `ledger.mjs rotate --session <dir>`, so that a `dead`
+//                 rotation retires the names the session's transcripts show
+//                 as used. Exit 2 is a refusal and fails the step.
 //   catch-up      run-records.mjs's gather() copies every run archive in
 //                 `.fleet/` (the previous run's, which the rotation has just
 //                 filed, and any earlier one) and every review evidence file
@@ -503,7 +505,7 @@ function rotate(ctx) {
   rmSync(ctx.receiptPath, { force: true });
   const restored = existsSync(ctx.held);
   if (restored) renameSync(ctx.held, ctx.receiptPath);
-  const r = node("ledger.mjs", ["rotate"], { cwd: ctx.cwd });
+  const r = node("ledger.mjs", ["rotate", "--session", ctx.receipt.session], { cwd: ctx.cwd });
   if (restored && existsSync(ctx.receiptPath)) {
     // Not archived. After a refusal it waits, held, for the next attempt; after
     // a rotation that moved the ledger and not the receipt it is filed here,

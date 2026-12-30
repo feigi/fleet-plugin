@@ -486,10 +486,20 @@ every run, whatever way the previous one ended.** One ledger per run:
 `.fleet/ledger.md` byte-for-byte to `.fleet/ledger.<UTC
 YYYY-MM-DDTHHMMSSZ>.md` and leaves none behind. What it carries forward
 turns on the verdict it reaches below. After `dead` or `none` nothing is
-carried — no row, exclusion, `## Filed` or `## Ruled` entry — so this
-run's first write starts the empty skeleton, and an unchecked `impl-` row
-a prior run left behind can no longer hold this run's tick: a dead
-controller took its in-process members with it. After `ancestor` — this
+carried — no row, exclusion, `## Filed` or `## Ruled` entry — so an
+unchecked `impl-` row a prior run left behind can no longer hold this
+run's tick: a dead controller took its in-process members with it. It did
+not take their names, which belong to the omp session, and the session
+outlives a restart: given `--session <dir>`, as phase 0 passes its own, a
+`dead` rotation retires every member and reviewer name with a transcript
+in that directory, and writes a new ledger holding them under
+`## Retired` and nothing else. It leaves out an unfinished member — a name
+the old ledger holds bare, in `## Dispatched` or on any row, and gives an
+outcome nowhere — because a restarted omp can continue interrupted turns,
+so the tick keeps printing `UNRECORDED` for it. A new session's directory
+holds no transcript and one not there yet none either, so nothing is
+retired; then, as after `none`, this run's first write starts the empty
+skeleton. After `ancestor` — this
 session's own earlier run, whose members run inside the same omp process
 and may still be live — it writes a new ledger holding every row of a
 stream (one PR's rows) in which a row carries an unsettled member token
@@ -550,7 +560,9 @@ and that fallback proves "not beating", never "dead", and
 guards a ledger only: with none to move the mark is not consulted. With no
 ledger the record is still judged, so a live recorded controller refuses
 even then. It also refuses, nothing moved, when the stamped archive name
-already exists, when the process table cannot be read, or when
+already exists, when the process table cannot be read, when a `dead`
+rotation given `--session` cannot list a session directory that exists or
+cannot read the old ledger, or when
 `.fleet/heartbeat.json` exists but cannot be used — unreadable, not JSON,
 not a JSON object, or holding a `controller` that cannot be judged — a
 record nobody could judge is never taken for no record. On that refusal
@@ -611,10 +623,10 @@ A merged PR's `pr<pr>/` and Charges files that hold review evidence stay
 until `origin/main` holds that evidence under `docs/metrics/reviews/<pr>/`,
 and a lookup that cannot answer keeps them.
 `--after-rotate` goes on this call always and on no other: rotate leaves
-no ledger behind when it carried nothing, and the flag reads that absence
-as "no live token" — rotate's own verdict — where without it the script
-refuses. A ledger rotate did write is read as usual. Record nothing on the
-ledger and act on nothing in its receipt.
+no ledger behind when it had nothing to carry or retire, and the flag
+reads that absence as "no live token" — rotate's own verdict — where
+without it the script refuses. A ledger rotate did write is read as
+usual. Record nothing on the ledger and act on nothing in its receipt.
 
 Without `--after-rotate` — the per-pass sweep `tick --apply` runs after each
 merge pass — no ledger refuses the call (exit 2, nothing removed):

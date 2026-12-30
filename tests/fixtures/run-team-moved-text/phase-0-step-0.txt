@@ -149,10 +149,9 @@
    `.fleet/ledger.md` byte-for-byte to `.fleet/ledger.<UTC
    YYYY-MM-DDTHHMMSSZ>.md` and leaves none behind. What it carries forward
    turns on the verdict it reaches below. After `dead` or `none` nothing is
-   carried — no row, exclusion, `## Filed` or `## Ruled` entry — so this
-   run's first write starts the empty skeleton, and an unchecked `impl-` row
-   a prior run left behind can no longer hold this run's tick: a dead
-   controller took its in-process members with it. After `ancestor` — this
+   carried — no row, exclusion, `## Filed` or `## Ruled` entry — so an
+   unchecked `impl-` row a prior run left behind can no longer hold this
+   run's tick: a dead controller took its in-process members with it. After `ancestor` — this
    session's own earlier run, whose members run inside the same omp process
    and may still be live — it writes a new ledger holding every row of a
    stream (one PR's rows) in which a row carries an unsettled member token
@@ -208,7 +207,9 @@
    guards a ledger only: with none to move the mark is not consulted. With no
    ledger the record is still judged, so a live recorded controller refuses
    even then. It also refuses, nothing moved, when the stamped archive name
-   already exists, when the process table cannot be read, or when
+   already exists, when the process table cannot be read, when a `dead`
+   rotation given `--session` cannot list a session directory that exists or
+   cannot read the old ledger, or when
    `.fleet/heartbeat.json` exists but cannot be used — unreadable, not JSON,
    not a JSON object, or holding a `controller` that cannot be judged — a
    record nobody could judge is never taken for no record. On that refusal
@@ -237,7 +238,8 @@
    so a run that merges nothing still reclaims the previous run's leftovers
    (`reclaim-scratch.mjs`'s header says what it removes).
    `--after-rotate` goes on this call always and on no other: rotate leaves
-   no ledger behind when it carried nothing, and the flag reads that absence
+   no ledger behind when it had nothing to carry or retire, and the flag
+   reads that absence
    as "no live token" — rotate's own verdict — where without it the script
    refuses. A ledger rotate did write is read as usual. Record nothing on the
    ledger and act on nothing in its receipt.

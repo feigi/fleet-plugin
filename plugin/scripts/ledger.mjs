@@ -40,7 +40,9 @@
 // that carries a run's live entries forward carries a settled one only for a
 // member a carried row names, and retires every other settled name — and a
 // name whose outcome is outside its family's vocabulary — into
-// `## Retired`, where `dispatch` and that numbering still read it.
+// `## Retired`, where `dispatch` and that numbering still read it. A rotate
+// after the controller's process died carries nothing and, given the session
+// directory, retires there the names its transcripts show as used.
 //
 // While a PR sits on a conflict hold no fix-applier has cleared, `dispatch`
 // refuses a fix-applier for it whose brief is of any kind but `conflict`,
@@ -75,7 +77,7 @@
 // life, so the stall readers judge a busy run by them (fleet-state.mjs has
 // the rule).
 
-import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync, unlinkSync, linkSync, realpathSync, statSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync, unlinkSync, linkSync, realpathSync, statSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { dirname, resolve, join, basename, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -83,7 +85,7 @@ import { spawnSync, execFileSync } from "node:child_process";
 import { makeDie, isFlagLike, hasEqualsForm, isDigits, writeAll } from "./arg.mjs";
 import { fleetFile, FleetDirUnresolvable } from "./fleet-dir.mjs";
 import { readReceipt } from "./phase0-receipt.mjs";
-import { parseMember, parseToken, memberTokens, nextMergeBot, sessionMemberNames, priorUse, replacementName, liveOnLedger, settledOnLedger, retiredOnLedger, retiredName, readRetired, agentDefinition, expectedDefinition, CELL, BARE_ROW_CELL, tierValues, cellValues, decidingCell, rowPr, rowNums, rowWriteRefusal, isReviewToken, addedReviewToken, isDispositionsWord, gateVerdictWriter, gateVerdictRefusal, settledMemberRefusal, newSplitRow, splitRowClause, added, premisesOf, MEMBER_FAMILIES, HALT_CAUSES, ROWS, DISPATCHED, ROUTED, FILED, RULED, DRAIN, RETIRED, RECEIPT, archiveStamp, receiptArchiveName, CLOSEOUT_RECEIPT, closeoutArchiveName, BRIEFS, REVIEW_FIX_KINDS, briefsArchiveName, memberRole, parseDispatchedEntry, dispatchedEntry, DISPATCHED_HEAD, parseRoutedEntry, headerRe, escapeText, ledgerSection, nextReviewerName, isOmpSessionDirName } from "./ledger-grammar.mjs";
+import { parseMember, parseToken, memberTokens, nextMergeBot, sessionMemberNames, priorUse, replacementName, liveOnLedger, settledOnLedger, retiredOnLedger, retiredOnTranscripts, transcriptStems, retiredName, readRetired, agentDefinition, expectedDefinition, CELL, BARE_ROW_CELL, tierValues, cellValues, decidingCell, rowPr, rowNums, rowWriteRefusal, isReviewToken, addedReviewToken, isDispositionsWord, gateVerdictWriter, gateVerdictRefusal, settledMemberRefusal, newSplitRow, splitRowClause, added, premisesOf, MEMBER_FAMILIES, HALT_CAUSES, ROWS, DISPATCHED, ROUTED, FILED, RULED, DRAIN, RETIRED, RECEIPT, archiveStamp, receiptArchiveName, CLOSEOUT_RECEIPT, closeoutArchiveName, BRIEFS, REVIEW_FIX_KINDS, briefsArchiveName, memberRole, parseDispatchedEntry, dispatchedEntry, DISPATCHED_HEAD, parseRoutedEntry, headerRe, escapeText, ledgerSection, nextReviewerName, isOmpSessionDirName } from "./ledger-grammar.mjs";
 import { deriveRun, foldLedger, liveFixers, LedgerError, labelOffMember, CONFLICT_HOLD, PARKED } from "./fleet-tick.mjs";
 import { stateFileIn, readState, writeState, assessBeat, stallsAt } from "./fleet-state.mjs";
 import { processSource, ancestry, controllerOf, judgeController, ProcUnreadable } from "./proc.mjs";
@@ -565,8 +567,8 @@ function dispatchedOf(entries) {
 
 // `## Drain` is written only once there is a marker to hold: an empty section
 // under that name would read, to anyone scanning the file by eye, as a run
-// that is draining. `## Retired` likewise: only an `ancestor` rotate writes
-// it (runRotate()), as the bare names of the members this omp session has
+// that is draining. `## Retired` likewise: only a rotate writes it
+// (runRotate()), as the bare names of the members this omp session has
 // already run and the new ledger does not carry, so a ledger without it is
 // a session's first run. `## Routed` likewise, so a ledger holding none is
 // written exactly as before that section existed.
@@ -940,8 +942,11 @@ if (cmd === "read") {
 } else if (cmd === "rotate") {
   // It moves the file, so a stray word — an imagined `--dry-run` — is
   // refused rather than read as permission to move it.
-  if (rest.length) die("usage: ledger.mjs rotate");
-  runRotate();
+  const [flag, session = null] = rest;
+  if (rest.length && (rest.length !== 2 || flag !== "--session" || isFlagLike(session))) {
+    die("usage: ledger.mjs rotate [--session <dir>]");
+  }
+  runRotate(session);
 } else if (cmd === "adopt") {
   if (rest.length) die("usage: ledger.mjs adopt");
   runAdopt();
@@ -1598,8 +1603,9 @@ function runCheck() {
 // move after the ledger move, refused up front only when a name is taken.
 //
 // What follows depends on the verdict below. After a `dead` or `none` one
-// nothing is carried: the next write subcommand finds no file and starts the
-// empty skeleton, exactly as on a first run. After an `ancestor` one — this
+// nothing is carried: unless a `dead` rotate has names to retire, below, the
+// next write subcommand finds no file and starts the empty skeleton, exactly
+// as on a first run. After an `ancestor` one — this
 // session's own earlier run, whose members run inside the omp process that
 // is still this run's — rotate writes a new ledger holding what is still
 // live in the archive: every row of a stream that holds an unsettled member
@@ -1621,8 +1627,17 @@ function runCheck() {
 // first — so a settled name stays taken for the session, not the run:
 // `dispatch` and `review` refuse it (a replacement takes its own suffix) and
 // `nextMergeBot` numbers past it. Measured before this: a session's second
-// run restarted at `merge-bot-1`. A `dead` or `none` rotate retires nothing,
-// since the process that held those names is gone.
+// run restarted at `merge-bot-1`.
+//
+// The names belong to the omp session, which outlives its process, so a
+// `dead` rotate given `--session` retires them too: each member or reviewer
+// name with a transcript in that directory, bar an unfinished member's (see
+// retiredOnTranscripts()). The new ledger holds them under `## Retired` and
+// nothing else. The directory only supplies names, never the verdict: a new
+// session's holds none. One that is not there holds none either; one that
+// cannot be listed refuses, and so does an archive that cannot be read. A
+// `none` rotate retires nothing, since that verdict can occur while the
+// session's members are still running.
 //
 // Under the write lock like every other write subcommand, so a concurrent
 // writer either lands before the move (in the archive, whole) or after it (in
@@ -1659,7 +1674,7 @@ function runCheck() {
 // This run's own record is computed before anything moves too, so a process
 // table that cannot be read refuses with nothing moved rather than after the
 // move.
-function runRotate() {
+function runRotate(session) {
   const beatFile = stateFileIn(dirname(file));
   const state = readState(beatFile, NAME);
   const { beat, ticked, acted, controller } = state;
@@ -1705,15 +1720,25 @@ function runRotate() {
   let carry = { rows: [], dispatched: [], routed: [], retired: [], skipped: [] };
   let sessions = { stamped: {}, unstamped: {} };
   const receiptPath = join(dirname(file), RECEIPT);
-  if (prior === "ancestor" && exists) {
-    let text;
+  const archivedText = (purpose) => {
     try {
-      text = readFileSync(file, "utf8");
+      return readFileSync(file, "utf8");
     } catch (e) {
-      die(`refusing to rotate ${file}: cannot read it to carry this session's live members forward: ${e.message}`);
+      die(`refusing to rotate ${file}: cannot read it to ${purpose}: ${e.message}`);
     }
-    carry = carryOf(text);
+  };
+  if (prior === "ancestor" && exists) {
+    carry = carryOf(archivedText("carry this session's live members forward"));
     sessions = stampSessions(carry, receiptPath);
+  } else if (prior === "dead" && session !== null) {
+    let stems = [];
+    try {
+      stems = transcriptStems(readdirSync(session));
+    } catch (e) {
+      if (e.code !== "ENOENT") die(`refusing to rotate ${file}: cannot list the session directory ${session} to retire its names: ${e.message}`);
+    }
+    const text = exists ? archivedText("tell which of this session's members are unfinished") : "";
+    carry.retired = retiredOnTranscripts(stems, ledgerSection(text, ROWS), ledgerSection(text, DISPATCHED));
   }
   const carrying = carry.rows.length > 0 || carry.dispatched.length > 0 || carry.retired.length > 0;
   // The receipts beside the ledger belong to the run being rotated away, so
@@ -1737,11 +1762,11 @@ function runRotate() {
     } catch (e) {
       die(e.code === "EEXIST" ? `refusing to rotate ${file}: ${archive} already exists` : `cannot rotate ${file} to ${archive}: ${e.message}`);
     }
-    // Carrying, the new ledger is renamed over the old file by save(), so the
-    // file is never absent while its live tokens exist only in memory: a write
-    // that fails leaves the ledger where it was, the archive a second name for
-    // the same bytes, and a retry carries from the unmoved file. Carrying
-    // nothing, the file has no successor to wait for.
+    // With a new ledger to write, save() renames it over the old file, so the
+    // file is never absent while its tokens and names exist only in memory: a
+    // write that fails leaves the ledger where it was, the archive a second
+    // name for the same bytes, and a retry reads the unmoved file. With none,
+    // the file has no successor to wait for.
     if (!carrying) {
       try {
         unlinkSync(file);
@@ -1763,8 +1788,8 @@ function runRotate() {
       console.error(`    could not archive ${from} -> ${to}: ${e.message}`);
     }
   }
-  // Nothing to carry writes nothing, so the next write starts the skeleton
-  // exactly as after any other verdict.
+  // Nothing to carry or retire writes nothing, so the next write starts the
+  // skeleton exactly as on a first run.
   if (carrying) {
     save({ ...carry, filed: [], ruled: [], drain: null });
   }
@@ -1772,7 +1797,9 @@ function runRotate() {
   for (const { line, why } of carry.skipped) {
     console.error(`    skipped unparseable line '${line}' — not carried: ${why}`);
   }
-  if (carrying) {
+  if (prior === "dead" && carrying) {
+    console.error(`    retired ${carry.retired.length} name(s) from the transcripts in ${session}`);
+  } else if (carrying) {
     console.error(`    carried ${carry.rows.length} row(s) and ${carry.dispatched.length} ## Dispatched entr${carry.dispatched.length === 1 ? "y" : "ies"} from ${archive}`);
     if (carry.routed.length > 0) console.error(`    carried ${carry.routed.length} ${ROUTED} entr${carry.routed.length === 1 ? "y" : "ies"} from ${archive}`);
     console.error(`    retired ${carry.retired.length} name(s) from ${archive}`);

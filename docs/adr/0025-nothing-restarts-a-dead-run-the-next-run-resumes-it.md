@@ -73,6 +73,13 @@ there; a ticket an earlier run worked is still not `claimed` by it.
 Amended by #3036: lstart is a start identity, not a printed time: ps lstart on macOS, "<boot_id> <start ticks>" on Linux, where ps lstart drifts with every wall-clock step.
 Amended by #3044: no stall reader reads `prior`. Since #2968, rotate's `acted` shares the record's `at`, so a record rotate writes never has every mark older than it. The only record that does is one written before rotate stamped `acted`, and its stall is that run's own, gone stale on the record's age. `prior` names the run before it. Every stall judges the record. Decision 5's reading of `prior`, along with "controller alive (this session's earlier run)" and "this run resumes", is withdrawn. `prior` still decides rotation's carry (Decision 4).
 Amended by #3670: End of run's finish records --stop before its last step, which merges the run's Close-out PR; a stopped beat starts no alarm turn, so no tick lists that PR as review-due while it waits.
+Amended by #4721: on `dead`, rotation retires names. The #3082 amendment's
+"`dead` and `none` still carry nothing, the names included" held that the names
+die with the process; they belong to the omp session, which outlives a restart.
+A `dead` rotate given the session directory writes to `## Retired` every member
+and reviewer name with a transcript there, bar a member the archive holds
+without an outcome and gives one nowhere, and nothing else. The verdict and
+`prior` stay `dead`; `none` still retires nothing.
 Amended by #4685: rotation is no longer the only writer of the record Decision
 3 names. An omp restarted with its session kept continues the same run, so
 phase 0 runs `ledger.mjs adopt` on every resume, which moves the record's pid
