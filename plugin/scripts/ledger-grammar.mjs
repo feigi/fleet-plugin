@@ -899,14 +899,10 @@ export function retiredOnLedger(rows, dispatched, retired, carried) {
  * an outcome nowhere: omp may continue its interrupted turn after a restart.
  */
 export function retiredOnTranscripts(stems, rows, dispatched) {
-  const bare = new Set();
-  const settled = new Set();
-  for (const lines of [rows, dispatched]) {
-    for (const line of lines) {
-      for (const t of memberTokens(line)) (t.outcome === null ? bare : settled).add(t.name);
-    }
-  }
-  return stems.filter((name) => isRetirable(name) && (!bare.has(name) || settled.has(name)));
+  const tokens = [...rows, ...dispatched].flatMap(memberTokens);
+  const settled = new Set(tokens.filter((t) => t.outcome !== null).map((t) => t.name));
+  const unfinished = new Set(tokens.map((t) => t.name).filter((name) => !settled.has(name)));
+  return stems.filter((name) => isRetirable(name) && !unfinished.has(name));
 }
 
 // A ticket row is `#N <text>`; it is an Exclusion when `excluded` is the

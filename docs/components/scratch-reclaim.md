@@ -155,8 +155,8 @@ work in flight rather than every run's history.
 - **No ledger refuses, except straight after rotate.** Without the ledger no
   live member can hold its scratch, so the root sweep refuses rather than
   reading absence as permission. `ledger.mjs rotate` leaves no ledger when it
-  carried nothing, so `--after-rotate` — and only that flag — reads absence as
-  rotate's own verdict: no live token.
+  had nothing to carry or retire, so `--after-rotate` — and only that flag —
+  reads absence as rotate's own verdict: no live token.
 - **Idle means the newest mtime anywhere under the entry.** A write deep in a
   tree does not move its top-level mtime, so that alone would delete a live
   member's partition.

@@ -254,7 +254,7 @@ test("rotate with no ledger file says there is nothing to rotate and exits 0", (
 
 test("rotate refuses a stray argument — an imagined --dry-run — moving nothing", (t) => {
   const f = fixture(t);
-  for (const extra of [["--dry-run"], ["now"], ["--session"], ["--session", ""], ["--session", "--dry-run"], ["--session=x"], ["--session", "x", "now"]]) {
+  for (const extra of [["--dry-run"], ["--dry-run", "x"], ["now"], ["--session"], ["--session", ""], ["--session", "--dry-run"], ["--session=x"], ["--session", "x", "now"]]) {
     const r = f.cli(["rotate", ...extra]);
     assert.equal(r.status, 2, `${extra.join(" ")}: ${r.stderr}`);
     assert.match(r.stderr, /usage: ledger\.mjs rotate/);
@@ -1299,6 +1299,17 @@ test("a dead rotate whose session directory is missing, or holds no member's or 
     assert.equal(r.status, 0, `${label}: ${r.stderr}`);
     assert.deepEqual(JSON.parse(r.stdout), { rotated: true, archive: join(f.dir, f.archives()[0]), ...NOTHING_CARRIED }, label);
     assert.equal(existsSync(f.file), false, label);
+  }
+});
+
+test("a dead rotate says when neither the session directory nor its .jsonl exists, and is silent for a session with no member yet", (t) => {
+  for (const [label, begun] of [["mistyped", false], ["no member yet", true]]) {
+    const f = fixture(t, deadOwner());
+    const session = join(f.dir, "no-such-session");
+    if (begun) writeFileSync(`${session}.jsonl`, "");
+    const r = f.cli(["rotate", "--session", `${session}/`]);
+    assert.equal(r.status, 0, `${label}: ${r.stderr}`);
+    assert.equal(r.stderr.includes(`session directory ${session}/ does not exist`), !begun, `${label}: ${r.stderr}`);
   }
 });
 

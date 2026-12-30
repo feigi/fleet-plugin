@@ -567,11 +567,11 @@ function dispatchedOf(entries) {
 
 // `## Drain` is written only once there is a marker to hold: an empty section
 // under that name would read, to anyone scanning the file by eye, as a run
-// that is draining. `## Retired` likewise: only a rotate writes it
-// (runRotate()), as the bare names of the members this omp session has
-// already run and the new ledger does not carry, so a ledger without it is
-// a session's first run. `## Routed` likewise, so a ledger holding none is
-// written exactly as before that section existed.
+// that is draining. `## Retired` likewise: only a rotate adds to it
+// (runRotate()), each entry the bare name of a member or reviewer this omp
+// session has already run and the new ledger does not carry. `## Routed`
+// likewise, so a ledger holding none is written exactly as before that
+// section existed.
 function save(d) {
   const list = (entries) => entries.map((r) => `- ${escapeText(r)}`).join("\n");
   const out =
@@ -1736,6 +1736,11 @@ function runRotate(session) {
       stems = transcriptStems(readdirSync(session));
     } catch (e) {
       if (e.code !== "ENOENT") die(`refusing to rotate ${file}: cannot list the session directory ${session} to retire its names: ${e.message}`);
+      // A session with no member yet has its `<dir>.jsonl` and no directory.
+      // With neither there, the path is likely mistyped, so say so.
+      if (!existsSync(`${resolve(session)}.jsonl`)) {
+        console.error(`    session directory ${session} does not exist, nor does ${resolve(session)}.jsonl beside it — no names retired`);
+      }
     }
     const text = exists ? archivedText("tell which of this session's members are unfinished") : "";
     carry.retired = retiredOnTranscripts(stems, ledgerSection(text, ROWS), ledgerSection(text, DISPATCHED));
