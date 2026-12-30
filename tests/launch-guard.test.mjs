@@ -218,3 +218,23 @@ test("the package loads the guard as an omp extension", () => {
   const manifest = JSON.parse(readFileSync(new URL("../plugin/package.json", import.meta.url), "utf8"));
   assert.ok(manifest.omp.extensions.includes("scripts/launch-guard.mjs"));
 });
+
+test("after a dead rotate over a session's transcripts, the next merge bot numbers past the earlier ones and may launch", () => {
+  const w = world();
+  for (const n of [1, 2]) {
+    w.ok("dispatch", "merge-bot");
+    w.launched(`merge-bot-${n}`);
+    w.ok("settle", `merge-bot-${n}`, "done");
+  }
+  // The recorded controller is gone, and the process table names no omp.
+  const table = join(w.root, "proc-table.json");
+  writeFileSync(table, JSON.stringify({ [process.pid]: { ppid: 1, argv: [process.execPath, "--test"], lstart: "runner-start" } }));
+  w.controlledBy(spawnSync(process.execPath, ["-e", ""]).pid);
+  const r = spawnSync(process.execPath, [LEDGER, "--file", w.ledgerFile, "rotate", "--session", join(w.root, "session")],
+    { cwd: w.root, env: { ...gitEnv(), FLEET_PROC_TABLE: table }, encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout).retired, ["merge-bot-1", "merge-bot-2"]);
+  w.controlledBy(process.pid);
+  w.ok("dispatch", "merge-bot");
+  w.allowed("merge-bot-3");
+});

@@ -107,9 +107,10 @@
 // fleet-dir.mjs's fleetFile() from the cwd. An absent ledger REFUSES the root
 // sweep, because nothing could then hold a live member's entry — unless
 // `--after-rotate` is given: phase 0's rotate leaves no ledger behind when it
-// carried nothing, so there an absent file is read as "no live token", which
-// is rotate's own verdict. A ledger that is present is read as usual under
-// either; only ENOENT is absence, and any other failure to read it refuses.
+// had nothing to carry or retire, so there an absent file is read as "no live
+// token", which is rotate's own verdict. A ledger that is present is read as
+// usual under either; only ENOENT is absence, and any other failure to read it
+// refuses.
 //
 // GitHub is asked once per ≤100 numbers (`gh api graphql`, one aliased
 // issueOrPullRequest per number, pr<N> and impl-<N> together). A number with

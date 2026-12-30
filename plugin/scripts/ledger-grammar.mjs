@@ -891,6 +891,20 @@ export function retiredOnLedger(rows, dispatched, retired, carried) {
   return out;
 }
 
+/**
+ * The names a `dead` rotate retires: each of `stems`, a session directory's
+ * transcript stems, that is a member's name or a reviewer runner's, bar an
+ * unfinished member's. A member is unfinished when `rows` or `dispatched`, the
+ * ledger's lines as written, parseable or not, hold its name bare and give it
+ * an outcome nowhere: omp may continue its interrupted turn after a restart.
+ */
+export function retiredOnTranscripts(stems, rows, dispatched) {
+  const tokens = [...rows, ...dispatched].flatMap(memberTokens);
+  const settled = new Set(tokens.filter((t) => t.outcome !== null).map((t) => t.name));
+  const unfinished = new Set(tokens.map((t) => t.name).filter((name) => !settled.has(name)));
+  return stems.filter((name) => isRetirable(name) && !unfinished.has(name));
+}
+
 // A ticket row is `#N <text>`; it is an Exclusion when `excluded` is the
 // text's first word — `impl-N · … excluded …` is a row about something else.
 // `#N excluded · behind-pr:#M` / `behind-issue:#M`: `#M` is an issue or PR
@@ -971,9 +985,9 @@ export function ledgerSection(text, name) {
  * the session holds, a retired bot's and a settled token on a row — the
  * highest, not the count, since a rotate that carries a live bot forward
  * carries a settled predecessor only when a carried row names it, and
- * retires the rest by name. n restarts at 1 with every run that carries and
- * retires no bot: a `dead` or `none` rotate, whose bots ran in an omp
- * process that is gone. */
+ * retires the rest by name. n restarts at 1 on a ledger that holds no bot:
+ * after a `none` rotate, which retires nothing, or a `dead` one that finds no
+ * bot's transcript to retire, as in a new session. */
 export function nextMergeBot(dispatched, names = []) {
   const ns = [...dispatched.map(parseToken), ...names.map(parseMember)]
     .filter((t) => t?.family === "merge-bot").map((t) => t.number);

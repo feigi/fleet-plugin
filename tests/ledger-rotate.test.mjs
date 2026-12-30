@@ -1,8 +1,9 @@
 // `ledger.mjs rotate`: one ledger per run. The current file is archived
 // byte-for-byte beside itself. After a `dead` or `none` verdict nothing is
-// carried forward, so the next write starts the empty skeleton; after an
-// `ancestor` one the rows and `## Dispatched` entries still live are written
-// into a new ledger. Every call is its own process against a
+// carried forward; after an `ancestor` one the rows and `## Dispatched`
+// entries still live are written into a new ledger, and a `dead` one given the
+// session directory writes there the names its transcripts show as used. Every
+// call is its own process against a
 // scratch `--file` ledger; the heartbeat mark and the controller record the
 // liveness guard reads are the `heartbeat.json` in the same directory, which
 // is where fleet-state.mjs keeps it beside the real `.fleet/ledger.md`.
@@ -20,6 +21,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stallsAt } from "../plugin/scripts/fleet-state.mjs";
+import { deriveRun, unrecordedLines } from "../plugin/scripts/fleet-tick.mjs";
+import { transcriptStems } from "../plugin/scripts/ledger-grammar.mjs";
 import { rendering, renderBrief } from "./support/rendered-brief.mjs";
 import { seedOrigin, writeQueueGh } from "./support/queue-gh.mjs";
 import { seedLabelMap } from "./support/label-map-seed.mjs";
@@ -251,9 +254,9 @@ test("rotate with no ledger file says there is nothing to rotate and exits 0", (
 
 test("rotate refuses a stray argument — an imagined --dry-run — moving nothing", (t) => {
   const f = fixture(t);
-  for (const extra of ["--dry-run", "now"]) {
-    const r = f.cli(["rotate", extra]);
-    assert.equal(r.status, 2, `${extra}: ${r.stderr}`);
+  for (const extra of [["--dry-run"], ["--dry-run", "x"], ["now"], ["--session"], ["--session", ""], ["--session", "--dry-run"], ["--session=x"], ["--session", "x", "now"]]) {
+    const r = f.cli(["rotate", ...extra]);
+    assert.equal(r.status, 2, `${extra.join(" ")}: ${r.stderr}`);
     assert.match(r.stderr, /usage: ledger\.mjs rotate/);
     assert.equal(readFileSync(f.file, "utf8"), LEDGER);
     assert.deepEqual(f.archives(), []);
@@ -1214,4 +1217,145 @@ test("a rotate that carries nothing archives briefs/ too, and refuses before any
   assert.equal(readFileSync(g.file, "utf8"), LEDGER, "nothing moved");
   assert.ok(existsSync(join(g.dir, "briefs", "impl-12.json")));
   assert.deepEqual(g.archives(), []);
+});
+
+// ── a dead rotate retires the names the session's transcripts show ──────────
+//
+// The omp process is gone and the session is not: its directory still holds
+// each earlier member's transcript, and the names stay taken with them.
+
+const deadOwner = () => ({ controller: { pid: deadPid(), lstart: "x", prior: "none" } });
+
+// `<dir>/session`, holding a `<stem>.jsonl` for each of `stems`.
+function sessionWith(f, stems) {
+  const session = join(f.dir, "session");
+  mkdirSync(session);
+  for (const stem of stems) writeFileSync(join(session, `${stem}.jsonl`), "");
+  return session;
+}
+
+const DEAD_LEDGER = ledgerOf({
+  rows: [
+    "#1 impl-1=PR#40 → PR#40 · review=member:review-pr-40",
+    "#2 impl-2=killed",
+    "#3 impl-3",
+    // A row the grammar refuses: its tokens are still the ledger's words.
+    "#5 impl-5 impl-6=bogus",
+    "#8 finisher-pr-40=labelled",
+  ],
+  dispatched: ["impl-1=PR#40", "fix-pr-40", "finisher-pr-40", "merge-bot-1=done", "impl-7 brief=not-hex", "impl-8", "impl-8=killed"],
+});
+const UNFINISHED = ["fix-pr-40", "impl-3", "impl-5", "impl-7"];
+// Sorted as the session's listing is read; `impl-99` and `review-pr-41` are
+// named by nothing in the ledger.
+const GONE = ["finisher-pr-40", "impl-1", "impl-2", "impl-6", "impl-8", "impl-99", "merge-bot-1", "review-pr-40", "review-pr-41"];
+const STRANGERS = ["0-Explore", "impl-1-2", "merge-bot-1-b", "scout"];
+
+test("a dead rotate with --session retires every member and reviewer name with a transcript, bar an unfinished member's, and carries nothing else", (t) => {
+  const f = fixture(t, { ledger: DEAD_LEDGER, ...deadOwner() });
+  const session = sessionWith(f, [...UNFINISHED, ...GONE, ...STRANGERS]);
+  writeFileSync(join(session, "impl-50.md"), "not a transcript");
+  const r = f.cli(["rotate", "--session", session]);
+  assert.equal(r.status, 0, r.stderr);
+  const [archive] = f.archives();
+  assert.equal(readFileSync(join(f.dir, archive), "utf8"), DEAD_LEDGER);
+  assert.deepEqual(JSON.parse(r.stdout), { rotated: true, archive: join(f.dir, archive), ...NOTHING_CARRIED, retired: GONE });
+  assert.match(r.stderr, new RegExp(`retired ${GONE.length} name\\(s\\) from `));
+  assert.deepEqual(f.ctl(), { ...OURS, prior: "dead" });
+  const after = read(f);
+  assert.deepEqual(after, { rows: [], dispatched: [], briefs: {}, queued: {}, agents: {}, heads: {}, sessions: {}, routed: [], filed: [], ruled: [], drain: null, retired: GONE });
+
+  // What the next tick reports: the unfinished members, and no retired name.
+  const { recorded } = deriveRun(after, [], "ready-to-merge");
+  const stems = transcriptStems(readdirSync(session));
+  assert.deepEqual(unrecordedLines({ stems, recorded }).map((l) => l.name), UNFINISHED);
+
+  const d = f.cli(["dispatch", "99", "impl-99"]);
+  assert.equal(d.status, 2, d.stderr);
+  assert.match(d.stderr, /impl-99 was already dispatched this session \(retired by rotate\) — a replacement takes a name of its own \(impl-99-b\)/);
+  const v = f.cli(["review", "41", "review=member:review-pr-41"]);
+  assert.equal(v.status, 2, v.stderr);
+  assert.match(v.stderr, /the next free reviewer name is review-pr-41-b/);
+  const bot = f.cli(["dispatch", "merge-bot"]);
+  assert.equal(bot.status, 0, bot.stderr);
+  assert.equal(JSON.parse(bot.stdout).member, "merge-bot-2");
+});
+
+test("a dead rotate with --session retires the session's names when there is no ledger file", (t) => {
+  const f = fixture(t, { ledger: null, ...deadOwner() });
+  const r = f.cli(["rotate", "--session", sessionWith(f, ["impl-4", "merge-bot-2"])]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), { rotated: false, archive: null, ...NOTHING_CARRIED, retired: ["impl-4", "merge-bot-2"] });
+  assert.match(r.stderr, /retired 2 name\(s\) from /);
+  assert.deepEqual(read(f).retired, ["impl-4", "merge-bot-2"]);
+  assert.deepEqual(f.archives(), []);
+});
+
+test("a dead rotate whose session directory is missing, or holds no member's or reviewer's transcript, leaves no new ledger", (t) => {
+  for (const [label, stems] of [["missing", null], ["empty", []], ["strangers only", STRANGERS]]) {
+    const f = fixture(t, deadOwner());
+    const session = stems === null ? join(f.dir, "no-such-session") : sessionWith(f, stems);
+    const r = f.cli(["rotate", "--session", session]);
+    assert.equal(r.status, 0, `${label}: ${r.stderr}`);
+    assert.deepEqual(JSON.parse(r.stdout), { rotated: true, archive: join(f.dir, f.archives()[0]), ...NOTHING_CARRIED }, label);
+    assert.equal(existsSync(f.file), false, label);
+  }
+});
+
+test("a dead rotate says when neither the session directory nor its .jsonl exists, and is silent for a session with no member yet", (t) => {
+  for (const [label, begun] of [["mistyped", false], ["no member yet", true]]) {
+    const f = fixture(t, deadOwner());
+    const session = join(f.dir, "no-such-session");
+    if (begun) writeFileSync(`${session}.jsonl`, "");
+    const r = f.cli(["rotate", "--session", `${session}/`]);
+    assert.equal(r.status, 0, `${label}: ${r.stderr}`);
+    assert.equal(r.stderr.includes(`session directory ${session}/ does not exist`), !begun, `${label}: ${r.stderr}`);
+  }
+});
+
+test("a dead rotate with --session refuses an unlistable session directory and an unreadable ledger, moving and writing nothing", (t) => {
+  for (const [label, arrange] of [
+    ["session is a file", (f) => {
+      const session = join(f.dir, "session");
+      writeFileSync(session, "");
+      return { session, path: session, code: "ENOTDIR", kept: () => assert.equal(readFileSync(f.file, "utf8"), LEDGER) };
+    }],
+    ["ledger is a directory", (f) => {
+      const session = sessionWith(f, ["impl-1"]);
+      rmSync(f.file);
+      mkdirSync(f.file);
+      return { session, path: f.file, code: "EISDIR", kept: () => assert.deepEqual(readdirSync(f.file), []) };
+    }],
+  ]) {
+    const f = fixture(t, deadOwner());
+    const receipts = ["phase0.json", "closeout.json"].map((n) => join(f.dir, n));
+    for (const path of receipts) writeFileSync(path, `{"of":"${path}"}`);
+    const { session, path, code, kept } = arrange(f);
+    const before = f.raw();
+    const r = f.cli(["rotate", "--session", session]);
+    assert.equal(r.status, 2, `${label}: ${r.stderr}`);
+    assert.equal(r.stdout, "", label);
+    assert.match(r.stderr, /refusing to rotate /, label);
+    assert.ok(r.stderr.includes(path) && r.stderr.includes(code), `${label}: names neither the path nor the error: ${r.stderr}`);
+    kept();
+    for (const p of receipts) assert.equal(readFileSync(p, "utf8"), `{"of":"${p}"}`, label);
+    assert.equal(f.raw(), before, label);
+    assert.deepEqual(f.archives(), [], label);
+  }
+});
+
+test("none and ancestor rotates ignore --session, whatever it names", (t) => {
+  for (const [label, opts] of [["ancestor", { ledger: LIVE, controller: ANCESTOR }], ["none", { ledger: LIVE, mark: STALE }]]) {
+    const results = [false, true].map((given) => {
+      const f = fixture(t, opts);
+      const session = sessionWith(f, ["impl-77", "review-pr-77"]);
+      const r = f.cli(["rotate", ...(given ? ["--session", session] : [])]);
+      assert.equal(r.status, 0, `${label}: ${r.stderr}`);
+      const { archive: _, ...out } = JSON.parse(r.stdout);
+      return { out, ledger: existsSync(f.file) ? readFileSync(f.file, "utf8") : null };
+    });
+    assert.deepEqual(results[1], results[0], label);
+    const unlisted = fixture(t, opts);
+    assert.equal(unlisted.cli(["rotate", "--session", unlisted.file]).status, 0, `${label}: the session was listed`);
+  }
 });

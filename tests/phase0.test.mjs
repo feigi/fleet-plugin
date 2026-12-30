@@ -89,7 +89,7 @@ export function drive(name, args) {
 // record, with the \`at\` the case chose.
 export function rotate() {
   const fleet = process.env.PH0_FLEET;
-  log("rotate", { args: ["rotate"], sawReceipt: existsSync(join(fleet, "phase0.json")) });
+  log("rotate", { args: process.argv.slice(2), sawReceipt: existsSync(join(fleet, "phase0.json")) });
   const c = control("rotate");
   process.stderr.write(c.err ?? "");
   if (c.exit) process.exit(c.exit);
@@ -2680,6 +2680,7 @@ test("session: --session beats PI_ARTIFACTS_DIR, and stdout names the source", (
   assert.equal(r.status, 0, r.err);
   assert.equal(f.receipt().session, f.session);
   assert.equal(r.out[0], `session ${f.session} (from --session)`);
+  assert.deepEqual(f.calls("rotate")[0].args, ["rotate", "--session", f.session]);
 });
 
 test("session: with no --session, PI_ARTIFACTS_DIR is the session, and stdout names the source", () => {
@@ -2688,6 +2689,7 @@ test("session: with no --session, PI_ARTIFACTS_DIR is the session, and stdout na
   assert.equal(r.status, 0, r.err);
   assert.equal(f.receipt().session, f.session);
   assert.equal(r.out[0], `session ${f.session} (from PI_ARTIFACTS_DIR)`);
+  assert.deepEqual(f.calls("rotate")[0].args, ["rotate", "--session", f.session]);
 });
 
 test("session: neither --session nor PI_ARTIFACTS_DIR exits 2 naming both, and an empty PI_ARTIFACTS_DIR is no session", () => {

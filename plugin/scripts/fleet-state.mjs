@@ -58,7 +58,7 @@
 //            (`sweptAfter`, left out while empty); and the controller record's
 //            `at` they belong to. Written only under a record: with none,
 //            nothing tells one run from the next. Merge-bot numbering
-//            restarts at 1 in a run that carries no bot forward, and this
+//            restarts at 1 in a run whose ledger holds no earlier bot, and this
 //            file outlives the rotation, so a list whose `run` is not the
 //            current record's `at` is the previous run's and names nothing in
 //            this one. Carried, never written, by the heartbeat and by

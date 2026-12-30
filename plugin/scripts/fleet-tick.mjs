@@ -1401,7 +1401,7 @@ const livenessFamily = (name) => (name.startsWith("review:") ? "review" : parseM
 //     their age must survive it;
 //   - `dead` and `none` carry nothing, so a stamp older than the record's `at`
 //     belongs to a token of the previous run, even one that shares its name
-//     (`merge-bot-1` is reused), and restarts at zero;
+//     (a new session reuses `merge-bot-1`), and restarts at zero;
 //   - no record, or one with no `at`, leaves nothing to compare, so the stamp
 //     stands.
 // A name that is no longer live is dropped: a settled member's stamp must not
@@ -1532,9 +1532,9 @@ export function ageChecks({ live, stems }) {
 }
 
 // --apply's pure half. `applied` when its `run` is THIS run's controller
-// record `at`, else null: merge-bot numbering restarts with a run, a name such
-// as `fix-pr-7` is reused by the next run's first member of its PR, and the
-// state file outlives both (fleet-state.mjs's `applied`). `controllerAt` is
+// record `at`, else null: a new session restarts merge-bot numbering and reuses
+// a name such as `fix-pr-7` for its first member of that PR, and the state file
+// outlives both (fleet-state.mjs's `applied`). `controllerAt` is
 // null with no record, and with no record nothing tells this run from the one
 // before it: a list then names nothing, and the sweeps run again on the next
 // tick.
