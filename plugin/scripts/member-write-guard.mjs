@@ -47,18 +47,23 @@
 //     exists, because omp runs a `bash` call in the session cwd - the
 //     controller's checkout - and ignores `input.cwd` (19.4.0 on). For
 //     an implementer (its definition a `fleet-implementer-<cell>`, which
-//     ledger-grammar.mjs's `CELL_DEF` matches, or its own id `impl-<n>`) and a
+//     ledger-grammar.mjs's `CELL_DEF` matches, or its own id `impl-<n>`), a
 //     fix-applier (its definition `fleet-fix-applier`, or its own id
-//     `fix-pr-<n>`), `<dir>` may not lie inside the main checkout outside
-//     `.worktrees/`; every other guarded agent may name the checkout. That
-//     leading `cd` is all of the command text that is read: a drift guard, not a
-//     sandbox, so `git -C`, a later `cd` and a redirect pass.
+//     `fix-pr-<n>`), and a review specialist or refuter (its definition an
+//     `agentType` of review-core.mjs's `DEFAULT_DIMENSIONS`, or its
+//     `VERIFIER_AGENT_TYPE`), `<dir>` may not lie inside the main checkout
+//     outside `.worktrees/`; every other guarded agent may name the checkout.
+//     That leading `cd` is all of the command text that is read: a drift guard,
+//     not a sandbox, so `git -C`, a later `cd` and a redirect pass.
 // Never a rewrite: a path writer's refusal names the resolved path and tells the
 // member to re-issue it absolute under its worktree, and a `bash` refusal shows
-// the `cd <dir> &&` form — save one for an Install root that
-// does not resolve, which no path the member picks clears, so it says the
-// package entry needs repair instead. Relative READS and `eval` are not
-// guarded here; main-checkout.mjs's dirty detection covers `eval`. A `bash` or
+// the `cd <dir> &&` form. A review specialist or refuter has no worktree of its
+// own, so its refusals name its scratch directory, and for `bash` the snapshot
+// too. A refusal for an Install root that does not resolve is the exception: no
+// path the member picks clears it, so it says the package entry needs repair
+// instead. Relative READS and `eval` are not guarded here: the `tools:` list in
+// a review specialist's and refuter's definition leaves `eval` out, and
+// main-checkout.mjs's dirty detection covers it for the rest. A `bash` or
 // `eval` write into the Install root lands, by design: the `bash` rule is about
 // the main checkout only, since members read from the Install root, and
 // instruments.sh's re-check is what detects such a write.
@@ -66,8 +71,9 @@
 // WHEN IT CANNOT DECIDE. A cwd outside any git repository is allowed by the
 // main-checkout rules — there is no main checkout to protect, and no `cd` is
 // asked of a `bash` call there. A git that fails refuses the `bash` of an
-// implementer or fix-applier; other members' `bash` runs as it did. No package entry
-// at all turns the Install-root rule off. A git that fails while resolving
+// implementer, fix-applier, review specialist or refuter; other members' `bash`
+// runs as it did. No package entry at all turns the Install-root rule off. A
+// git that fails while resolving
 // the main checkout or answering `check-ignore`, a package entry that exists
 // but does not resolve (a dangling link, any other lstat or realpath error),
 // and a path-writer target that cannot be canonicalised (EACCES, ELOOP,
@@ -94,11 +100,14 @@ import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gitEnv, mainCheckoutDirFromGitCommonDir } from "./git-env.mjs";
 import { CELL_DEF } from "./ledger-grammar.mjs";
+import { DEFAULT_DIMENSIONS, VERIFIER_AGENT_TYPE } from "./review-core.mjs";
 
 /** The task names the controller gives fleet members; a subagent whose parent carries one is a member's child, and a member whose own id matches this is caught directly, whatever definition name its dispatch gave it. */
 const MEMBER_TASK_NAME = /^(impl|fix-pr|review-pr|finisher-pr)-\d+(-[a-z])?$/;
 /** The ids of the members whose own tree is a worktree, never the main checkout. End-anchored: a member's child (`impl-42.Probe`) is not one. */
 const OWN_TREE_ID = /^(impl|fix-pr)-\d+(-[a-z])?$/;
+/** The definition names of the review's specialists and refuter: they read a snapshot and write in a scratch directory, and have no worktree. */
+const REVIEWERS = new Set([...DEFAULT_DIMENSIONS.map((d) => d.agentType), VERIFIER_AGENT_TYPE]);
 const PATH_WRITERS = new Set(["write", "edit", "ast_edit"]);
 // `cd <word> &&`, the word literal: quoted and unquoted runs with no expansion,
 // no glob and no shell operator. A leading `#` starts a comment, leaving a bare
@@ -106,7 +115,9 @@ const PATH_WRITERS = new Set(["write", "edit", "ast_edit"]);
 const LEADING_CD = /^cd[ \t]+(?![#-])((?:'[^'$`]*'|"[^"$`\\]*"|[^\s'"$`\\*?[{();&|<>])+)[ \t]*&&/;
 const GIT_TIMEOUT_MS = 10_000;
 const REISSUE = "Re-issue it with an absolute path under your worktree `.worktrees/<n>-<slug>/`.";
-/** What a refusal for an unresolvable Install root says instead of REISSUE: no path the member picks clears it. */
+const REVIEWER_REISSUE = "Re-issue it with an absolute path inside your scratch directory.";
+const reissue = (agent) => (REVIEWERS.has(agent.name) ? REVIEWER_REISSUE : REISSUE);
+/** What a refusal for an unresolvable Install root says instead of `reissue()`: no path the member picks clears it. */
 const REPAIR = "No re-issue clears this, whatever path it names: the package entry needs repair (a relink or a reinstall), so report this refusal rather than retry it.";
 /** omp's package entry for this plugin, under the home directory: its realpath is the Install root. */
 const INSTALL_ENTRY = [".omp", "plugins", "node_modules", "@feigi", "fleet-ctl"];
@@ -203,10 +214,11 @@ const inMainTree = (mainRoot, at) => within(mainRoot, at) && !at.startsWith(join
 /** The `bash` half of the policy. */
 function decideBash({ input, cwd, agent, mainRoot, isDirectory, canonical }) {
   if (mainRoot === null) return undefined;
-  const ownTreeOnly = CELL_DEF.test(agent.name ?? "") || agent.name === "fleet-fix-applier" || OWN_TREE_ID.test(agent.id ?? "");
-  const cannot = unusable("bash", `the main checkout from ${cwd}`, mainRoot);
-  if (cannot) return ownTreeOnly ? cannot : undefined;
-  const where = ownTreeOnly ? "your worktree `.worktrees/<n>-<slug>/`, or your scratch directory" : "the directory it is to run in";
+  const reviewer = REVIEWERS.has(agent.name);
+  const checkoutClosed = reviewer || CELL_DEF.test(agent.name ?? "") || agent.name === "fleet-fix-applier" || OWN_TREE_ID.test(agent.id ?? "");
+  const cannot = unusable("bash", `the main checkout from ${cwd}`, mainRoot, reissue(agent));
+  if (cannot) return checkoutClosed ? cannot : undefined;
+  const where = reviewer ? "the snapshot or your scratch directory" : checkoutClosed ? "your worktree `.worktrees/<n>-<slug>/`, or your scratch directory" : "the directory it is to run in";
   const refuse = (why) => ({
     block: true,
     reason: `member-write-guard: refused bash — ${why} Start the command with \`cd <dir> && \`, <dir> ${where}, written out literally: quotes and \`~\` are fine, \`$\`, backticks, globs and \`~user\` are not.`,
@@ -222,12 +234,12 @@ function decideBash({ input, cwd, agent, mainRoot, isDirectory, canonical }) {
   } catch (error) {
     return refuse(`could not look at ${abs} (${error?.code ?? error?.message ?? error}).`);
   }
-  if (ownTreeOnly && inMainTree(mainRoot, at)) return refuse(`it opens with a \`cd\` into ${at}, inside the main checkout ${mainRoot} and outside \`.worktrees/\`.`);
+  if (checkoutClosed && inMainTree(mainRoot, at)) return refuse(`it opens with a \`cd\` into ${at}, inside the main checkout ${mainRoot}${reviewer ? "" : " and outside `.worktrees/`"}.`);
   return undefined;
 }
 
 /** A refusal for a root `decide()` was handed as neither a usable path nor the "no root" null, ending with what the member is to do about it. */
-function unusable(toolName, what, root, remedy = REISSUE) {
+function unusable(toolName, what, root, remedy) {
   if (root instanceof Error) {
     return { block: true, reason: `member-write-guard: refused ${toolName} — could not resolve ${what} (${root.message}), and a guard that cannot look does not let the call through. ${remedy}` };
   }
@@ -274,7 +286,8 @@ export async function decide({ toolName, input, cwd, agent, mainRoot, installRoo
     }
   }));
   const said = ({ raw, at }) => (isAbsolute(raw) ? at : `${at} ("${raw}" resolved against the session cwd ${cwd})`);
-  const unresolved = (t) => ({ block: true, reason: `member-write-guard: refused ${toolName} to ${said(t)} — could not resolve it (${t.error?.code ?? t.error?.message ?? t.error}), and a guard that cannot look does not let the call through. ${REISSUE}` });
+  const remedy = reissue(agent);
+  const unresolved = (t) => ({ block: true, reason: `member-write-guard: refused ${toolName} to ${said(t)} — could not resolve it (${t.error?.code ?? t.error?.message ?? t.error}), and a guard that cannot look does not let the call through. ${remedy}` });
 
   // The Install root, for path writers: whatever repository the session runs
   // in, or none, and with no gitignore exemption — nothing under it is a
@@ -285,16 +298,16 @@ export async function decide({ toolName, input, cwd, agent, mainRoot, installRoo
     for (const t of writes()) {
       if (t.error) return unresolved(t);
       if (within(installRoot, t.at)) {
-        return { block: true, reason: `member-write-guard: refused ${toolName} to ${said(t)} — it is inside the Install root ${installRoot}, the installed plugin the fleet executes, and nothing under it is a member's to write. ${REISSUE}` };
+        return { block: true, reason: `member-write-guard: refused ${toolName} to ${said(t)} — it is inside the Install root ${installRoot}, the installed plugin the fleet executes, and nothing under it is a member's to write. ${remedy}` };
       }
       if (t.scan !== null && within(t.scan, installRoot)) {
-        return { block: true, reason: `member-write-guard: refused ${toolName} over ${said(t)} — it scans from ${t.scan}, which holds the Install root ${installRoot}, the installed plugin the fleet executes, and nothing under it is a member's to write. ${REISSUE}` };
+        return { block: true, reason: `member-write-guard: refused ${toolName} over ${said(t)} — it scans from ${t.scan}, which holds the Install root ${installRoot}, the installed plugin the fleet executes, and nothing under it is a member's to write. ${remedy}` };
       }
     }
   }
 
   if (mainRoot === null) return undefined;
-  const cannot = unusable(toolName, mainRoot instanceof Error ? `the main checkout from ${cwd}` : "the main checkout", mainRoot);
+  const cannot = unusable(toolName, mainRoot instanceof Error ? `the main checkout from ${cwd}` : "the main checkout", mainRoot, remedy);
   if (cannot) return cannot;
 
   for (const t of writes()) {
@@ -304,10 +317,10 @@ export async function decide({ toolName, input, cwd, agent, mainRoot, installRoo
     try {
       ignored = await isIgnored(t.at);
     } catch (e) {
-      return { block: true, reason: `member-write-guard: refused ${toolName} to ${said(t)} — could not tell whether it is gitignored (${e?.message ?? e}), and a guard that cannot look does not let the call through. ${REISSUE}` };
+      return { block: true, reason: `member-write-guard: refused ${toolName} to ${said(t)} — could not tell whether it is gitignored (${e?.message ?? e}), and a guard that cannot look does not let the call through. ${remedy}` };
     }
     if (!ignored) {
-      return { block: true, reason: `member-write-guard: refused ${toolName} to ${said(t)} — it is inside the main checkout ${mainRoot} and not gitignored. ${REISSUE}` };
+      return { block: true, reason: `member-write-guard: refused ${toolName} to ${said(t)} — it is inside the main checkout ${mainRoot} and not gitignored. ${remedy}` };
     }
   }
   return undefined;

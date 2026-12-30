@@ -31,7 +31,8 @@ import assert from "node:assert/strict";
 import { Pin } from "./support/prose-pin.mjs";
 import { promptRenderer } from "./support/prompt-renderer.mjs";
 import { AUDIT_STATES, CD_FIRST, CONTROLLER_CHECKOUT, CWD_AUDIT_MARKER, EVERY_RUN, REPORT_FIELD, auditCommand, auditLine } from "./support/cwd-isolation-pins.mjs";
-import { FINDINGS_SCHEMA, VERDICT_SCHEMA, copyRule, cwdAuditFrom, runReview } from "../plugin/scripts/review-core.mjs";
+import { DEFAULT_DIMENSIONS, FINDINGS_SCHEMA, VERDICT_SCHEMA, VERIFIER_AGENT_TYPE, copyRule, cwdAuditFrom, runReview } from "../plugin/scripts/review-core.mjs";
+import { agentBody } from "./support/render-brief.mjs";
 import { decide } from "../plugin/scripts/member-write-guard.mjs";
 
 const FILE = "scripts/review-core.mjs";
@@ -186,11 +187,11 @@ test("the rendered snapshot prompt says every command opens with cd and the rest
 
 // The commands are what the agent actually runs, so each has to pass the guard
 // as written: handed to `decide()`, not pattern-matched.
-const guardRefusal = (command) => decide({
+const guardRefusal = (command, name = "fleet-review-snapshot") => decide({
   toolName: "bash",
   input: { command },
   cwd: "/repo",
-  agent: { kind: "sub", id: "review-pr-7.Snapshot", name: "fleet-review-snapshot" },
+  agent: { kind: "sub", id: "review-pr-7.Review", name },
   mainRoot: "/repo",
   isDirectory: () => true,
 });
@@ -204,16 +205,49 @@ test("every command block in the snapshot prompt is one member-write-guard lets 
   }
 });
 
-for (const [name, prompt] of [
-  ["specialist", specialist],
-  ["refuter", refuter],
+// Each prompt's commands, for the definition that runs them: the lines and code
+// spans that open into an absolute directory. A `cd "$D"` span is the form of a
+// later change of directory, or the one being forbidden.
+for (const [name, prompt, definition] of [
+  ["specialist", specialist, "fleet-review-correctness"],
+  ["refuter", refuter, VERIFIER_AGENT_TYPE],
 ]) {
-  test(`the copy command in the rendered ${name} prompt is one member-write-guard lets through`, async () => {
-    const commands = prompt.split("\n").filter((l) => l.includes("fleet-run measure-copy.mjs --worktree"));
-    assert.equal(commands.length, 1, `the ${name} prompt no longer gives the copy command on one line of its own`);
-    assert.equal(await guardRefusal(commands[0]), undefined, `the ${name} prompt's copy command is refused: ${commands[0]}`);
+  test(`every command in the rendered ${name} prompt is one member-write-guard lets through`, async () => {
+    const commands = [...prompt.matchAll(/^cd \/.+$|`(cd \/[^`]+)`/gm)].map((m) => m[1] ?? m[0]);
+    for (const needed of ["fleet-run measure-copy.mjs --worktree", "mkdir -p", "git -C"]) {
+      assert.ok(commands.some((c) => c.includes(needed)), `the ${name} prompt's \`${needed}\` command no longer opens with a \`cd\` of its own`);
+    }
+    for (const command of commands) assert.equal(await guardRefusal(command, definition), undefined, `the ${name} prompt's command is refused: ${command}`);
+  });
+
+  test(`the rendered ${name} prompt holds edit and write to absolute paths in its scratch dir`, () => {
+    const dir = name === "specialist" ? "/scr/run-1/correctness/." : "above.";
+    assert.match(prompt, Pin.phrase(`give both an absolute path inside your scratch dir ${dir}`), `review-core.mjs's ${name} prompt no longer requires an absolute path for edit and write`);
+  });
+
+  test(`the rendered ${name} prompt forbids undoing a stray write in the inherited checkout`, () => {
+    assert.match(
+      prompt,
+      Pin.phrase("change nothing there — no `git checkout`, `git restore`, `git stash`, `git clean` or hand edit — and name the path in the `CWD-AUDIT:` line."),
+      `review-core.mjs's ${name} prompt no longer forbids reverting a stray write, which discards anyone else's uncommitted work in the file`,
+    );
   });
 }
+
+// The review definitions' own commands, placeholders filled with the
+// directories they stand for.
+test("every command in the review agent bodies is one member-write-guard lets through", async () => {
+  const stand = { "<snapshot>": SNAP.path, "<copy>": "/scr/run-1/tests/copy", "<audited dir>": "/repo" };
+  const found = [];
+  for (const definition of [...DEFAULT_DIMENSIONS.map((d) => d.agentType), VERIFIER_AGENT_TYPE]) {
+    for (const [, span] of agentBody(definition).matchAll(/`(cd [^`]+)`/g)) {
+      const command = span.replace(/<snapshot>|<copy>|<audited dir>/g, (m) => stand[m]);
+      found.push(command);
+      assert.equal(await guardRefusal(command, definition), undefined, `${definition}'s command is refused: ${command}`);
+    }
+  }
+  assert.ok(found.some((c) => c.includes("derive-testcmd.sh /repo onDemand")), `the on-demand lookup is no longer a command of its own: ${found.join(" | ")}`);
+});
 
 // Past the leading `cd`, nothing is relative: the block really is anchored.
 // Command lines are the 4-space-indented ones.

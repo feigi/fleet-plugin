@@ -1,5 +1,6 @@
 ---
 name: fleet-review-types
+tools: read, grep, glob, bash, edit, write
 description: Dispatched by review-core.mjs's Review phase for the "types" dimension. Never invoked directly.
 model: "@task:medium"
 ---

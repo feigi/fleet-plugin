@@ -1581,6 +1581,9 @@ command, \`cd "$D"\`, \`;\` — because your shell otherwise starts in the
 controller's own checkout, the tree it reads instruments.sh, ci-state.mjs and
 every gate decision out of. A directory must exist before you \`cd\` into it, so
 make your scratch dir first: \`cd ${snap.path} && mkdir -p ${snap.runRoot}/${d.key}\`.
+\`edit\` and \`write\` take no \`cd\`, so a relative path lands in that same
+checkout: give both an absolute path inside your scratch dir
+${snap.runRoot}/${d.key}/.
 
 ${readRules(usable, stats, snap)}
 ${d.key === "comments" ? `\n${messagesNote(usableMessages(snap))}\n` : ""}
@@ -1617,7 +1620,11 @@ every run, clean or not: a clean tree is the result this check exists to
 produce, and an omitted line reads exactly like a check never run. Three PRs
 reviewed from one cell left four files modified in that checkout with nothing in
 any payload saying so, so a path you cannot account for is still yours
-to name.`,
+to name.
+
+A stray write you find in that checkout, yours or anyone's, stays where it is:
+change nothing there — no \`git checkout\`, \`git restore\`, \`git stash\`,
+\`git clean\` or hand edit — and name the path in the \`CWD-AUDIT:\` line.`,
             { label: `review:${d.key}${forPr}`, phase: "Review", agentType: d.agentType, schema: FINDINGS_SCHEMA },
           ),
         (review) => !review,
@@ -1718,6 +1725,8 @@ write guard refuses any other form — a bare command, \`cd "$D"\`, \`;\` — be
 your shell otherwise starts in the controller's own checkout, the tree it reads
 every gate decision out of. A directory must exist before you \`cd\` into it, so
 make your scratch dir first: \`cd ${snap.path} && mkdir -p ${snap.runRoot}/verify-${d.key}/f${fi + 1}-l${i + 1}\`.
+\`edit\` and \`write\` take no \`cd\`, so a relative path lands in that same
+checkout: give both an absolute path inside your scratch dir above.
 Then audit the directory this dispatch inherited, ${process.cwd()}, before you
 return: \`cd ${snap.path} && git -C "${process.cwd()}" status --porcelain -uall\` — the explicit untracked mode, never bare \`--porcelain\`,
 which a \`status.showUntrackedFiles=no\` config silences into a false clean.
@@ -1726,7 +1735,11 @@ Report it in \`reason\` as one line beginning \`CWD-AUDIT:\` —
 <what it printed>\` when it printed anything, \`CWD-AUDIT: unrepo <path>\` when
 git answered \`fatal: not a git repository\` — every run, clean or not: an
 omitted line reads exactly like a check never run, and applying a mutation is
-how three reviews from one cell left four files modified in that checkout.`,
+how three reviews from one cell left four files modified in that checkout.
+
+A stray write you find in that checkout, yours or anyone's, stays where it is:
+change nothing there — no \`git checkout\`, \`git restore\`, \`git stash\`,
+\`git clean\` or hand edit — and name the path in the \`CWD-AUDIT:\` line.`,
                     { label: `verify:${d.key}${forPr}`, phase: "Verify", agentType: VERIFIER_AGENT_TYPE, schema: VERDICT_SCHEMA },
                   ),
                 ),

@@ -22,6 +22,12 @@ outside a git repository, or when git fails, the rule behaves as §4's did.
 
 Amended by #4680: §2's "a top-level session never is" holds for the write
 boundary only; a separate extension checks the controller's own task launches.
+Amended by #4724: §2 and §4 — a review specialist and refuter, each by its
+definition name, are refused a `cd` into the main checkout outside `.worktrees/`
+as an implementer and a fix-applier are, and their refusals name the snapshot or
+scratch directory, never a worktree. Their definitions declare
+`tools: read, grep, glob, bash, edit, write`, which denies them `eval`, the
+route the guard does not read.
 
 ## Context
 
