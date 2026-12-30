@@ -4,15 +4,16 @@ When a run rotates the ledger of an earlier run in the same omp process
 (`prior: ancestor`), `ledger.mjs rotate` carries every row that still holds a
 live member, but moves the whole `briefs/` directory to `briefs.<stamp>`. A
 carried fix-applier, live or already settled on its row, then has no sidecar
-in `briefs/`, so nothing beside the ledger says what kind of brief it had.
-We don't carry the sidecars, and no reader falls back to the archive.
+in `briefs/`. We don't carry the sidecars, and no reader falls back to the
+archive.
 
 Two things follow:
 
 - `ledger.mjs dispositions` run on a carried `red-check` or `conflict`
   fix-applier does not refuse it. The kind guard gives no ruling without a
-  sidecar, so the verb writes a phantom `dispositions-mismatch=`, the tick
-  prints `DISPATCH fix-pr` and the finisher is refused.
+  sidecar, so the verb writes a phantom `dispositions-mismatch=` and the
+  finisher is refused. If an earlier fix-applier's record already failed the
+  check on the same review, the phantom is a `dispositions-escalate=` instead.
 - `fleet-event.mjs fix-report` does not check a carried `review` or
   `dispositions-retry` fix-applier itself. It prints a `NEED dispositions`
   line with the command to run if the member answered a review.
@@ -32,21 +33,23 @@ that answered a review, and `run-team/SKILL.md` limits the verb to `review`
 and `dispositions-retry` fix-appliers.
 
 **It holds a PR; it does not let one through.** On a fixture, one
-`dispositions-retry` fix-applier with a complete record cleared the phantom,
-and the finisher then dispatched.
+`dispositions-retry` fix-applier with a complete record cleared a phantom
+mismatch, and the finisher then dispatched. A phantom escalate gets no retry:
+the runbook hands the PR to a human, and a new review of the PR starts the
+count again.
 
-**Every fix costs more than the risk.** Copying briefs adds a step that can
-fail to rotation, which must always succeed. Reading the archive puts a rule
-for picking the right `briefs.<stamp>` in both sidecar readers. Recording
-`kind` on `## Dispatched` changes the ledger grammar. Reading a missing record
-as no verdict weakens the gate for a `review` fix-applier that wrote none.
+**Every fix costs more than the risk.** Copying briefs adds file work, and a
+new failure case, to rotation. Reading the archive puts a rule for picking the
+right `briefs.<stamp>` in both sidecar readers. Recording `kind` on
+`## Dispatched` changes the ledger grammar. Reading a missing record as no
+verdict weakens the gate for a `review` fix-applier that wrote none.
 
 ## What would reopen this
 
 Either of these, after an `ancestor` rotation in a real run:
 
 - a carried `red-check` or `conflict` fix-applier gets a
-  `dispositions-mismatch=`;
+  `dispositions-mismatch=` or a `dispositions-escalate=`;
 - a carried `review` or `dispositions-retry` fix-applier goes unchecked
   because its `NEED` line was missed.
 
