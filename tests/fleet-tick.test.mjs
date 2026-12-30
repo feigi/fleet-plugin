@@ -2240,7 +2240,7 @@ printf '{"issue":%s,"taken":false,"hits":[],"unknown":[]}\\n' "$1"
 `;
 
 // phase0.mjs's steps, every one present as its receipt always carries them.
-const PHASE0_STEPS = ["alarm", "branch", "fast-forward", "pin", "baseline", "labels", "ci-workflows", "preflight", "ruleset", "tier-roles", "recursion-depth", "metrics",
+const PHASE0_STEPS = ["alarm", "branch", "fast-forward", "pin", "baseline", "labels", "ci-workflows", "preflight", "ruleset", "tier-roles", "recursion-depth", "effort-cap", "metrics",
   "cockpit", "rotate", "catch-up", "reclaim", "evict", "recipe", "fold-in", "stranded", "shortlist"];
 // A receipt in phase0.mjs's shape with every step `ok`; `steps` overrides
 // individual steps.
@@ -3801,6 +3801,9 @@ for (const [what, fixture, named] of [
   ["a failed recursion-depth step", { phase0: withStep("recursion-depth", { status: "failed", output: "task.maxRecursionDepth is 1, below the required 2" }) }, /^PHASE0-INCOMPLETE recursion-depth — dispatch held: /],
   ["a pending recursion-depth step", { phase0: withStep("recursion-depth", { status: "pending", output: "not run" }) }, /^PHASE0-INCOMPLETE recursion-depth — dispatch held: /],
   ["a receipt from before recursion-depth existed", { phase0: (r) => { const { "recursion-depth": _depth, ...steps } = r.steps; return { ...r, steps }; } }, /^PHASE0-INCOMPLETE recursion-depth — dispatch held: /],
+  ["a failed effort-cap step", { phase0: withStep("effort-cap", { status: "failed", output: "task.capEffortAtParent is true" }) }, /^PHASE0-INCOMPLETE effort-cap — dispatch held: /],
+  ["a pending effort-cap step", { phase0: withStep("effort-cap", { status: "pending", output: "not run" }) }, /^PHASE0-INCOMPLETE effort-cap — dispatch held: /],
+  ["a receipt from before effort-cap existed", { phase0: (r) => { const { "effort-cap": _cap, ...steps } = r.steps; return { ...r, steps }; } }, /^PHASE0-INCOMPLETE effort-cap — dispatch held: /],
 ]) {
   test(`CLI: ${what} prints PHASE0-INCOMPLETE first, naming it, and holds every dispatching row`, () => {
     const r = runCli([], { ...PHASE0_LIVE, ...fixture });

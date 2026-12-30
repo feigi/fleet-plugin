@@ -470,20 +470,35 @@ test("phase 0 prose names the recursion-depth step, its refusal, its NEED and th
 
 test("phase-0.md lists the recursion-depth step in the intro after tier-roles and gives it a heading in step order", () => {
   const text = readFileSync(join(REPO, "skills", "run-team", "references", "phase-0.md"), "utf8");
-  assert.match(text.replace(/\s+/g, " "), /ruleset, tier-roles, recursion-depth, metrics, cockpit/);
+  assert.match(text.replace(/\s+/g, " "), /ruleset, tier-roles, recursion-depth, effort-cap, metrics, cockpit/);
   const at = (h) => text.indexOf(h);
   assert.ok(at("## Check the merge gate against its spec") < at("## Check omp's recursion depth"));
-  assert.ok(at("## Check omp's recursion depth") < at("## Widen the member-outcomes corpus"));
+  assert.ok(at("## Check omp's recursion depth") < at("## Check omp's effort cap"));
+  assert.ok(at("## Check omp's effort cap") < at("## Widen the member-outcomes corpus"));
 });
 
-test("CONTEXT.md and the README name two install-time preconditions, task.maxRecursionDepth the second", () => {
+test("phase 0 prose names the effort-cap step, its NEED, that the fleet never writes the setting and that a capped member is replaced", () => {
+  const skill = RUN_TEAM.paragraph("The `tier-roles` step runs", "run-team phase 0 tier-roles step", "- `NEED derive-recipe`").text;
+  assert.match(skill, Pin.phrase("`effort-cap` fails unless `task.capEffortAtParent` is `false`: report its `NEED disable-effort-cap` likewise."));
+  const ref = PHASE0.section("## Check omp's effort cap", "phase-0.md effort-cap section").text;
+  assert.match(ref, Pin.phrase("**Only `false` is `ok`**"));
+  assert.match(ref, Pin.phrase("On `NEED disable-effort-cap` the setting is the maintainer's, never yours."));
+  assert.match(ref, Pin.phrase("dispatch nothing, and run phase 0 again once they have set it"));
+  assert.match(ref, Pin.phrase("A member spawned under the cap keeps its level when revived"));
+  assert.match(ref, Pin.phrase("`PHASE0-INCOMPLETE effort-cap`"));
+});
+
+test("CONTEXT.md and the README name three install-time preconditions", () => {
   const root = join(REPO, "..");
   const context = readFileSync(join(root, "CONTEXT.md"), "utf8").replace(/\s+/g, " ");
   const readme = readFileSync(join(root, "README.md"), "utf8").replace(/\s+/g, " ");
-  assert.match(context, /Two exist, both session-wide: `modelRoles\.slow\|task\|smol`.*`task\.maxRecursionDepth` of at least 2/);
+  assert.match(context, /Three exist, all session-wide: `modelRoles\.slow\|task\|smol`.*`task\.maxRecursionDepth` of at least 2.*`task\.capEffortAtParent` off/);
   assert.doesNotMatch(context, /One exists/);
-  assert.match(readme, /Two install-time preconditions, operator-set\./);
+  assert.match(readme, /Three install-time preconditions, operator-set\./);
   assert.match(readme, /The second: `task\.maxRecursionDepth` of at least 2\./);
   assert.match(readme, /omp config set task\.maxRecursionDepth 2/);
+  assert.match(readme, /The third: `task\.capEffortAtParent` off\./);
+  assert.match(readme, /omp config set task\.capEffortAtParent false/);
+  assert.match(readme, /omp 19\.8\.7 or later/);
   assert.doesNotMatch(readme, /One install-time precondition/);
 });

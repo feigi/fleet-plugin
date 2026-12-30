@@ -67,7 +67,7 @@ into one free implementer slot, the moment it frees (phase 1).
 
 `phase0.mjs` runs the start sequence in
 its fixed order — alarm, branch, fast-forward, pin, baseline, labels, ci-workflows, preflight, ruleset,
-tier-roles, recursion-depth, metrics, cockpit, rotate, catch-up, reclaim, evict, recipe, fold-in, stranded,
+tier-roles, recursion-depth, effort-cap, metrics, cockpit, rotate, catch-up, reclaim, evict, recipe, fold-in, stranded,
 shortlist — prints one `phase0: <step>: <status>` line per step with the
 `NEED` lines last, and records each step in `.fleet/phase0.json`, which the
 tick reads: it prints `PHASE0-INCOMPLETE` and holds every dispatching row
@@ -386,6 +386,36 @@ turns the step `ok` with no new `NEED`. A resumed phase 0 never carries this ste
 setting lowered or an omp upgrade mid-run is seen. This is a step of its own, not
 a pre-flight check (its pass is cached and would go stale when the setting
 changes) and not a `tier-roles` notice (a notice never holds).
+
+## Check omp's effort cap
+
+**Check omp's `task.capEffortAtParent`, straight after the `recursion-depth` step
+and before anything is dispatched.** With it on, omp's default, a subagent never
+thinks harder than the session that spawned it, `effort` hints and later effort
+changes included. `fleet-review-runner` is declared `low`, so its `high` and
+`medium` specialists all run `low` and the review still reports `completed`. A
+controller below a member's declared level caps that member too, and a
+replacement is capped the same way.
+
+The `effort-cap` step reads the setting live, with `omp config get
+task.capEffortAtParent --json`, the merged value. **Only `false` is `ok`**, with
+no `NEED`. **`true` fails the step**, so the script exits 3 and nothing after it
+runs; its output names the setting and the consequence, and carries `NEED
+disable-effort-cap`. A value that cannot be read — omp failing, or not answering
+within 10 seconds — or that is no boolean fails it too and names the cause, with
+no `NEED`: setting it would not cure that. An omp that answers `Unknown setting`
+needs an upgrade to 19.8.7 or later, the oldest a run starts on. The tick holds
+every dispatching row (`PHASE0-INCOMPLETE effort-cap`) while the step is `failed`
+or `pending`, or absent from a receipt an older phase 0 wrote. A resumed phase 0
+reads the setting again, never carrying this step's `ok`.
+
+**On `NEED disable-effort-cap` the setting is the maintainer's, never yours.**
+Report the `NEED` line as it printed, dispatch nothing, and run phase 0 again
+once they have set it. The fleet never writes it, not in omp config and not as a
+session override.
+
+**A member spawned under the cap keeps its level when revived**, so it must be
+replaced: turning the setting off raises none already spawned.
 
 ## Widen the member-outcomes corpus and write the cost report
 

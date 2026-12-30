@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { MERGE_DEFAULT, mergingOf, readReceipt, phase0Gate, sessionFromReceipt, STEP_NAMES } from "../plugin/scripts/phase0-receipt.mjs";
 import { gitEnv } from "../plugin/scripts/git-env.mjs";
 
-const STEPS = ["alarm", "branch", "fast-forward", "pin", "baseline", "labels", "ci-workflows", "preflight", "ruleset", "tier-roles", "recursion-depth", "metrics",
+const STEPS = ["alarm", "branch", "fast-forward", "pin", "baseline", "labels", "ci-workflows", "preflight", "ruleset", "tier-roles", "recursion-depth", "effort-cap", "metrics",
   "cockpit", "rotate", "catch-up", "reclaim", "evict", "recipe", "fold-in", "stranded", "shortlist"];
 const receipt = ({ run = 5, session = "/s/run", steps = {}, ...rest } = {}) => ({
   run, session, scratch: "/scratch", ...rest,
@@ -160,14 +160,17 @@ test("mergingOf: the receipt's merge, merging when there is no receipt or it rec
   for (const merge of ["true", "no-merge", 1, 0, null]) assert.equal(mergingOf(ok(receipt({ merge }))), false, JSON.stringify(merge));
 });
 
-test("phase0Gate: a failed, pending or missing recursion-depth step holds, named, and the step sits straight after tier-roles", () => {
-  const at = { path: PATH, controllerAt: 5 };
-  for (const status of ["failed", "pending"]) {
-    const g = phase0Gate(ok(receipt({ steps: { "recursion-depth": { status } } })), at);
-    assert.equal(g.held, true, status);
-    assert.match(g.line, /^PHASE0-INCOMPLETE recursion-depth — dispatch held: /, status);
-  }
-  const { "recursion-depth": _depth, ...old } = receipt().steps;
-  assert.match(phase0Gate(ok({ ...receipt(), steps: old }), at).line, /^PHASE0-INCOMPLETE recursion-depth — dispatch held: /, "a receipt written before the step existed is incomplete");
-  assert.equal(STEP_NAMES.indexOf("recursion-depth"), STEP_NAMES.indexOf("tier-roles") + 1);
-});
+for (const [step, before] of [["recursion-depth", "tier-roles"], ["effort-cap", "recursion-depth"]]) {
+  test(`phase0Gate: a failed, pending or missing ${step} step holds, named, and the step sits straight after ${before}`, () => {
+    const at = { path: PATH, controllerAt: 5 };
+    const held = new RegExp(`^PHASE0-INCOMPLETE ${step} — dispatch held: `);
+    for (const status of ["failed", "pending"]) {
+      const g = phase0Gate(ok(receipt({ steps: { [step]: { status } } })), at);
+      assert.equal(g.held, true, status);
+      assert.match(g.line, held, status);
+    }
+    const { [step]: _gone, ...old } = receipt().steps;
+    assert.match(phase0Gate(ok({ ...receipt(), steps: old }), at).line, held, "a receipt written before the step existed is incomplete");
+    assert.equal(STEP_NAMES.indexOf(step), STEP_NAMES.indexOf(before) + 1);
+  });
+}
