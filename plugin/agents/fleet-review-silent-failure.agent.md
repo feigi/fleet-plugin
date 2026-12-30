@@ -1,5 +1,6 @@
 ---
 name: fleet-review-silent-failure
+tools: read, grep, glob, bash, edit, write
 description: Dispatched by review-core.mjs's Review phase for the "silent-failure" dimension. Never invoked directly.
 model: "@task:high"
 ---

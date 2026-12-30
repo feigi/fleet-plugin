@@ -213,8 +213,9 @@ practice: the recipe is the absolute-path discipline above, not a placeholder
 for a `cwd` field that does not exist. The gap is now enforced rather than only
 written down: the plugin's `member-write-guard` omp extension
 refuses a fleet member's `write`/`edit`/`ast_edit` into the main checkout's
-non-ignored tree or into the Install root, and an implementer's or fix-applier's
-`bash` that `cd`s into the main checkout outside `.worktrees/`, along with any
+non-ignored tree or into the Install root, and the `bash` of an implementer, a
+fix-applier, a review specialist or a refuter that `cd`s into the main checkout
+outside `.worktrees/`, along with any
 member's `bash` that opens with no `cd <dir> && `, and the missing field itself is requested upstream in
 `can1357/oh-my-pi`.
 

@@ -23,10 +23,10 @@ store.
    `<scratch>` is `~/.fleet/scratch/<repo-key>/`, computed by
    `scratch-root.mjs` and written, absolute, into every dispatch prompt —
    no harness supplies it, and a member never builds its own (ADR 0027).
-3. **Read-only vs. mutating stay physically separate.** A specialist's
-   own `.agent.md` declares no write tools, so it can never share a
-   copy with a mutating refuter even by accident. Every copy anything
-   measures or mutates in — a fix-applier's own mutation copy, its
+3. **Read-only vs. mutating stay physically separate.** The snapshot a
+   review reads is not where anything is mutated, and no two agents share
+   a copy. Every copy anything measures or mutates in — a fix-applier's
+   own mutation copy, its
    refuters', a review specialist's and a review refuter's — is built by
    [`measure-copy.mjs`](../../plugin/scripts/measure-copy.mjs): the tree
    at a pinned commit, made a repository of its own, with the Install
@@ -41,7 +41,11 @@ store.
    specialist/refuter prompt has each command open `cd <dir> &&` and
    requires a `CWD-AUDIT:` line back. Behind that, an omp `tool_call`
    extension refuses the write, and a guarded agent's `bash` command that
-   does not open that way (#1411, #4702,
+   does not open that way; for an implementer, fix-applier, review
+   specialist or refuter it also refuses a `cd` into the main checkout
+   outside `.worktrees/`. The specialists' and refuter's `tools:` lists
+   leave out `eval`, which the extension does not read (#1411, #4702,
+   #4724,
    [`member-write-guard.mjs`](../../plugin/scripts/member-write-guard.mjs)),
    and [`main-checkout.mjs`](../../plugin/scripts/main-checkout.mjs)
    catches what it cannot see (#2210): Phase 0 records a baseline of the

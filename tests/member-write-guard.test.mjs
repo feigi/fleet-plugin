@@ -20,11 +20,12 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {   existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { gitEnv } from "../plugin/scripts/git-env.mjs";
 import memberWriteGuard, { decide } from "../plugin/scripts/member-write-guard.mjs";
+import { DEFAULT_DIMENSIONS, SNAPSHOT_AGENT_TYPE, TEST_RUN_AGENT_TYPE, VERIFIER_AGENT_TYPE } from "../plugin/scripts/review-core.mjs";
 import { implementerDefinitions } from "./support/implementer-definitions.mjs";
 
 const ENV = gitEnv({
@@ -93,6 +94,9 @@ const OTHER_CELLS = implementerDefinitions()
   .map((name) => ({ ...IMPL, name }));
 const REVIEWER = { kind: "sub", id: "review-pr-9.Correctness", name: "fleet-review-correctness", depth: 2, parentId: "review-pr-9" };
 const FINISHER = { kind: "sub", id: "finisher-pr-9", name: "fleet-finisher", depth: 1, parentId: "Main" };
+// The review's own dispatch list, so a dimension added there is held to the rules here.
+const COVERED = [...DEFAULT_DIMENSIONS.map((d) => d.agentType), VERIFIER_AGENT_TYPE];
+const reviewAgent = (name) => ({ ...REVIEWER, id: `review-pr-9.${name}`, name });
 const CHILD = { kind: "sub", id: "impl-42.Probe", name: "task", depth: 2, parentId: "impl-42" };
 const UNRELATED = { kind: "sub", id: "0-Explore", name: "explore", depth: 1, parentId: "Main" };
 const MAIN = { kind: "main", id: "Main", name: "main", depth: 0 };
@@ -114,7 +118,8 @@ async function refused(agent, toolName, input, cwd, what) {
   const r = await call(agent, toolName, input, cwd);
   assert.equal(r?.block, true, `${what}: expected a refusal, got ${JSON.stringify(r)}`);
   assert.match(r.reason, /member-write-guard/, `${what}: the refusal does not name the guard`);
-  assert.match(r.reason, /\.worktrees\/<n>-<slug>\//, `${what}: the refusal does not tell the member where to re-issue it`);
+  // A review specialist or refuter has no worktree to be sent to.
+  assert.match(r.reason, COVERED.includes(agent.name) ? /inside your scratch directory/ : /\.worktrees\/<n>-<slug>\//, `${what}: the refusal does not tell the member where to re-issue it`);
   return r.reason;
 }
 /** A `bash` refusal: it teaches the `cd <dir> &&` form and never names a `cwd`. */
@@ -306,7 +311,7 @@ test("bash: what the form accepts — quotes, ~, relative paths, spacing, a mult
   await allowedBash(IMPL, "cd . && true", WT, "relative to a session already in the worktree");
 });
 
-test("bash: an implementer or fix-applier may not cd into the main checkout; the other members may", async () => {
+test("bash: an implementer, fix-applier, review specialist or refuter may not cd into the main checkout; the other members may", async () => {
   const link = join(BASE, "bash-link");
   symlinkSync(ROOT, link);
   for (const [command, what] of [
@@ -321,8 +326,64 @@ test("bash: an implementer or fix-applier may not cd into the main checkout; the
   }
   const r = await refusedBash(IMPL, "cd plugin && git status", ROOT, "implementer into the main checkout");
   assert.ok(r.includes(join(REAL_ROOT, "plugin")), `the refusal does not name the directory it resolved: ${r}`);
-  for (const agent of [FINISHER, MERGE_BOT, REVIEWER, CHILD, { ...IMPL, id: "probe-1", name: "fleet-implementer-probe" }]) {
+  const others = ["fleet-review-runner", SNAPSHOT_AGENT_TYPE, TEST_RUN_AGENT_TYPE].map(reviewAgent);
+  for (const agent of [FINISHER, MERGE_BOT, ...others, CHILD, { ...IMPL, id: "probe-1", name: "fleet-implementer-probe" }]) {
     await allowedBash(agent, `cd ${ROOT} && git status`, ROOT, `${agent.name} ${agent.id} names the checkout`);
+  }
+});
+
+test("every review specialist and the refuter declare the restricted tool list; the runner, snapshot and test-run definitions declare none", () => {
+  const toolsOf = (name) => {
+    const [frontmatter] = readFileSync(join(import.meta.dirname, "..", "plugin", "agents", `${name}.agent.md`), "utf8").split("\n---\n");
+    return /^tools:[ \t]*(.*)$/m.exec(frontmatter)?.[1];
+  };
+  for (const name of COVERED) assert.equal(toolsOf(name), "read, grep, glob, bash, edit, write", name);
+  for (const name of ["fleet-review-runner", SNAPSHOT_AGENT_TYPE, TEST_RUN_AGENT_TYPE]) assert.equal(toolsOf(name), undefined, name);
+});
+
+test("a review specialist or refuter is kept out of the main checkout and sent to the snapshot or its scratch directory", async () => {
+  const link = join(BASE, "reviewer-link");
+  symlinkSync(ROOT, link);
+  const run = join(SCRATCH, "pr9", "run-ab");
+  const snapshot = join(run, "snapshot-abc");
+  const own = join(run, "correctness");
+  const copy = join(own, "copy");
+  for (const dir of [snapshot, copy]) mkdirSync(dir, { recursive: true });
+  for (const agent of COVERED.map(reviewAgent)) {
+    for (const [command, what] of [
+      [`cd ${ROOT} && true`, "the root"],
+      [`cd ${join(ROOT, "plugin")} && true`, "a subdirectory"],
+      [`cd ${link} && true`, "a symlink"],
+      ["cd plugin && true", "a relative path"],
+      ["true", "no cd"],
+    ]) {
+      const reason = await refusedBash(agent, command, ROOT, `${agent.name}: ${what}`);
+      assert.match(reason, /the snapshot or your scratch directory/, `${agent.name}: ${what}`);
+      assert.doesNotMatch(reason, /worktree/i, `${agent.name}: ${what}`);
+    }
+    for (const dir of [snapshot, own, copy]) await allowedBash(agent, `cd ${dir} && true`, ROOT, `${agent.name} into ${dir}`);
+    const reason = await refused(agent, "write", { path: "plugin/tool.mjs" }, ROOT, `${agent.name}'s relative write`);
+    assert.doesNotMatch(reason, /worktree/i, `${agent.name}'s path-writer refusal`);
+  }
+});
+
+test("a review specialist's or refuter's other path-writer refusals send it to its scratch directory", async () => {
+  const file = join(SCRATCH, "reviewer-a-file");
+  writeFileSync(file, "");
+  const { home } = installHome("home-reviewer", pluginTree);
+  for (const agent of COVERED.map(reviewAgent)) {
+    const unresolved = await refused(agent, "write", { path: join(file, "child.txt") }, ROOT, `${agent.name}: an unresolvable target`);
+    await underHome(home, async () => {
+      const scan = await refused(agent, "ast_edit", { ops: [{ pat: "a", out: "b" }], paths: [join(home, ".omp", "plugins")] }, SCRATCH, `${agent.name}: a scan over the Install root`);
+      assert.match(scan, /holds the Install root/);
+      assert.doesNotMatch(scan, /worktree/i);
+    });
+    const ignore = await decide({
+      toolName: "write", input: { path: "plugin/tool.mjs" }, cwd: REAL_ROOT, agent, mainRoot: REAL_ROOT,
+      isIgnored: async () => { throw new Error("boom"); },
+    });
+    assert.match(ignore.reason, /inside your scratch directory/, `${agent.name}: a check-ignore failure`);
+    assert.doesNotMatch(unresolved + ignore.reason, /worktree/i, agent.name);
   }
 });
 
@@ -341,6 +402,10 @@ test("when git cannot answer, the guard refuses; when there is no repository at 
   assert.match(r, /git rev-parse --git-common-dir exited/, `the refusal does not name the git failure: ${r}`);
   await refused(IMPL, "bash", { command: `cd ${WT} && true` }, broken, "implementer bash when git cannot name the checkout");
   await allowedBash(FINISHER, "true", broken, "a finisher's bash, which never needed the checkout");
+  for (const [toolName, input] of [["bash", { command: `cd ${WT} && true` }], ["write", { path: "x.txt" }]]) {
+    const reason = await refused(REVIEWER, toolName, input, broken, `a reviewer's ${toolName} when git cannot name the checkout`);
+    assert.doesNotMatch(reason, /your worktree/, `a reviewer's ${toolName} refusal`);
+  }
   await refused(IMPL, "write", { path: "x.txt" }, join(BASE, "no-such-dir"), "a session cwd that does not exist");
 
   const failing = await decide({

@@ -67,7 +67,7 @@ const TEMPLATE_END = "label: `review:";
 // they return is not under test here, and binding them keeps a render that
 // stops passing one from dropping a paragraph silently — it throws a
 // ReferenceError instead.
-const SCOPE = ["pr", "branch", "d", "snap", "worktree", "scratch", "stats", "sharedRunNote", "sharedRun", "failureOwner", "readRules", "usable", "environmentNote", "copyRule", "PATTERN_KILL_RULE"];
+const SCOPE = ["pr", "branch", "d", "snap", "worktree", "scratch", "stats", "sharedRunNote", "sharedRun", "failureOwner", "readRules", "usable", "environmentNote", "copyRule", "PATTERN_KILL_RULE", "STRAY_WRITE_RULE"];
 
 // `between` owns the bounded-slice extraction (and both failure messages);
 // only the backtick trim below is specific to a template literal and stays
@@ -99,6 +99,7 @@ const render = () =>
     () => "TEST ENVIRONMENT",
     () => "COPY RULE",
     "PATTERN KILL RULE",
+    "STRAY WRITE RULE",
   );
 
 // The first of the two rules, in the prompt that was missing it. ONE

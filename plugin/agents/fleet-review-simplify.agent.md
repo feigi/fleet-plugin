@@ -1,5 +1,6 @@
 ---
 name: fleet-review-simplify
+tools: read, grep, glob, bash, edit, write
 description: Dispatched by review-core.mjs's Review phase for the "simplify" dimension. Report-only — never edits a file. Never invoked directly.
 model: "@slow:high"
 ---

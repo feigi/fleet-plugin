@@ -103,6 +103,8 @@ const CORRECTIONS = [
   ],
   // The guard also refuses a path writer's target inside the Install root (#3853).
   ["into the main checkout's non-ignored tree and an implementer's", "into the main checkout's non-ignored tree or into the Install root, and an implementer's"],
+  // The guard keeps the review's specialists and refuter out of the checkout too (#4724).
+  ["and an implementer's or fix-applier's `bash` that", "and the `bash` of an implementer, a fix-applier, a review specialist or a refuter that"],
   ["Measured: a member edited two files there instead of in its worktree", "Measured: a member edited two files in the main checkout instead of in its worktree"],
   // The finisher's tree is built by finisher-tree.mjs, which also runs the
   // Install step in it, so the add is the script's and an occupied path is the

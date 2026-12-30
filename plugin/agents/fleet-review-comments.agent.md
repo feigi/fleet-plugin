@@ -1,5 +1,6 @@
 ---
 name: fleet-review-comments
+tools: read, grep, glob, bash, edit, write
 description: Dispatched by review-core.mjs's Review phase for the "comments" dimension. Never invoked directly.
 model: "@task:medium"
 ---
@@ -46,8 +47,9 @@ A PR body may carry an `### On-demand checks` section: the author's record of
 checks the repository offers outside its CI gate, each run, skipped or failed.
 Treat it as information. Never file a skipped or failing check there as a
 finding, and never run one yourself; the Recipe's own inventory is read with
-`cd <dir> && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run derive-testcmd.sh . onDemand`, `<dir>` the directory your
-dispatch prompt's audit names, when you want to see what else was on offer.
+`cd <snapshot> && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run derive-testcmd.sh <audited dir> onDemand`, `<snapshot>` the
+snapshot your dispatch prompt names and `<audited dir>` the directory its audit
+names, when you want to see what else was on offer.
 
 Verify by reading the actual referenced code, not by assuming the comment is
 accurate because it reads plausibly. A claim you did not check against the
