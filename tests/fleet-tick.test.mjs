@@ -2127,8 +2127,11 @@ test("CLI: every synchronous spawn in this file goes through spawnBounded (#2320
 // tick's read open.
 const GH_STUB = `#!/bin/sh
 [ -n "$GH_HANG" ] && [ "$1 $2" = "$GH_HANG" ] && sleep "$GH_HANG_S" </dev/null >/dev/null 2>&1
+[ -n "$GH_ENV_LOG" ] && echo "$1 $2: \${GH_HOST-unset} \${GH_REPO-unset}" >> "$GH_ENV_LOG"
 case "$1 $2" in
-"repo view") echo '{"url":"https://ghe.example/o/r"}' ;;
+  "repo view")
+    [ -n "$HOST_FAIL" ] && { echo "no git remotes found" >&2; exit 1; }
+    echo '{"url":"https://ghe.example/o/r"}' ;;
   "pr list")
     # Real gh returns only the fields --json names: a list that omits url gets rows without it.
     case ",$*," in *,url,*|*,url\\ *) ;; *) echo "gh: --json must request url" >&2; exit 1 ;; esac
@@ -3893,6 +3896,29 @@ test("CLI: a login read that fails or answers nothing refuses the tick naming th
     assert.match(r.stderr, /gh api user -q \.login /, what);
     assert.doesNotMatch(r.stdout, /DISPATCH/, what);
   }
+});
+
+// #4725: `gh api` takes no host from the checkout, so the login read is named
+// the one `gh repo view` resolves, and no gh call sees an ambient value. The
+// stale heartbeat makes the tick read the claimed count too.
+test("CLI: every gh read is the checkout's whatever GH_HOST and GH_REPO say, and with no host the tick is refused before any gh api call", (t) => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "fleet-tick-gh-env-")));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, "heartbeat.json");
+  const log = join(dir, "gh-env.log");
+  const tick = (env) => {
+    writeFileSync(path, beat(90 * 60_000, 1200));
+    writeFileSync(log, "");
+    const r = runCli(["--state", path], { ...IDLE, claimed: [{ number: 41 }], env: { GH_HOST: "elsewhere.example", GH_REPO: "someone/else", GH_ENV_LOG: log, ...env } });
+    return { ...r, calls: readFileSync(log, "utf8").trim().split("\n").sort() };
+  };
+  const read = tick({});
+  assert.equal(read.status, 0, read.stderr);
+  assert.deepEqual(read.calls, ["api user: ghe.example unset", "issue list: unset unset", "pr list: unset unset", "repo view: unset unset"]);
+  const lost = tick({ HOST_FAIL: "1" });
+  assert.equal(lost.status, 2, lost.stdout + lost.stderr);
+  assert.match(lost.stderr, /gh api user -q \.login failed: cannot resolve the checkout's GitHub host: .*no git remotes found/);
+  assert.deepEqual(lost.calls.filter((c) => c.startsWith("api ")), []);
 });
 
 test("CLI: the open-PR read asks for each PR's author and draft flag", () => {

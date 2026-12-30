@@ -661,7 +661,7 @@ test("#3868: given labelMapFile, gather reads that map whatever cwd is, and spaw
 // missing the old PR rather than passing by accident. Every invocation's
 // argv is logged, so a test can count merged reads. The driver runs the real
 // computeBoard() over gather()'s answer: the card's column is the subject.
-async function gatherMerged(t, { rows, prs = [], prev = null, states = {}, issues = {}, fail = false, emptyRepo = false }) {
+async function gatherMerged(t, { rows, prs = [], prev = null, states = {}, issues = {}, fail = false, emptyRepo = false, noHost = false }) {
   const cwd = tempDir("board-gather-merged-");
   const bin = tempDir("board-gather-merged-bin-");
   const scriptDir = tempDir("board-gather-merged-scripts-");
@@ -670,12 +670,15 @@ async function gatherMerged(t, { rows, prs = [], prev = null, states = {}, issue
   writeFileSync(join(scriptDir, "ledger.mjs"),
     `process.stdout.write(${JSON.stringify(JSON.stringify({ rows, filed: [], ruled: [] }))});\n`);
   const window = Array.from({ length: 100 }, (_, i) => ({ number: 5000 + i, state: "MERGED" }));
-  const config = { prs: prs.map((n) => ({ number: n, state: "OPEN", title: "t", labels: [] })), window, states, issues, fail, emptyRepo, log };
+  const config = { prs: prs.map((n) => ({ number: n, state: "OPEN", title: "t", labels: [] })), window, states, issues, fail, emptyRepo, noHost, log };
   writeExecStub(join(bin, "gh"), `#!/usr/bin/env node
 const fs = require("node:fs");
 const c = ${JSON.stringify(config)};
 const a = process.argv.slice(2);
-if (a[0] === "repo") { process.stdout.write('{"url":"https://ghe.example/acme/repo"}'); process.exit(0); }
+if (a[0] === "repo") {
+  if (c.noHost) { process.stderr.write("no git remotes found\\n"); process.exit(1); }
+  process.stdout.write('{"url":"https://ghe.example/acme/repo"}'); process.exit(0);
+}
 fs.appendFileSync(c.log, JSON.stringify(a) + "\\n");
 if (a[0] === "api") fs.writeFileSync(c.log + ".host", process.env.GH_HOST ?? "unset");
 const out = (v) => process.stdout.write(JSON.stringify(v));
@@ -724,6 +727,17 @@ test("#1840: a row PR merged outside the most-recent-100 window renders MERGED w
   assert.deepEqual(r.merged, [930]);
   assert.equal(r.mergedReads.length, 1);
   assert.deepEqual(r.asked(r.mergedReads[0]), [930]);
+});
+
+test("#4725: with no host to ask, the merged read makes no gh api call and says why", async (t) => {
+  // A host already found is kept per directory for the life of this process.
+  const before = process.cwd();
+  t.after(() => process.chdir(before));
+  process.chdir(tempDir("board-gather-nohost-"));
+  const r = await gatherMerged(t, { rows: ["#907 impl-907=PR#930"], states: { 930: "MERGED" }, noHost: true });
+  assert.deepEqual(r.mergedReads, []);
+  assert.deepEqual(r.merged, []);
+  assert.match(r.stderr, /gh api graphql merged read \(1 PR\) failed \(cannot resolve the checkout's GitHub host: .*no git remotes found\) with no usable answer/);
 });
 
 test("#1840: a tick whose row PRs are all open, token-MERGED or carried forward makes no merged read", async (t) => {

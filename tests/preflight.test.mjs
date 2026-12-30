@@ -104,6 +104,7 @@ test("the repository checks ask the checkout's own host whatever GH_HOST says, a
   assert.equal(r.status, 1, r.stdout + r.stderr);
   for (const name of ["allow-merge-commit", "ruleset"]) assert.match(r.stdout, new RegExp(`${name}.*cannot resolve the checkout's GitHub host`));
   assert.equal(existsSync(`${lost.log}.hosts`), false, "gh api was called with no host");
+  assert.equal(readFileSync(lost.log, "utf8").match(/^repo view /gm)?.length, 1, "the host is looked up once per run, answered or not");
 });
 
 test("no row checks a label: the Label map derivation step owns them, so the pre-flight makes no `gh label` call", () => {

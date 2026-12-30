@@ -80,8 +80,10 @@ case "$2" in
       i=$((i+1)); [ "$i" -le "$limit" ] || break
       echo "$p"
     done ;;
-  # The host lookup: HOSTSEQ is one url, or "err", per call.
-  view) u=$(next "$HOSTSEQ" https://ghe.example/o/r); [ "$u" = err ] && exit 1; echo "$u" ;;
+  # The host lookup: HOSTSEQ is one answer per call: a url, or "err:<reason>",
+  # which fails with the reason below another stderr line.
+  view) u=$(next "$HOSTSEQ" https://ghe.example/o/r)
+    case "$u" in err:*) printf 'HTTP 401\\n\\n%s\\n' "\${u#err:}" >&2; exit 1 ;; esac; echo "$u" ;;
   -i)
     [ -n "$HOSTLOG" ] && echo "\${GH_HOST-unset}" >> "$HOSTLOG"
     # The unreported-bucket probe: gh api -i <actions route>. Headers first, then
@@ -825,15 +827,21 @@ test("an unusable reading with nothing on stderr prints the line with no reason,
 
 // #4725. `gh api` takes no host from the checkout, so the block names it one
 // before its first call, whatever GH_HOST it inherited.
-test("an unresolved host is reported once, polls nothing, and recovers without a re-arm", () => {
-  const hosts = join(DIR, "seq-host");
-  writeFileSync(hosts, "err\nerr\nhttps://ghe.example/o/r\n");
-  const hlog = join(DIR, "host.log");
-  writeFileSync(hlog, "");
-  const out = run({ HOSTSEQ: hosts, HOSTLOG: hlog, PRS: "7", GH_HOST: "elsewhere.example" }, 4, "sh", { strict: true });
-  assert.deepEqual(events(out), ["D*", "R*"], out);
-  assert.equal(count(out, "SLEEP 120"), 4, `the unresolved ticks must still pace, got:\n${out}`);
-  const asked = readFileSync(hlog, "utf8").split("\n").filter(Boolean);
-  assert.equal(asked.length, 4, `two resolved ticks make two api calls each, the unresolved ones none, got ${asked}`);
-  assert.deepEqual([...new Set(asked)], ["ghe.example"], "every api call asks the checkout's host");
+test("an unresolved host is reported once with gh's reason, polls nothing, and recovers without a re-arm", () => {
+  for (const shell of shells) {
+    const hosts = join(DIR, `seq-host-${shell}`);
+    writeFileSync(hosts, "err:run \\new gh auth login\nhttp://ghe.example/o/r\nhttps://ghe.example/o/r\n");
+    const hlog = join(DIR, `host-${shell}.log`);
+    writeFileSync(hlog, "");
+    const out = run({ HOSTSEQ: hosts, HOSTLOG: hlog, PRS: "7", GH_HOST: "elsewhere.example" }, 4, shell, { strict: true });
+    assert.deepEqual(reasonLines(out), [
+      "WATCHER DEGRADED: cannot resolve the checkout's GitHub host — CI polling paused, silence is NOT green — HTTP 401; run \\new gh auth login",
+      "WATCHER RECOVERED: GitHub host ghe.example resolved — CI polling resumed",
+    ], `${shell}:\n${out}`);
+    assert.equal(count(out, "SLEEP 120"), 4, `${shell}: the unresolved ticks must still pace, got:\n${out}`);
+    const asked = readFileSync(hlog, "utf8").split("\n").filter(Boolean);
+    assert.equal(asked.length, 4, `${shell}: two resolved ticks make two api calls each, the unresolved ones none, got ${asked}`);
+    assert.deepEqual([...new Set(asked)], ["ghe.example"], `${shell}: every api call asks the checkout's host`);
+    assert.equal(readFileSync(`${hosts}.n`, "utf8").trim(), "3", `${shell}: a resolved host is looked up again`);
+  }
 });

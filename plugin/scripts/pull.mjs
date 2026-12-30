@@ -402,8 +402,8 @@ function how(r) {
 }
 
 /** `status` is the exit status, null when the child never ran or was killed (`how` says which). `raw` keeps stdout as printed. */
-function spawn(cmd, args, { cwd, env, timeoutMs, raw = false } = {}) {
-  const r = spawnSync(cmd, args, { cwd, encoding: "utf8", maxBuffer: MAX_BUFFER, env: gitEnv(env), timeout: timeoutMs });
+function spawn(cmd, args, { cwd, timeoutMs, raw = false } = {}) {
+  const r = spawnSync(cmd, args, { cwd, encoding: "utf8", maxBuffer: MAX_BUFFER, env: gitEnv(), timeout: timeoutMs });
   const stdout = raw ? String(r.stdout ?? "") : trimmed(r.stdout);
   const stderr = trimmed(r.stderr);
   return { status: r.error ? null : r.status, stdout, stderr, text: [stdout, stderr].filter(Boolean).join("\n"), how: how(r) };

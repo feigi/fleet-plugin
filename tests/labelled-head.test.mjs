@@ -49,7 +49,8 @@ d="\${0%/*}"
 case "$1" in api) printf '%s\\n' "\${GH_HOST-unset}" >> "$d/api.hosts" ;; esac
 if [ "$1 $2" = "repo view" ]; then
   [ -f "$d/host.fail" ] && { cat "$d/host.fail" >&2; exit 1; }
-  echo '{"url":"https://ghe.example/o/r"}'; exit 0
+  case "$PWD" in */repo) echo '{"url":"https://ghe.example/o/r"}' ;; *) echo '{"url":"https://not-the-repo.example/o/r"}' ;; esac
+  exit 0
 fi
 printf '%s\\n' "$*" >> "$d/calls.log"
 pwd >> "$d/cwd.log"

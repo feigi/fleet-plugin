@@ -23,12 +23,13 @@ nl='
 '                                            # a newline: splits ci-state's payload from its reason below
 while :; do                                   # one tick
   if [ -z "${GH_HOST-}" ]; then               # `gh api` takes no host from the checkout: name it before the first call
-    url=$(gh repo view --json url -q .url 2>/dev/null) || url=
+    url=$({ { gh repo view --json url -q .url 2>&1 >&3; } | awk 'NF { said = said sep $0; sep = "; " } END { print "\nwhy:" said }'; } 3>&1) || :  # stdout, then why:<gh's stderr on one line>
+    why=${url##*"${nl}why:"} url=${url%"${nl}why:"*}
     case "$url" in https://?*/*) url=${url#https://}; export GH_HOST="${url%%/*}" ;; esac
   fi
   if [ -z "${GH_HOST-}" ]; then
     if [ -z "$host_out" ]; then               # global latch: every `gh api` read needs the host
-      echo "WATCHER DEGRADED: cannot resolve the checkout's GitHub host — CI polling paused, silence is NOT green"
+      printf '%s\n' "WATCHER DEGRADED: cannot resolve the checkout's GitHub host — CI polling paused, silence is NOT green${why:+ — $why}"  # printf: echo reads backslashes in the reason
       host_out=1
     fi
   else
@@ -203,8 +204,10 @@ parseability: that payload is perfectly good JSON.
 asks `GH_HOST`, else gh's default host. The block drops the ambient `GH_HOST` and
 `GH_REPO`, takes the host from the url `gh repo view` resolves, and exports it as
 `GH_HOST`. Until that answers, the tick polls nothing and tries again on the next
-one. The unresolved host is latched by one global flag, and its RECOVERED line
-waits for the pass gates with the others.
+one. The unresolved host is latched by one global flag, so its one DEGRADED line
+carries the reason gh gave on the tick that printed it, every non-empty stderr
+line joined with `; `, and a cause that changes later does not speak again. Its
+RECOVERED line waits for the pass gates with the others.
 
 ## The pass is budgeted per selected workflow file and listed PR
 

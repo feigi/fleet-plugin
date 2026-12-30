@@ -199,8 +199,8 @@ const trimmed = (s) => String(s ?? "").trim();
  * and the sibling scripts — so an ambient one cannot point any step at another
  * repository.
  */
-function run(cmd, args, { cwd, env, timeoutMs } = {}) {
-  const r = spawnSync(cmd, args, { cwd, encoding: "utf8", maxBuffer: MAX_BUFFER, env: gitEnv(env), timeout: timeoutMs });
+function run(cmd, args, { cwd, timeoutMs } = {}) {
+  const r = spawnSync(cmd, args, { cwd, encoding: "utf8", maxBuffer: MAX_BUFFER, env: gitEnv(), timeout: timeoutMs });
   return { status: r.error ? null : r.status, stdout: trimmed(r.stdout), stderr: trimmed(r.stderr), how: how(r) };
 }
 

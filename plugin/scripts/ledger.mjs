@@ -2477,8 +2477,7 @@ function queueSnapshot() {
   // An argv, never `what` split on spaces: a mapped string may hold one.
   const args = ["pr", "list", "--state", "open", "--label", ready, "--limit", String(limit), "--json", "number"];
   const what = `gh ${args.join(" ")}`;
-  const env = gitEnv();
-  const r = spawnSync("gh", args, { encoding: "utf8", cwd: dir, env, timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] });
+  const r = spawnSync("gh", args, { encoding: "utf8", cwd: dir, env: gitEnv(), timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] });
   const refuse = (why) => die(`dispatch merge-bot: could not read the queue to record — ${what}${why}; nothing written`);
   if (r.status !== 0) {
     const why = cause(r.error && r.error.message, r.stderr);

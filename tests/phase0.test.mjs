@@ -160,7 +160,10 @@ const SCRIPT = join(SCRIPTS, "phase0.mjs");
 // fails when `gh.login.fail` exists; it is not a step of its own, so it is
 // not in the order log. Every other call answers `gh.json`.
 const GH_STUB = `#!/bin/sh
-[ "$1 $2" = "repo view" ] && { echo '{"url":"https://ghe.example/o/r"}'; exit 0; }
+if [ "$1 $2" = "repo view" ]; then
+  if [ -f "$PH0_STUBS/gh.host.fail" ]; then echo "no git remotes found" >&2; exit 1; fi
+  echo '{"url":"https://ghe.example/o/r"}'; exit 0
+fi
 printf '%s GH_REPO=[%s] GIT_DIR=[%s]\\n' "$*" "\${GH_REPO-}" "\${GIT_DIR-}" >> "$PH0_STUBS/gh.calls"
 if [ "$1 $2" = "api user" ]; then
 printf '%s\\n' "\${GH_HOST-unset}" >> "$PH0_STUBS/gh.hosts"
@@ -1512,6 +1515,7 @@ test("fold-in: a login read that fails, or answers nothing, fails the step and w
   for (const [how, set] of [
     ["fails", (f) => writeFileSync(join(f.stubs, "gh.login.fail"), "")],
     ["prints no login", (f) => writeFileSync(join(f.stubs, "gh.login"), "\n")],
+    ["has no host to ask", (f) => writeFileSync(join(f.stubs, "gh.host.fail"), "")],
   ]) {
     const f = fixture();
     writeFileSync(join(f.stubs, "gh.json"), JSON.stringify([listed(10, [3]), listed(11, [])]));
@@ -1520,6 +1524,7 @@ test("fold-in: a login read that fails, or answers nothing, fails the step and w
     assert.equal(r.status, 3, `${how}: ${r.stdout}${r.err}`);
     assert.equal(f.receipt().steps["fold-in"].status, "failed", how);
     assert.match(r.stdout, /fold-in: failed — gh api user -q \.login /, how);
+    assert.equal(existsSync(join(f.stubs, "gh.hosts")), how !== "has no host to ask", `${how}: whether gh api was called`);
     assert.deepEqual(f.ledgerRows(), [], `${how}: no row is written`);
     assert.equal(f.calls("shortlist").length, 0, how);
   }

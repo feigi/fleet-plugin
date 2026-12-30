@@ -261,9 +261,9 @@ const COVERED_MJS = {
   "push-sync.mjs": 1,
   // TWO scrubbed envs. `gitEnv(env)` in `run()` is behind every child the
   // script starts that it waits for: its own git calls (the branch, the fetch,
-  // the fast-forward), the `gh pr list` of the fold-in, which also blanks
-  // GH_REPO, and the steps it runs as scripts of this directory; `gitEnv()` in
-  // `cockpit()` is the detached cockpit's. An ambient GIT_DIR would answer the
+  // the fast-forward), the fold-in's `gh` reads, and the steps it runs as
+  // scripts of this directory; `gitEnv()` in `cockpit()` is the detached
+  // cockpit's. An ambient GIT_DIR would answer the
   // branch and fast-forward reads for another repository, and an ambient
   // GH_REPO would fold in another repository's PRs. Measured in
   // phase0.test.mjs, "an ambient GIT_DIR or GH_REPO naming another repository
@@ -283,9 +283,9 @@ const COVERED_MJS = {
   // git call is `fleetFile()`'s, counted under fleet-dir.mjs.
   "pull.mjs": 1,
   // ONE scrubbed env, in `run()`, behind every child the script starts: its own
-  // git calls (the branch probes, the switch, the commit, the push), the `gh pr
-  // create`, which also blanks GH_REPO, and the steps it runs as scripts of
-  // this directory. An ambient GIT_DIR would put the metrics branch and its
+  // git calls (the branch probes, the switch, the commit, the push), its `gh`
+  // calls, and the steps it runs as scripts of this directory. An ambient
+  // GIT_DIR would put the metrics branch and its
   // commit on another repository, and an ambient GH_REPO would open the PR
   // there. Measured in closeout.test.mjs, "an ambient GIT_DIR or GH_REPO naming
   // another repository does not change what any step reads or runs". Its other

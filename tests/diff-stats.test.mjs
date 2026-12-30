@@ -325,13 +325,13 @@ test("CLI: a gh that answers slowly, inside the bound, is read as usual", () => 
 // worktree's PR rather than the same-numbered one in the caller's cwd. The gh
 // stub logs every call's args; an absent `--repo` must leave the invocation as
 // it was — no `-R` at all — because every other caller still resolves from cwd.
-const runWithRepoArgs = (extra, ghScript = 'echo \'{"files":[{"path":"a.ts","additions":1,"deletions":0}],"changedFiles":1}\'\n') => {
+const runWithRepoArgs = (extra, ghScript = 'echo \'{"files":[{"path":"a.ts","additions":1,"deletions":0}],"changedFiles":1}\'\n', ambient = {}) => {
   const bin = mkdtempSync(join(tmpdir(), "diff-stats-bin-"));
   const log = join(bin, "gh.log");
   writeExecStub(join(bin, "gh"), `#!/bin/sh\nprintf '%s\\n' "$*" >> "${log}"\n${ghScript}`);
   const r = spawnSync(process.execPath, [SCRIPT, "--pr", "5", ...extra], {
     encoding: "utf8",
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+    env: { ...process.env, ...ambient, PATH: `${bin}:${process.env.PATH}` },
   });
   let calls = [];
   try {
@@ -351,6 +351,11 @@ test("CLI: without --repo gh gets no -R, so the current invocation still resolve
   const { r, calls } = runWithRepoArgs([]);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.deepEqual(calls, ["pr view 5 --json files,changedFiles"]);
+});
+
+test("CLI: the PR read sees neither an ambient GH_HOST nor GH_REPO (#4725)", () => {
+  const { r } = runWithRepoArgs([], 'echo "saw: ${GH_HOST-unset} ${GH_REPO-unset}" >&2\necho \'{"files":[],"changedFiles":0}\'\n', { GH_HOST: "elsewhere.example", GH_REPO: "someone/else" });
+  assert.deepEqual(r.stderr.split("\n").filter((l) => l.startsWith("saw: ")), ["saw: unset unset"]);
 });
 
 test("CLI: --repo with no or an empty value dies (exit 2) and never reaches gh — an empty -R would be the cwd fallback", () => {

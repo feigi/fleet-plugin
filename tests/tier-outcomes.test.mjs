@@ -969,7 +969,7 @@ test("check --live: a closingIssuesReferences that is not an array keeps the war
 });
 
 // An ambient GH_REPO naming another repository must not decide which PR either
-// read of closing references asks about: `gh` sees it blanked.
+// read of closing references asks about: `gh` does not see it.
 test("append and check --live read closing references with an ambient GH_REPO dropped", (t) => {
   const logRepo = `#!/bin/sh\nprintf '%s GH_REPO=[%s]\\n' "$*" "\${GH_REPO-unset}" >> "$GH_LOG"\n${PR_VIEW_ANSWER}`;
   const live = fixture(t, {
