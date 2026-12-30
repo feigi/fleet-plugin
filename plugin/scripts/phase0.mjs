@@ -458,23 +458,23 @@ function tierRoles({ cwd, receipt }) {
   return ok(withText(`every tier route resolves (in-flight bound ${receipt.inFlight})`, r));
 }
 
-// omp's `task.maxRecursionDepth`, read live through the merged `omp config get`
-// the tier-roles step reads through. Below 2 the step fails and holds the run:
-// a review runner or fix-applier dispatched at depth 1 cannot spawn its
-// specialists or refuters. The verdict is `recursionDepthVerdict`'s; a read
-// that throws, or that omp does not answer in OMP_READ_TIMEOUT_MS, is a
-// `readSetting` result the verdict words, not a crash and not a hang.
-function recursionDepth() {
-  const v = recursionDepthVerdict({ read: readSetting(() => readOmpConfigValue(RECURSION_DEPTH_KEY, { timeout: OMP_READ_TIMEOUT_MS })) });
+// A step on one omp setting, read live through the merged `omp config get` the
+// tier-roles step reads through, and worded by `verdict`. A read that throws, or
+// that omp does not answer in OMP_READ_TIMEOUT_MS, is a `readSetting` result the
+// verdict words, not a crash and not a hang.
+function settingGate(key, verdict) {
+  const v = verdict({ read: readSetting(() => readOmpConfigValue(key, { timeout: OMP_READ_TIMEOUT_MS })) });
   return v.ok ? ok(v.line) : failed(v.lines.join("\n"));
 }
 
-// omp's `task.capEffortAtParent`, read as `recursionDepth` reads. Anything but
-// `false` fails the step and holds the run; `effortCapVerdict` words it.
-function effortCap() {
-  const v = effortCapVerdict({ read: readSetting(() => readOmpConfigValue(EFFORT_CAP_KEY, { timeout: OMP_READ_TIMEOUT_MS })) });
-  return v.ok ? ok(v.line) : failed(v.lines.join("\n"));
-}
+// omp's `task.maxRecursionDepth`. Below 2 the step fails and holds the run: a
+// review runner or fix-applier dispatched at depth 1 cannot spawn its
+// specialists or refuters.
+const recursionDepth = () => settingGate(RECURSION_DEPTH_KEY, recursionDepthVerdict);
+
+// omp's `task.capEffortAtParent`. Anything but `false` fails the step and holds
+// the run.
+const effortCap = () => settingGate(EFFORT_CAP_KEY, effortCapVerdict);
 
 function metrics({ cwd }) {
   const r = node("metrics-refresh.mjs", [], { cwd });
@@ -1094,7 +1094,7 @@ function main() {
     // `effort-cap` a setting that can change mid-run, so none of their `ok`s is
     // ever carried. The cockpit exits with its controller, so after a restart it is launched
     // again; a launch beside one still serving exits by itself.
-    const rerun = name === "alarm" || name === "recursion-depth" || name === "effort-cap" || (name === "cockpit" && restarted);
+    const rerun = ["alarm", "recursion-depth", "effort-cap"].includes(name) || (name === "cockpit" && restarted);
     const was = resumed && !rerun ? previous.steps[name] : undefined;
     receipt.steps[name] = was?.status === "ok" ? was : { status: "pending", at: now, output: "not run" };
   }

@@ -979,7 +979,7 @@ test("recursionDepthVerdict: a value that is no integer refuses naming what it g
 // effortCapVerdict - the phase-0 `task.capEffortAtParent` gate
 // ---------------------------------------------------------------------------
 
-const NEED_DISABLE = "NEED disable-effort-cap - set task.capEffortAtParent to false (`omp config set task.capEffortAtParent false`; the fleet never writes it), then run phase 0 again";
+const NEED_DISABLE = "NEED disable-effort-cap - set task.capEffortAtParent to false (`omp config set task.capEffortAtParent false` writes the global value, which a project .omp/config.yml or a PI_CONFIG_FILES overlay overrides; the fleet never writes it), then run phase 0 again";
 
 test("effortCapVerdict: false passes with one line and no NEED", () => {
   assert.deepEqual(effortCapVerdict({ read: { ok: true, value: false } }), { ok: true, line: "task.capEffortAtParent is false" });

@@ -474,7 +474,7 @@ export function effortCapVerdict({ read }) {
   if (!c) return { ok: true, line: `${EFFORT_CAP_KEY} is false` };
   return refuse(
     `${EFFORT_CAP_KEY} is true - omp caps a subagent at its spawner's thinking level, so fleet-review-runner's specialists run at the runner's level and a member no higher than the controller's`,
-    `NEED disable-effort-cap - set ${EFFORT_CAP_KEY} to false (\`omp config set ${EFFORT_CAP_KEY} false\`; the fleet never writes it), then run phase 0 again`,
+    `NEED disable-effort-cap - set ${EFFORT_CAP_KEY} to false (\`omp config set ${EFFORT_CAP_KEY} false\` writes the global value, which a project .omp/config.yml or a PI_CONFIG_FILES overlay overrides; the fleet never writes it), then run phase 0 again`,
   );
 }
 

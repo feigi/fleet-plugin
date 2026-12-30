@@ -697,17 +697,23 @@ test("recursion-depth: an omp that does not answer fails the step worded unreada
   assert.match(r.out.at(-1), RAISE, "the NEED line comes last");
 });
 
-test("phase 0 only reads the recursion-depth and effort-cap settings, never writes them", () => {
-  const f = fixture();
-  const log = join(f.stubs, "omp.argv");
-  writeExecStub(join(f.dir, "bin", "omp"), `#!/bin/sh\nprintf '%s\\n' "$*" >> "${log}"\n${OMP_STUB.split("\n").slice(1).join("\n")}`);
-  f.effortCap(true);
-  f.run();
-  const argvs = readFileSync(log, "utf8").trim().split("\n");
-  assert.ok(argvs.includes("config get task.maxRecursionDepth --json"), argvs.join("|"));
-  assert.ok(argvs.includes("config get task.capEffortAtParent --json"), argvs.join("|"));
-  assert.equal(argvs.some((a) => /^config (set|reset)\b/.test(a)), false, argvs.join("|"));
-});
+// Each step's refusal in a run of its own: a refused recursion-depth stops phase 0 before effort-cap reads.
+for (const [step, key, refuse] of [
+  ["recursion-depth", "task.maxRecursionDepth", (f) => f.recursionDepth(1)],
+  ["effort-cap", "task.capEffortAtParent", (f) => f.effortCap(true)],
+]) {
+  test(`${step}: a phase 0 it refuses only reads omp's settings, never writes them`, () => {
+    const f = fixture();
+    const log = join(f.stubs, "omp.argv");
+    writeExecStub(join(f.dir, "bin", "omp"), `#!/bin/sh\nprintf '%s\\n' "$*" >> "${log}"\n${OMP_STUB.split("\n").slice(1).join("\n")}`);
+    refuse(f);
+    f.run();
+    assert.equal(f.receipt().steps[step].status, "failed");
+    const argvs = readFileSync(log, "utf8").trim().split("\n");
+    assert.ok(argvs.includes(`config get ${key} --json`), argvs.join("|"));
+    assert.equal(argvs.some((a) => /^config (set|reset)\b/.test(a)), false, argvs.join("|"));
+  });
+}
 
 // The effort-cap step reads `omp config get task.capEffortAtParent --json` the same way.
 const DISABLE = /^NEED disable-effort-cap - set task\.capEffortAtParent to false \(`omp config set task\.capEffortAtParent false`/m;
@@ -725,7 +731,6 @@ for (const [what, value, head, need] of [
     assert.equal(r.status, 3, `${r.stdout}${r.err}`);
     const receipt = f.receipt();
     const at = NAMES.indexOf("effort-cap");
-    assert.equal(NAMES[at - 1], "recursion-depth");
     assert.deepEqual(statuses(receipt), Object.fromEntries(NAMES.map((n, i) => [n, i < at ? "ok" : i === at ? "failed" : "pending"])));
     assert.match(receipt.steps["effort-cap"].output, head);
     assert.match(r.stdout, new RegExp(`^phase0: effort-cap: failed — ${head.source}`, "m"));
@@ -734,6 +739,18 @@ for (const [what, value, head, need] of [
     assert.equal(f.order().includes("metrics-refresh"), false, "nothing after the step ran");
   });
 }
+
+test("effort-cap: an omp that does not answer fails the step worded unreadable instead of hanging phase 0", () => {
+  const f = fixture();
+  // Longer than phase 0's 10 s bound on the read, short enough that a bound that never fires still ends the case.
+  writeExecStub(join(f.dir, "bin", "omp"), `#!/bin/sh\nif [ "$*" = "config get task.capEffortAtParent --json" ]; then exec sleep 15; fi\n${OMP_STUB.split("\n").slice(1).join("\n")}`);
+  const r = f.run();
+  assert.equal(r.status, 3, `${r.stdout}${r.err}`);
+  const step = f.receipt().steps["effort-cap"];
+  assert.equal(step.status, "failed");
+  assert.match(step.output, /^task\.capEffortAtParent unreadable \(omp config get task\.capEffortAtParent --json did not answer in 10000 ms\)/);
+  assert.equal(r.stdout.includes("NEED"), false, r.stdout);
+});
 
 test("effort-cap: false passes the step with no NEED line", () => {
   const f = fixture();

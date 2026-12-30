@@ -163,14 +163,14 @@ test("mergingOf: the receipt's merge, merging when there is no receipt or it rec
 for (const [step, before] of [["recursion-depth", "tier-roles"], ["effort-cap", "recursion-depth"]]) {
   test(`phase0Gate: a failed, pending or missing ${step} step holds, named, and the step sits straight after ${before}`, () => {
     const at = { path: PATH, controllerAt: 5 };
-    const held = new RegExp(`^PHASE0-INCOMPLETE ${step} - dispatch held: `);
+    const held = new RegExp(`^PHASE0-INCOMPLETE ${step} — dispatch held: `);
     for (const status of ["failed", "pending"]) {
       const g = phase0Gate(ok(receipt({ steps: { [step]: { status } } })), at);
       assert.equal(g.held, true, status);
-      assert.match(g.line.replace("—", "-"), held, status);
+      assert.match(g.line, held, status);
     }
     const { [step]: _gone, ...old } = receipt().steps;
-    assert.match(phase0Gate(ok({ ...receipt(), steps: old }), at).line.replace("—", "-"), held, "a receipt written before the step existed is incomplete");
+    assert.match(phase0Gate(ok({ ...receipt(), steps: old }), at).line, held, "a receipt written before the step existed is incomplete");
     assert.equal(STEP_NAMES.indexOf(step), STEP_NAMES.indexOf(before) + 1);
   });
 }
