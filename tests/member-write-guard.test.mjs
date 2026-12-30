@@ -367,6 +367,26 @@ test("a review specialist or refuter is kept out of the main checkout and sent t
   }
 });
 
+test("a review specialist's or refuter's other path-writer refusals send it to its scratch directory", async () => {
+  const file = join(SCRATCH, "reviewer-a-file");
+  writeFileSync(file, "");
+  const { home } = installHome("home-reviewer", pluginTree);
+  for (const agent of COVERED.map(reviewAgent)) {
+    const unresolved = await refused(agent, "write", { path: join(file, "child.txt") }, ROOT, `${agent.name}: an unresolvable target`);
+    await underHome(home, async () => {
+      const scan = await refused(agent, "ast_edit", { ops: [{ pat: "a", out: "b" }], paths: [join(home, ".omp", "plugins")] }, SCRATCH, `${agent.name}: a scan over the Install root`);
+      assert.match(scan, /holds the Install root/);
+      assert.doesNotMatch(scan, /worktree/i);
+    });
+    const ignore = await decide({
+      toolName: "write", input: { path: "plugin/tool.mjs" }, cwd: REAL_ROOT, agent, mainRoot: REAL_ROOT,
+      isIgnored: async () => { throw new Error("boom"); },
+    });
+    assert.match(ignore.reason, /inside your scratch directory/, `${agent.name}: a check-ignore failure`);
+    assert.doesNotMatch(unresolved + ignore.reason, /worktree/i, agent.name);
+  }
+});
+
 test("bash: the controller and non-fleet subagents are unaffected", async () => {
   for (const agent of [MAIN, UNRELATED, undefined]) await allowedBash(agent, "true", ROOT, `${agent?.name}'s bare command`);
 });

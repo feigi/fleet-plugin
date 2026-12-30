@@ -211,6 +211,12 @@ const KILL_RULES = [VALID_RED_RULE, NARROWED_RUN_RULE, KILL_RULE, EVIDENCE_LINE_
 export const PATTERN_KILL_RULE =
   "Never run `pkill -f` on a pattern: members share one process table, so a pattern such as a test file's name matches every member's run, not only yours. Clearing your own leftover process needs its PID; report a stalled run to the controller instead.";
 
+// The no-self-revert rule every specialist and refuter prompt carries, one
+// source for both dispatches.
+export const STRAY_WRITE_RULE = `A stray write you find in that checkout, yours or anyone's, stays where it is:
+change nothing there — no \`git checkout\`, \`git restore\`, \`git stash\`,
+\`git clean\` or hand edit — and name the path in the \`CWD-AUDIT:\` line.`;
+
 // --- Dimension catalog --------------------------------------------------
 // No dimension carries a `model`/`effort` field —
 // dispatch tier lives ONLY in each fleet-owned agent definition's own
@@ -268,12 +274,8 @@ An inconclusive result is no evidence either way: file no finding above \`sugges
 export const SNAPSHOT_AGENT_TYPE = "fleet-review-snapshot";
 export const TEST_RUN_AGENT_TYPE = "fleet-review-test-run";
 export const VERIFIER_AGENT_TYPE = "fleet-review-verifier";
-export const SPAWNED_AGENT_TYPES = [
-  SNAPSHOT_AGENT_TYPE,
-  TEST_RUN_AGENT_TYPE,
-  ...DEFAULT_DIMENSIONS.map((d) => d.agentType),
-  VERIFIER_AGENT_TYPE,
-];
+export const REVIEWER_AGENT_TYPES = [...DEFAULT_DIMENSIONS.map((d) => d.agentType), VERIFIER_AGENT_TYPE];
+export const SPAWNED_AGENT_TYPES = [SNAPSHOT_AGENT_TYPE, TEST_RUN_AGENT_TYPE, ...REVIEWER_AGENT_TYPES];
 
 // `single-file` is `files === 1`, `small` is `loc < 30` (diff-stats.mjs's
 // computeStats owns both thresholds).
@@ -1622,9 +1624,7 @@ reviewed from one cell left four files modified in that checkout with nothing in
 any payload saying so, so a path you cannot account for is still yours
 to name.
 
-A stray write you find in that checkout, yours or anyone's, stays where it is:
-change nothing there — no \`git checkout\`, \`git restore\`, \`git stash\`,
-\`git clean\` or hand edit — and name the path in the \`CWD-AUDIT:\` line.`,
+${STRAY_WRITE_RULE}`,
             { label: `review:${d.key}${forPr}`, phase: "Review", agentType: d.agentType, schema: FINDINGS_SCHEMA },
           ),
         (review) => !review,
@@ -1737,9 +1737,7 @@ git answered \`fatal: not a git repository\` — every run, clean or not: an
 omitted line reads exactly like a check never run, and applying a mutation is
 how three reviews from one cell left four files modified in that checkout.
 
-A stray write you find in that checkout, yours or anyone's, stays where it is:
-change nothing there — no \`git checkout\`, \`git restore\`, \`git stash\`,
-\`git clean\` or hand edit — and name the path in the \`CWD-AUDIT:\` line.`,
+${STRAY_WRITE_RULE}`,
                     { label: `verify:${d.key}${forPr}`, phase: "Verify", agentType: VERIFIER_AGENT_TYPE, schema: VERDICT_SCHEMA },
                   ),
                 ),

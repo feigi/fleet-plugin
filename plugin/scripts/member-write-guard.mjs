@@ -56,17 +56,17 @@
 //     That leading `cd` is all of the command text that is read: a drift guard,
 //     not a sandbox, so `git -C`, a later `cd` and a redirect pass.
 // Never a rewrite: a path writer's refusal names the resolved path and tells the
-// member to re-issue it absolute under its worktree, and a `bash` refusal shows
-// the `cd <dir> &&` form. A review specialist or refuter has no worktree of its
-// own, so its refusals name its scratch directory, and for `bash` the snapshot
-// too. A refusal for an Install root that does not resolve is the exception: no
-// path the member picks clears it, so it says the package entry needs repair
-// instead. Relative READS and `eval` are not guarded here: the `tools:` list in
-// a review specialist's and refuter's definition leaves `eval` out, and
-// main-checkout.mjs's dirty detection covers it for the rest. A `bash` or
-// `eval` write into the Install root lands, by design: the `bash` rule is about
-// the main checkout only, since members read from the Install root, and
-// instruments.sh's re-check is what detects such a write.
+// member to re-issue it absolute under its worktree, and a refusal over a `bash`
+// command's `cd` shows the `cd <dir> &&` form. A review specialist or refuter has
+// no worktree of its own, so its refusals name its scratch directory, and those
+// over a `cd` the snapshot too. A refusal for an Install root that does not
+// resolve is the exception: no path the member picks clears it, so it says the
+// package entry needs repair instead. Relative READS and `eval` are not guarded
+// here: the `tools:` list in a review specialist's and refuter's definition
+// leaves `eval` out, and main-checkout.mjs's dirty detection covers it for the
+// rest. A `bash` or `eval` write into the Install root lands, by design: the
+// `bash` rule is about the main checkout only, since members read from the
+// Install root, and instruments.sh's re-check is what detects such a write.
 //
 // WHEN IT CANNOT DECIDE. A cwd outside any git repository is allowed by the
 // main-checkout rules — there is no main checkout to protect, and no `cd` is
@@ -100,14 +100,14 @@ import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gitEnv, mainCheckoutDirFromGitCommonDir } from "./git-env.mjs";
 import { CELL_DEF } from "./ledger-grammar.mjs";
-import { DEFAULT_DIMENSIONS, VERIFIER_AGENT_TYPE } from "./review-core.mjs";
+import { REVIEWER_AGENT_TYPES } from "./review-core.mjs";
 
 /** The task names the controller gives fleet members; a subagent whose parent carries one is a member's child, and a member whose own id matches this is caught directly, whatever definition name its dispatch gave it. */
 const MEMBER_TASK_NAME = /^(impl|fix-pr|review-pr|finisher-pr)-\d+(-[a-z])?$/;
 /** The ids of the members whose own tree is a worktree, never the main checkout. End-anchored: a member's child (`impl-42.Probe`) is not one. */
 const OWN_TREE_ID = /^(impl|fix-pr)-\d+(-[a-z])?$/;
 /** The definition names of the review's specialists and refuter: they read a snapshot and write in a scratch directory, and have no worktree. */
-const REVIEWERS = new Set([...DEFAULT_DIMENSIONS.map((d) => d.agentType), VERIFIER_AGENT_TYPE]);
+const REVIEWERS = new Set(REVIEWER_AGENT_TYPES);
 const PATH_WRITERS = new Set(["write", "edit", "ast_edit"]);
 // `cd <word> &&`, the word literal: quoted and unquoted runs with no expansion,
 // no glob and no shell operator. A leading `#` starts a comment, leaving a bare

@@ -29,6 +29,7 @@ test("review-and-fix.md's read-only rule is unconditional, not scoped to general
   const bullet = text.split("\n").find((l) => l.includes("**Say read-only.**"));
   assert.ok(bullet, "the Say read-only bullet is gone");
   assert.match(bullet, /`tools:` list keeps `bash`, `edit` and `write`/);
+  assert.match(bullet, /named or general-purpose/);
   assert.doesNotMatch(
     bullet,
     /is a report-only specialist by design/,

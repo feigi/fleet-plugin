@@ -31,7 +31,7 @@ import assert from "node:assert/strict";
 import { Pin } from "./support/prose-pin.mjs";
 import { promptRenderer } from "./support/prompt-renderer.mjs";
 import { AUDIT_STATES, CD_FIRST, CONTROLLER_CHECKOUT, CWD_AUDIT_MARKER, EVERY_RUN, REPORT_FIELD, auditCommand, auditLine } from "./support/cwd-isolation-pins.mjs";
-import { DEFAULT_DIMENSIONS, FINDINGS_SCHEMA, VERDICT_SCHEMA, VERIFIER_AGENT_TYPE, copyRule, cwdAuditFrom, runReview } from "../plugin/scripts/review-core.mjs";
+import { DEFAULT_DIMENSIONS, FINDINGS_SCHEMA, VERDICT_SCHEMA, VERIFIER_AGENT_TYPE, STRAY_WRITE_RULE, copyRule, cwdAuditFrom, runReview } from "../plugin/scripts/review-core.mjs";
 import { agentBody } from "./support/render-brief.mjs";
 import { decide } from "../plugin/scripts/member-write-guard.mjs";
 
@@ -49,17 +49,17 @@ const specialist = promptRenderer({
   file: FILE,
   start: "`Review PR #${pr} (branch ${branch}) for: ",
   end: "label: `review:",
-  scope: ["pr", "branch", "d", "snap", "worktree", "scratch", "stats", "sharedRunNote", "sharedRun", "failureOwner", "readRules", "usable", "environmentNote", "copyRule", "PATTERN_KILL_RULE"],
+  scope: ["pr", "branch", "d", "snap", "worktree", "scratch", "stats", "sharedRunNote", "sharedRun", "failureOwner", "readRules", "usable", "environmentNote", "copyRule", "PATTERN_KILL_RULE", "STRAY_WRITE_RULE"],
   what: "review-core.mjs's specialist prompt (opening `Review PR #${pr} (branch ${branch}) for: `, labelled `review:`)",
-})(7, "feature/x", { key: "correctness", prompt: "does it do what it says" }, SNAP, "/repo/.worktrees/7-x", "/scr", null, () => "SHARED RUN NOTE", {}, "correctness", () => "READ RULES", null, () => "TEST ENVIRONMENT", copyRule, "PATTERN KILL RULE");
+})(7, "feature/x", { key: "correctness", prompt: "does it do what it says" }, SNAP, "/repo/.worktrees/7-x", "/scr", null, () => "SHARED RUN NOTE", {}, "correctness", () => "READ RULES", null, () => "TEST ENVIRONMENT", copyRule, "PATTERN KILL RULE", STRAY_WRITE_RULE);
 
 const refuter = promptRenderer({
   file: FILE,
   start: "`Try to REFUTE this finding from PR #",
   end: "{ label: `verify:",
-  scope: ["pr", "f", "snap", "worktree", "scratch", "stats", "d", "i", "fi", "readRules", "usable", "environmentNote", "testCmd", "KILL_RULES", "copyRule", "PATTERN_KILL_RULE"],
+  scope: ["pr", "f", "snap", "worktree", "scratch", "stats", "d", "i", "fi", "readRules", "usable", "environmentNote", "testCmd", "KILL_RULES", "copyRule", "PATTERN_KILL_RULE", "STRAY_WRITE_RULE"],
   what: "review-core.mjs's refuter prompt (opening `Try to REFUTE this finding from PR #`, labelled `verify:`)",
-})(7, { claim: "the guard fails open", file: "a.js", line: 12, evidence: "line 12 has no else" }, SNAP, "/repo/.worktrees/7-x", "/scr", null, { key: "correctness" }, 0, 0, () => "READ RULES", null, () => "TEST ENVIRONMENT", "node --test", "KILL RULES", copyRule, "PATTERN KILL RULE");
+})(7, { claim: "the guard fails open", file: "a.js", line: 12, evidence: "line 12 has no else" }, SNAP, "/repo/.worktrees/7-x", "/scr", null, { key: "correctness" }, 0, 0, () => "READ RULES", null, () => "TEST ENVIRONMENT", "node --test", "KILL RULES", copyRule, "PATTERN KILL RULE", STRAY_WRITE_RULE);
 
 const snapshot = promptRenderer({
   file: FILE,
@@ -208,9 +208,9 @@ test("every command block in the snapshot prompt is one member-write-guard lets 
 // Each prompt's commands, for the definition that runs them: the lines and code
 // spans that open into an absolute directory. A `cd "$D"` span is the form of a
 // later change of directory, or the one being forbidden.
-for (const [name, prompt, definition] of [
-  ["specialist", specialist, "fleet-review-correctness"],
-  ["refuter", refuter, VERIFIER_AGENT_TYPE],
+for (const [name, prompt, definition, dir] of [
+  ["specialist", specialist, "fleet-review-correctness", "/scr/run-1/correctness/."],
+  ["refuter", refuter, VERIFIER_AGENT_TYPE, "above."],
 ]) {
   test(`every command in the rendered ${name} prompt is one member-write-guard lets through`, async () => {
     const commands = [...prompt.matchAll(/^cd \/.+$|`(cd \/[^`]+)`/gm)].map((m) => m[1] ?? m[0]);
@@ -221,7 +221,6 @@ for (const [name, prompt, definition] of [
   });
 
   test(`the rendered ${name} prompt holds edit and write to absolute paths in its scratch dir`, () => {
-    const dir = name === "specialist" ? "/scr/run-1/correctness/." : "above.";
     assert.match(prompt, Pin.phrase(`give both an absolute path inside your scratch dir ${dir}`), `review-core.mjs's ${name} prompt no longer requires an absolute path for edit and write`);
   });
 
