@@ -178,9 +178,11 @@ const OMP_STUB = `#!/bin/sh
 case "$*" in
   "config get modelRoles --json") f="$PH0_STUBS/omp.modelRoles.json" ;;
   "config get task.maxRecursionDepth --json") f="$PH0_STUBS/omp.maxRecursionDepth.json" ;;
+"config get task.capEffortAtParent --json") f="$PH0_STUBS/omp.capEffortAtParent.json" ;;
   "models --json") f="$PH0_STUBS/omp.models.json" ;;
   *) echo "omp stub: unexpected: $*" >&2; exit 9 ;;
 esac
+if [ -f "$f.err" ]; then cat "$f.err" >&2; exit 1; fi
 if [ ! -f "$f" ]; then echo "omp stub: no $f" >&2; exit 1; fi
 cat "$f"
 `;
@@ -192,7 +194,7 @@ const REAL_TABLE = { [process.pid]: { ppid: OMP, argv: [process.execPath, "--tes
 const STEPS = [
   ["alarm", []],
   ["branch", []], ["fast-forward", []], ["pin", ["instruments"]], ["baseline", ["main-checkout"]], ["labels", ["label-map"]], ["ci-workflows", ["ci-workflows"]],
-  ["preflight", ["preflight"]], ["ruleset", ["ruleset"]], ["tier-roles", ["tier-roles"]], ["recursion-depth", []],
+  ["preflight", ["preflight"]], ["ruleset", ["ruleset"]], ["tier-roles", ["tier-roles"]], ["recursion-depth", []], ["effort-cap", []],
   ["metrics", ["metrics-refresh"]], ["cockpit", ["board"]], ["rotate", ["rotate"]], ["catch-up", []],
   ["reclaim", ["reclaim-scratch"]], ["evict", ["evict"]], ["recipe", ["derive-testcmd"]], ["fold-in", ["gh"]],
   ["stranded", ["stranded"]], ["shortlist", ["shortlist"]],
@@ -225,6 +227,8 @@ function fixture({ spec = false, layout = null } = {}) {
   writeExecStub(join(bin, "omp"), OMP_STUB);
   // What `omp config get task.maxRecursionDepth --json` answers: 2, the least the fleet runs at.
   writeFileSync(join(stubs, "omp.maxRecursionDepth.json"), JSON.stringify({ key: "task.maxRecursionDepth", value: 2 }));
+  // And `task.capEffortAtParent`: off, the only value a run starts on.
+  writeFileSync(join(stubs, "omp.capEffortAtParent.json"), JSON.stringify({ key: "task.capEffortAtParent", value: false }));
   // The operator's `task` role, which a run with no Baseline Cell named or saved takes its level from.
   writeFileSync(join(stubs, "omp.modelRoles.json"), JSON.stringify({ value: { task: "anthropic/claude-sonnet-5-5:high" } }));
   writeFileSync(join(stubs, "gh.json"), "[]");
@@ -250,6 +254,13 @@ function fixture({ spec = false, layout = null } = {}) {
       const p = join(stubs, "omp.maxRecursionDepth.json");
       if (value === null) rmSync(p);
       else writeFileSync(p, JSON.stringify({ key: "task.maxRecursionDepth", value }));
+    },
+    // The same for `task.capEffortAtParent`; `unknown` is an omp that has no such setting.
+    effortCap: (value) => {
+      const p = join(stubs, "omp.capEffortAtParent.json");
+      if (value === "unknown") writeFileSync(`${p}.err`, "Unknown setting: task.capEffortAtParent\n\nRun 'omp config list' to see available keys\n");
+      else if (value === null) rmSync(p);
+      else writeFileSync(p, JSON.stringify({ key: "task.capEffortAtParent", value }));
     },
     calls: (name) => (existsSync(join(stubs, `${name}.calls`)) ? readFileSync(join(stubs, `${name}.calls`), "utf8").trim().split("\n").map((l) => JSON.parse(l)) : []),
     order: () => (existsSync(join(stubs, "order.log")) ? readFileSync(join(stubs, "order.log"), "utf8").trim().split("\n") : []),
@@ -686,15 +697,65 @@ test("recursion-depth: an omp that does not answer fails the step worded unreada
   assert.match(r.out.at(-1), RAISE, "the NEED line comes last");
 });
 
-test("recursion-depth: phase 0 only reads the setting, never writes it", () => {
+test("phase 0 only reads the recursion-depth and effort-cap settings, never writes them", () => {
   const f = fixture();
   const log = join(f.stubs, "omp.argv");
   writeExecStub(join(f.dir, "bin", "omp"), `#!/bin/sh\nprintf '%s\\n' "$*" >> "${log}"\n${OMP_STUB.split("\n").slice(1).join("\n")}`);
-  f.recursionDepth(1);
+  f.effortCap(true);
   f.run();
   const argvs = readFileSync(log, "utf8").trim().split("\n");
   assert.ok(argvs.includes("config get task.maxRecursionDepth --json"), argvs.join("|"));
+  assert.ok(argvs.includes("config get task.capEffortAtParent --json"), argvs.join("|"));
   assert.equal(argvs.some((a) => /^config (set|reset)\b/.test(a)), false, argvs.join("|"));
+});
+
+// The effort-cap step reads `omp config get task.capEffortAtParent --json` the same way.
+const DISABLE = /^NEED disable-effort-cap - set task\.capEffortAtParent to false \(`omp config set task\.capEffortAtParent false`/m;
+
+for (const [what, value, head, need] of [
+  ["true", true, /task\.capEffortAtParent is true.*fleet-review-runner's specialists run at the runner's level/, true],
+  ["an unreadable value", null, /task\.capEffortAtParent unreadable \(omp config get task\.capEffortAtParent --json failed: omp stub: no .*omp\.capEffortAtParent\.json\)/, false],
+  ["a setting omp does not know", "unknown", /task\.capEffortAtParent is unknown to this omp .*Unknown setting: task\.capEffortAtParent.*upgrade omp to 19\.8\.7 or later/, false],
+  ["a string", "false", /task\.capEffortAtParent is not a boolean \(got "false"\)/, false],
+]) {
+  test(`effort-cap: ${what} fails the step straight after recursion-depth and exits 3`, () => {
+    const f = fixture();
+    f.effortCap(value);
+    const r = f.run();
+    assert.equal(r.status, 3, `${r.stdout}${r.err}`);
+    const receipt = f.receipt();
+    const at = NAMES.indexOf("effort-cap");
+    assert.equal(NAMES[at - 1], "recursion-depth");
+    assert.deepEqual(statuses(receipt), Object.fromEntries(NAMES.map((n, i) => [n, i < at ? "ok" : i === at ? "failed" : "pending"])));
+    assert.match(receipt.steps["effort-cap"].output, head);
+    assert.match(r.stdout, new RegExp(`^phase0: effort-cap: failed — ${head.source}`, "m"));
+    if (need) assert.match(r.out.at(-1), DISABLE, "the NEED line comes last");
+    else assert.equal(r.stdout.includes("NEED"), false, r.stdout);
+    assert.equal(f.order().includes("metrics-refresh"), false, "nothing after the step ran");
+  });
+}
+
+test("effort-cap: false passes the step with no NEED line", () => {
+  const f = fixture();
+  const r = f.run();
+  assert.equal(r.status, 0, `${r.stdout}${r.err}`);
+  assert.equal(f.receipt().steps["effort-cap"].status, "ok");
+  assert.equal(f.receipt().steps["effort-cap"].output, "task.capEffortAtParent is false");
+  assert.equal(r.stdout.includes("NEED"), false, r.stdout);
+});
+
+test("effort-cap: a resumed run reads the setting again, an ok one included, and fails once it is true", () => {
+  const f = fixture();
+  f.control("derive-testcmd", { by: { ". install --at origin/main": { exit: 1, err: "no Recipe cache" }, ". test --at origin/main": {} } });
+  assert.equal(f.run().status, 4);
+  assert.equal(f.receipt().steps["effort-cap"].status, "ok");
+  f.effortCap(true);
+  f.control("derive-testcmd", { by: { ". install --at origin/main": { out: "npm ci" }, ". test --at origin/main": { out: "./agent-test" } } });
+  const again = f.run();
+  assert.equal(again.status, 3, again.stdout + again.err);
+  assert.match(again.out.at(-1), DISABLE);
+  assert.equal(f.receipt().steps["effort-cap"].status, "failed");
+  assert.equal(f.calls("rotate").length, 1, "the run resumed rather than rotating again");
 });
 
 // One case per step: its refusal exits 3, the receipt names it `failed` with the
@@ -736,6 +797,7 @@ const REFUSALS = [
   ["preflight", (f) => f.control("preflight", { exit: 2, err: "preflight: cannot write the marker" }), /preflight: cannot write the marker/],
   ["tier-roles", (f) => f.control("tier-roles", { exit: 1, err: "tier-roles: no modelRoles.slow" }), /tier-roles: no modelRoles\.slow/],
   ["recursion-depth", (f) => f.recursionDepth(1), /task\.maxRecursionDepth is 1, below the required 2/],
+  ["effort-cap", (f) => f.effortCap(true), /task\.capEffortAtParent is true/],
   ["metrics", (f) => f.control("metrics-refresh", { exit: 1, err: "metrics-refresh: member-outcomes failed" }), /metrics-refresh: member-outcomes failed/],
   ["metrics", (f) => f.control("metrics-refresh", { exit: 2, err: "metrics-refresh: usage" }), /metrics-refresh: usage/],
   ["rotate", (f) => f.control("rotate", { exit: 2, err: "refusing to rotate: the controller that owns it is alive" }), /the controller that owns it is alive/],

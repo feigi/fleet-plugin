@@ -85,6 +85,14 @@
 //                 cannot certify it. The failure prints a `NEED` line for the
 //                 maintainer to set it once in omp config; the run never
 //                 writes it. Like `alarm`, it is re-run on resume.
+//   effort-cap    omp's `task.capEffortAtParent`, read the same way, straight
+//                 after recursion-depth. Only `false` is ok. `true` fails: omp
+//                 then caps a subagent at its spawner's thinking level, so
+//                 review specialists run at the runner's, and nothing reports
+//                 it. The failure prints a `NEED` line for the maintainer to
+//                 turn it off; the run never writes it. A value that cannot be
+//                 read or is no boolean fails too, naming the cause, and an omp
+//                 without the setting is told to upgrade. Re-run on resume.
 //   metrics       `metrics-refresh.mjs`. A non-zero exit fails the step.
 //   cockpit       `board.mjs serve --open` launched detached, `--spend-dir`
 //                 passed through. Recorded; never fails the run.
@@ -214,8 +222,8 @@
 // step sets it, and after a restart a call that exits 0 moves it on.
 //
 // RESUMABLE. A re-run reads the receipt. It continues it — skipping every `ok`
-// step but `alarm`, `recursion-depth` and, after a restart, `cockpit`, and
-// re-running the rest — only when
+// step but `alarm`, `recursion-depth`, `effort-cap` and, after a restart,
+// `cockpit`, and re-running the rest — only when
 // its `run` equals the `at` the controller record holds now AND its `session`
 // equals this run's session. That comparison alone does not separate two runs
 // before the new run's rotation: the record still carries the previous run's
@@ -225,10 +233,10 @@
 // `ok` or not: it proves something about the omp running this invocation, and
 // a resumed receipt may have been written under another. So is
 // `recursion-depth`: the setting can be lowered, or an omp upgrade can change
-// its default, after the pass was recorded, and the read is cheap. A receipt of
-// any other run (a `run` that is set and does not match, or a different session)
-// is held as `phase0.previous.json`, where `closeout.mjs finish` also leaves a
-// finished run's receipt, and the script starts at `alarm`; this run's own
+// its default, after the pass was recorded, and the read is cheap; `effort-cap`
+// for the same reason. A receipt of any other run (a `run` that is set and does
+// not match, or a different session) is held as `phase0.previous.json`, where
+// `closeout.mjs finish` also leaves a finished run's receipt, and the script starts at `alarm`; this run's own
 // receipt is written at `phase0.json` after every step. A receipt whose
 // rotation has not run is simply overwritten: every step before `rotate` is
 // idempotent and is re-run on every invocation until the rotation has run.
@@ -291,7 +299,7 @@ import { IN_FLIGHT_DEFAULT, MERGE_DEFAULT, OBJECTIVE_RETIRED_NOTICE } from "./ph
 import { defaultCellOf, definedCells, isBaselineCell, readInstall, readSavedBaseline, resolveBaselineCell, saveBaseline } from "./baseline-cell.mjs";
 import { taskRoleBaseline } from "./task-role-baseline.mjs";
 import { readRecipe } from "./recipe-read.mjs";
-import { OMP_READ_TIMEOUT_MS, RECURSION_DEPTH_KEY, readOmpConfigValue, readSetting, recursionDepthVerdict } from "./tier-roles.mjs";
+import { OMP_READ_TIMEOUT_MS, RECURSION_DEPTH_KEY, EFFORT_CAP_KEY, effortCapVerdict, readOmpConfigValue, readSetting, recursionDepthVerdict } from "./tier-roles.mjs";
 import { gather, recordChanges, refusedLine, unclosedRecords } from "./run-records.mjs";
 
 const NAME = "phase0";
@@ -458,6 +466,13 @@ function tierRoles({ cwd, receipt }) {
 // `readSetting` result the verdict words, not a crash and not a hang.
 function recursionDepth() {
   const v = recursionDepthVerdict({ read: readSetting(() => readOmpConfigValue(RECURSION_DEPTH_KEY, { timeout: OMP_READ_TIMEOUT_MS })) });
+  return v.ok ? ok(v.line) : failed(v.lines.join("\n"));
+}
+
+// omp's `task.capEffortAtParent`, read as `recursionDepth` reads. Anything but
+// `false` fails the step and holds the run; `effortCapVerdict` words it.
+function effortCap() {
+  const v = effortCapVerdict({ read: readSetting(() => readOmpConfigValue(EFFORT_CAP_KEY, { timeout: OMP_READ_TIMEOUT_MS })) });
   return v.ok ? ok(v.line) : failed(v.lines.join("\n"));
 }
 
@@ -796,7 +811,7 @@ function alarm({ fleetDir }) {
 
 const STEPS = {
   "alarm": alarm, "branch": branch, "fast-forward": fastForward, "pin": pin, "baseline": baseline, "labels": labels, "ci-workflows": ciWorkflows,
-  "preflight": preflight, "ruleset": ruleset, "tier-roles": tierRoles, "recursion-depth": recursionDepth, "metrics": metrics, "cockpit": cockpit, "rotate": rotate,
+  "preflight": preflight, "ruleset": ruleset, "tier-roles": tierRoles, "recursion-depth": recursionDepth, "effort-cap": effortCap, "metrics": metrics, "cockpit": cockpit, "rotate": rotate,
   "catch-up": catchUp, "reclaim": reclaim, "evict": evict, "recipe": recipe, "fold-in": foldIn, "stranded": stranded, "shortlist": shortlist,
 };
 
@@ -1075,11 +1090,11 @@ function main() {
   const pluginVersion = resumed && typeof previous.pluginVersion === "string" ? previous.pluginVersion : null;
   const receipt = { run: resumed ? previous.run : null, session, scratch, inFlight, spendDir, baselineCell: baseline.cell, merge, pluginVersion, handover, steps: {} };
   for (const name of STEP_NAMES) {
-    // `alarm` checks the omp running this invocation and `recursion-depth` a
-    // setting that can change mid-run, so neither's `ok` is ever carried. The
-    // cockpit exits with its controller, so after a restart it is launched
+    // `alarm` checks the omp running this invocation, `recursion-depth` and
+    // `effort-cap` a setting that can change mid-run, so none of their `ok`s is
+    // ever carried. The cockpit exits with its controller, so after a restart it is launched
     // again; a launch beside one still serving exits by itself.
-    const rerun = name === "alarm" || name === "recursion-depth" || (name === "cockpit" && restarted);
+    const rerun = name === "alarm" || name === "recursion-depth" || name === "effort-cap" || (name === "cockpit" && restarted);
     const was = resumed && !rerun ? previous.steps[name] : undefined;
     receipt.steps[name] = was?.status === "ok" ? was : { status: "pending", at: now, output: "not run" };
   }

@@ -16,7 +16,7 @@ higher pin, not the floor
 Supported platforms: macOS, Linux, and Windows via WSL. Native Windows is not
 supported ([ADR 0009](docs/adr/0009-supported-platforms-are-macos-linux-wsl.md)).
 
-Two install-time preconditions, operator-set. The first: `modelRoles.slow|task|smol`
+Three install-time preconditions, operator-set. The first: `modelRoles.slow|task|smol`
 pointing at models this install has — the fleet's tier routes (ADR 0011,
 ADR 0014, ADR 0021). Set them in `config.yml`, in the directory
 `omp config path` prints; `omp models` lists the models this install has:
@@ -43,6 +43,26 @@ task:
 ```
 
 or with `omp config set task.maxRecursionDepth 2`.
+
+The third: `task.capEffortAtParent` off. It is on by default, and omp 19.8.5 or
+later then caps a subagent at the thinking level of the session that spawned it:
+the review specialists run at `fleet-review-runner`'s `low`, a member no higher
+than the controller, and nothing reports it. Phase 0 reads the value live, fails
+its `effort-cap` step unless it is `false` and never writes it. **A run needs omp
+19.8.7 or later**, the first with the setting. Set it one of these ways:
+
+- Globally, which affects every omp session on the machine:
+  `omp config set task.capEffortAtParent false`.
+- For one omp process, by starting it with `PI_CONFIG_FILES` naming an overlay
+  file that holds the block below. The gate sees this. It does not see an
+  `omp --config` flag or an in-session `cfg://` write.
+- In the project's `.omp/config.yml`, committed or git-excluded. Otherwise, adding
+  it mid-run trips the main-checkout dirty hold.
+
+```yaml
+task:
+  capEffortAtParent: false
+```
 
 Behind a proxy, set one more, on omp 19.4.3 or later: `eval.envPassthrough.names`
 listing every proxy variable your shell sets, in upper and lower case. Phase 0 runs

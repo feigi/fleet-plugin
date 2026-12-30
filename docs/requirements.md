@@ -39,12 +39,19 @@ those reasons, the package is not installed or its entry is a dangling link:
 the Resolver lives inside the package, so without one there is nothing to run.
 Run the Install line above.
 
-Settings ([ADR 0011](adr/0011-omp-tier-routes-through-roles.md), [ADR 0014](adr/0014-omp-is-the-only-harness.md), [ADR 0021](adr/0021-omp-native-install-route-replaces-the-marketplace.md), [ADR 0040](adr/0040-task-max-recursion-depth-at-least-2-is-a-phase-0-gate.md)) — the install-time settings the fleet needs, each set once by the operator and never written by a run:
+**A run needs omp 19.8.7 or later**, the first release with
+`task.capEffortAtParent`.
+
+Settings ([ADR 0011](adr/0011-omp-tier-routes-through-roles.md), [ADR 0014](adr/0014-omp-is-the-only-harness.md), [ADR 0021](adr/0021-omp-native-install-route-replaces-the-marketplace.md), [ADR 0040](adr/0040-task-max-recursion-depth-at-least-2-is-a-phase-0-gate.md), [ADR 0042](adr/0042-task-cap-effort-at-parent-off-is-a-phase-0-gate.md)) — the install-time settings the fleet needs, each set once by the operator and never written by a run:
 - `modelRoles.slow`, `.task`, `.smol`: set to real models
 - `task.maxRecursionDepth`: 2 or more, or a negative value (omp's unlimited)
+- `task.capEffortAtParent`: `false`; omp's default is `true`, which caps a subagent at its spawner's thinking level, so review specialists run at the review runner's. Set it one of these ways:
+  - globally (`omp config set task.capEffortAtParent false`), which affects every omp session on the machine
+  - for one omp process, by starting it with `PI_CONFIG_FILES` naming an overlay file. The gate sees this. It does not see an `omp --config` flag or an in-session `cfg://` write
+  - in the project's `.omp/config.yml`, committed or git-excluded. Otherwise, adding it mid-run trips the main-checkout dirty hold
 - `eval.envPassthrough.names`, on omp 19.4.3 or later, behind a proxy: include every proxy variable the shell sets, in upper and lower case — `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`, `ALL_PROXY` — and `SSL_CERT_FILE` / `NODE_EXTRA_CA_CERTS` only if the proxy re-signs TLS. The reason: phase 0 runs from an omp eval cell, omp starts eval kernels with a reduced environment that drops the shell's proxy variables, so the `fast-forward` step's `git fetch origin` cannot connect when `origin` is an HTTPS URL, and the first gh call (the `labels` step) fails with `dial tcp … i/o timeout`.
 
-Check: the tier check in README's Installation section covers `modelRoles`; phase 0's `recursion-depth` step reads `task.maxRecursionDepth` live and holds the run below 2; behind a proxy, every name `env | cut -d= -f1 | grep -i '_proxy$'` prints appears in `omp config get eval.envPassthrough.names`
+Check: the tier check in README's Installation section covers `modelRoles`; phase 0's `recursion-depth` step reads `task.maxRecursionDepth` live and holds the run below 2, and its `effort-cap` step reads `task.capEffortAtParent` and holds the run unless it is `false`; behind a proxy, every name `env | cut -d= -f1 | grep -i '_proxy$'` prints appears in `omp config get eval.envPassthrough.names`
 
 ### 1.4 Disk layout — SOFT
 - `<repo>/.worktrees/<issue>-<slug>/` — one worktree per claimed ticket

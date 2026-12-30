@@ -2,6 +2,8 @@
 
 **Status:** Accepted. Decided in the brief of #4585. Adds a second Install-time precondition beside `modelRoles` (ADR 0011, ADR 0014, ADR 0021); follows ADR 0031 § 7's rule that the fleet reads such a setting and never writes it. Unlike the `task.maxConcurrency` notice of § 7, this one holds.
 
+Amended by ADR 0042: the Install-time precondition has a third setting, `task.capEffortAtParent` off, gated by its own step.
+
 ## Context
 
 The fleet nests agents two generations deep: the controller dispatches `fleet-review-runner` and `fleet-fix-applier` at depth 1, and the runner dispatches its specialists, refuters, snapshot and test-run agents at depth 2, as the fix-applier does its refuters. omp's `task.maxRecursionDepth` caps the generations a session may spawn. Measured 2026-12-09 on omp 19.4.9: `omp config get task.maxRecursionDepth --json` answers `value: 1` with `description` "Subagent generations allowed, counting from this session: 0 disables subagents entirely, 1 lets this session spawn but not its subagents", and the agent directory's `config.yml` carries no key for it. omp's own refusal text, present in the installed binary, is "Cannot spawn another agent at task depth ${depth}; maximum depth is ${max}."

@@ -451,6 +451,33 @@ export function recursionDepthVerdict({ read }) {
   return { ok: true, line: `${RECURSION_DEPTH_KEY} is ${c} (at least ${MIN_RECURSION_DEPTH} needed)` };
 }
 
+// omp's `task.capEffortAtParent`: on, a subagent thinks no harder than the
+// session that spawned it, whatever level its definition declares.
+export const EFFORT_CAP_KEY = "task.capEffortAtParent";
+
+// The phase-0 effort-cap gate: omp's `task.capEffortAtParent` must be `false`.
+// `read` is `{ ok: true, value }` or `{ ok: false, why }`.
+// Returns `{ ok: true, line }`, else `{ ok: false, lines }`: the refusal, and
+// for `true` alone the `NEED` line for the maintainer - a value that cannot be
+// read, or is no boolean, is not cured by setting it. This one holds the run:
+// a capped review still reports `completed`, so nothing later says it ran low.
+export function effortCapVerdict({ read }) {
+  const refuse = (...lines) => ({ ok: false, lines });
+  const uncertified = "so it cannot be certified off";
+  if (!read.ok) {
+    const why = oneLine(read.why);
+    if (why.includes(`Unknown setting: ${EFFORT_CAP_KEY}`)) return refuse(`${EFFORT_CAP_KEY} is unknown to this omp (${why}), ${uncertified} - upgrade omp to 19.8.7 or later`);
+    return refuse(`${EFFORT_CAP_KEY} unreadable (${why}), ${uncertified}`);
+  }
+  const c = read.value;
+  if (typeof c !== "boolean") return refuse(`${EFFORT_CAP_KEY} is not a boolean (got ${shown(c)}), ${uncertified}`);
+  if (!c) return { ok: true, line: `${EFFORT_CAP_KEY} is false` };
+  return refuse(
+    `${EFFORT_CAP_KEY} is true - omp caps a subagent at its spawner's thinking level, so fleet-review-runner's specialists run at the runner's level and a member no higher than the controller's`,
+    `NEED disable-effort-cap - set ${EFFORT_CAP_KEY} to false (\`omp config set ${EFFORT_CAP_KEY} false\`; the fleet never writes it), then run phase 0 again`,
+  );
+}
+
 // ---------------------------------------------------------------------------
 // CLI
 // ---------------------------------------------------------------------------

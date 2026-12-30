@@ -33,7 +33,7 @@ Reasoning: references/invariants.md.
 
 This phase is done when `phase0.mjs` exits 0; run it again after an exit 3 (a step failed).
 
-Once per run, at start; after it, every admission is a **Pull** (phase 1).
+Then every admission is a **Pull** (phase 1).
 Nothing in this phase, or in any later one, asks the maintainer which tickets to take.
 
 0. **Once per run, before anything else.** Run phase 0 from a Python eval
@@ -53,14 +53,14 @@ Nothing in this phase, or in any later one, asks the maintainer which tickets to
    tokens. Once it exits 0, do both, then run the tick. Replay no
    `fleet-event.mjs ci`. See references/ci-and-staleness.md.
 
-   The `tier-roles` step runs `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run tier-roles.mjs --check
-   --in-flight <B>`, `<B>` being the `--in-flight` given, else the default.
+   The `tier-roles` step runs `tier-roles.mjs --check --in-flight <B>`, `<B>` being the `--in-flight` given, else the default.
    **Default: In-flight bound 5, fixed for the run.** See references/pull.md.
    A line it prints on a pass about omp's `task.maxConcurrency`
    is a notice in the step's output and never holds: read it, report it, and
    go on — the fleet never writes that setting.
    The `recursion-depth` step fails on `task.maxRecursionDepth` below 2: report
-   its `NEED raise-recursion-depth` and dispatch nothing.
+   its `NEED raise-recursion-depth` and dispatch nothing. `effort-cap` fails unless
+   `task.capEffortAtParent` is `false`: report its `NEED disable-effort-cap` likewise.
 
    - `NEED derive-recipe` — the Recipe cache holds nothing valid. Dispatch a
      `task` member named `derive-recipe`, agent `fleet-recipe-deriver`, its

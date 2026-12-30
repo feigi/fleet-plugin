@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   parseModelRoute, parseFrontmatter, stripLevel, resolveRole, expectedOmpModel,
-  modelsEqual, checkRoutes, catalogEntry, semaphoreNotice, implementerCell, recursionDepthVerdict, resolveRoleLevel,
+  modelsEqual, checkRoutes, catalogEntry, semaphoreNotice, implementerCell, recursionDepthVerdict, effortCapVerdict, resolveRoleLevel,
 } from "../plugin/scripts/tier-roles.mjs";
 
 const SCRIPT = fileURLToPath(new URL("../plugin/scripts/tier-roles.mjs", import.meta.url));
@@ -972,5 +972,47 @@ test("recursionDepthVerdict: a value that is no integer refuses naming what it g
     assert.equal(v.ok, false, String(value));
     assert.ok(v.lines[0].startsWith(`task.maxRecursionDepth is not an integer (got ${got})`), v.lines[0]);
     assert.equal(v.lines[1], NEED_RAISE);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// effortCapVerdict - the phase-0 `task.capEffortAtParent` gate
+// ---------------------------------------------------------------------------
+
+const NEED_DISABLE = "NEED disable-effort-cap - set task.capEffortAtParent to false (`omp config set task.capEffortAtParent false`; the fleet never writes it), then run phase 0 again";
+
+test("effortCapVerdict: false passes with one line and no NEED", () => {
+  assert.deepEqual(effortCapVerdict({ read: { ok: true, value: false } }), { ok: true, line: "task.capEffortAtParent is false" });
+});
+
+test("effortCapVerdict: true, omp's default, refuses naming the setting, the consequence and a NEED line", () => {
+  const v = effortCapVerdict({ read: { ok: true, value: true } });
+  assert.equal(v.ok, false);
+  assert.match(v.lines[0], /^task\.capEffortAtParent is true .*fleet-review-runner's specialists run at the runner's level/);
+  assert.equal(v.lines[1], NEED_DISABLE);
+  assert.equal(v.lines.length, 2);
+});
+
+test("effortCapVerdict: a read that failed refuses naming the cause on one line, without asking for a setting change", () => {
+  const v = effortCapVerdict({ read: { ok: false, why: "omp config get task.capEffortAtParent --json failed: boom\nsecond line\n" } });
+  assert.equal(v.ok, false);
+  assert.equal(v.lines.length, 1);
+  assert.match(v.lines[0], /^task\.capEffortAtParent unreadable \(omp config get task\.capEffortAtParent --json failed: boom second line\)/);
+  assert.doesNotMatch(v.lines[0], /19\.8\.7/, "only an unknown setting is an upgrade");
+});
+
+test("effortCapVerdict: a setting omp does not know refuses naming the omp to upgrade to", () => {
+  const v = effortCapVerdict({ read: { ok: false, why: "omp config get task.capEffortAtParent --json failed: Unknown setting: task.capEffortAtParent\n\nRun 'omp config list' to see available keys\n" } });
+  assert.equal(v.ok, false);
+  assert.equal(v.lines.length, 1);
+  assert.match(v.lines[0], /Unknown setting: task\.capEffortAtParent.*upgrade omp to 19\.8\.7 or later/);
+});
+
+test("effortCapVerdict: a value that is no boolean refuses naming what it got, a missing one included", () => {
+  for (const [value, got] of [["false", '"false"'], [0, "0"], [null, "null"], [undefined, "no value"]]) {
+    const v = effortCapVerdict({ read: { ok: true, value } });
+    assert.equal(v.ok, false, String(value));
+    assert.equal(v.lines.length, 1);
+    assert.ok(v.lines[0].startsWith(`task.capEffortAtParent is not a boolean (got ${got})`), v.lines[0]);
   }
 });
