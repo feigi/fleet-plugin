@@ -501,26 +501,31 @@ test("a malformed tier= on a row does not refuse a member whose definition ignor
 // spelling — the dispositions-mismatch case sits beside the dispositions gate
 // below, whose fixtures it reads.
 test("dispatch names a fix-applier fleet-fix-applier on a review and on a conflict hold, whatever the row's tier or the hold's spelling", (t) => {
-  const { ok } = fixture(t);
+  const { ok, dir } = fixture(t);
+  // On a held PR only the conflict kind is dispatched.
+  const onHold = (pr, name) => {
+    renderBrief(dir, name, { sidecar: { kind: "conflict" } });
+    return ok("dispatch", pr, name);
+  };
   // A review's fix-applier, on a row with no hold.
   ok("row", "30", "impl-30=PR#31");
   assert.equal(ok("dispatch", "31", "fix-pr-31").agent, "fleet-fix-applier");
 
   // A conflict hold: unresolved, and its replacement after a failed attempt.
   ok("row", "20", "impl-20=PR#21 · conflict-hold:#21");
-  assert.equal(ok("dispatch", "21", "fix-pr-21").agent, "fleet-fix-applier");
+  assert.equal(onHold("21", "fix-pr-21").agent, "fleet-fix-applier");
   ok("settle", "fix-pr-21", "failed");
-  assert.equal(ok("dispatch", "21", "fix-pr-21-b").agent, "fleet-fix-applier");
+  assert.equal(onHold("21", "fix-pr-21-b").agent, "fleet-fix-applier");
 
   // `tier=` is not consulted — conflicting values neither change nor refuse it.
   ok("row", "50", "impl-50=PR#51 · tier=task-high · conflict-hold:#51");
-  assert.equal(ok("dispatch", "51", "fix-pr-51").agent, "fleet-fix-applier");
+  assert.equal(onHold("51", "fix-pr-51").agent, "fleet-fix-applier");
   ok("row", "60", "impl-60=PR#61 · tier=task-high · tier=slow-high · conflict-hold:#61");
-  assert.equal(ok("dispatch", "61", "fix-pr-61").agent, "fleet-fix-applier");
+  assert.equal(onHold("61", "fix-pr-61").agent, "fleet-fix-applier");
 
   // The hold's other spelling the tick reads (fleet-tick.mjs's CONFLICT_HOLD).
   ok("row", "70", "impl-70=PR#71 · conflict-hold-71");
-  assert.equal(ok("dispatch", "71", "fix-pr-71").agent, "fleet-fix-applier");
+  assert.equal(onHold("71", "fix-pr-71").agent, "fleet-fix-applier");
 
   // A hold a fix-applier settled `applied:`/`no-op` after is cleared, and the
   // row's next fix-applier works a review's survivors: the same definition.
@@ -829,7 +834,7 @@ test("settle impl-N=PR#M still accepts every write that adds no second row for t
 // AFTER the hold token, so the writers must put it there — including when
 // the PR's review-fix `fix-pr-<M>` already settled earlier on the same row.
 test("a conflict hold written by row is cleared by a later dispatch + settle, in the order the tick reads", (t) => {
-  const { ok, read, put } = fixture(t);
+  const { ok, read, put, dir } = fixture(t);
   const before = "impl-10=PR#40 · review=member:review-pr-40 reviewed=abc1234:1/0/0:run-abc1234r · fix-pr-40=applied:73b356de";
   put("10", before);
   ok("row", "10", `${before} · conflict-hold:#40`);
@@ -840,6 +845,7 @@ test("a conflict hold written by row is cleared by a later dispatch + settle, in
   };
   assert.deepEqual([tick().fixDue, tick().mergeHeld], [[40], 1], "the earlier settle cannot clear the newer hold");
 
+  renderBrief(dir, "fix-pr-40-b", { sidecar: { kind: "conflict" } });
   assert.equal(ok("dispatch", "40", "fix-pr-40-b").line, `#10 ${before} · conflict-hold:#40 · fix-pr-40-b`);
   assert.deepEqual([tick().fixDue, tick().mergeHeld], [[], 1], "dispatched is not settled");
 
@@ -851,7 +857,7 @@ test("a conflict hold written by row is cleared by a later dispatch + settle, in
 // lands the PR's unanswered survivors come back due, and the next fix-applier
 // answers them.
 test("a review's survivors outlive a conflict fix-applier's settle: the next fix-applier is a review one", (t) => {
-  const { ok, read, put } = fixture(t);
+  const { ok, read, put, dir } = fixture(t);
   put("20", "impl-20=PR#21 · review=member:review-pr-21 reviewed=abc1234:2/0/0:run-abc1234r · conflict-hold:#21");
   const tick = () => {
     const l = read();
@@ -859,6 +865,7 @@ test("a review's survivors outlive a conflict fix-applier's settle: the next fix
       [{ number: 21, labels: [], closingIssuesReferences: [{ number: 20 }] }], "ready-to-merge");
   };
   assert.deepEqual([tick().fixDue, tick().conflictHeld], [[21], [21]]);
+  renderBrief(dir, "fix-pr-21", { sidecar: { kind: "conflict" } });
   assert.equal(ok("dispatch", "21", "fix-pr-21").agent, "fleet-fix-applier");
   assert.deepEqual(tick().fixDue, [], "one fix-applier at a time");
   ok("settle", "fix-pr-21", "applied:def5678");
@@ -866,6 +873,32 @@ test("a review's survivors outlive a conflict fix-applier's settle: the next fix
   assert.equal(ok("dispatch", "21", "fix-pr-21-b").agent, "fleet-fix-applier");
   ok("settle", "fix-pr-21-b", "applied:0123abc");
   assert.deepEqual(tick().fixDue, []);
+});
+
+// The first fix-applier to land after a hold clears it, so only the kind that
+// always rebases is dispatched while the hold stands.
+test("on an uncleared conflict hold dispatch takes only a conflict fix-applier, and the findings are due again once it settles", (t) => {
+  const { ok, read, put, refused, dir } = fixture(t);
+  put("20", "impl-20=PR#21 · review=member:review-pr-21 reviewed=abc1234:2/0/0:run-abc1234r · conflict-hold:#21");
+  const before = read();
+  // A report an earlier run left: a dispatch that lands clears it, a refused one
+  // may not.
+  const scratch = join(dir, "scratch");
+  staleReport(scratch, "fix-pr-21");
+  for (const kind of ["review", "dispositions-retry", "red-check"]) {
+    renderBrief(dir, "fix-pr-21", { sidecar: { kind, args: { scratch } } });
+    refused(["dispatch", "21", "fix-pr-21"], new RegExp(`brief is kind ${kind} — the rebase goes first: run .*render fix-applier --kind conflict --member fix-pr-21`));
+    assert.deepEqual(read(), before);
+    assert.equal(existsSync(reportAt(scratch, "fix-pr-21")), true, `a refused ${kind} dispatch cleared the report`);
+  }
+  renderBrief(dir, "fix-pr-21", { sidecar: { kind: "conflict" } });
+  ok("dispatch", "21", "fix-pr-21");
+  ok("settle", "fix-pr-21", "applied:def5678");
+  const l = read();
+  const tick = deriveRun({ rows: l.rows, dispatched: l.dispatched, drain: null }, [{ number: 21, labels: [], closingIssuesReferences: [{ number: 20 }] }], "ready-to-merge");
+  assert.deepEqual([tick.fixDue, tick.conflictHeld], [[21], []]);
+  renderBrief(dir, "fix-pr-21-b", { sidecar: { kind: "review" } });
+  ok("dispatch", "21", "fix-pr-21-b");
 });
 
 // Two fix-appliers settled `failed` since the PR's latest review: the tick
@@ -918,7 +951,7 @@ test("dispatch refuses a fix-applier on no PR but the one with a review in fligh
 // `ledger.mjs dispatch` writes — through a never-reviewed PR under a conflict
 // hold, and a PR whose finisher halted past-pin under one.
 test("the tick's DISPATCH review and DISPATCH fix-pr are each a write the ledger accepts, review first on a held PR", (t) => {
-  const { ok, read, put, refused } = fixture(t);
+  const { ok, read, put, refused, dir } = fixture(t);
   const HEAD = `def5678${"0".repeat(33)}`;
   const tick = () => {
     const l = read();
@@ -939,8 +972,10 @@ test("the tick's DISPATCH review and DISPATCH fix-pr are each a write the ledger
   ok("review", "21", "reviewed=abc1234:0/0/0:run-abc1234r");
   ok("review", "31", "reviewed=def5678:0/0/0:run-def5678r");
   assert.deepEqual(tick(), { review: [], fix: [21, 31] });
-  ok("dispatch", "21", "fix-pr-21");
-  ok("dispatch", "31", "fix-pr-31");
+  for (const pr of ["21", "31"]) {
+    renderBrief(dir, `fix-pr-${pr}`, { sidecar: { kind: "conflict" } });
+    ok("dispatch", pr, `fix-pr-${pr}`);
+  }
   assert.deepEqual(tick(), { review: [], fix: [] });
   refused(["review", "21", "review=member:review-pr-21-b"], /fix-pr-21 is still live on PR #21/);
 });

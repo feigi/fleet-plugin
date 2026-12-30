@@ -4,6 +4,8 @@ SKILL.md's **Own the CI waits** arms the persistent Monitor from the block
 below, verbatim. The rules beside the block follow it; the evidence for each
 rule is under the heading naming it.
 
+Label names in this file are roles; the Label map gives the string to type; a member never derives the map.
+
 ## The block
 
 **A probe that cannot read is a transition event, not silence.** So check the REST budget *before* polling — `gh api rate_limit` is itself
@@ -14,8 +16,10 @@ PRs**, because the two causes live at different levels — the budget is one
 account, the payload is one PR:
 
 ```sh
-budget_out= hidden_out= list_out= cap_out= blind= seen= # seed the latches and the seen-set: set -u reads each below before tick 1 ever assigns one
+budget_out= hidden_out= list_out= cap_out= seen= # seed the latches and the seen-set: set -u reads each below before tick 1 ever assigns one
 pr_cap=200                                   # the open-PR read's --limit; gh stops there with exit 0 and no warning
+nl='
+'                                            # a newline: splits ci-state's payload from its reason below
 while :; do                                   # one tick
   rl=$(gh api rate_limit --jq '.resources.core.remaining' 2>/dev/null || echo ERR)
   case "$rl" in ''|*[!0-9]*) rl=ERR;; esac    # a non-numeric read is an outage, not a budget
@@ -82,18 +86,23 @@ while :; do                                   # one tick
             hidden_out=
           fi
           for pr in $(printf '%s\n' "$prs"); do # inline $(...): `for pr in $prs` is ONE iteration under zsh
-            st=$(~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run ci-state.mjs --pr "$pr" 2>/dev/null) || : # not-green exits non-zero; the payload is the verdict
+            # stdout, then a last line `why:<last non-empty stderr line>`, why a reading is unusable;
+            # without the inner braces zsh sends stdout down the pipe as well
+            st=$({ { ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run ci-state.mjs --pr "$pr" 2>&1 >&3; } | awk 'NF { last = $0 } END { print "\nwhy:" last }'; } 3>&1) || : # not-green exits non-zero; the payload is the verdict
+            why=${st##*"${nl}why:"} st=${st%"${nl}why:"*}
+            eval "said=\${blind_$pr-}"        # latch keyed BY PR: blind_<pr> is the line its outage last printed
             if ! printf '%s' "$st" | jq -e '.verdict and .verdict != "rate-limited"' >/dev/null 2>&1; then
-              case " $blind " in *" $pr "*) ;; *) # latch keyed BY PR: this cause is per-PR
-                echo "WATCHER DEGRADED: no usable ci-state reading for #$pr — silence is NOT green"
-                blind="$blind $pr" ;;
-              esac
+              line="WATCHER DEGRADED: no usable ci-state reading for #$pr — silence is NOT green${why:+ — $why}"
+              if [ "$line" != "$said" ]; then # a lasting cause speaks once, a changed one again
+                printf '%s\n' "$line"         # printf: echo reads backslashes in the reason
+                eval "blind_$pr=\$line"
+              fi
               continue                        # inner continue — still reaches the tick sleep
             fi
-            case " $blind " in *" $pr "*)
+            if [ -n "$said" ]; then
               echo "WATCHER RECOVERED: ci-state reading #$pr again — CI polling resumed"
-              keep=; for b in $(printf '%s\n' "$blind"); do [ "$b" = "$pr" ] || keep="$keep $b"; done; blind=$keep ;;
-            esac
+              eval "blind_$pr="
+            fi
             for key in $(printf '%s' "$st" | jq -r '.runs[]? | select(.status == "completed") | "\(.runId):\(.attempt):\(.conclusion)"'); do
               case " $seen " in *" $pr:$key "*) ;; *) seen="$seen $pr:$key"; echo "CI TERMINAL #$pr $key" ;; esac
             done
@@ -119,15 +128,42 @@ what says the watch is alive again, so emit it on the first good pass even when
 nothing about the CI state changed; without it a reader cannot tell a recovered
 watcher from a dead one.
 
+**The per-PR latch is keyed by PR and cause.** The line carries the reason, the
+last non-empty line `ci-state` wrote to stderr, and `blind_<pr>` holds the line
+last printed: a lasting cause speaks once, a changed cause speaks again, and one
+RECOVERED line follows the first usable reading. `fleet-event.mjs ci <pr>`
+prints the same line for a reading it cannot use.
+
+**Some reasons are yours to clear.** One that names neither step below is an
+unread PR and nothing more.
+
+- **The reason names `ci-workflows.mjs ensure`.** The cache's candidates differ
+  from the workflow files at the base tip — one was added, renamed or removed on
+  the base branch — or the CI selector is missing, does not parse or is invalid.
+  Run `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run ci-workflows.mjs ensure` in
+  the main checkout, once per change and not once per PR: every open PR prints
+  the same reason. A reason naming a filesystem fault names its repair, which
+  comes first. Exit 3 is the maintainer's question, asked as phase 0 asks it
+  (references/phase-0.md).
+- **The reason says the PR needs a rebase onto its base branch and a push.** Its
+  base commit holds workflow files but none of the selected ones. Run
+  `fleet-event.mjs conflict <pr>` at once: the conflict fix-applier rebases
+  (**The conflict hold**). A review that is owed or running, or a live review
+  fix-applier, is no reason to wait — the tick already holds the dispatch until
+  they finish. While an implementer or finisher on the PR is live, wait; when
+  that member settles, run
+  `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run ci-state.mjs --pr <pr>`
+  and record the hold if the refusal still stands. A PR carrying
+  `ready-to-merge` gets no hold for this reason: with merging on, the merge bot
+  rebases it before it reads CI; with merging off, the maintainer merges it.
+
 **Guard every probe, not just the ones with a verdict field.** Capture its status (`prs=$(…) || prs=ERR`), latch it globally, and fall
 through to the same tail sleep. **Then iterate with the inline `$(printf '%s\n'
 "$prs")` form, never a bare `for pr in $prs`** — the assigned-variable trap in
 **Shell traps**, in references/shell-traps.md, which carries the mechanism and its
 measurements. It
-applies to **every** loop in this block, the `blind`-latch removal included:
-under a bare `for b in $blind` a recovered PR never leaves the list and the block
-emits a fresh RECOVERED every tick thereafter — the per-tick volume the latch
-exists to prevent, wearing a latch's clothes again.
+applies to **every** loop in this block: under a bare parameter the whole list is
+one word.
 
 **A readable list can still be a short one.** Pass an explicit `--limit`
 (`pr_cap`: one variable for the flag and the check, so the two cannot drift)

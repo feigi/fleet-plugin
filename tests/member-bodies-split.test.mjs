@@ -216,13 +216,19 @@ const MAIN_CHECKOUT_ROOT_FINISHER_RETIRED = [
   "**Re-check the instrument set before you act on what duty 1 or duty 2 read, and again before you add the label.** `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run instruments.sh --repo \"$(dirname \"$(env -u GIT_DIR -u GIT_WORK_TREE git rev-parse --git-common-dir)\")\"`.",
   "The `env -u GIT_DIR -u GIT_WORK_TREE` wrapper guards against an ambient `GIT_DIR` in your own shell pointing this check at the wrong tree — the script's own internal unset cannot reach back and fix a path you already resolved wrong.",
 ];
+// The conflict kind's fix-applier rebases whether or not anything conflicts, so
+// the brief's text for it says that, and when its report is `no-op`.
+const CONFLICT_ALWAYS_REBASES_RETIRED = [
+  "Bring `<branch>` current with `origin/main`, resolving every conflict by the **No-undo audit** in `~/.omp/plugins/node_modules/@feigi/fleet-ctl/commands/run-merge-bot.md`.",
+  "Report the new head, or that no conflict was left.",
+];
 // The placeholder each argument fills, per role — the arguments are values no
 // other argument shares, so a swapped substitution cannot pass.
 const PAIRS = [
   { role: "fix-applier", kind: "review", fixture: "fix-applier-review.md", retired: [...REPORT_FILE_RETIRED, ...DIGEST_PROJECTION_RETIRED, ...RECIPE_CHECK_RETIRED, ...CLOSED_RECORD_RETIRED, ...MAIN_CHECKOUT_ROOT_FIX_APPLIER_RETIRED],
     args: { worktree: "/abs/wt-fix", branch: "fix-branch", testCmd: "TESTCMD-1", scratch: "/abs/scratch-fix", pr: "3293", run: "run-AbCd1234" },
     fills: { "abs-path": "worktree", branch: "branch", testCmd: "testCmd", scratch: "scratch", pr: "pr", run: "run" } },
-  { role: "fix-applier", kind: "conflict", fixture: "fix-applier-conflict.md", retired: [...PUSH_HELPER_RETIRED, ...MAIN_CHECKOUT_ROOT_FIX_APPLIER_RETIRED],
+  { role: "fix-applier", kind: "conflict", fixture: "fix-applier-conflict.md", retired: [...PUSH_HELPER_RETIRED, ...MAIN_CHECKOUT_ROOT_FIX_APPLIER_RETIRED, ...CONFLICT_ALWAYS_REBASES_RETIRED],
     args: { worktree: "/abs/wt-conflict", branch: "conflict-branch", testCmd: "TESTCMD-2", scratch: "/abs/scratch-conflict" },
     fills: { "abs-path": "worktree", branch: "branch", testCmd: "testCmd", scratch: "scratch" } },
   { role: "fix-applier", kind: "dispositions-retry", fixture: "fix-applier-dispositions-retry.md", retired: [...REPORT_FILE_RETIRED, ...DIGEST_PROJECTION_RETIRED, ...RECIPE_CHECK_RETIRED, ...CLOSED_RECORD_RETIRED, ...MAIN_CHECKOUT_ROOT_FIX_APPLIER_RETIRED],

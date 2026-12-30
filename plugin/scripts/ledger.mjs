@@ -42,6 +42,11 @@
 // name whose outcome is outside its family's vocabulary — into
 // `## Retired`, where `dispatch` and that numbering still read it.
 //
+// While a PR sits on a conflict hold no fix-applier has cleared, `dispatch`
+// refuses a fix-applier for it whose brief is of any kind but `conflict`,
+// naming the kind to render: the first fix-applier to land after a hold clears
+// it, and only that kind always rebases.
+//
 // Writer policy: a Gate verdict — a dispositions verdict, an Escalation
 // answer, a `reviewed=` — is written only by its own verb, whoever calls it:
 // `dispositions` for the first two, which it derives from their evidence,
@@ -2595,7 +2600,10 @@ async function runDispatch() {
   // hand-dispatched one is refused like the tick's. A new review restarts the
   // count. Before that, no fix-applier on a PR a review of which is in
   // flight, read off the same fold (`openLaunch`): a review comes before any
-  // fix, and the tick holds `fixDue` back the same way.
+  // fix, and the tick holds `fixDue` back the same way. Whether the PR sits on
+  // an uncleared conflict hold is read here too, for the refusal below that
+  // needs the brief's kind.
+  let fixOnHold = false;
   if (member.family === "fix-pr") {
     const st = prFold(data.rows, (why) => `${why} — fleet-tick.mjs refuses this ledger, so ${member.name}'s review state cannot be read off it; fix it with \`ledger.mjs row\` before dispatching`)
       .byPr.get(member.number);
@@ -2604,7 +2612,9 @@ async function runDispatch() {
         + `wait for its result (\`ledger.mjs review ${member.number} --result <path>\`), or settle its launch failed: `
         + `\`ledger.mjs review ${member.number} ${st.openLaunch}=failed\` — not dispatching ${member.name}`);
     }
-    const failed = tickFold("fix-applier failure count").fixFailed.find((f) => f.pr === member.number);
+    const fold = tickFold("fix-applier failure count");
+    fixOnHold = fold.conflictHeld.includes(member.number);
+    const failed = fold.fixFailed.find((f) => f.pr === member.number);
     if (failed !== undefined) {
       die(`${member.name}: ${failed.members.join(", ")} settled failed on PR #${member.number} since its latest review — the fleet dispatches no third fix-applier; `
         + `a new review of PR #${member.number} (\`ledger.mjs review ${member.number} review=member:<next reviewer name>\`, dispatched as any review) restarts the count — not dispatching ${member.name}`);
@@ -2663,7 +2673,16 @@ async function runDispatch() {
 
   // Last, so every refusal above still names its own cause first, and before
   // anything is written.
-  const { brief, scratch } = renderedBrief(member.name, memberRole(member.family));
+  const { brief, scratch, kind } = renderedBrief(member.name, memberRole(member.family));
+
+  // The first fix-applier to land after a conflict hold clears it, whatever it
+  // was briefed to do, and only the `conflict` kind always rebases: any other
+  // kind could lift the hold with the branch where it was.
+  if (fixOnHold && kind !== "conflict") {
+    die(`${member.name}: PR #${member.number} is on a conflict hold no fix-applier has cleared, and its brief is kind ${kind ?? "none"} — the rebase goes first: `
+      + `run \`dispatch-prompt.mjs render fix-applier --kind conflict --member ${member.name} …\`, then dispatch again; `
+      + `any other work on the PR gets its own fix-applier once that one settles — not dispatching ${member.name}`);
+  }
 
   // A report an earlier run left for this member is that run's last claim.
   // Cleared here, after every refusal above, so settle --from-report and the
@@ -2716,10 +2735,10 @@ function briefsDir() {
 // sidecar `<name>.json` must exist, name `role` — the template of the
 // member's family — and carry the brief's sha256, and the brief file beside
 // it, `<name>.md`, must exist and hash to it. `{brief: {path, sha256},
-// scratch}` comes back, `path` that file, so the controller hands the `task`
-// call its content from the path printed, and `scratch` the sidecar's
-// `args.scratch` when it is an absolute path, else null. Refused, nothing is
-// written.
+// scratch, kind}` comes back, `path` that file, so the controller hands the
+// `task` call its content from the path printed, `scratch` the sidecar's
+// `args.scratch` when it is an absolute path, else null, and `kind` the
+// sidecar's. Refused, nothing is written.
 function renderedBrief(name, role) {
   const dir = briefsDir();
   const sidecar = join(dir, `${name}.json`);
@@ -2756,7 +2775,7 @@ function renderedBrief(name, role) {
   if (actual !== s.sha256) {
     die(`${path} hashes to ${actual}, but ${sidecar} carries ${s.sha256} — ${render}`);
   }
-  return { brief: { path, sha256: s.sha256 }, scratch: scratchOf(s) };
+  return { brief: { path, sha256: s.sha256 }, scratch: scratchOf(s), kind: s.kind };
 }
 
 // The scratch root a brief's parsed sidecar names, when it is an absolute path.

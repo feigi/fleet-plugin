@@ -29,7 +29,8 @@
 //             implementers, live reviewer units (in-flight `review=` plus
 //             unsettled `fix-pr-`), the merge bot (`## Dispatched`), merge
 //             holds (`conflict-hold:#<pr>`, written by the merge bot or by
-//             the controller off a `CONFLICT` line),
+//             the controller, off a `CONFLICT` line or a CI watcher line
+//             saying the PR needs a rebase),
 //             merge parks (`parked=<head>:<body digest>:<reason>`, written by
 //             `fleet-event.mjs merge-bot-report`), tier mismatches and the
 //             drain marker
@@ -540,9 +541,10 @@ export class LedgerError extends Error {}
 // nothing can tell which review a dispositions verdict answered. Only a ledger
 // written before the plugin update and read after it can hold one.
 const REVIEWED_RUNLESS = /^reviewed=[0-9a-fA-F]{7,40}:\d+\/\d+\/\d+$/;
-// The durable record that a PR conflicts — written onto the held PR's own
-// row by the merge bot, when its local-rebase fallback hits a conflict it would
-// not force, or by the controller off this tick's `CONFLICT` line. Distinct
+// The durable record that a PR needs a rebase no merge bot will make — written
+// onto the held PR's own row by the merge bot, when its local-rebase fallback
+// hits a conflict it would not force, or by the controller, off this tick's
+// `CONFLICT` line or a CI watcher line saying the PR needs a rebase. Distinct
 // from an Exclusion, which gates a ticket's claim; this gates a PR's merge.
 export const CONFLICT_HOLD = /^conflict-hold[:-]#?(\d+)$/;
 // The durable record that a merge bot refused a PR on a main-gain hit — a

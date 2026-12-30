@@ -49,6 +49,15 @@ const vlog = (...a) => {
   if (!quiet) console.error(...a);
 };
 
+// The CI watcher and `fleet-event.mjs ci` take the last non-empty stderr line
+// as why a reading is unusable, so every refusal ends on one line naming its
+// own cause. An uncaught error would end on Node's version trailer instead,
+// the same for every crash. The exit code stays the 1 Node gives a crash.
+process.on("uncaughtException", (e) => {
+  writeAll(2, `${e?.stack ?? e}\n\n${NAME}: crashed — ${String(e).replace(/\s+/g, " ")}\n`);
+  process.exit(1);
+});
+
 // A refusal from an exhausted REST quota reached the same arm as every
 // other gh read failure, so a caller could not tell an outage that clears on
 // its own from a repo or token that will still be unreadable after any wait.
@@ -114,11 +123,11 @@ const RATE_LIMITED = /rate limit|abuse detection/i;
 // reporting green as not-green because the write failed is worse, and that is
 // the trade this file made before the extraction and keeps after it.
 
-function emitRateLimited(query) {
+function emitRateLimited(refusal) {
   const payload = {
     pr,
     verdict: "rate-limited",
-    reasons: [`${query} was refused by the GitHub API rate limit — no CI state was read. A quota refusal clears on its own: re-probe rather than reading this as a CI verdict`],
+    reasons: [`${refusal} — no CI state was read. A quota refusal clears on its own: re-probe rather than reading this as a CI verdict`],
   };
   writeAll(1, `${JSON.stringify(payload)}\n`);
 }
@@ -166,13 +175,17 @@ function run(cmd, args, { maxBuffer, recover, why } = {}) {
     // failure stands. `e.message` is the same string, not a fallback: Node
     // builds it as `Command failed: <cmd>\n<stderr>`.
     if (recover && e.stderr) writeAll(2, e.stderr);
-    // A quota refusal names itself first; every other cause reports
-    // exactly as it always has, on this same line and this same exit code.
+    // A quota refusal names itself, in the payload and on the last stderr
+    // line both, at the same exit code as every other cause.
     // `?? ""` stays — RegExp.test would coerce an absent stderr to the string
     // "undefined", which a future looser pattern could match. String() around
     // it does nothing: encoding: "utf8" above makes e.stderr a string whenever
     // a child ran, and test() ToString-coerces anything else regardless.
-    if (RATE_LIMITED.test(e.stderr ?? "")) emitRateLimited(`${cmd} ${args[0]} ${args[1]}`);
+    if (RATE_LIMITED.test(e.stderr ?? "")) {
+      const refusal = `${cmd} ${args[0]} ${args[1]} was refused by the GitHub API rate limit`;
+      emitRateLimited(refusal);
+      die(refusal);
+    }
     die(`${cmd} failed: ${failureOf(e)}${why ? ` — ${why}` : ""}`);
   }
 }
@@ -208,7 +221,10 @@ function runJson(cmd, args, shape, opts) {
   try {
     parsed = JSON.parse(raw);
   } catch {
-    die(`${cmd} ${args[0]} ${args[1]} returned no JSON — ${cut(raw.trim())}`);
+    // The body goes on lines of its own, ahead of the refusal: it can span
+    // lines and carry a request id that differs on every read.
+    writeAll(2, `${cut(raw.trim())}\n`);
+    die(`${cmd} ${args[0]} ${args[1]} returned no JSON`);
   }
   const problem = shape?.(parsed);
   if (problem) die(`${cmd} ${args[0]} ${args[1]} returned JSON but not the expected shape — ${problem}`);
@@ -596,9 +612,12 @@ function tipYamls() {
 //      the workflow YAML at the base tip. A cache-selected file the PR's base
 //      commit lacks was added to the base branch afterwards: it contributes no
 //      expected jobs, and the PR is judged on the selected files its base has.
-//      Nothing rebases a PR before it is labelled, so refusing it would stall
-//      it; after its rebase the merge bot's read sees the current base, where
-//      that file's jobs are expected.
+//      The PR is not rebased for that; after the merge bot's rebase its read
+//      sees the current base, where that file's jobs are expected. A base
+//      commit holding workflow files but none of the selected ones — each of
+//      them added, renamed or replaced on the base branch since that commit —
+//      leaves nothing to judge the PR on: exit 2, naming the rebase onto its
+//      base branch.
 //   4. Otherwise exit 2, naming `ci-workflows.mjs ensure`, which writes the
 //      cache.
 const baseEntries = entriesOf(baseTree, "base");
@@ -647,7 +666,7 @@ if (flagEntries.length > 0) {
   const absent = selectedNames.filter((n) => !baseYamls.includes(n));
   if (absent.length) vlog(`    selected but absent at the base commit ${baseOid}, so contributing no expected jobs: ${absent.join(", ")}`);
   if (files.length === 0) {
-    die(`none of the selected workflow files (${cache.selected.join(", ")}) exists at the base commit ${baseOid} — the PR was cut before them, and there is no workflow of the base to judge it on`);
+    die(`the base commit ${baseOid} holds workflow files but none of the selected ones (${cache.selected.join(", ")}) — the PR needs a rebase onto its base branch and a push`);
   }
 }
 

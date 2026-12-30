@@ -114,6 +114,7 @@ case "$mode" in
   emptyobj) echo '{}'; exit 1 ;;
   nulldoc) echo 'null'; exit 1 ;;
   runs:*) printf '{"pr":%s,"verdict":"not-green","runs":%s}\\n' "$pr" "\${mode#runs:}"; exit 1 ;;
+  err:*) printf 'noise\\n%s\\n\\n' "\${mode#err:}" >&2; exit 2 ;;
   nullverdict) printf '{"pr":%s,"verdict":null}\\n' "$pr"; exit 1 ;;
   blind42) [ "$pr" = 42 ] && exit 1; printf '{"pr":%s,"verdict":"not-green"}\\n' "$pr"; exit 1 ;;
   *) printf '{"pr":%s,"verdict":"not-green"}\\n' "$pr"; exit 1 ;;
@@ -220,22 +221,18 @@ test("one PR recovers without disturbing a sibling that is still blind", () => {
   // Two PRs, four ticks, blind at different times — the only shape in which the
   // per-PR latch's bookkeeping is observable at all. #4 is healthy on tick 1 and
   // blind thereafter; #42 is blind from tick 1 and readable from tick 3. Each
-  // must announce itself exactly once in each direction, and #4's numbering is
-  // deliberately a prefix of #42's so the `case " $blind " in *" $pr "*` space
-  // anchoring is under test too.
+  // must announce itself exactly once in each direction.
   //
-  // Three latch mutations die here and survive every other case in this file:
-  // wiping `blind` wholesale on any recovery (#4 re-fires on tick 4 -> 3
-  // DEGRADED), overwriting `blind="$pr"` instead of appending (neither PR stays
-  // latched -> 5 DEGRADED, 0 RECOVERED), and dropping the spaces from the latch
-  // test (#4 matches inside "42" and its outage is swallowed -> 1 DEGRADED).
+  // Two latch mutations die here: one variable shared by every PR in place of
+  // `blind_<pr>` (each PR's line overwrites the other's, so both speak again
+  // on every tick they share), and a recovery that leaves its `blind_<pr>` set
+  // (#42 announces its recovery again on tick 4).
   const seq = join(DIR, "seq-siblings");
   writeFileSync(`${seq}.4`, "normal\nempty\nempty\nempty\n");
   writeFileSync(`${seq}.42`, "empty\nempty\nnormal\nnormal\n");
   const out = run({ SEQ: seq, PRS: "4 42" }, 4);
-  // The ordered sequence, not four counts: the anchoring mutant only DELAYS #4's
-  // line to the tick #42's latch clears, so it lands on the same two-DEGRADED,
-  // one-RECOVERED totals the real block does and is invisible to counting.
+  // The ordered sequence, not four counts: a line that fires for the wrong PR,
+  // or a tick late, can land on the same totals the real block does.
   assert.deepEqual(events(out), ["D42", "D4", "R42"], `wrong events, or in the wrong order:\n${out}`);
 });
 
@@ -459,8 +456,7 @@ test("the per-PR loop splits per PR under zsh too, not once over the whole blob"
   // expansion, so `for pr in $prs` runs ONE iteration there with every number
   // glued into a single value (measured) while sh and bash split it correctly.
   // A regression to the bare form is therefore invisible to every sh-only case
-  // above — and the same trap applies to the blind-latch removal loop, where it
-  // leaves a recovered PR latched forever.
+  // above.
   for (const shell of ["sh", "bash", "zsh"]) {
     if (!hasShell(shell)) continue;
     const out = run({ MODE: "empty", PRS: "42 43" }, 1, shell);
@@ -476,7 +472,7 @@ test("a recovered PR leaves the blind latch under zsh too", () => {
     // One PR, blind on tick 1, readable on ticks 2 and 3.
     writeFileSync(seq, "empty\nnormal\nnormal\n");
     const out = run({ SEQ: seq, PRS: "42" }, 3, shell);
-    assert.equal(count(out, "WATCHER RECOVERED"), 1, `${shell}: the PR never left the blind list, so RECOVERED repeats:\n${out}`);
+    assert.equal(count(out, "WATCHER RECOVERED"), 1, `${shell}: the PR's latch was never cleared, so RECOVERED repeats:\n${out}`);
   }
 });
 
@@ -781,5 +777,45 @@ test("a payload with no runs at all fires nothing, writes nothing to stderr, and
     assert.deepEqual(edges(stdout), [], `${shell}: got:\n${stdout}`);
     assert.equal(count(stdout, "WATCHER"), 0, `${shell}: a runs-less payload raised a WATCHER line:\n${stdout}`);
     assert.equal(stderr, "", `${shell}: a runs-less payload wrote to stderr:\n${stderr}`);
+  }
+});
+
+// The per-PR line carries ci-state's reason, the last non-empty line of its
+// stderr, and the latch is per PR and cause.
+const reasonLines = (out) => out.split("\n").filter((l) => l.startsWith("WATCHER"));
+const blindLine = (pr, why) => `WATCHER DEGRADED: no usable ci-state reading for #${pr} — silence is NOT green — ${why}`;
+const recoveredLine = (pr) => `WATCHER RECOVERED: ci-state reading #${pr} again — CI polling resumed`;
+const DRIFT = "ci-state: the cache's candidates (a.yml) differ from the workflow files at the base tip (b.yml)";
+const REBASE = "ci-state: the base commit abc holds workflow files but none of the selected ones (b.yml) — the PR needs a rebase";
+
+test("a changed cause speaks again, a lasting one once, and one RECOVERED follows", () => {
+  for (const shell of shells) {
+    const seq = join(DIR, `seq-cause-${shell}`);
+    writeFileSync(seq, [DRIFT, DRIFT, REBASE, REBASE].map((w) => `err:${w}\n`).join("") + "normal\nnormal\n");
+    const out = run({ SEQ: seq, PRS: "42" }, 6, shell, { strict: true });
+    assert.deepEqual(reasonLines(out), [blindLine(42, DRIFT), blindLine(42, REBASE), recoveredLine(42)], `${shell}:\n${out}`);
+  }
+});
+
+test("two PRs blind for different causes each keep their own latch, whatever the reason holds", () => {
+  const odd = `ci-state: gh said "no" to 'x' * \\c $HOME \`id\``;
+  for (const shell of shells) {
+    const seq = join(DIR, `seq-odd-${shell}`);
+    writeFileSync(`${seq}.4`, `err:${odd}\nerr:${odd}\nerr:${odd}\nnormal\n`);
+    writeFileSync(`${seq}.42`, `err:${REBASE}\nerr:${REBASE}\nerr:${REBASE}\nerr:${REBASE}\n`);
+    const out = run({ SEQ: seq, PRS: "4 42" }, 4, shell, { strict: true });
+    assert.deepEqual(reasonLines(out), [blindLine(4, odd), blindLine(42, REBASE), recoveredLine(4)], `${shell}:\n${out}`);
+  }
+});
+
+test("an unusable reading with nothing on stderr prints the line with no reason, neither an earlier PR's nor its own stdout", () => {
+  const bare = (pr) => `WATCHER DEGRADED: no usable ci-state reading for #${pr} — silence is NOT green`;
+  for (const shell of shells) {
+    const seq = join(DIR, `seq-bare-${shell}`);
+    writeFileSync(`${seq}.4`, `err:${REBASE}\nerr:${REBASE}\n`);
+    writeFileSync(`${seq}.7`, "empty\nempty\n");
+    writeFileSync(`${seq}.9`, "garbage\ngarbage\n");
+    const out = run({ SEQ: seq, PRS: "4 7 9" }, 2, shell, { strict: true });
+    assert.deepEqual(reasonLines(out), [blindLine(4, REBASE), bare(7), bare(9)], `${shell}:\n${out}`);
   }
 });

@@ -51,7 +51,8 @@ const git = (cwd, ...args) => {
 
 // What every script stub is: log the call, run what the control file asks of
 // the real ledger, then answer from `<name>.json` — `{exit, out, err,
-// ledger}`, or `by[<args>]` for an answer that turns on the arguments.
+// ledger}`, `signal` to die by that signal instead of exiting, or
+// `by[<args>]` for an answer that turns on the arguments.
 const DRIVER = `import { appendFileSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
@@ -77,6 +78,7 @@ export function drive(name, args) {
   }
   process.stdout.write(spec.out ?? "");
   process.stderr.write(spec.err ?? "");
+  if (spec.signal) process.kill(process.pid, spec.signal);
   process.exit(spec.exit ?? 0);
 }
 
@@ -1608,6 +1610,26 @@ for (const [why, control] of [
     assert.equal(f.ledger(), ledger);
   });
 }
+
+test("ci ends the degraded line with the last non-empty line ci-state wrote to stderr, and writes nothing", () => {
+  const f = fixture({ rows: ["#412 impl-412=PR#88"] });
+  f.control("ci-state", { err: "$ gh pr view 88\nci-state: the PR needs a rebase\n  \n\n", exit: 2 });
+  const ledger = f.ledger();
+  const r = f.run(["ci", "88"]);
+  assert.equal(r.status, 0, r.err + r.stdout);
+  assert.ok(r.out.includes(`${DEGRADED} — ci-state: the PR needs a rebase`), r.stdout);
+  assert.equal(f.ledger(), ledger);
+});
+
+test("ci names the signal that killed ci-state, never the command echo its stderr ends on", () => {
+  const f = fixture({ rows: ["#412 impl-412=PR#88"] });
+  f.control("ci-state", { err: "$ gh api graphql ECHO\n", signal: "SIGKILL" });
+  const ledger = f.ledger();
+  const r = f.run(["ci", "88"]);
+  assert.equal(r.status, 0, r.err + r.stdout);
+  assert.ok(r.out.includes(`${DEGRADED} — ci-state.mjs: killed by SIGKILL`), r.stdout);
+  assert.equal(f.ledger(), ledger);
+});
 
 test("ci writes nothing and prints no degraded line for a verdict that binds no run (no-ci)", () => {
   const f = fixture({ rows: ["#412 impl-412=PR#88"] });

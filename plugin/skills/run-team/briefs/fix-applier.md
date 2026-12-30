@@ -92,11 +92,15 @@ spelling, not a placeholder of this brief:
 
 <ticket>
 ## kind: conflict
-Bring `<branch>` current with `origin/main`, resolving every conflict by the
+Bring `<branch>` current with `origin/main`: `cd <abs-path> && git fetch origin`,
+then rebase onto `origin/main` and push, whether or not anything conflicts,
+resolving every conflict by the
 **No-undo audit** in `~/.omp/plugins/node_modules/@feigi/fleet-ctl/commands/run-merge-bot.md`.
 Run `recipe-check.mjs` (below) before you push, then push with
-`cd <abs-path> && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run push-sync.mjs --branch <branch>`. Report the new head, or that no conflict was
-left.
+`cd <abs-path> && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run push-sync.mjs --branch <branch>`. Report the new head. The report is `no-op`
+only when the branch already contains `origin/main` —
+`cd <abs-path> && git merge-base --is-ancestor origin/main origin/<branch>` exits 0
+after that fetch — and then you push nothing.
 ## kind: red-check
 Read the failing job's log and fix the cause. Run `recipe-check.mjs` (below)
 before you push, then push with `cd <abs-path> && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run push-sync.mjs --branch <branch>`.

@@ -20,7 +20,12 @@ reads all call it rather than reading `gh pr checks` directly.
    Without `--workflow-file`, no workflow file at the PR's base commit, or
    none at the base tip, is `no-ci`, selector or none; while each holds
    one, a selector whose candidates differ from the workflow files at the
-   tip is a refusal naming `ensure`.
+   tip is a refusal naming `ensure`. A base commit holding workflow files
+   but none of the selected ones — each added, renamed or replaced on the base
+   branch since — is a refusal saying the PR needs a rebase onto its base branch
+   and a push; `ensure` cannot clear it. Under the fleet a conflict
+   fix-applier does that rebase, sent through a conflict hold; a standalone
+   reviewer does it itself and waits for the new run.
 2. **Bind.** For each selected file it lists that file's runs and, per
    `event` (`push`, `pull_request`, …), binds the newest one on the PR's
    *current* head SHA, then reads every job GitHub's API reports for it —

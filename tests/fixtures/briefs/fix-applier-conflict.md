@@ -5,11 +5,15 @@ it. Do NOT create another worktree. There is no review file: the PR sits on a
 conflict hold and you are here to clear it — do not review, do not dispatch
 specialists.
 
-Bring `conflict-branch` current with `origin/main`, resolving every conflict by the
+Bring `conflict-branch` current with `origin/main`: `cd /abs/wt-conflict && git fetch origin`,
+then rebase onto `origin/main` and push, whether or not anything conflicts,
+resolving every conflict by the
 **No-undo audit** in `~/.omp/plugins/node_modules/@feigi/fleet-ctl/commands/run-merge-bot.md`.
 Run `recipe-check.mjs` (below) before you push, then push with
-`cd /abs/wt-conflict && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run push-sync.mjs --branch conflict-branch`. Report the new head, or that no conflict was
-left.
+`cd /abs/wt-conflict && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run push-sync.mjs --branch conflict-branch`. Report the new head. The report is `no-op`
+only when the branch already contains `origin/main` —
+`cd /abs/wt-conflict && git merge-base --is-ancestor origin/main origin/conflict-branch` exits 0
+after that fetch — and then you push nothing.
 
 **A red `CHECKCMD-2` is yours to judge.** Read what it reports and fix every
 finding in a file the PR changes, including lines you did not edit — CI checks
