@@ -114,6 +114,7 @@ case "$mode" in
   emptyobj) echo '{}'; exit 1 ;;
   nulldoc) echo 'null'; exit 1 ;;
   runs:*) printf '{"pr":%s,"verdict":"not-green","runs":%s}\\n' "$pr" "\${mode#runs:}"; exit 1 ;;
+  err:*) printf 'noise\\n%s\\n\\n' "\${mode#err:}" >&2; exit 2 ;;
   nullverdict) printf '{"pr":%s,"verdict":null}\\n' "$pr"; exit 1 ;;
   blind42) [ "$pr" = 42 ] && exit 1; printf '{"pr":%s,"verdict":"not-green"}\\n' "$pr"; exit 1 ;;
   *) printf '{"pr":%s,"verdict":"not-green"}\\n' "$pr"; exit 1 ;;
@@ -782,4 +783,39 @@ test("a payload with no runs at all fires nothing, writes nothing to stderr, and
     assert.equal(count(stdout, "WATCHER"), 0, `${shell}: a runs-less payload raised a WATCHER line:\n${stdout}`);
     assert.equal(stderr, "", `${shell}: a runs-less payload wrote to stderr:\n${stderr}`);
   }
+});
+
+// The per-PR line carries ci-state's reason, the last non-empty line of its
+// stderr, and the latch is per PR and cause.
+const reasonLines = (out) => out.split("\n").filter((l) => l.startsWith("WATCHER"));
+const blindLine = (pr, why) => `WATCHER DEGRADED: no usable ci-state reading for #${pr} — silence is NOT green — ${why}`;
+const recoveredLine = (pr) => `WATCHER RECOVERED: ci-state reading #${pr} again — CI polling resumed`;
+const DRIFT = "ci-state: the cache's candidates (a.yml) differ from the workflow files at the base tip (b.yml)";
+const REBASE = "ci-state: the base commit abc holds workflow files but none of the selected ones (b.yml) — the PR needs a rebase";
+
+test("a changed cause speaks again, a lasting one once, and one RECOVERED follows", () => {
+  for (const shell of ["sh", "bash", "zsh"]) {
+    if (!hasShell(shell)) continue;
+    const seq = join(DIR, `seq-cause-${shell}`);
+    writeFileSync(seq, [DRIFT, DRIFT, REBASE, REBASE].map((w) => `err:${w}\n`).join("") + "normal\nnormal\n");
+    const out = run({ SEQ: seq, PRS: "42" }, 6, shell, { strict: true });
+    assert.deepEqual(reasonLines(out), [blindLine(42, DRIFT), blindLine(42, REBASE), recoveredLine(42)], `${shell}:\n${out}`);
+  }
+});
+
+test("two PRs blind for different causes each keep their own latch, whatever the reason holds", () => {
+  const odd = `ci-state: gh said "no" to 'x' * \\c $HOME \`id\``;
+  for (const shell of ["sh", "bash", "zsh"]) {
+    if (!hasShell(shell)) continue;
+    const seq = join(DIR, `seq-odd-${shell}`);
+    writeFileSync(`${seq}.4`, `err:${odd}\nerr:${odd}\nerr:${odd}\nnormal\n`);
+    writeFileSync(`${seq}.42`, `err:${REBASE}\nerr:${REBASE}\nerr:${REBASE}\nerr:${REBASE}\n`);
+    const out = run({ SEQ: seq, PRS: "4 42" }, 4, shell, { strict: true });
+    assert.deepEqual(reasonLines(out), [blindLine(4, odd), blindLine(42, REBASE), recoveredLine(4)], `${shell}:\n${out}`);
+  }
+});
+
+test("an unusable reading with nothing on stderr prints the line with no reason", () => {
+  const out = run({ MODE: "empty", PRS: "7" }, 2);
+  assert.deepEqual(reasonLines(out), ["WATCHER DEGRADED: no usable ci-state reading for #7 — silence is NOT green"], out);
 });

@@ -1609,6 +1609,16 @@ for (const [why, control] of [
   });
 }
 
+test("ci ends the degraded line with the last non-empty line ci-state wrote to stderr, and writes nothing", () => {
+  const f = fixture({ rows: ["#412 impl-412=PR#88"] });
+  f.control("ci-state", { err: "$ gh pr view 88\nci-state: the PR needs a rebase\n\n", exit: 2 });
+  const ledger = f.ledger();
+  const r = f.run(["ci", "88"]);
+  assert.equal(r.status, 0, r.err + r.stdout);
+  assert.ok(r.out.includes(`${DEGRADED} — ci-state: the PR needs a rebase`), r.stdout);
+  assert.equal(f.ledger(), ledger);
+});
+
 test("ci writes nothing and prints no degraded line for a verdict that binds no run (no-ci)", () => {
   const f = fixture({ rows: ["#412 impl-412=PR#88"] });
   f.control("ci-state", { out: `${ciPayload({ verdict: "no-ci", selector: null, runs: [] })}\n`, exit: 1 });

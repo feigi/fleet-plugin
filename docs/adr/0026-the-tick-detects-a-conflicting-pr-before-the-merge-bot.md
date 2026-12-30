@@ -1,6 +1,7 @@
 # 0026 — The tick detects a conflicting PR before the merge bot does
 
 **Status:** Accepted. Ruled on #2882.
+Amended by #4714: a conflict hold is also recorded for a PR that must be rebased though nothing conflicts, off a CI watcher line saying so; a conflict fix-applier always rebases, and until a hold is cleared `ledger.mjs dispatch` refuses a fix-applier of any other kind on the PR.
 
 ## Context
 

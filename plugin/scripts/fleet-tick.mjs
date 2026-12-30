@@ -29,7 +29,8 @@
 //             implementers, live reviewer units (in-flight `review=` plus
 //             unsettled `fix-pr-`), the merge bot (`## Dispatched`), merge
 //             holds (`conflict-hold:#<pr>`, written by the merge bot or by
-//             the controller off a `CONFLICT` line),
+//             the controller, off a `CONFLICT` line or a CI watcher line
+//             saying the PR needs a rebase),
 //             merge parks (`parked=<head>:<body digest>:<reason>`, written by
 //             `fleet-event.mjs merge-bot-report`), tier mismatches and the
 //             drain marker

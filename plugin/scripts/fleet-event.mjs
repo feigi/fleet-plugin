@@ -121,7 +121,9 @@
 //       the verdict, never the exit code: not-green exits 1 and is an
 //       ordinary state. A payload with no `verdict`, or `verdict:
 //       rate-limited`, prints `WATCHER DEGRADED: no usable ci-state reading
-//       for #<pr> — silence is NOT green` and writes nothing; a payload that
+//       for #<pr> — silence is NOT green — <reason>`, the CI watcher's line,
+//       and writes nothing; `<reason>` is the last non-empty line ci-state
+//       wrote to stderr, and with none the line ends at `green`. A payload that
 //       binds no run (`no-ci`, or no run on the head yet) writes nothing either.
 //       A run that binds one but that a `ci=` token cannot spell (a file
 //       name with a space, a conclusion of two words, no attempt) is named in
@@ -148,7 +150,8 @@
 //       the label is off: no token can name it yet, so run the command again
 //       once it settles.
 //   conflict <pr>
-//       The tick's `CONFLICT` line for the PR, recorded: `ledger.mjs token
+//       A conflict hold on the PR, recorded for the tick's `CONFLICT` line or
+//       for a CI watcher line saying the PR needs a rebase: `ledger.mjs token
 //       <pr> conflict-hold:#<pr>`, no note beside it (`token` refuses any
 //       `conflict-hold` word that is not `conflict-hold:#<number>`, spelled
 //       with `:` or `-`). `token` appends the hold and keeps every token the row already carries, where `row` would replace the whole line.
@@ -925,8 +928,13 @@ function reviewFailed(ev, pr, launch) {
     : next === null ? "no free runner name left" : `next free runner ${next}`);
 }
 
-// The line the CI watcher prints for a PR whose ci-state reading it cannot use.
-const degraded = (pr) => `WATCHER DEGRADED: no usable ci-state reading for #${pr} — silence is NOT green`;
+// The line the CI watcher prints for a PR whose ci-state reading it cannot use,
+// `stderr` being what that ci-state call wrote: its last non-empty line is the
+// reason the line carries.
+function degraded(pr, stderr) {
+  const why = stderr.split("\n").findLast((l) => l.trim() !== "");
+  return `WATCHER DEGRADED: no usable ci-state reading for #${pr} — silence is NOT green${why === undefined ? "" : ` — ${why}`}`;
+}
 
 function ci(ev, pr) {
   const r = node("ci-state.mjs", ["--pr", String(pr)]);
@@ -940,7 +948,7 @@ function ci(ev, pr) {
   // ordinary state.
   const verdict = payload?.verdict;
   if (typeof verdict !== "string" || verdict === "" || verdict === "rate-limited") {
-    ev.print(degraded(pr));
+    ev.print(degraded(pr, r.stderr));
     ev.note(`#${pr} ci: no usable ci-state reading, nothing written`);
     return;
   }

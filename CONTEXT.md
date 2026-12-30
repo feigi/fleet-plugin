@@ -613,10 +613,13 @@ _Avoid_: `#M` row for a ticketed PR, review row
 **Conflict hold**:
 Any open PR the run tracks that GitHub reports CONFLICTING, or that a Pass would not
 merge because its rebase conflicted and the merge bot will not force a resolution —
-recorded as `conflict-hold:#<pr>` on the PR's own row by the merge bot, or by the
-controller on the tick's `CONFLICT` line, and cleared only when a fix-applier
-dispatched after it settles as landed. Merge-time, never claim-time: distinct from an
-Exclusion.
+or whose base commit holds workflow files but none of the CI selector's, so no run of
+it can be judged until it is rebased. Recorded as `conflict-hold:#<pr>` on the PR's own
+row by the merge bot, or by the controller on the tick's `CONFLICT` line or a CI
+watcher line saying the PR needs a rebase, and cleared only when a fix-applier
+dispatched after it settles as landed. Until then the only fix-applier dispatched to
+the PR is a conflict one, which rebases whether or not anything conflicts. Merge-time,
+never claim-time: distinct from an Exclusion.
 _Avoid_: exclusion, held-behind, blocked
 
 **Ending**:

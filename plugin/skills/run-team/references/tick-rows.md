@@ -26,7 +26,7 @@ The full text of each row `fleet-tick.mjs` prints and what it asks of the contro
   filter kept out of `supply`, read off the shortlist's `dropped`. Never
   actionable. Log them as specs awaiting to-tickets (phase 0), not as no work.
 - `DISPATCH fix-pr PR#<M> …` — a fix-applier per PR, for a review's survived or unverified findings,
-  a dispositions mismatch no retry has answered, or a `conflict-hold:#<M>` — the merge bot's, or one you recorded off a `CONFLICT` line (**The fix-applier**). Printed
+  a dispositions mismatch no retry has answered, or a `conflict-hold:#<M>` — the merge bot's, or one you recorded off a `CONFLICT` line or a watcher line saying the PR needs a rebase (**The fix-applier**). Printed
   ahead of reviews on purpose: finishing what is started beats starting more.
   It never names a PR that is owed a review or has one running, and
   `ledger.mjs dispatch` refuses one while a review is in flight.

@@ -596,9 +596,11 @@ function tipYamls() {
 //      the workflow YAML at the base tip. A cache-selected file the PR's base
 //      commit lacks was added to the base branch afterwards: it contributes no
 //      expected jobs, and the PR is judged on the selected files its base has.
-//      Nothing rebases a PR before it is labelled, so refusing it would stall
-//      it; after its rebase the merge bot's read sees the current base, where
-//      that file's jobs are expected.
+//      The PR is not rebased for that; after the merge bot's rebase its read
+//      sees the current base, where that file's jobs are expected. A base
+//      commit holding workflow files but none of the selected ones — each of
+//      them renamed or replaced on the base branch — leaves nothing to judge
+//      the PR on: exit 2, naming the rebase onto its base branch.
 //   4. Otherwise exit 2, naming `ci-workflows.mjs ensure`, which writes the
 //      cache.
 const baseEntries = entriesOf(baseTree, "base");
@@ -647,7 +649,7 @@ if (flagEntries.length > 0) {
   const absent = selectedNames.filter((n) => !baseYamls.includes(n));
   if (absent.length) vlog(`    selected but absent at the base commit ${baseOid}, so contributing no expected jobs: ${absent.join(", ")}`);
   if (files.length === 0) {
-    die(`none of the selected workflow files (${cache.selected.join(", ")}) exists at the base commit ${baseOid} — the PR was cut before them, and there is no workflow of the base to judge it on`);
+    die(`the base commit ${baseOid} holds workflow files but none of the selected ones (${cache.selected.join(", ")}) — the PR needs a rebase onto its base branch and a push`);
   }
 }
 

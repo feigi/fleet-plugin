@@ -2466,7 +2466,19 @@ test("a selected file the PR's base commit lacks is judged on the other file alo
   assert.deepEqual(both.payload.runs.map((x) => x.workflowFile), ["test.yml", "lint.yml"]);
   const none = run([], { repoFiles: TWO_FILES, baseFiles: { ".github/workflows/other.yml": CI_WORKFLOW }, tipFiles: TWO_FILES, baseTip: "ccc111ccc", selected: ["test.yml", "lint.yml"] });
   assert.equal(none.status, 2, none.stdout + none.stderr);
-  assert.match(none.stderr, /none of the selected workflow files \(\.github\/workflows\/test\.yml, \.github\/workflows\/lint\.yml\) exists at the base commit/);
+});
+
+test("every selected file renamed on the base branch: a PR whose base commit holds none of them is refused naming the rebase, and reads green once its base is the tip", () => {
+  const RENAMED = { ".github/workflows/check.yml": TEST_WORKFLOW };
+  const stale = run([], { repoFiles: RENAMED, baseFiles: { ".github/workflows/test.yml": TEST_WORKFLOW }, tipFiles: RENAMED, baseTip: "ccc111ccc", selected: ["check.yml"] });
+  assert.equal(stale.status, 2, stale.stdout + stale.stderr);
+  assert.equal(stale.stdout, "");
+  assert.match(stale.stderr, /holds workflow files but none of the selected ones \(\.github\/workflows\/check\.yml\) — the PR needs a rebase onto its base branch and a push/);
+  assert.doesNotMatch(stale.stderr.trim().split("\n").at(-1), /ensure/);
+
+  const rebased = run([], { repoFiles: RENAMED, selected: ["check.yml"], runLists: { "check.yml": [run_(11)] }, runViews: { 11: view_("check") } });
+  assert.equal(rebased.status, 0, rebased.stdout + rebased.stderr);
+  assert.equal(rebased.payload.verdict, "green");
 });
 
 test("drift: a workflow added at the base tip and absent from the cache's candidates is exit 2 naming ensure; a current cache on a PR cut earlier is not refused", () => {
