@@ -102,7 +102,7 @@ export LC_ALL=C
 # and because "inert today" is a measurement of the current call set, not a
 # property of the script. A prose test pins the line
 # itself, which is what keeps that half from being quietly dropped.
-unset GIT_DIR GIT_WORK_TREE
+unset GIT_DIR GIT_WORK_TREE GH_HOST GH_REPO
 
 NAME=inflight
 die() { printf '%s: %s\n' "$NAME" "$1" >&2; exit 2; }

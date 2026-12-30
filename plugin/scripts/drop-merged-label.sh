@@ -30,6 +30,10 @@
 # tell what this PR closes, or which label to drop (no valid Label map).
 set -eu
 
+# The checkout decides which repository and host gh asks: an ambient GIT_DIR or
+# GIT_WORK_TREE moves its remote resolution, and GH_REPO or GH_HOST outranks it.
+unset GIT_DIR GIT_WORK_TREE GH_HOST GH_REPO
+
 NAME=drop-merged-label
 die() { printf '%s: %s\n' "$NAME" "$1" >&2; exit 2; }
 

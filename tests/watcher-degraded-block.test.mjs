@@ -80,7 +80,10 @@ case "$2" in
       i=$((i+1)); [ "$i" -le "$limit" ] || break
       echo "$p"
     done ;;
+  # The host lookup: HOSTSEQ is one url, or "err", per call.
+  view) u=$(next "$HOSTSEQ" https://ghe.example/o/r); [ "$u" = err ] && exit 1; echo "$u" ;;
   -i)
+    [ -n "$HOSTLOG" ] && echo "\${GH_HOST-unset}" >> "$HOSTLOG"
     # The unreported-bucket probe: gh api -i <actions route>. Headers first, then
     # a body, the way gh prints them; HRL/HRLSEQ is the remaining count it reads,
     # and "nohdr" is a response with no rate-limit header at all. HLOG, when set,
@@ -89,7 +92,7 @@ case "$2" in
     h=$(next "$HRLSEQ" "\${HRL-5000}")
     if [ "$h" = nohdr ]; then echo '{"message":"Server Error"}'; exit 1; fi
     printf 'HTTP/2.0 200 OK\\r\\nX-Ratelimit-Limit: 5000\\r\\nX-Ratelimit-Remaining: %s\\r\\nX-Ratelimit-Resource: core\\r\\n\\r\\n{"total_count":1,"workflows":[]}\\n' "$h" ;;
-  *) next "$RLSEQ" "\${RL-5000}" ;;
+  *) [ -n "$HOSTLOG" ] && echo "\${GH_HOST-unset}" >> "$HOSTLOG"; next "$RLSEQ" "\${RL-5000}" ;;
 esac
 `);
 
@@ -818,4 +821,19 @@ test("an unusable reading with nothing on stderr prints the line with no reason,
     const out = run({ SEQ: seq, PRS: "4 7 9" }, 2, shell, { strict: true });
     assert.deepEqual(reasonLines(out), [blindLine(4, REBASE), bare(7), bare(9)], `${shell}:\n${out}`);
   }
+});
+
+// #4725. `gh api` takes no host from the checkout, so the block names it one
+// before its first call, whatever GH_HOST it inherited.
+test("an unresolved host is reported once, polls nothing, and recovers without a re-arm", () => {
+  const hosts = join(DIR, "seq-host");
+  writeFileSync(hosts, "err\nerr\nhttps://ghe.example/o/r\n");
+  const hlog = join(DIR, "host.log");
+  writeFileSync(hlog, "");
+  const out = run({ HOSTSEQ: hosts, HOSTLOG: hlog, PRS: "7", GH_HOST: "elsewhere.example" }, 4, "sh", { strict: true });
+  assert.deepEqual(events(out), ["D*", "R*"], out);
+  assert.equal(count(out, "SLEEP 120"), 4, `the unresolved ticks must still pace, got:\n${out}`);
+  const asked = readFileSync(hlog, "utf8").split("\n").filter(Boolean);
+  assert.equal(asked.length, 4, `two resolved ticks make two api calls each, the unresolved ones none, got ${asked}`);
+  assert.deepEqual([...new Set(asked)], ["ghe.example"], "every api call asks the checkout's host");
 });

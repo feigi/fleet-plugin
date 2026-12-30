@@ -79,7 +79,7 @@ set -eu
 # Ambient GIT_DIR/GIT_WORK_TREE would point `ls-remote origin` and the push at
 # whatever repository they name rather than the one this runs in — the same
 # misdirection reap.sh's header records for its own calls.
-unset GIT_DIR GIT_WORK_TREE
+unset GIT_DIR GIT_WORK_TREE GH_HOST GH_REPO
 
 NAME=delete-merged-branch
 die() { printf '%s: %s\n' "$NAME" "$1" >&2; exit 2; }

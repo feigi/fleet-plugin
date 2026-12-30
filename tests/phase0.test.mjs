@@ -160,8 +160,10 @@ const SCRIPT = join(SCRIPTS, "phase0.mjs");
 // fails when `gh.login.fail` exists; it is not a step of its own, so it is
 // not in the order log. Every other call answers `gh.json`.
 const GH_STUB = `#!/bin/sh
+[ "$1 $2" = "repo view" ] && { echo '{"url":"https://ghe.example/o/r"}'; exit 0; }
 printf '%s GH_REPO=[%s] GIT_DIR=[%s]\\n' "$*" "\${GH_REPO-}" "\${GIT_DIR-}" >> "$PH0_STUBS/gh.calls"
 if [ "$1 $2" = "api user" ]; then
+printf '%s\\n' "\${GH_HOST-unset}" >> "$PH0_STUBS/gh.hosts"
   if [ -f "$PH0_STUBS/gh.login.fail" ]; then echo "gh login boom" >&2; exit 1; fi
   cat "$PH0_STUBS/gh.login"
   exit 0
@@ -1088,6 +1090,21 @@ test("reclaim: a sibling pass that fails alone is recorded beside a clean live s
   const receipt = f.receipt();
   assert.deepEqual(statuses(receipt), allOk);
   assert.deepEqual(receipt.steps.reclaim.output.split("\n"), ["scratch reclaimed", "sibling keys: reclaim-scratch.mjs exit 2, not enforced", "reclaim-scratch: refuses"]);
+});
+
+test("reclaim: lookups GitHub did not answer are counted with the first reason, and not mentioned when all were answered", () => {
+  const f = fixture();
+  const receiptOf = (extra) => ({ out: JSON.stringify({ applied: true, ledger: null, removed: [], kept: [], failed: [], ...extra }) });
+  const kept = [{ path: "/s/old", reason: "modified within 7 days" }, { path: "/s/pr7", unanswered: true, why: "exit 1: boom" }, { path: "/s/pr8", unanswered: true, why: "later" }];
+  f.control("reclaim-scratch", { by: { "--root": receiptOf({ kept, unanswered: 2 }), "--siblings": receiptOf({}) } });
+  const r = f.run();
+  assert.equal(r.status, 0, r.stdout + r.err);
+  assert.deepEqual(f.receipt().steps.reclaim.output.split("\n"), ["scratch reclaimed", "scratch root: unanswered 2 (exit 1: boom)"]);
+
+  const g = fixture();
+  g.control("reclaim-scratch", { by: { "--root": receiptOf({ unanswered: 0 }), "--siblings": receiptOf({}) } });
+  g.run();
+  assert.equal(g.receipt().steps.reclaim.output, "scratch reclaimed");
 });
 
 test("reclaim: what either pass's receipt lists in failed[] at exit 0 is named, and the step stays ok", () => {
@@ -2757,6 +2774,14 @@ test("usage: a linked worktree refuses, because the checks judge the main checko
   assert.equal(r.status, 2, r.stdout + r.err);
   assert.match(r.err, /run this from the main checkout/);
   assert.deepEqual(f.order(), []);
+});
+
+test("the login read asks the checkout's own host, whatever GH_HOST says", () => {
+  const f = fixture();
+  writeFileSync(join(f.stubs, "gh.json"), "[]");
+  const r = f.run(null, { env: { GH_HOST: "elsewhere.example" } });
+  assert.equal(r.status, 0, r.stdout + r.err);
+  assert.equal(readFileSync(join(f.stubs, "gh.hosts"), "utf8"), "ghe.example\n");
 });
 
 test("an ambient GIT_DIR or GH_REPO naming another repository does not change what any step reads or runs", () => {

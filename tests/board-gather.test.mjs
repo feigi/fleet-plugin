@@ -675,7 +675,9 @@ async function gatherMerged(t, { rows, prs = [], prev = null, states = {}, issue
 const fs = require("node:fs");
 const c = ${JSON.stringify(config)};
 const a = process.argv.slice(2);
+if (a[0] === "repo") { process.stdout.write('{"url":"https://ghe.example/acme/repo"}'); process.exit(0); }
 fs.appendFileSync(c.log, JSON.stringify(a) + "\\n");
+if (a[0] === "api") fs.writeFileSync(c.log + ".host", process.env.GH_HOST ?? "unset");
 const out = (v) => process.stdout.write(JSON.stringify(v));
 if (a[0] === "issue" && a[1] === "list") out([]);
 else if (a[0] === "pr" && a[1] === "list" && a.includes("merged")) out(c.window);
@@ -707,11 +709,17 @@ else process.exit(1);
   // the old window. Both count, so a regression to the window cannot hide.
   const mergedReads = calls.filter((c) => c[0] === "api" || c.includes("merged"));
   const asked = (c) => [...c[c.indexOf("-f") + 1].matchAll(/pullRequest\s*\(\s*number\s*:\s*(\d+)\s*\)/g)].map((m) => Number(m[1]));
-  return { ...JSON.parse(JSON.stringify({ merged: inputs.merged, columns: Object.fromEntries(b.tickets.map((t) => [t.pr, t.column])), flags: Object.fromEntries(b.tickets.map((t) => [t.pr, t.flags])) })), mergedReads, asked, stderr };
+  const host = existsSync(`${log}.host`) ? readFileSync(`${log}.host`, "utf8") : null;
+  return { host, ...JSON.parse(JSON.stringify({ merged: inputs.merged, columns: Object.fromEntries(b.tickets.map((t) => [t.pr, t.column])), flags: Object.fromEntries(b.tickets.map((t) => [t.pr, t.flags])) })), mergedReads, asked, stderr };
 }
 
 test("#1840: a row PR merged outside the most-recent-100 window renders MERGED with no previous board", async (t) => {
+  // #4725: the merged read asks the checkout's own host, whatever GH_HOST says.
+  const ambient = process.env.GH_HOST;
+  process.env.GH_HOST = "elsewhere.example";
+  t.after(() => { if (ambient === undefined) delete process.env.GH_HOST; else process.env.GH_HOST = ambient; });
   const r = await gatherMerged(t, { rows: ["#907 impl-907=PR#930"], states: { 930: "MERGED" } });
+  assert.equal(r.host, "ghe.example");
   assert.equal(r.columns[930], "MERGED", r.stderr);
   assert.deepEqual(r.merged, [930]);
   assert.equal(r.mergedReads.length, 1);

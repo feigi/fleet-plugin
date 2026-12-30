@@ -11,14 +11,12 @@
 //   Detector shape. A source scan for "a spawn whose options carry a
 //   scrubbed env" has no single-line anchor the way `unset GIT_DIR
 //   GIT_WORK_TREE` is one in shell — env objects are built in as many shapes
-//   as there are call sites (compare `ledger.mjs`'s pre-existing inline
-//   `delete queryEnv.GIT_DIR` against `repo-root.mjs`'s three separate spawns,
+//   as there are call sites (compare `repo-root.mjs`'s three separate spawns,
 //   each merging its own extra keys). `git-env.mjs`'s `gitEnv()` helper turns
 //   the detector back into a one-name grep — does a file's git-invoking
 //   primitive route its env through `gitEnv(`? — the same job `unset GIT_DIR
 //   GIT_WORK_TREE` does for shell. See git-env.mjs's own header for the rest
-//   of that reasoning, including why the pre-existing inline site below is
-//   not retroactively migrated to call it.
+//   of that reasoning.
 //
 //   Per-site ruling. Six files were uncensused; measuring each (not copying
 //   one script's reason across the set — #1020's own PR found a prescribed
@@ -47,15 +45,6 @@
 // calls need is a fact about that file, derived once below by reading it
 // (see COVERED_MJS's own comments) and it cannot silently drop without this
 // file noticing — a deleted call changes the count.
-//
-// Also pinned: the pre-existing inline scrub site — `ledger.mjs`'s
-// tracker-query probe — the exemption list (two names when it was posed) the second design
-// question above answers with. It is not migrated to call `gitEnv()`: it is
-// already measured and covered (`ledger.test.mjs`, "an inherited GIT_DIR or
-// GH_REPO cannot retarget the query…") — touching it to satisfy this file's
-// own detector would be churn with no behavioural change. `MJS_LEGACY_INLINE`
-// records it by name with the measurement that already settled it, so a
-// reader does not have to re-derive why it is not a `gitEnv(` call site.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -183,7 +172,7 @@ const COVERED_MJS = {
   // name another repository's (or, with no work tree set, the working
   // directory itself), so the map would be derived from a table that is not
   // this checkout's; `spawnGh()`, the one place a `gh` is spawned (the label
-  // list and `set`'s `label create`), also blanks GH_REPO, since an ambient
+  // list and `set`'s `label create`), also drops GH_REPO, since an ambient
   // one would list another repository's labels and derive this repository's
   // map from them, or create labels there. Measured in label-map.test.mjs,
   // "ensure: an ambient GIT_DIR or GH_REPO naming another repository does not
@@ -207,8 +196,10 @@ const COVERED_MJS = {
   // GIT_DIR would prove a carry from another repository's objects and
   // `origin/main`. Measured in merge-gate.test.mjs, "an ambient GIT_DIR
   // cannot answer the carry proof for another repository". Its other
-  // children (gh, `node ci-state.mjs`, `sh instruments.sh`) name no git.
-  "merge-gate.mjs": 2,
+  // children (`node ci-state.mjs`, `sh instruments.sh`) name no git. The third
+  // is `readPr()`'s `gh pr view`, for which gh resolves the repository from the
+  // cwd's remotes unless GIT_DIR or GH_REPO says otherwise.
+  "merge-gate.mjs": 3,
   // ONE spawn primitive, `git(args, cwd)`, behind both of the file's git calls
   // — `resolveMainRoot()`'s `rev-parse --git-common-dir` and `checkIgnored()`'s
   // `check-ignore` (#1411). An ambient GIT_DIR would answer the first for
@@ -318,10 +309,10 @@ const COVERED_MJS = {
   // whether an OPEN ticket's impl-<N>/ is kept; an ambient GIT_DIR would list
   // another repository's worktrees. Measured in reclaim-scratch.test.mjs, "an
   // ambient GIT_DIR naming another repository does not change which claim
-  // worktree stands for impl-<N>/". The sweep's gh read, `gitEnv({ GH_REPO: ""
-  // })`, lives in gh-aliased-read.mjs, which spawns no git and so is not
-  // counted here; it is measured in reclaim-scratch.test.mjs, "gh is asked
-  // with GH_REPO empty however the parent's environment names a repository",
+  // worktree stands for impl-<N>/". The sweep's gh read scrubs its env in
+  // gh-aliased-read.mjs, which spawns no git and so is not counted here; it is
+  // measured in reclaim-scratch.test.mjs, "gh is asked with no GH_REPO however
+  // the parent's environment names a repository",
   // and in fleet-tick.test.mjs, "an inherited GIT_DIR or GH_REPO cannot
   // retarget the merged-PR review probe".
   // The second, for `evidenceOnMain()`'s `ls-tree origin/main`, which decides
@@ -407,21 +398,16 @@ const COVERED_MJS = {
   // at exit 0. Measured in tier-outcomes.test.mjs, "check: an ambient GIT_DIR
   // naming another repository does not change whether the absent
   // tier-outcomes.tsv is tracked".
-  "tier-outcomes.mjs": 1,
-};
-
-// The exemption list #1599's second design question answers with — two names
-// when it was posed, `ledger.mjs`'s tracker-query probe alone now: sites that
-// scrub GIT_DIR/GIT_WORK_TREE without calling `gitEnv()`, because each
-// already carries its own measurement and its own behavioural fixture,
-// predating this helper, and retrofitting one to satisfy this file's detector
-// would be churn with no behavioural change.
-const MJS_LEGACY_INLINE = {
-  "ledger.mjs":
-    "the tracker-query probe inside runCheck() — `const queryEnv = { ...process.env, GH_REPO: \"\" }` then two " +
-    "`delete`s, inline (predates the `gitEnv()` helper in plugin/scripts/; renamed from `gitEnv` to `queryEnv` so the " +
-    "local no longer shadows the module-level import). " +
-    "Measured and covered in ledger.test.mjs, \"an inherited GIT_DIR or GH_REPO cannot retarget the query…\".",
+  // The second, for `ghPrView()`'s `gh pr view`, drops an ambient GH_REPO as
+  // well as GIT_DIR. Measured in tier-outcomes.test.mjs, "append and check
+  // --live read closing references with an ambient GH_REPO dropped".
+  "tier-outcomes.mjs": 2,
+  // THREE scrubbed envs, one per block that spawns: runCheck()'s tracker query
+  // and its work-tree probe, checkReaders()'s gh, git and verify-sha.sh
+  // children, and queueSnapshot()'s `gh pr list`. An ambient GIT_DIR or GH_REPO
+  // would read another repository's tracker. Measured in ledger.test.mjs, "an
+  // inherited GIT_DIR or GH_REPO cannot retarget the query…".
+  "ledger.mjs": 3,
 };
 
 for (const [f, count] of Object.entries(COVERED_MJS)) {
@@ -437,13 +423,6 @@ for (const [f, count] of Object.entries(COVERED_MJS)) {
   });
 }
 
-for (const [f, reason] of Object.entries(MJS_LEGACY_INLINE)) {
-  test(`${f}'s legacy inline scrub is recorded with its own measurement`, () => {
-    assert.ok(usesGit(read(f)), `${f} is recorded in MJS_LEGACY_INLINE but no longer invokes git — delete the entry`);
-    assert.ok(reason.length > 40, `${f}'s MJS_LEGACY_INLINE entry must carry the measurement that settled it, not a placeholder`);
-  });
-}
-
 // The unaccounted computation the closing census test below needs, factored
 // out so a regression fixture can drive it with a synthetic `scripts`/`read`
 // pair instead of writing a throwaway file into the real plugin/scripts/.
@@ -455,21 +434,20 @@ const unaccountedGitUsers = (scripts, readSrc, accounted) =>
 // `.mjs` script that shells out to git now has to make a decision — call
 // `gitEnv()` and add it to COVERED_MJS with its own behavioural fixture, or
 // record why not — instead of inheriting the exposure by default.
-test("every .mjs script that invokes git either routes through gitEnv() or is recorded on the legacy-inline list", () => {
+test("every .mjs script that invokes git routes through gitEnv() and is recorded in COVERED_MJS", () => {
   const scripts = readdirSync(DIR).filter((n) => n.endsWith(".mjs")).sort();
   assert.ok(scripts.length > 0, "fixture: no .mjs files found, so this scan would pass over nothing");
 
-  const accounted = new Set([...Object.keys(COVERED_MJS), ...Object.keys(MJS_LEGACY_INLINE)]);
+  const accounted = new Set(Object.keys(COVERED_MJS));
   const unaccounted = unaccountedGitUsers(scripts, read, accounted);
 
   assert.deepEqual(unaccounted, [],
-    "a .mjs file invokes git and is neither in COVERED_MJS nor MJS_LEGACY_INLINE: route its call(s) through " +
+    "a .mjs file invokes git and is not in COVERED_MJS: route its call(s) through " +
     "git-env.mjs's gitEnv(), add it to COVERED_MJS with the number of gitEnv( call sites and a behavioural fixture " +
-    "in its own test file per call site (measured, not copied from another file's reason) — or, if an ambient " +
-    "GIT_DIR/GIT_WORK_TREE measurably cannot make every one of its git calls answer wrongly, record it with that " +
-    "measurement instead. Do not simply widen either list.");
+    "in its own test file per call site (measured, not copied from another file's reason). Do not simply widen " +
+    "the list.");
 
-  // Every COVERED_MJS/MJS_LEGACY_INLINE entry must really be a git-invoking
+  // Every COVERED_MJS entry must really be a git-invoking
   // .mjs file in plugin/scripts/, or a rename/removal would leave its entry
   // pinning a file the scan above no longer sees.
   for (const f of accounted) {
@@ -502,9 +480,9 @@ test("a trailing comment naming gitEnv( cannot mask a deleted scrub call", () =>
 
 // Regression (#1599 review, finding 2): the git-call detector must not go
 // blind on a call formatted across physical lines — measured live, a new
-// script with a multi-line git spawn and no gitEnv()/legacy-inline entry
+// script with a multi-line git spawn and no gitEnv() entry
 // passed the census (8/8) when it should have failed it.
-test("a new .mjs file with a MULTI-LINE git-spawning call and no gitEnv()/legacy-inline entry fails the census", () => {
+test("a new .mjs file with a MULTI-LINE git-spawning call and no gitEnv() entry fails the census", () => {
   // Mirrors ledger.mjs's own tracker-query `execFileSync("gh", [...], {...})`
   // shape: the callee's first argument and its options object each sit on
   // their own physical line, so `(` and `"git"` never share one.
@@ -523,10 +501,10 @@ test("a new .mjs file with a MULTI-LINE git-spawning call and no gitEnv()/legacy
 
   const scripts = ["repo-root.mjs", "new-uncensused.mjs"];
   const sources = { "repo-root.mjs": read("repo-root.mjs"), "new-uncensused.mjs": multiLineGitCall };
-  const accounted = new Set([...Object.keys(COVERED_MJS), ...Object.keys(MJS_LEGACY_INLINE)]);
+  const accounted = new Set(Object.keys(COVERED_MJS));
   const unaccounted = unaccountedGitUsers(scripts, (f) => sources[f], accounted);
 
   assert.deepEqual(unaccounted, ["new-uncensused.mjs"],
-    "a new .mjs file with a multi-line git-spawning call and no gitEnv()/legacy-inline entry must fail the " +
+    "a new .mjs file with a multi-line git-spawning call and no gitEnv() entry must fail the " +
     "census, not pass over it invisibly");
 });

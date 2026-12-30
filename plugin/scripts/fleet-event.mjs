@@ -301,12 +301,12 @@ function how(r) {
 
 /**
  * Runs a child to completion from the cwd, every one with GIT_DIR and
- * GIT_WORK_TREE scrubbed and GH_REPO blanked, so no ambient value points a
+ * GIT_WORK_TREE scrubbed and GH_REPO dropped, so no ambient value points a
  * write at another repository. `status` is null when the child never ran or
  * was killed.
  */
 function run(cmd, args, timeoutMs = CHILD_TIMEOUT_MS) {
-  const r = spawnSync(cmd, args, { encoding: "utf8", maxBuffer: MAX_BUFFER, env: gitEnv({ GH_REPO: "" }), timeout: timeoutMs });
+  const r = spawnSync(cmd, args, { encoding: "utf8", maxBuffer: MAX_BUFFER, env: gitEnv(), timeout: timeoutMs });
   return { status: r.error ? null : r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "", how: how(r) };
 }
 

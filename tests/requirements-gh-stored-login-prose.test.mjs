@@ -51,7 +51,8 @@ test("requirements 1.2's Check runs `gh auth status` under env with gh's variabl
 test("requirements 1.2 keeps its repo-scope, shared-identity and Enterprise bullets", () => {
   assert.match(SECTION, Pin.phrase("`repo` scope to the GitHub host that owns your repo"));
   assert.match(SECTION, Pin.phrase("All members and the controller share this identity; no per-actor attribution."));
-  assert.match(SECTION, Pin.phrase("GitHub Enterprise: works; `ci-state.mjs` takes `--hostname` from `gh repo view`'s resolution of the cwd's repository."));
+  assert.match(SECTION, Pin.phrase("an ambient `GH_HOST` or `GH_REPO` is dropped, and each `gh api` call is given the host `gh repo view` resolves for the checkout (`ci-state.mjs` as `--hostname`)."));
+  assert.match(SECTION, Pin.phrase("do not start omp with `GH_HOST` naming another host."));
 });
 
 test("requirements still lists the pre-flight gh-auth row as `gh auth status` citing § 1.2", () => {

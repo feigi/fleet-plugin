@@ -20,6 +20,10 @@ import { ghAliasedRead } from "../plugin/scripts/gh-aliased-read.mjs";
 // exit(): a large body on a pipe must drain first.
 const GH_STUB = `#!${process.execPath}
 const fs = require("fs");
+if (process.argv[2] === "repo") {
+  process.stdout.write('{"url":"https://ghe.example/o/r"}');
+  process.exit(0);
+}
 fs.writeFileSync(process.env.STUB_ARGV, JSON.stringify(process.argv.slice(2)));
 process.stdout.write(fs.readFileSync(process.env.STUB_BODY, "utf8"), () => {
   if (process.env.STUB_KILL) process.kill(process.pid, process.env.STUB_KILL);

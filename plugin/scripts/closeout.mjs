@@ -487,7 +487,7 @@ function onBranch({ git, cwd, title, tsvs, rebase, state, save }) {
   const counts = rowCounts(git, tsvs);
   if (counts.error) return fail(counts.error);
   const body = `${title}\n\nRows changed:\n${counts.lines.join("\n")}\n`;
-  const pr = run("gh", ["pr", "create", "--head", state.branch, "--title", title, "--label", "patch", "--body", body], { cwd, env: { GH_REPO: "" }, timeoutMs: NETWORK_TIMEOUT_MS });
+  const pr = run("gh", ["pr", "create", "--head", state.branch, "--title", title, "--label", "patch", "--body", body], { cwd, timeoutMs: NETWORK_TIMEOUT_MS });
   if (pr.status !== 0) return fail(`gh pr create failed: ${detail(pr)}`);
   state.pr = pr.stdout.split("\n").at(-1);
   save();
@@ -571,7 +571,7 @@ function stepHeartbeatStop({ cwd, reason }) {
 // One read of the PR: `{ state, headRefOid, mergeStateStatus }`, or
 // `{ unreadable }` naming what gh answered instead.
 function readPr(n, cwd, timeoutMs) {
-  const r = run("gh", ["pr", "view", n, "--json", "state,headRefOid,mergeStateStatus"], { cwd, env: { GH_REPO: "" }, timeoutMs });
+  const r = run("gh", ["pr", "view", n, "--json", "state,headRefOid,mergeStateStatus"], { cwd, timeoutMs });
   if (r.status !== 0) return { unreadable: `gh pr view failed: ${detail(r)}` };
   let v = null;
   try {
@@ -588,7 +588,7 @@ function readPr(n, cwd, timeoutMs) {
 // has not completed, or with no run on the head yet for some workflow file, is
 // still pending; one whose every run completed is a failed check.
 function readCi(n, cwd, timeoutMs) {
-  const r = node("ci-state.mjs", ["--pr", n, "--declare-no-ci"], { cwd, env: { GH_REPO: "" }, timeoutMs });
+  const r = node("ci-state.mjs", ["--pr", n, "--declare-no-ci"], { cwd, timeoutMs });
   let ci = null;
   try {
     ci = JSON.parse(r.stdout);
@@ -686,7 +686,7 @@ function stepMerge({ receipt, save, started }) {
       else if (!MERGEABLE.has(pr.mergeStateStatus)) last = { at: BOUND, why: `CI green, mergeStateStatus ${pr.mergeStateStatus}` };
       else if (asked !== null) last = asked;
       else {
-        const merge = run("gh", ["pr", "merge", n, "--merge", "--match-head-commit", receipt.pin], { cwd, env: { GH_REPO: "" }, timeoutMs: budget() });
+        const merge = run("gh", ["pr", "merge", n, "--merge", "--match-head-commit", receipt.pin], { cwd, timeoutMs: budget() });
         const after = readPr(n, cwd, budget());
         if (after.state === "MERGED") return merged(after.headRefOid);
         asked = merge.status === 0 ? NOT_YET : { at: BOUND, why: `gh pr merge failed: ${detail(merge)}` };

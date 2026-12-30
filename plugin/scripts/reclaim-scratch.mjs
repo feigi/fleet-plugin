@@ -113,8 +113,9 @@
 // refuses.
 //
 // GitHub is asked once per ≤100 numbers (`gh api graphql`, one aliased
-// issueOrPullRequest per number, pr<N> and impl-<N> together). A number with
-// no usable answer — a failed lookup, a partial failure included — keeps every
+// issueOrPullRequest per number, pr<N> and impl-<N> together), on the host of
+// the checkout's own repository. A number with no usable answer — a failed
+// lookup, a partial failure or an unresolved host included — keeps every
 // keyed entry that names it, with that reason; the age rule still runs on
 // unkeyed entries. A keyed entry is never judged by the ledger or by mtime
 // alone in GitHub's place.
@@ -139,6 +140,9 @@
 //    "kept":[{"path","reason"}],"failed":[{"path","error"}]}
 // The sibling pass's kept entries also carry "idle": true when nothing under
 // the key was found modified within the retention, false otherwise.
+// The root sweep's receipt also carries "unanswered": <n>, the entries kept
+// because GitHub gave no usable answer for their number; each such kept entry
+// carries "unanswered": true and "why", the lookup's own reason.
 // `--pr` mode and the root sweep add `"evicted":[{"path","reason","ignored"}]`
 // after `removed`: each tree that held ignored paths, `ignored` naming them and
 // `reason` naming the rule that evicted it, and
@@ -169,7 +173,8 @@ import { defineFlags, isDigits, makeDie, writeAll } from "./arg.mjs";
 import { evictTrees, removeEntry } from "./evict-tree.mjs";
 import { fleetFile, FleetDirUnresolvable, SCRATCH_KEY_SHAPE, scratchRoot } from "./fleet-dir.mjs";
 import { gitEnv } from "./git-env.mjs";
-import { ghAliasedRead, how } from "./gh-aliased-read.mjs";
+import { ghAliasedRead } from "./gh-aliased-read.mjs";
+import { how } from "./gh-host.mjs";
 import { isCLI } from "./is-cli.mjs";
 import { resolveMainCheckout } from "./main-checkout.mjs";
 import { liveOnLedger, parseMember, REVIEW, REVIEWER, rowNums } from "./ledger-grammar.mjs";
@@ -365,8 +370,8 @@ function claimWorktree(listing, n) {
 }
 
 // `{type, state}` per number GitHub answered (type "Issue" or "PullRequest",
-// or null for a number that names nothing), or `{unreachable}` for a number
-// that has no usable answer. What counts as an answer is gh-aliased-read.mjs's:
+// or null for a number that names nothing), or `{unreachable, why}` for a
+// number that has no usable answer. What counts as an answer is gh-aliased-read.mjs's:
 // a number GitHub nulls with NOT_FOUND names nothing, and a failed lookup is
 // not an answer.
 function githubStates(numbers) {
@@ -375,7 +380,7 @@ function githubStates(numbers) {
     field: "issueOrPullRequest", selection: "{__typename ... on Issue{state} ... on PullRequest{state}}", timeoutMs: GH_TIMEOUT_MS,
   });
   for (const [n, r] of read) {
-    if (r.unreachable !== undefined) out.set(n, { unreachable: `gh api graphql gave no answer for #${n} (${r.unreachable})` });
+    if (r.unreachable !== undefined) out.set(n, { unreachable: `gh api graphql gave no answer for #${n} (${r.unreachable})`, why: r.unreachable });
     else if (r.notFound) out.set(n, { type: null });
     else out.set(n, { type: r.node.__typename, state: String(r.node.state).toUpperCase() });
   }
@@ -541,7 +546,7 @@ function judgeRoot(root, names, live, now, listing, checkout) {
   for (const { path, name, kind, n } of keyed) {
     const s = states.get(n);
     if (s.unreachable) {
-      kept.push({ path, reason: s.unreachable });
+      kept.push({ path, reason: s.unreachable, unanswered: true, why: s.why });
       continue;
     }
     const want = kind === "pr" ? "PullRequest" : "Issue";
@@ -902,7 +907,8 @@ function main() {
       if (kindHolder(liveNow, r.kind, dir.n) === undefined) evictRoot(r.path, EVICT_RULE[r.kind](dir.n, basename(r.path)));
     }
   }
-  const receipt = { applied: apply, ledger, removed, ...(siblings ? {} : { evicted }), kept, failed, ...(siblings ? {} : { skipped }) };
+  const unanswered = pr === null && !siblings ? { unanswered: kept.filter((k) => k.unanswered).length } : {};
+  const receipt = { applied: apply, ledger, removed, ...(siblings ? {} : { evicted }), kept, failed, ...(siblings ? {} : { skipped }), ...unanswered };
   writeAll(1, `${JSON.stringify(receipt)}\n`);
 }
 

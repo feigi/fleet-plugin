@@ -53,7 +53,7 @@ set -eu
 # had before the Recipe cache) with an install that really does rewrite a tracked file
 # in the fresh worktree: reported clean, rc 0, claim handed out, where the
 # unpoisoned run refuses at exit 2.
-unset GIT_DIR GIT_WORK_TREE
+unset GIT_DIR GIT_WORK_TREE GH_HOST GH_REPO
 
 NAME=claim-ticket
 die() { printf '%s: %s\n' "$NAME" "$1" >&2; exit 2; }

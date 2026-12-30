@@ -229,7 +229,7 @@ async function probeState(kind, target) {
   // gets, or an ambient one of the three silently answers for a different
   // repository while `.fleet/shortlist.json` still lands in the right one.
   const r = await run("gh", [kind, "view", target, "--json", "state"], {
-    timeout: GH_TIMEOUT_MS, env: gitEnv({ GH_REPO: "" }),
+    timeout: GH_TIMEOUT_MS, env: gitEnv(),
   });
   if (r.status !== 0) return { error: describe(r) };
   let state;

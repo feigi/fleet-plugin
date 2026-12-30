@@ -1862,7 +1862,7 @@ test("a retry member is accepted: impl-report impl-412-b settles under its own n
   assert.equal(r.order[0], `settle impl-412-b --from-report --reports ${join(f.scratch, "reports")}`);
 });
 
-test("gh runs with GIT_DIR scrubbed and GH_REPO blank, so an ambient one cannot aim the relabel at another repository", () => {
+test("gh runs with GIT_DIR and GH_REPO scrubbed, so an ambient one cannot aim the relabel at another repository", () => {
   const f = fixture({ rows: ["#412 impl-412"] });
   f.report(bail("impl-412", "undecided", "x"));
   f.control("settle", { "impl-412": { outcome: "bailed" } });
@@ -1871,7 +1871,7 @@ test("gh runs with GIT_DIR scrubbed and GH_REPO blank, so an ambient one cannot 
   assert.notEqual(r.status, null, r.err);
   const calls = f.ghCalls();
   assert.ok(calls.length > 0);
-  for (const c of calls) assert.deepEqual([c.GH_REPO, c.GIT_DIR], ["", null], JSON.stringify(c));
+  for (const c of calls) assert.deepEqual([c.GH_REPO, c.GIT_DIR], [null, null], JSON.stringify(c));
 });
 
 // ── arg.mjs and the instruments pin cover the script ─────────────────────────

@@ -113,7 +113,7 @@ function how(r) {
 // one ambient would list another repository's tracker.
 function ghList(what, args) {
   const r = spawnSync("gh", [...args, "--limit", String(LIMIT)], {
-    encoding: "utf8", maxBuffer: MAX_BUFFER, timeout: GH_TIMEOUT_MS, env: gitEnv({ GH_REPO: "" }),
+    encoding: "utf8", maxBuffer: MAX_BUFFER, timeout: GH_TIMEOUT_MS, env: gitEnv(),
   });
   if (r.error || r.status !== 0) die(`gh ${args.slice(0, 2).join(" ")} failed (${how(r)}) — the ${what} is unknown, so nothing is classified`);
   let rows;
@@ -134,7 +134,7 @@ function ghList(what, args) {
 // and the others classify.
 function closedHeadPr(branch) {
   const r = spawnSync("gh", ["pr", "list", "--state", "all", "--head", branch, "--json", "number,state", "--limit", String(LIMIT)], {
-    encoding: "utf8", maxBuffer: MAX_BUFFER, timeout: GH_TIMEOUT_MS, env: gitEnv({ GH_REPO: "" }),
+    encoding: "utf8", maxBuffer: MAX_BUFFER, timeout: GH_TIMEOUT_MS, env: gitEnv(),
   });
   if (r.error || r.status !== 0) return { failed: how(r) };
   let rows;
@@ -249,7 +249,7 @@ function diskClaims(all, home, branches) {
 // claim reported with the reason, and the others classify.
 function viewIssue(n) {
   const r = spawnSync("gh", ["issue", "view", String(n), "--json", "number,title,url,state,labels,closedByPullRequestsReferences"], {
-    encoding: "utf8", maxBuffer: MAX_BUFFER, timeout: GH_TIMEOUT_MS, env: gitEnv({ GH_REPO: "" }),
+    encoding: "utf8", maxBuffer: MAX_BUFFER, timeout: GH_TIMEOUT_MS, env: gitEnv(),
   });
   if (r.error || r.status !== 0) return { failed: how(r) };
   let v;
@@ -272,7 +272,7 @@ function viewIssue(n) {
 function releaseDryRun(cwd, n, slug) {
   const script = join(dirname(fileURLToPath(import.meta.url)), "release-ticket.sh");
   const r = spawnSync("sh", [script, String(n), slug, "implementer"], {
-    cwd, encoding: "utf8", maxBuffer: MAX_BUFFER, timeout: RELEASE_TIMEOUT_MS, env: gitEnv({ GH_REPO: "" }),
+    cwd, encoding: "utf8", maxBuffer: MAX_BUFFER, timeout: RELEASE_TIMEOUT_MS, env: gitEnv(),
   });
   let receipt = null;
   try {

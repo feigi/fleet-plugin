@@ -970,7 +970,7 @@ test("check --live: a closingIssuesReferences that is not an array keeps the war
 
 // An ambient GH_REPO naming another repository must not decide which PR either
 // read of closing references asks about: `gh` sees it blanked.
-test("append and check --live read closing references with an ambient GH_REPO blanked", (t) => {
+test("append and check --live read closing references with an ambient GH_REPO dropped", (t) => {
   const logRepo = `#!/bin/sh\nprintf '%s GH_REPO=[%s]\\n' "$*" "\${GH_REPO-unset}" >> "$GH_LOG"\n${PR_VIEW_ANSWER}`;
   const live = fixture(t, {
     members: [{ member: "impl-10", ticket: 10, type: "fleet-implementer" }],
@@ -982,13 +982,13 @@ test("append and check --live read closing references with an ambient GH_REPO bl
   writeExecStub(join(live.bin, "gh"), logRepo);
   const r = live.run("check", "--live");
   assert.equal(r.code, 0, r.stderr);
-  assert.deepEqual(live.ghCalls(), ["pr view 23 --json closingIssuesReferences,url GH_REPO=[]"]);
+  assert.deepEqual(live.ghCalls(), ["pr view 23 --json closingIssuesReferences,url GH_REPO=[unset]"]);
 
   const appended = fixture(t, { members: [{ member: "impl-10", ticket: 10, type: "fleet-implementer" }], env: { GH_REPO: "someone/else" } });
   writeExecStub(join(appended.bin, "gh"), logRepo);
   const a = appended.append();
   assert.equal(a.code, 0, a.stderr);
-  assert.deepEqual(appended.ghCalls(), ["pr view 20 --json state GH_REPO=[]", "pr view 20 --json closingIssuesReferences,url GH_REPO=[]"]);
+  assert.deepEqual(appended.ghCalls(), ["pr view 20 --json state GH_REPO=[unset]", "pr view 20 --json closingIssuesReferences,url GH_REPO=[unset]"]);
 });
 
 test("check --live: a run ledger that does not exist is refused, not read as empty", (t) => {

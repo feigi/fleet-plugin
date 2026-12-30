@@ -4,6 +4,7 @@
 // sides spend keys on it, so it lives here rather than with any one of them.
 import { execFile } from "node:child_process";
 import { makeDie } from "./arg.mjs";
+import { gitEnv } from "./git-env.mjs";
 
 export const NAME = "board";
 // die() shared with the other fleet scripts — see arg.mjs for the fail-open
@@ -69,10 +70,11 @@ export const READ_OPTS = { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 };
 // reads all three to tell those causes apart.
 //
 // `opts` joins READ_OPTS for one read, e.g. a `timeout`: a child killed by it
-// is reported like any other kill, its `signal` set.
+// is reported like any other kill, its `signal` set. The child's env is
+// gitEnv()'s unless `opts` names one.
 export function execRead(cmd, args, opts = {}) {
   return new Promise((resolve) => {
-    execFile(cmd, args, { ...READ_OPTS, ...opts }, (err, stdout, stderr) => {
+    execFile(cmd, args, { ...READ_OPTS, ...opts, env: opts.env ?? gitEnv() }, (err, stdout, stderr) => {
       if (stderr) process.stderr.write(stderr);
       resolve(err
         ? {

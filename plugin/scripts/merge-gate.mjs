@@ -279,7 +279,7 @@ function readInstruments() {
 // shorten it (arg.mjs's ghBudget()).
 const GH_TIMEOUT_MS = ghBudget(30, process.env.MERGE_GATE_GH_TIMEOUT);
 function readPr() {
-  const r = spawnSync("gh", ["pr", "view", String(pr), "--json", "labels,reviewDecision,headRefOid,body,url,closingIssuesReferences"], { ...CHILD, timeout: GH_TIMEOUT_MS });
+  const r = spawnSync("gh", ["pr", "view", String(pr), "--json", "labels,reviewDecision,headRefOid,body,url,closingIssuesReferences"], { ...CHILD, env: gitEnv(), timeout: GH_TIMEOUT_MS });
   if (r.error || r.status !== 0) return null;
   let v;
   try {

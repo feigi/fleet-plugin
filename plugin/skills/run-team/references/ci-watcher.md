@@ -16,97 +16,113 @@ PRs**, because the two causes live at different levels — the budget is one
 account, the payload is one PR:
 
 ```sh
-budget_out= hidden_out= list_out= cap_out= seen= # seed the latches and the seen-set: set -u reads each below before tick 1 ever assigns one
+unset GH_HOST GH_REPO                        # the checkout decides gh's host and repository, never an ambient value
+budget_out= hidden_out= host_out= list_out= cap_out= seen= # seed the latches and the seen-set: set -u reads each below before tick 1 ever assigns one
 pr_cap=200                                   # the open-PR read's --limit; gh stops there with exit 0 and no warning
 nl='
 '                                            # a newline: splits ci-state's payload from its reason below
 while :; do                                   # one tick
-  rl=$(gh api rate_limit --jq '.resources.core.remaining' 2>/dev/null || echo ERR)
-  case "$rl" in ''|*[!0-9]*) rl=ERR;; esac    # a non-numeric read is an outage, not a budget
-  nf=$(~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run ci-workflows.mjs show 2>/dev/null | jq -r '.selected | length' 2>/dev/null) || nf=
-  case "$nf" in ''|*[!0-9]*|0) nf=1;; esac    # an unreadable selection reads as one file: ci-state refuses it per PR below
-  per=$((6 * nf))                             # core REST units one PR's pass can spend: 6 per selected workflow file
-  if [ "$rl" = ERR ] || [ "$rl" -lt 200 ]; then
-    if [ -z "$budget_out" ]; then             # ONE global latch: a quota outage hits every PR
-      echo "WATCHER DEGRADED: core REST budget=$rl — CI polling paused, silence is NOT green"
-      budget_out=1
+  if [ -z "${GH_HOST-}" ]; then               # `gh api` takes no host from the checkout: name it before the first call
+    url=$(gh repo view --json url -q .url 2>/dev/null) || url=
+    case "$url" in https://?*/*) url=${url#https://}; export GH_HOST="${url%%/*}" ;; esac
+  fi
+  if [ -z "${GH_HOST-}" ]; then
+    if [ -z "$host_out" ]; then               # global latch: every `gh api` read needs the host
+      echo "WATCHER DEGRADED: cannot resolve the checkout's GitHub host — CI polling paused, silence is NOT green"
+      host_out=1
     fi
-  else                                        # every RECOVERED waits for the pass gates below
-    prs=$(gh pr list --state open --limit "$pr_cap" --json number --jq '.[].number' 2>/dev/null) || prs=ERR
-    if [ "$prs" = ERR ]; then
-      if [ -z "$list_out" ]; then             # global latch: this cause is account-level too
-        echo "WATCHER DEGRADED: cannot list open PRs — CI polling paused, silence is NOT green"
-        list_out=1
+  else
+    rl=$(gh api rate_limit --jq '.resources.core.remaining' 2>/dev/null || echo ERR)
+    case "$rl" in ''|*[!0-9]*) rl=ERR;; esac    # a non-numeric read is an outage, not a budget
+    nf=$(~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run ci-workflows.mjs show 2>/dev/null | jq -r '.selected | length' 2>/dev/null) || nf=
+    case "$nf" in ''|*[!0-9]*|0) nf=1;; esac    # an unreadable selection reads as one file: ci-state refuses it per PR below
+    per=$((6 * nf))                             # core REST units one PR's pass can spend: 6 per selected workflow file
+    if [ "$rl" = ERR ] || [ "$rl" -lt 200 ]; then
+      if [ -z "$budget_out" ]; then             # ONE global latch: a quota outage hits every PR
+        echo "WATCHER DEGRADED: core REST budget=$rl — CI polling paused, silence is NOT green"
+        budget_out=1
       fi
-    else                                      # a list or cap RECOVERED waits for the pass gates too
-      count=$(printf '%s\n' "$prs" | grep -c .) || : # grep -c exits 1 on zero matches; set -e must not take it
-      if [ "$count" -ge "$pr_cap" ] && [ -z "$cap_out" ]; then # global latch: a full page may have been cut there
-        echo "WATCHER DEGRADED: open-PR list hit its --limit $pr_cap — PRs past it are NOT watched, silence on them is NOT green"
-        cap_out=1
-      fi
-      # gh pr list is GraphQL, so $rl still holds. The pass is budgeted at $per core
-      # REST units per listed PR on top of the 200 floor.
-      # That is 6 per selected workflow file, so $per is what one PR can spend.
-      # A shortfall here, or at the Actions-bucket gate below, pauses this tick's pass.
-      if [ "$rl" -lt $((200 + per * count)) ]; then
-        if [ -z "$budget_out" ]; then
-          echo "WATCHER DEGRADED: core REST budget=$rl < $((200 + per * count)) needed for $count PRs — CI polling paused, silence is NOT green"
-          budget_out=1
+    else                                        # every RECOVERED waits for the pass gates below
+      prs=$(gh pr list --state open --limit "$pr_cap" --json number --jq '.[].number' 2>/dev/null) || prs=ERR
+      if [ "$prs" = ERR ]; then
+        if [ -z "$list_out" ]; then             # global latch: this cause is account-level too
+          echo "WATCHER DEGRADED: cannot list open PRs — CI polling paused, silence is NOT green"
+          list_out=1
         fi
-      else
-        # The workflow and run lookups bill a second core bucket that
-        # `rate_limit` does not report. Its count is only in the response
-        # headers of a lookup that bills it: one 1-unit read per tick, 4 units
-        # per listed PR on the same 200 floor. Recovery for every global latch
-        # waits until this gate clears too, so no line says polling resumed
-        # while this one still pauses it.
-        hrl=$(gh api -i 'repos/{owner}/{repo}/actions/workflows?per_page=1' 2>/dev/null | awk 'tolower($1)=="x-ratelimit-remaining:" {sub(/\r$/, "", $2); print $2; exit}')
-        case "$hrl" in ''|*[!0-9]*) hrl=ERR;; esac # a missing header is an outage, not a budget
-        if [ "$hrl" = ERR ] || [ "$hrl" -lt $((200 + per * count)) ]; then
-          if [ -z "$hidden_out" ]; then
-            need=; [ "$hrl" = ERR ] || need=" < $((200 + per * count)) needed for $count PRs" # an unreadable header has no amount to compare
-            echo "WATCHER DEGRADED: unreported Actions core REST bucket=$hrl$need — CI polling paused, silence is NOT green"
-            hidden_out=1
+      else                                      # a list or cap RECOVERED waits for the pass gates too
+        count=$(printf '%s\n' "$prs" | grep -c .) || : # grep -c exits 1 on zero matches; set -e must not take it
+        if [ "$count" -ge "$pr_cap" ] && [ -z "$cap_out" ]; then # global latch: a full page may have been cut there
+          echo "WATCHER DEGRADED: open-PR list hit its --limit $pr_cap — PRs past it are NOT watched, silence on them is NOT green"
+          cap_out=1
+        fi
+        # gh pr list is GraphQL, so $rl still holds. The pass is budgeted at $per core
+        # REST units per listed PR on top of the 200 floor.
+        # That is 6 per selected workflow file, so $per is what one PR can spend.
+        # A shortfall here, or at the Actions-bucket gate below, pauses this tick's pass.
+        if [ "$rl" -lt $((200 + per * count)) ]; then
+          if [ -z "$budget_out" ]; then
+            echo "WATCHER DEGRADED: core REST budget=$rl < $((200 + per * count)) needed for $count PRs — CI polling paused, silence is NOT green"
+            budget_out=1
           fi
         else
-          if [ -n "$list_out" ]; then
-            echo "WATCHER RECOVERED: open-PR list readable again — CI polling resumed"
-            list_out=
-          fi
-          if [ -n "$cap_out" ] && [ "$count" -lt "$pr_cap" ]; then
-            echo "WATCHER RECOVERED: open-PR list under its --limit $pr_cap — every open PR watched again"
-            cap_out=
-          fi
-          if [ -n "$budget_out" ]; then
-            echo "WATCHER RECOVERED: core budget=$rl — CI polling resumed"
-            budget_out=
-          fi
-          if [ -n "$hidden_out" ]; then
-            echo "WATCHER RECOVERED: unreported Actions core REST bucket=$hrl — CI polling resumed"
-            hidden_out=
-          fi
-          for pr in $(printf '%s\n' "$prs"); do # inline $(...): `for pr in $prs` is ONE iteration under zsh
-            # stdout, then a last line `why:<last non-empty stderr line>`, why a reading is unusable;
-            # without the inner braces zsh sends stdout down the pipe as well
-            st=$({ { ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run ci-state.mjs --pr "$pr" 2>&1 >&3; } | awk 'NF { last = $0 } END { print "\nwhy:" last }'; } 3>&1) || : # not-green exits non-zero; the payload is the verdict
-            why=${st##*"${nl}why:"} st=${st%"${nl}why:"*}
-            eval "said=\${blind_$pr-}"        # latch keyed BY PR: blind_<pr> is the line its outage last printed
-            if ! printf '%s' "$st" | jq -e '.verdict and .verdict != "rate-limited"' >/dev/null 2>&1; then
-              line="WATCHER DEGRADED: no usable ci-state reading for #$pr — silence is NOT green${why:+ — $why}"
-              if [ "$line" != "$said" ]; then # a lasting cause speaks once, a changed one again
-                printf '%s\n' "$line"         # printf: echo reads backslashes in the reason
-                eval "blind_$pr=\$line"
+          # The workflow and run lookups bill a second core bucket that
+          # `rate_limit` does not report. Its count is only in the response
+          # headers of a lookup that bills it: one 1-unit read per tick, 4 units
+          # per listed PR on the same 200 floor. Recovery for every global latch
+          # waits until this gate clears too, so no line says polling resumed
+          # while this one still pauses it.
+          hrl=$(gh api -i 'repos/{owner}/{repo}/actions/workflows?per_page=1' 2>/dev/null | awk 'tolower($1)=="x-ratelimit-remaining:" {sub(/\r$/, "", $2); print $2; exit}')
+          case "$hrl" in ''|*[!0-9]*) hrl=ERR;; esac # a missing header is an outage, not a budget
+          if [ "$hrl" = ERR ] || [ "$hrl" -lt $((200 + per * count)) ]; then
+            if [ -z "$hidden_out" ]; then
+              need=; [ "$hrl" = ERR ] || need=" < $((200 + per * count)) needed for $count PRs" # an unreadable header has no amount to compare
+              echo "WATCHER DEGRADED: unreported Actions core REST bucket=$hrl$need — CI polling paused, silence is NOT green"
+              hidden_out=1
+            fi
+          else
+            if [ -n "$host_out" ]; then
+              echo "WATCHER RECOVERED: GitHub host $GH_HOST resolved — CI polling resumed"
+              host_out=
+            fi
+            if [ -n "$list_out" ]; then
+              echo "WATCHER RECOVERED: open-PR list readable again — CI polling resumed"
+              list_out=
+            fi
+            if [ -n "$cap_out" ] && [ "$count" -lt "$pr_cap" ]; then
+              echo "WATCHER RECOVERED: open-PR list under its --limit $pr_cap — every open PR watched again"
+              cap_out=
+            fi
+            if [ -n "$budget_out" ]; then
+              echo "WATCHER RECOVERED: core budget=$rl — CI polling resumed"
+              budget_out=
+            fi
+            if [ -n "$hidden_out" ]; then
+              echo "WATCHER RECOVERED: unreported Actions core REST bucket=$hrl — CI polling resumed"
+              hidden_out=
+            fi
+            for pr in $(printf '%s\n' "$prs"); do # inline $(...): `for pr in $prs` is ONE iteration under zsh
+              # stdout, then a last line `why:<last non-empty stderr line>`, why a reading is unusable;
+              # without the inner braces zsh sends stdout down the pipe as well
+              st=$({ { ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run ci-state.mjs --pr "$pr" 2>&1 >&3; } | awk 'NF { last = $0 } END { print "\nwhy:" last }'; } 3>&1) || : # not-green exits non-zero; the payload is the verdict
+              why=${st##*"${nl}why:"} st=${st%"${nl}why:"*}
+              eval "said=\${blind_$pr-}"        # latch keyed BY PR: blind_<pr> is the line its outage last printed
+              if ! printf '%s' "$st" | jq -e '.verdict and .verdict != "rate-limited"' >/dev/null 2>&1; then
+                line="WATCHER DEGRADED: no usable ci-state reading for #$pr — silence is NOT green${why:+ — $why}"
+                if [ "$line" != "$said" ]; then # a lasting cause speaks once, a changed one again
+                  printf '%s\n' "$line"         # printf: echo reads backslashes in the reason
+                  eval "blind_$pr=\$line"
+                fi
+                continue                        # inner continue — still reaches the tick sleep
               fi
-              continue                        # inner continue — still reaches the tick sleep
-            fi
-            if [ -n "$said" ]; then
-              echo "WATCHER RECOVERED: ci-state reading #$pr again — CI polling resumed"
-              eval "blind_$pr="
-            fi
-            for key in $(printf '%s' "$st" | jq -r '.runs[]? | select(.status == "completed") | "\(.runId):\(.attempt):\(.conclusion)"'); do
-              case " $seen " in *" $pr:$key "*) ;; *) seen="$seen $pr:$key"; echo "CI TERMINAL #$pr $key" ;; esac
+              if [ -n "$said" ]; then
+                echo "WATCHER RECOVERED: ci-state reading #$pr again — CI polling resumed"
+                eval "blind_$pr="
+              fi
+              for key in $(printf '%s' "$st" | jq -r '.runs[]? | select(.status == "completed") | "\(.runId):\(.attempt):\(.conclusion)"'); do
+                case " $seen " in *" $pr:$key "*) ;; *) seen="$seen $pr:$key"; echo "CI TERMINAL #$pr $key" ;; esac
+              done
             done
-          done
+          fi
         fi
       fi
     fi
@@ -180,6 +196,15 @@ or unparseable output is the degraded case; parseable JSON reading
 `verdict: "rate-limited"` on stdout — likewise degraded, and likewise not a
 reading, which is why the gate above tests the verdict rather than mere
 parseability: that payload is perfectly good JSON.
+
+## The host is resolved before the first `gh api`
+
+`gh pr` and `gh repo view` take the host from the checkout's remotes; `gh api`
+asks `GH_HOST`, else gh's default host. The block drops the ambient `GH_HOST` and
+`GH_REPO`, takes the host from the url `gh repo view` resolves, and exports it as
+`GH_HOST`. Until that answers, the tick polls nothing and tries again on the next
+one. The unresolved host is latched by one global flag, and its RECOVERED line
+waits for the pass gates with the others.
 
 ## The pass is budgeted per selected workflow file and listed PR
 

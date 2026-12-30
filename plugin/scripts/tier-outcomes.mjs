@@ -33,7 +33,7 @@
 //     do name it but `append` would still refuse it, its WARNING says why. A
 //     read of that PR that does not answer keeps the warning, after a line
 //     naming why the read failed. Both reads of a PR's closing references
-//     ignore an ambient GH_REPO and give `gh` 60s. `--ledger <path>` names
+//     ignore an ambient GH_REPO (gitEnv()) and give `gh` 60s. `--ledger <path>` names
 //     another ledger than the run's own.
 //
 // `tier` resolution, in order (never tie-broken by `run_date`: the two files'
@@ -479,15 +479,15 @@ function readLedger(ledgerFile, requireFile) {
 }
 
 // `gh pr view <pr> --json <fields>` parsed, or an Error naming why it could
-// not be read. GH_REPO is blanked so an ambient one naming another repository
-// never decides which PR is read; the timeout keeps a hung `gh` from stalling
+// not be read. gitEnv() drops an ambient GH_REPO, so one naming another
+// repository never decides which PR is read; the timeout keeps a hung `gh` from stalling
 // `append` or a close-out's `check --live`.
 const GH_TIMEOUT_MS = 60_000;
 function ghPrView(pr, fields) {
   let raw;
   try {
     raw = execFileSync("gh", ["pr", "view", String(pr), "--json", fields], {
-      encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, GH_REPO: "" }, timeout: GH_TIMEOUT_MS,
+      encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: gitEnv(), timeout: GH_TIMEOUT_MS,
     });
   } catch (e) {
     throw new Error(`gh pr view ${pr} failed: ${e.stderr?.trim() || e.message}`);

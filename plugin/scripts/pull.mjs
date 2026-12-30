@@ -409,7 +409,6 @@ function spawn(cmd, args, { cwd, env, timeoutMs, raw = false } = {}) {
   return { status: r.error ? null : r.status, stdout, stderr, text: [stdout, stderr].filter(Boolean).join("\n"), how: how(r) };
 }
 
-const GH_ENV = { GH_REPO: "" };
 const withText = (head, r) => (r.text ? `${head}\n${r.text}` : head);
 // How a child failed, with the first line of what it said.
 const failure = (r) => `${r.how}${r.stderr === "" ? "" : `: ${r.stderr.split("\n")[0]}`}`;
@@ -622,11 +621,11 @@ class Pull {
 
   script(step, file, args, opts, shown) {
     const cmd = file.endsWith(".sh") ? "sh" : process.execPath;
-    return this.exec(step, file, cmd, [join(SCRIPTS, file)], args, { env: GH_ENV, ...opts }, shown);
+    return this.exec(step, file, cmd, [join(SCRIPTS, file)], args, opts, shown);
   }
 
   gh(step, args, shown) {
-    return this.exec(step, "gh", "gh", [], args, { env: GH_ENV, timeoutMs: NETWORK_TIMEOUT_MS }, shown);
+    return this.exec(step, "gh", "gh", [], args, { timeoutMs: NETWORK_TIMEOUT_MS }, shown);
   }
 
   ask(qid, context) {
@@ -1142,7 +1141,7 @@ function standingPremise(premises, cwd) {
   for (const { kind, target } of premises) {
     const token = `behind-${kind}:#${target}`;
     if (target.startsWith("-") || !(kind === "pr" || isDigits(target))) return { token, state: null, unread: null };
-    const r = spawn("gh", [kind, "view", target, "--json", "state"], { cwd, env: GH_ENV, timeoutMs: NETWORK_TIMEOUT_MS });
+    const r = spawn("gh", [kind, "view", target, "--json", "state"], { cwd, timeoutMs: NETWORK_TIMEOUT_MS });
     if (r.status !== 0) {
       return { token, state: null, unread: `gh ${kind} view ${target} (${r.how}${r.stderr === "" ? "" : `: ${r.stderr.split("\n")[0]}`})` };
     }

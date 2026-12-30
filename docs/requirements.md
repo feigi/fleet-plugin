@@ -26,7 +26,7 @@ Plus whatever your Recipe runs (§2.3): `mvn`, `go`, `cargo`, …
 - Logged in with `repo` scope to the GitHub host that owns your repo.
 - The login must be stored by `gh auth login` in gh's default config directory (`$XDG_CONFIG_HOME/gh`, else `~/.config/gh`; gh keeps the token there or in the system credential store), not supplied only through an environment variable: a token held only in `GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN` or `GITHUB_ENTERPRISE_TOKEN` does not satisfy this, and neither does a login kept in a directory only `GH_CONFIG_DIR` names. The reason: phase 0 runs from an omp eval cell, and omp starts eval kernels with a reduced environment that keeps `HOME` and `XDG_CONFIG_HOME` but none of gh's variables.
 - All members and the controller share this identity; no per-actor attribution.
-- GitHub Enterprise: works; `ci-state.mjs` takes `--hostname` from `gh repo view`'s resolution of the cwd's repository.
+- GitHub Enterprise: works. The checkout decides which repository and host every fleet script's `gh` call uses: an ambient `GH_HOST` or `GH_REPO` is dropped, and each `gh api` call is given the host `gh repo view` resolves for the checkout (`ci-state.mjs` as `--hostname`). `gh` commands that members type themselves still follow `GH_HOST`, so do not start omp with `GH_HOST` naming another host.
 
 Check: `env -u GH_TOKEN -u GITHUB_TOKEN -u GH_ENTERPRISE_TOKEN -u GITHUB_ENTERPRISE_TOKEN -u GH_CONFIG_DIR gh auth status` exits 0.
 

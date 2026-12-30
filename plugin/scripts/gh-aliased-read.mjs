@@ -18,22 +18,16 @@
 //
 // `-F owner={owner} -F name={repo}` is filled in from the environment gh sees:
 // an inherited GH_REPO outranks the repository the cwd is bound to, and a
-// GIT_DIR naming another repository moves it too. gitEnv({ GH_REPO: "" })
-// scrubs both, so the read is of the repository the cwd is in.
+// GIT_DIR naming another repository moves it too. gitEnv() scrubs both, so the
+// read is of the repository the cwd is in, on the host gh-host.mjs names for
+// it. With no host, nothing is asked and every number is unreachable.
 
 import { spawnSync } from "node:child_process";
+import { ghHost, how } from "./gh-host.mjs";
 import { gitEnv } from "./git-env.mjs";
 
 const BATCH = 100;
 const MAX_BUFFER = 64 * 1024 * 1024;
-
-/** A child that did not answer, as one short reason. */
-export function how(r) {
-  if (r.error) return r.error.code ?? r.error.message;
-  if (r.signal) return `killed by ${r.signal}`;
-  const said = String(r.stderr ?? "").trim().split("\n").at(-1);
-  return said ? `exit ${r.status}: ${said}` : `exit ${r.status}`;
-}
 
 /**
  * What GitHub says of each of `numbers`, as a Map keyed by number:
@@ -48,19 +42,27 @@ export function how(r) {
  *                        an array beside an object repository ("malformed
  *                        errors" and the value, or a killed call's bare
  *                        reason), and an unparseable or absent body all land
- *                        here: a failed lookup is not an answer.
+ *                        here: a failed lookup is not an answer. So does every
+ *                        number when the checkout's host cannot be resolved.
  *
  * `field` and `selection` build each alias, `n<N>:<field>(number:<N>)<selection>`;
- * `timeoutMs` bounds each `gh` call.
+ * `timeoutMs` bounds each `gh` call, the host lookup included.
  */
 export function ghAliasedRead(numbers, { field, selection, timeoutMs }) {
   const out = new Map();
+  if (numbers.length === 0) return out;
+  const { host, why } = ghHost({ timeoutMs });
+  if (host === undefined) {
+    for (const n of numbers) out.set(n, { unreachable: why });
+    return out;
+  }
+  const env = gitEnv({ GH_HOST: host });
   for (let i = 0; i < numbers.length; i += BATCH) {
     const batch = numbers.slice(i, i + BATCH);
     const fields = batch.map((n) => `n${n}:${field}(number:${n})${selection}`).join(" ");
     const r = spawnSync("gh", ["api", "graphql", "-F", "owner={owner}", "-F", "name={repo}",
       "-f", `query=query($owner:String!,$name:String!){repository(owner:$owner,name:$name){${fields}}}`], {
-      encoding: "utf8", maxBuffer: MAX_BUFFER, timeout: timeoutMs, env: gitEnv({ GH_REPO: "" }),
+      encoding: "utf8", maxBuffer: MAX_BUFFER, timeout: timeoutMs, env,
     });
     let body;
     let unparseable;

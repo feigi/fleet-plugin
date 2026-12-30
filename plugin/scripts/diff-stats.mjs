@@ -19,6 +19,7 @@
 import { execFileSync } from "node:child_process";
 import { isCLI } from "./is-cli.mjs";
 import { makeDie, defineFlags, ghBudget } from "./arg.mjs";
+import { gitEnv } from "./git-env.mjs";
 
 const NAME = "diff-stats";
 
@@ -179,7 +180,7 @@ const GH_TIMEOUT_MS = ghBudget(30, process.env.DIFF_STATS_GH_TIMEOUT);
 function run(cmd, args) {
   console.error(`$ ${cmd} ${args.join(" ")}`);
   try {
-    return execFileSync(cmd, args, { encoding: "utf8", timeout: GH_TIMEOUT_MS });
+    return execFileSync(cmd, args, { encoding: "utf8", timeout: GH_TIMEOUT_MS, env: gitEnv() });
   } catch (e) {
     // Fail closed. A broken query must not read as "empty diff". The harm is not
     // a trim — computeStats([]) yields profile "empty", which review-core.mjs

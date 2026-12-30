@@ -291,6 +291,7 @@ import { commitAndPr } from "./closeout.mjs";
 import { ownClosingIssues } from "./closing-refs.mjs";
 import { FleetDirUnresolvable, fleetFile } from "./fleet-dir.mjs";
 import { readState, stateFileIn } from "./fleet-state.mjs";
+import { ghHost } from "./gh-host.mjs";
 import { gitEnv } from "./git-env.mjs";
 import { requireMainCheckout } from "./main-checkout.mjs";
 import { isCLI } from "./is-cli.mjs";
@@ -581,7 +582,9 @@ function evict({ cwd }) {
 }
 
 // A pass that exited 0 still lists in its receipt's `failed[]` what it could
-// not judge or remove: each is named here, and none fails the step. `named`
+// not judge or remove: each is named here, and none fails the step. So is the
+// count of entries the root sweep kept because GitHub gave no usable answer
+// (`unanswered`), with the first one's reason. `named`
 // (the sibling pass) also names each entry the receipt's `removed[]` holds and
 // each in `kept[]` whose `idle` is true: a key kept while it is still being
 // written to is not news.
@@ -593,8 +596,9 @@ function unreclaimed(what, r, { script = "reclaim-scratch.mjs", verb = "reclaim"
   } catch (e) {
     return [`${what}: could not read ${script}'s receipt: ${e.message}`];
   }
-  const { failed: entries, removed, kept } = receipt ?? {};
+  const { failed: entries, removed, kept, unanswered } = receipt ?? {};
   const out = [];
+  if (unanswered > 0) out.push(`${what}: unanswered ${unanswered} (${kept?.find((k) => k?.unanswered)?.why})`);
   if (named) {
     if (!Array.isArray(removed) || !Array.isArray(kept)) out.push(`${what}: ${script}'s receipt holds no removed[] or kept[]`);
     else {
@@ -650,7 +654,7 @@ const rowKey = (row) => row.split(/\s/)[0];
 
 function foldIn({ cwd }) {
   const list = run("gh", ["pr", "list", "--state", "open", "--json", "number,closingIssuesReferences,url,author,isDraft", "--limit", String(PR_LIMIT)], {
-    cwd, env: { GH_REPO: "" }, timeoutMs: NETWORK_TIMEOUT_MS,
+    cwd, timeoutMs: NETWORK_TIMEOUT_MS,
   });
   if (list.status !== 0) return refusal("gh pr list failed:", list);
   let prs;
@@ -664,7 +668,9 @@ function foldIn({ cwd }) {
   // Which PRs are the fleet's to fold in is decided by the login the `gh`
   // credentials answer to. A read that failed or printed none is a refusal,
   // never "owns nothing": that would fold nothing in and say ok.
-  const who = run("gh", GH_LOGIN_ARGS, { cwd, env: { GH_REPO: "" }, timeoutMs: NETWORK_TIMEOUT_MS });
+  const { host, why } = ghHost({ cwd, timeoutMs: NETWORK_TIMEOUT_MS });
+  if (host === undefined) return failed(`gh ${GH_LOGIN_ARGS.join(" ")} failed: ${why}`);
+  const who = run("gh", GH_LOGIN_ARGS, { cwd, env: { GH_HOST: host }, timeoutMs: NETWORK_TIMEOUT_MS });
   if (who.status !== 0) return refusal(`gh ${GH_LOGIN_ARGS.join(" ")} failed:`, who);
   const login = loginOf(who.stdout);
   if (login === null) return failed(`gh ${GH_LOGIN_ARGS.join(" ")} printed no login — which PRs are owned is unknown, so none is folded in`);
