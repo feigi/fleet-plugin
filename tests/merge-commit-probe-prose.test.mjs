@@ -95,7 +95,7 @@ const WHERE = "the fix-applier's member prompt";
 // exists to prevent.
 const note = () =>
   Pin.of(memberPrompt("fix-applier", "review"), WHERE).stripGutter(">").paragraph(
-    "The CI facts in that file apply to you",
+    "The CI facts in `review-and-fix.md` apply to you",
     WHERE,
     "**A test you ADD must kill its own mutant**",
   ).text;

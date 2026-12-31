@@ -18,7 +18,7 @@ import { rmSync, writeFileSync, readFileSync, mkdirSync, symlinkSync, existsSync
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  touchedLines, checkDispositions, withVerdict, repoPath, formatViolation, formatEscalation, failedBefore, verdictProblem, recordTitle, FILING_ROWS,
+  touchedLines, checkDispositions, withVerdict, repoPath, formatViolation, formatEscalation, failedBefore, reviewProblem, recordTitle, FILING_ROWS,
 } from "../plugin/scripts/dispositions-check.mjs";
 import { rendering } from "./support/rendered-brief.mjs";
 import { seedLabelMap } from "./support/label-map-seed.mjs";
@@ -371,12 +371,11 @@ test("every optional field is held to its type, and a well-typed one passes", ()
   malformed({ issue: "7" }, "issue is not an issue number");
   malformed({ issue: 1.5 }, "issue is not an issue number");
   malformed({ reason: 5 }, "reason is not a string");
-  malformed({ verdictPath: 1 }, "verdictPath is not a string");
   malformed({ remedyFiles: [1] }, "remedyFiles is not an array of paths");
   malformed({ remedyFiles: "src/a.js" }, "remedyFiles is not an array of paths");
   malformed({ claimKind: "both" }, 'claimKind "both" is not one of behavior|shape');
   malformed({ disposition: undefined }, "disposition null is not one of apply|defer");
-  assert.deepEqual(core([{ ...applied, issue: 1, reason: "", verdictPath: "", remedyFiles: [] }]), []);
+  assert.deepEqual(core([{ ...applied, issue: 1, reason: "", remedyFiles: [] }]), []);
 });
 
 test("the record's head answers the review's as a prefix in either direction, never below seven hex", () => {
@@ -492,8 +491,8 @@ test("checkDispositions: an upheld finding is no escalation, and an answer to an
 });
 
 test("checkDispositions: an unverified finding's escalation is answered by its own address", () => {
-  const entry = { ...outsideDiff, bucket: "unverified", verdictPath: "/scratch/pr40/fix-Ab12Cd34/1/verdict.json" };
-  const opts = { survived: [], unverified: [{ file: "src/a.js", line: 5, severity: "important" }], verdicts: { [entry.verdictPath]: { refuted: false } } };
+  const entry = { ...outsideDiff, bucket: "unverified" };
+  const opts = { survived: [], unverified: [{ file: "src/a.js", line: 5, severity: "important", suggestionVerdict: "survived" }] };
   assert.deepEqual(coreRun([entry], opts).escalations.map((x) => `${x.bucket}[${x.index}]`), ["unverified[0]"], "control");
   assert.equal(coreRun([entry], { ...opts, answers: answered(["survived[0]", "upheld"]) }).escalations.length, 1, "another bucket's address answers nothing");
   const upheld = coreRun([entry], { ...opts, answers: answered(["unverified[0]", "upheld"]) });
@@ -566,60 +565,52 @@ test("with no ledger an escalating record exits 1, prints the escalation, and wr
 // survived[1] a critical finding on untouched src/a.js:30; unverified[0] a
 // finding whose refuters crashed; unverified[1] a suggestion on touched
 // src/a.js:5, so in scope; unverified[2] a suggestion on an untouched line;
-// refuted[0] the core's refuted finding.
+// refuted[0] the core's refuted finding. Each suggestion's refuter let it
+// survive unless a case says otherwise.
 const TABLE_SURVIVED = [{ file: "src/a.js", line: 5 }, { file: "src/a.js", line: 30, severity: "critical" }];
 const TABLE_UNVERIFIED = [
   { file: "src/a.js", line: 9, severity: "important", refutersDispatched: 2 },
-  { file: "src/a.js", line: 5, severity: "suggestion", refutersDispatched: 0 },
-  { file: "src/a.js", line: 30, severity: "suggestion", refutersDispatched: 0 },
+  { file: "src/a.js", line: 5, severity: "suggestion", refutersDispatched: 1, suggestionVerdict: "survived" },
+  { file: "src/a.js", line: 30, severity: "suggestion", refutersDispatched: 1, suggestionVerdict: "survived" },
 ];
-const REFUTED_V = "/scratch/pr40/fix-Ab12Cd34/2/verdict.json";
-const STOOD_V = "/scratch/pr40/fix-Ab12Cd34/3/verdict.json";
-// unverified[2]'s refuter verdicts: refuted, let survive, and one that
-// decided nothing — a refuter that crashed before writing, or abstained.
-const OUT_REFUTED_V = "/scratch/pr40/fix-Ab12Cd34/4/verdict.json";
-const OUT_STOOD_V = "/scratch/pr40/fix-Ab12Cd34/5/verdict.json";
-const OUT_UNDECIDED_V = "/scratch/pr40/fix-Ab12Cd34/6/verdict.json";
-const TABLE_VERDICTS = {
-  [REFUTED_V]: { refuted: true }, [STOOD_V]: { refuted: false }, [OUT_REFUTED_V]: { refuted: true }, [OUT_STOOD_V]: { refuted: false },
-  [OUT_UNDECIDED_V]: { problem: "names no file that exists", undecided: true },
-};
 const OPEN_RFA = { state: "OPEN", title: "a deferred finding", labels: ["ready-for-agent"] };
 const OPEN_NT = { state: "OPEN", title: "a deferred finding", labels: ["needs-triage"] };
 const OPEN_RFH = { state: "OPEN", title: "a deferred finding", labels: ["ready-for-human"] };
 const RECORD = { state: "CLOSED", title: "PR #40 review: the suggestion band, checked", labels: ["wontfix"] };
 const closed = (issue) => ({ ...issue, state: "CLOSED" });
 // Every finding of the table's review answered without a deferral, `entry`
-// standing in for the one it names.
-const tableRun = (entry, issues = {}, roles = IDENTITY) => {
+// standing in for the one it names. `verdicts` rewrites a suggestion's
+// `suggestionVerdict`, by its index in `unverified`.
+const tableRun = (entry, issues = {}, roles = IDENTITY, verdicts = {}) => {
   const fill = [
     { bucket: "survived", index: 0, scope: "in", claimKind: "behavior", disposition: "apply" },
     { bucket: "survived", index: 1, scope: "out", claimKind: "behavior", disposition: "apply" },
     { bucket: "unverified", index: 0, scope: "in", claimKind: "behavior", disposition: "apply" },
-    { bucket: "unverified", index: 1, scope: "in", claimKind: "behavior", disposition: "apply", verdictPath: STOOD_V },
-    { bucket: "unverified", index: 2, scope: "out", claimKind: "behavior", disposition: "apply", verdictPath: OUT_STOOD_V },
+    { bucket: "unverified", index: 1, scope: "in", claimKind: "behavior", disposition: "apply" },
+    { bucket: "unverified", index: 2, scope: "out", claimKind: "behavior", disposition: "apply" },
   ];
+  const unverified = TABLE_UNVERIFIED.map((f, i) => (verdicts[i] ? { ...f, suggestionVerdict: verdicts[i] } : f));
   const answered = fill.some((e) => e.bucket === entry.bucket && e.index === entry.index);
   return coreRun(answered ? fill.map((e) => (e.bucket === entry.bucket && e.index === entry.index ? entry : e)) : [...fill, entry],
-    { survived: TABLE_SURVIVED, unverified: TABLE_UNVERIFIED, issues, verdicts: TABLE_VERDICTS, roles });
+    { survived: TABLE_SURVIVED, unverified, issues, roles });
 };
-const tableCore = (entry, issues, roles) => tableRun(entry, issues, roles).violations.map(formatViolation);
+const tableCore = (entry, issues, roles, verdicts) => tableRun(entry, issues, roles, verdicts).violations.map(formatViolation);
 const deferred = (bucket, index, more = {}) => ({ bucket, index, scope: "in", claimKind: "behavior", disposition: "defer", issue: 9, ...more });
 
 test("filing row 7 outranks every row but row 4: a shape claim's deferral is filed to the closed record whatever its state", () => {
-  for (const entry of [deferred("survived", 0, { claimKind: "shape", reason: "false-rationale" }), deferred("unverified", 0, { claimKind: "shape" }),
-    deferred("unverified", 1, { claimKind: "shape", verdictPath: STOOD_V }), deferred("unverified", 2, { scope: "out", claimKind: "shape" }),
-    deferred("survived", 1, { scope: "out", claimKind: "shape" }), deferred("survived", 1, { scope: "out", claimKind: "shape", reason: "false-rationale" }),
-    deferred("refuted", 0, { scope: "out", claimKind: "shape", reason: "re-ran the probe" }),
-    // Below the claim bar an out-of-scope suggestion gets no refuter, so a verdict it names anyway is never read.
-    deferred("unverified", 2, { scope: "out", claimKind: "shape", verdictPath: OUT_REFUTED_V }),
-    deferred("unverified", 2, { scope: "out", claimKind: "shape", verdictPath: "/elsewhere/verdict.json" })]) {
-    assert.deepEqual(tableCore(entry, { 9: RECORD }), [], JSON.stringify(entry));
-    assert.match(tableCore(entry, { 9: OPEN_NT })[0], /: filing row 7 \(/, JSON.stringify(entry));
-    assert.match(tableCore(entry, { 9: OPEN_RFA })[0], /: filing row 7 \(/, JSON.stringify(entry));
+  for (const [entry, verdicts] of [[deferred("survived", 0, { claimKind: "shape", reason: "false-rationale" })], [deferred("unverified", 0, { claimKind: "shape" })],
+    [deferred("unverified", 1, { claimKind: "shape" })], [deferred("unverified", 1, { claimKind: "shape" }), { 1: "undecided" }],
+    [deferred("unverified", 2, { scope: "out", claimKind: "shape" })], [deferred("unverified", 2, { scope: "out", claimKind: "shape" }), { 2: "refuted" }],
+    [deferred("unverified", 2, { scope: "out", claimKind: "shape" }), { 2: "undecided" }],
+    [deferred("survived", 1, { scope: "out", claimKind: "shape" })], [deferred("survived", 1, { scope: "out", claimKind: "shape", reason: "false-rationale" })],
+    [deferred("refuted", 0, { scope: "out", claimKind: "shape", reason: "re-ran the probe" })]]) {
+    const what = JSON.stringify([entry, verdicts]);
+    assert.deepEqual(tableCore(entry, { 9: RECORD }, IDENTITY, verdicts), [], what);
+    assert.match(tableCore(entry, { 9: OPEN_NT }, IDENTITY, verdicts)[0], /: filing row 7 \(/, what);
+    assert.match(tableCore(entry, { 9: OPEN_RFA }, IDENTITY, verdicts)[0], /: filing row 7 \(/, what);
   }
-  // A refuted suggestion is row 4 whatever its claimKind; the home is the same.
-  assert.match(tableCore(deferred("unverified", 1, { claimKind: "shape", verdictPath: REFUTED_V }), { 9: OPEN_NT })[0], /: filing row 4 \(/);
+  // In scope, a refuted suggestion is row 4 whatever its claimKind; the home is the same.
+  assert.match(tableCore(deferred("unverified", 1, { claimKind: "shape" }), { 9: OPEN_NT }, IDENTITY, { 1: "refuted" })[0], /: filing row 4 \(/);
 });
 
 test("filing row 3 outranks row 6b: a crashed unverified finding is named row 3 though it is out of scope", () => {
@@ -644,15 +635,17 @@ test("an out-of-scope survivor is filed open needs-triage whatever its reason, a
 test("every open filing row is a needs-triage row: needs-triage, or a triage-promoted ready-for-agent or ready-for-human, answers it; no triage label never does", () => {
   // No open row requires a promoted label: only triage sets one.
   assert.deepEqual(Object.keys(FILING_ROWS).filter((n) => FILING_ROWS[n].open && FILING_ROWS[n].open !== "needs-triage"), []);
-  for (const entry of [deferred("survived", 0, { reason: "mutual-exclusion" }), deferred("unverified", 0),
-    deferred("unverified", 1, { verdictPath: STOOD_V, reason: "remedy-worse" }),
-    deferred("unverified", 2, { scope: "out", verdictPath: OUT_STOOD_V }),
-    deferred("unverified", 2, { scope: "out", verdictPath: OUT_UNDECIDED_V }), deferred("survived", 1, { scope: "out" })]) {
-    assert.deepEqual(tableCore(entry, { 9: OPEN_NT }), [], JSON.stringify(entry));
-    assert.deepEqual(tableCore(entry, { 9: OPEN_RFA }), [], JSON.stringify(entry));
-    assert.deepEqual(tableCore(entry, { 9: OPEN_RFH }), [], JSON.stringify(entry));
-    assert.match(tableCore(entry, { 9: { ...OPEN_NT, labels: [] } })[0] ?? "",
-      /: filing row (?:[1358]|6b) \(.*\): it belongs in an open issue labelled needs-triage, ready-for-agent or ready-for-human, and #9 is open, titled "a deferred finding", labelled nothing$/, JSON.stringify(entry));
+  for (const [entry, verdicts] of [[deferred("survived", 0, { reason: "mutual-exclusion" })], [deferred("unverified", 0)],
+    [deferred("unverified", 1, { reason: "remedy-worse" })], [deferred("unverified", 1), { 1: "undecided" }],
+    [deferred("unverified", 2, { scope: "out" })], [deferred("unverified", 2, { scope: "out" }), { 2: "undecided" }],
+    [deferred("survived", 1, { scope: "out" })]]) {
+    const what = JSON.stringify([entry, verdicts]);
+    const run = (home) => tableCore(entry, { 9: home }, IDENTITY, verdicts);
+    assert.deepEqual(run(OPEN_NT), [], what);
+    assert.deepEqual(run(OPEN_RFA), [], what);
+    assert.deepEqual(run(OPEN_RFH), [], what);
+    assert.match(run({ ...OPEN_NT, labels: [] })[0] ?? "",
+      /: filing row (?:[1358]|6b) \(.*\): it belongs in an open issue labelled needs-triage, ready-for-agent or ready-for-human, and #9 is open, titled "a deferred finding", labelled nothing$/, what);
   }
 });
 
@@ -686,7 +679,7 @@ test("a deferral no filing-table row holds is a mismatch naming no filing-table 
 });
 
 test("a deferral that names no issue is a mismatch naming its row and home", () => {
-  const { issue: _, ...entry } = deferred("unverified", 2, { scope: "out", verdictPath: OUT_STOOD_V });
+  const { issue: _, ...entry } = deferred("unverified", 2, { scope: "out" });
   assert.deepEqual(tableCore(entry), [
     `unverified[2]: filing row 6b (${FILING_ROWS["6b"].finding}): a deferral names the issue it was filed to, and this entry names none — it belongs in an open issue labelled needs-triage, ready-for-agent or ready-for-human`,
   ]);
@@ -694,65 +687,70 @@ test("a deferral that names no issue is a mismatch naming its row and home", () 
 
 test("an in-scope suggestion its refuter let survive defers only as row 1, for a reason other than false-rationale", () => {
   for (const reason of [undefined, "", "false-rationale", "outside-ticket-files"]) {
-    const v = tableCore(deferred("unverified", 1, { verdictPath: STOOD_V, reason }), { 9: OPEN_RFA });
+    const v = tableCore(deferred("unverified", 1, { reason }), { 9: OPEN_RFA });
     assert.equal(v.length, 1, String(reason));
     assert.match(v[0], /^unverified\[1\]: filing row 5 \(an in-scope suggestion its refuter let survive\): deferred with .* — it is applied, or deferred as row 1, for mutual-exclusion, remedy-worse, remedy-outside-diff$/);
   }
   // remedy-outside-diff holds it to the remedy rule, and a suggestion escalates nothing.
-  const r = tableRun(deferred("unverified", 1, { verdictPath: STOOD_V, reason: "remedy-outside-diff", remedyFiles: ["src/b.js"] }), { 9: OPEN_RFA });
+  const r = tableRun(deferred("unverified", 1, { reason: "remedy-outside-diff", remedyFiles: ["src/b.js"] }), { 9: OPEN_RFA });
   assert.deepEqual([r.violations, r.escalations], [[], []]);
-  assert.match(tableCore(deferred("unverified", 1, { verdictPath: STOOD_V, reason: "remedy-outside-diff", remedyFiles: ["src/a.js"] }), { 9: OPEN_RFA })[0],
+  assert.match(tableCore(deferred("unverified", 1, { reason: "remedy-outside-diff", remedyFiles: ["src/a.js"] }), { 9: OPEN_RFA })[0],
     /^unverified\[1\]: reason remedy-outside-diff needs a remedy file absent from the PR's diff/);
 });
 
-test("an in-scope suggestion needs refuter evidence whether applied or deferred; refuted, applying it breaks row 4", () => {
-  for (const disposition of ["apply", "defer"]) {
-    const { verdictPath: _, ...bare } = deferred("unverified", 1, { disposition });
-    assert.deepEqual(tableCore(bare, { 9: RECORD }),
-      ["unverified[1]: an in-scope suggestion carries no refuter evidence — its entry names no verdictPath; src/a.js:5 is a line the PR's diff touched, so it is in scope whatever its entry declares"]);
-    assert.deepEqual(tableCore({ ...bare, verdictPath: "/scratch/pr40/fix-Ab12Cd34/9/nothing.json" }, { 9: RECORD }),
-      ['unverified[1]: an in-scope suggestion carries no refuter evidence — verdictPath "/scratch/pr40/fix-Ab12Cd34/9/nothing.json" names no file that exists']);
+// unverified[1] is in scope, unverified[2] out of it.
+const SUGGESTIONS = [[1, "in"], [2, "out"]];
+
+test("a refuted or undecided suggestion applied is a mismatch in either scope, naming its row and home; a survived one passes", () => {
+  const record = 'the closed "PR #40 review: the suggestion band, checked" issue, labelled wontfix';
+  const open = "an open issue labelled needs-triage, ready-for-agent or ready-for-human";
+  for (const [index, verdict, row, home] of [[1, "refuted", 4, record], [2, "refuted", "6a", record], [1, "undecided", 3, open], [2, "undecided", "6b", open]]) {
+    const entry = deferred("unverified", index, { scope: index === 1 ? "in" : "out", disposition: "apply" });
+    assert.deepEqual(tableCore(entry, {}, IDENTITY, { [index]: verdict }), [
+      `unverified[${index}]: filing row ${row} (${FILING_ROWS[row].finding}): applied, though its suggestionVerdict is ${verdict} — it belongs in ${home}`,
+    ]);
   }
-  // In scope by its entry alone: an untouched line declared in.
-  assert.match(tableCore(deferred("unverified", 2), { 9: OPEN_NT })[0], /^unverified\[2\]: an in-scope suggestion carries no refuter evidence — its entry names no verdictPath; its entry declares scope in$/);
-  // A finding with no refutersDispatched at all is a suggestion too.
-  const r = coreRun([{ bucket: "survived", index: 0, scope: "in", claimKind: "behavior", disposition: "apply" }, deferred("unverified", 0)],
-    { unverified: [{ file: "src/a.js", line: 5, severity: "suggestion" }] });
-  assert.match(r.violations.map(formatViolation)[0], /^unverified\[0\]: an in-scope suggestion carries no refuter evidence/);
-  assert.deepEqual(tableCore(deferred("unverified", 1, { disposition: "apply", verdictPath: REFUTED_V })), [
-    `unverified[1]: filing row 4 (${FILING_ROWS[4].finding}): applied, though its verdict is refuted: true — it belongs in the closed "PR #40 review: the suggestion band, checked" issue, labelled wontfix`,
-  ]);
-  assert.deepEqual(tableCore(deferred("unverified", 1, { disposition: "apply", verdictPath: STOOD_V })), [], "row 5: applied");
+  // A shape claim is no exception: refuted or undecided, it is never applied.
+  for (const verdict of ["refuted", "undecided"]) {
+    const entry = deferred("unverified", 2, { scope: "out", claimKind: "shape", disposition: "apply" });
+    assert.match(tableCore(entry, {}, IDENTITY, { 2: verdict })[0], /^unverified\[2\]: filing row 7 \(.*applied, though its suggestionVerdict is /, verdict);
+  }
+  for (const [index] of SUGGESTIONS) {
+    assert.deepEqual(tableCore(deferred("unverified", index, { scope: index === 1 ? "in" : "out", disposition: "apply" })), [], `survived ${index}`);
+  }
+  // Declared out on a touched line it is in scope, so a refuted one is row 4's.
+  assert.match(tableCore(deferred("unverified", 1, { scope: "out", disposition: "apply" }), {}, IDENTITY, { 1: "refuted" })[0], /: filing row 4 \(/);
 });
 
-test("an out-of-scope suggestion above the claim bar needs refuter evidence whether applied or deferred; applied, only one its refuter let survive passes", () => {
-  const noEvidence = "unverified[2]: an out-of-scope suggestion alleging wrong behavior carries no refuter evidence — ";
-  for (const disposition of ["apply", "defer"]) {
-    const bare = deferred("unverified", 2, { scope: "out", disposition });
-    assert.deepEqual(tableCore(bare, { 9: OPEN_NT }), [`${noEvidence}its entry names no verdictPath; claimKind behavior puts it above the claim bar`]);
-    // A path that is no refuter's location is no evidence either, unlike a location whose refuter decided nothing.
-    assert.deepEqual(tableCore({ ...bare, verdictPath: "/elsewhere/verdict.json" }, { 9: OPEN_NT }),
-      [`${noEvidence}verdictPath "/elsewhere/verdict.json" names no file that exists`]);
+test("in either scope a refuted suggestion is accepted on the closed record, and an undecided one on an open needs-triage issue", () => {
+  for (const [index, scope] of SUGGESTIONS) {
+    const entry = deferred("unverified", index, { scope });
+    assert.deepEqual(tableCore(entry, { 9: RECORD }, IDENTITY, { [index]: "refuted" }), [], `refuted ${scope}`);
+    assert.equal(tableCore(entry, { 9: OPEN_NT }, IDENTITY, { [index]: "refuted" }).length, 1, `refuted ${scope}, filed open`);
+    assert.deepEqual(tableCore(entry, { 9: OPEN_NT }, IDENTITY, { [index]: "undecided" }), [], `undecided ${scope}`);
+    assert.equal(tableCore(entry, { 9: RECORD }, IDENTITY, { [index]: "undecided" }).length, 1, `undecided ${scope}, filed closed`);
   }
-  assert.deepEqual(tableCore(deferred("unverified", 2, { scope: "out", disposition: "apply", verdictPath: OUT_REFUTED_V })), [
-    `unverified[2]: filing row 6a (${FILING_ROWS["6a"].finding}): applied, though its verdict is refuted: true — it belongs in the closed "PR #40 review: the suggestion band, checked" issue, labelled wontfix`,
-  ]);
-  assert.deepEqual(tableCore(deferred("unverified", 2, { scope: "out", disposition: "apply", verdictPath: OUT_UNDECIDED_V })), [
-    `unverified[2]: filing row 6b (${FILING_ROWS["6b"].finding}): applied, though its refuter decided nothing — verdictPath "${OUT_UNDECIDED_V}" names no file that exists; it belongs in an open issue labelled needs-triage, ready-for-agent or ready-for-human`,
-  ]);
-  assert.deepEqual(tableCore(deferred("unverified", 2, { scope: "out", disposition: "apply", verdictPath: OUT_STOOD_V })), [], "applied, its refuter let it survive");
-  // Out of scope it defers for any reason: row 1's reasons hold an in-scope suggestion only.
+});
+
+test("out of scope, or left undecided, a suggestion defers for any reason: row 1's reasons hold an in-scope survivor only", () => {
   for (const reason of [undefined, "", "false-rationale", "outside-ticket-files"]) {
-    for (const verdictPath of [OUT_STOOD_V, OUT_UNDECIDED_V]) {
-      assert.deepEqual(tableCore(deferred("unverified", 2, { scope: "out", verdictPath, reason }), { 9: OPEN_NT }), [], `${reason} ${verdictPath}`);
+    for (const verdicts of [{}, { 2: "undecided" }]) {
+      assert.deepEqual(tableCore(deferred("unverified", 2, { scope: "out", reason }), { 9: OPEN_NT }, IDENTITY, verdicts), [], String(reason));
     }
+    assert.deepEqual(tableCore(deferred("unverified", 1, { reason }), { 9: OPEN_NT }, IDENTITY, { 1: "undecided" }), [], String(reason));
   }
-  // Declared out on a touched line it is in scope, and held to the in-scope rule.
-  assert.match(tableCore(deferred("unverified", 1, { scope: "out" }), { 9: OPEN_NT })[0], /^unverified\[1\]: an in-scope suggestion carries no refuter evidence/);
+});
+
+// A suggestion is known by the field, never by its severity or refuter count.
+test("a finding with a suggestionVerdict is judged as a suggestion whatever its severity says", () => {
+  const entries = [{ bucket: "survived", index: 0, scope: "in", claimKind: "behavior", disposition: "apply" },
+    deferred("unverified", 0, { disposition: "apply" })];
+  const r = coreRun(entries, { unverified: [{ file: "src/a.js", line: 5, refutersDispatched: 1, suggestionVerdict: "refuted" }] });
+  assert.match(r.violations.map(formatViolation)[0], /^unverified\[0\]: filing row 4 \(/);
 });
 
 test("what the filing check never reads: an applied finding, a crashed finding or an out-of-scope suggestion below the claim bar applied, a reversed refutation applied", () => {
-  const filing = { pr: 40, roles: IDENTITY, issue: () => assert.fail("the tracker was read"), verdict: () => assert.fail("a verdict was read") };
+  const filing = { pr: 40, roles: IDENTITY, issue: () => assert.fail("the tracker was read") };
   const entries = [
     { bucket: "survived", index: 0, scope: "in", claimKind: "behavior", disposition: "apply", issue: 9 },
     { bucket: "survived", index: 1, scope: "out", claimKind: "behavior", disposition: "apply", issue: 9 },
@@ -787,19 +785,19 @@ test("remapped, a home labelled triage is accepted for a needs-triage row, and t
     /: it belongs in the closed "PR #40 review: the suggestion band, checked" issue, labelled wont-fix, and #9 is closed, titled .*, labelled wontfix$/);
 });
 
-test("remapped, an applied suggestion its refuter refuted, or decided nothing about, names its home in the mapped strings", () => {
-  assert.deepEqual(tableCore(deferred("unverified", 1, { disposition: "apply", verdictPath: REFUTED_V }), {}, REMAP), [
-    `unverified[1]: filing row 4 (${FILING_ROWS[4].finding}): applied, though its verdict is refuted: true — it belongs in the closed "PR #40 review: the suggestion band, checked" issue, labelled wont-fix`,
+test("remapped, an applied suggestion its refuter refuted, or left undecided, names its home in the mapped strings", () => {
+  assert.deepEqual(tableCore(deferred("unverified", 1, { disposition: "apply" }), {}, REMAP, { 1: "refuted" }), [
+    `unverified[1]: filing row 4 (${FILING_ROWS[4].finding}): applied, though its suggestionVerdict is refuted — it belongs in the closed "PR #40 review: the suggestion band, checked" issue, labelled wont-fix`,
   ]);
-  assert.deepEqual(tableCore(deferred("unverified", 2, { scope: "out", disposition: "apply", verdictPath: OUT_UNDECIDED_V }), {}, REMAP), [
-    `unverified[2]: filing row 6b (${FILING_ROWS["6b"].finding}): applied, though its refuter decided nothing — verdictPath "${OUT_UNDECIDED_V}" names no file that exists; it belongs in an open issue labelled triage, agent-ready or needs-human`,
+  assert.deepEqual(tableCore(deferred("unverified", 2, { scope: "out", disposition: "apply" }), {}, REMAP, { 2: "undecided" }), [
+    `unverified[2]: filing row 6b (${FILING_ROWS["6b"].finding}): applied, though its suggestionVerdict is undecided — it belongs in an open issue labelled triage, agent-ready or needs-human`,
   ]);
   // Applied, a suggestion its refuter let survive is no violation under the map either.
-  assert.deepEqual(tableCore(deferred("unverified", 1, { disposition: "apply", verdictPath: STOOD_V }), {}, REMAP), []);
+  assert.deepEqual(tableCore(deferred("unverified", 1, { disposition: "apply" }), {}, REMAP), []);
 });
 
 test("remapped, a deferral that names no issue names its home in the mapped strings", () => {
-  const { issue: _open, ...open } = deferred("unverified", 2, { scope: "out", verdictPath: OUT_STOOD_V });
+  const { issue: _open, ...open } = deferred("unverified", 2, { scope: "out" });
   assert.deepEqual(tableCore(open, {}, REMAP), [
     `unverified[2]: filing row 6b (${FILING_ROWS["6b"].finding}): a deferral names the issue it was filed to, and this entry names none — it belongs in an open issue labelled triage, agent-ready or needs-human`,
   ]);
@@ -822,34 +820,20 @@ test("run as a CLI with no Label map, nothing is judged or written, and the refu
 });
 
 test("an issue the tracker cannot answer leaves that filing unchecked, never a violation", () => {
-  const r = tableRun(deferred("unverified", 2, { scope: "out", verdictPath: OUT_STOOD_V }), { 9: { problem: "error connecting to api.github.com" } });
+  const r = tableRun(deferred("unverified", 2, { scope: "out" }), { 9: { problem: "error connecting to api.github.com" } });
   assert.deepEqual(r.violations, []);
   assert.deepEqual(r.unchecked, [{ bucket: "unverified", index: 2, issue: 9, problem: "error connecting to api.github.com" }]);
 });
 
-test("verdictProblem holds a refuter verdict to its schema", () => {
-  assert.equal(verdictProblem({ refuted: true, reason: "r" }), null);
-  assert.equal(verdictProblem({ refuted: false, reason: "", counter_evidence: "ran x" }), null);
-  for (const [value, problem] of [
-    [null, "is not a JSON object"], [[], "is not a JSON object"], ["refuted", "is not a JSON object"],
-    [{ reason: "r" }, "has no refuted"], [{ refuted: true }, "has no reason"],
-    [{ refuted: "true", reason: "r" }, "has a refuted that is not a boolean"], [{ refuted: true, reason: 1 }, "has a reason that is not a string"],
-    [{ refuted: true, reason: "r", verdict: "survived" }, "carries verdict, which a refuter verdict does not"],
-  ]) assert.equal(verdictProblem(value), problem, JSON.stringify(value));
-});
-
-// #2881 gave the review's refuter an abstain flag in the shared schema. The
-// fix-applier's suggestion refuter has no abstain channel in the
-// disposition record, so a verdict file that abstains is no evidence a
-// refuter decided the finding — refused, as an unknown key was before the flag
-// existed — while one that says `inconclusive: false` decided it as usual.
-test("a suggestion's verdict file that abstains is no refuter evidence; one that decided still is", () => {
-  assert.equal(verdictProblem({ refuted: false, reason: "r", inconclusive: false }), null);
-  assert.equal(
-    verdictProblem({ refuted: false, reason: "r", inconclusive: true }),
-    "is inconclusive — its refuter abstained, so it decided nothing about the finding",
-  );
-  assert.equal(verdictProblem({ refuted: false, reason: "r", inconclusive: "yes" }), "has a inconclusive that is not a boolean");
+test("reviewProblem refuses an unverified finding that says nothing about what was checked", () => {
+  const review = (finding) => ({ head: H40, counts: { survived: 0, unverified: 1 }, survived: [], refuted: [], unverified: [finding] });
+  for (const finding of [{ refutersDispatched: 1 }, { suggestionVerdict: "undecided", refutersDispatched: 0 }, { suggestionVerdict: "survived" }]) {
+    assert.equal(reviewProblem(review(finding)), null, JSON.stringify(finding));
+  }
+  for (const finding of [{}, { refutersDispatched: 0 }]) {
+    assert.match(reviewProblem(review(finding)), /unverified\[0\] with neither suggestionVerdict nor a dispatched refuter/, JSON.stringify(finding));
+  }
+  assert.match(reviewProblem(review({ suggestionVerdict: "unverified", refutersDispatched: 1 })), /suggestionVerdict "unverified" is not one of survived\|refuted\|undecided/);
 });
 
 // The CLI against the stubbed tracker.

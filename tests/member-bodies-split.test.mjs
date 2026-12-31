@@ -86,16 +86,12 @@ test("fleet-fix-applier: model is a @<role>:<level> route, and tier-roles accept
   assert.deepEqual(r.violations, []);
 });
 
-// omp gives a definition that declares no `spawns` the empty spawn policy, so a fix-applier
-// without one cannot dispatch the refuters its own body tells it to dispatch.
-test("fleet-fix-applier: its spawn policy allows the task agent its body tells it to dispatch refuters through", () => {
-  const text = agentText("fleet-fix-applier");
-  const fm = parseFrontmatter(text);
+// omp gives a definition that declares no `spawns` the empty spawn policy: a
+// fix-applier spawns nothing, the review having checked every finding.
+test("fleet-fix-applier: it declares no spawn policy", () => {
+  const fm = parseFrontmatter(agentText("fleet-fix-applier"));
   assert.equal(fm.error, undefined);
-  const spawns = fm.fields.find((f) => f.key === "spawns")?.value;
-  assert.ok(spawns, "fleet-fix-applier.agent.md declares no spawns field");
-  assert.ok(spawns.split(",").map((s) => s.trim()).includes("task"), `spawns is ${spawns}`);
-  assert.match(bodyOf(text), /dispatch ONE refuter/);
+  assert.equal(fm.fields.find((f) => f.key === "spawns"), undefined);
 });
 
 test("tier-roles refuses a fix-applier definition whose model is not a route (the control for the accepting case above)", () => {
@@ -222,16 +218,43 @@ const CONFLICT_ALWAYS_REBASES_RETIRED = [
   "Bring `<branch>` current with `origin/main`, resolving every conflict by the **No-undo audit** in `~/.omp/plugins/node_modules/@feigi/fleet-ctl/commands/run-merge-bot.md`.",
   "Report the new head, or that no conflict was left.",
 ];
+// The review checks its own suggestions, so the fix-applier dispatches no
+// refuter: the rules that sent one, and retrieved its report, are replaced by
+// the verdict it reads off the review file — not lost. The prompt it handed a
+// refuter was the pre-change text's blockquote, which is dropped from the
+// fixture before counting (`unquoted` below).
+const REFUTER_RETIRED = [
+  "Read it through `review-and-fix.md`'s **The review result file**, which holds the rest of the recipes and every ruling on the findings: both mutual-exclusion scans, the suggested-fix re-derivation, `refuted=false` ≠ apply, per-site measurement for a sibling-site extension, and `testEnvironment` and `cwdAudit` before any result of the shared test run.",
+  "A finding in `unverified` whose refuters ran and crashed or abstained always defers** — and which it is, you read off `refutersDispatched` and `refutersInconclusive`, never off severity and never off an empty vote list: `refutersDispatched` above zero with nothing decided means every refuter dispatched against it died or abstained, and `refutersInconclusive` counts the ones that abstained.",
+  "**A `suggestion` is also in `unverified`, for a different reason — `refutersDispatched` of zero, the 0-refuter budget the review gives that band by policy — and the rule below, not this one, covers it.**",
+  "**A `suggestion` is budgeted 0 refuters, so it is unchecked until you check it.** For each one, first decide scope: is it inside the scope of the PR's own ticket, or a different piece of work?",
+  "**In scope → dispatch ONE refuter** against the finding before touching the tree, biased to refuse, and hand it the prompt below with one substitution: resolve `<scratch>/pr<N>/<finding>/` in it to an absolute path under your own run root — `mktemp -d` once per round for `<scratch>/pr<N>/fix-XXXXXXXX/`, never bare `pr<N>`, since finding ids restart at 1 each round too — and write that absolute path into the refuter's prompt in its place; a refuter never derives its own path; and write the copy command in it the same way, as one absolute command: `<abs-path>` is your own worktree, `<head>` the review file's `head`, `<scratch>` the scratch directory your brief names and `<N>` the PR number:",
+  "Survives → apply it, with one hold: if its refuter reports a blast radius touching lines another finding also changes, that is the mutual-exclusion scan's second input — rule the pair before either change reaches the tree; you hold every finding, so only you can see that the two cannot both land.",
+  "Refuted → defer and file it, and say the refutation in the issue body.",
+  "**Apply only what survives — no report is not a survival.** A refuter you never hear from leaves the finding exactly as unchecked as it arrived, so it defers like a refuted one.",
+  "Survived, or its refuter crashed or abstained → its own open issue labelled `needs-triage`, citing the verdict, or the run that crashed, in the body.",
+  "**Retrieve that report yourself; do not wait to be handed it — this covers the refuters YOU dispatch, and only those.** The review's own specialists do leave transcripts, but nothing gives you their address: the review had `agent()` return their findings into the script, so the result file holds their findings and names no transcript, and nothing on disk indexes a transcript by PR or dimension.",
+  "Hunting their paths gets you nothing; read the file.",
+  "A report from a refuter you spawned is different — it surfaces to the controller rather than to you, and waiting for a relay that never comes strands the finding.",
+  "Its transcript is at the output file named in your spawn result, and its report is the last record:",
+  "A depth-2 helper cannot dispatch further (`task.maxRecursionDepth: 2`); reach it directly instead, by its full dotted id (`<member>.<helper>`), via `hub send` — delivered, woken, no transcript workaround needed.",
+  "If retrieval comes back empty, ask the controller by name.",
+  "Only when neither works is the finding **unchecked** — defer and file it, and say so in the body.",
+  "This is `review-and-fix.md`'s **Specialists** rule; it reaches you here because the steps that point at it are the ones you skip.",
+  "The CI facts in that file apply to you — a `rebase-check` red, or heavy jobs `skipped`, **solely** off a non-zero behind-count, is staleness and not a failure.",
+  "Each entry carries `bucket` (`survived|unverified|refuted`), `index` (its position in that bucket of the review file), `scope` (`in|out`), `claimKind` (`behavior|shape`) and `disposition` (`apply|defer`), and where they apply `reason`, `issue` (the number you filed it to or commented on), `verdictPath` (a suggestion's refuter verdict file, in scope and, above the claim bar, out of scope) and `remedyFiles` (the files its remedy names).",
+  "An out-of-scope suggestion whose refuter crashed before any verdict reached you still names the path its verdict would have taken.",
+];
 // The placeholder each argument fills, per role — the arguments are values no
 // other argument shares, so a swapped substitution cannot pass.
 const PAIRS = [
-  { role: "fix-applier", kind: "review", fixture: "fix-applier-review.md", retired: [...REPORT_FILE_RETIRED, ...DIGEST_PROJECTION_RETIRED, ...RECIPE_CHECK_RETIRED, ...CLOSED_RECORD_RETIRED, ...MAIN_CHECKOUT_ROOT_FIX_APPLIER_RETIRED],
+  { role: "fix-applier", kind: "review", fixture: "fix-applier-review.md", unquoted: true, retired: [...REFUTER_RETIRED, ...REPORT_FILE_RETIRED, ...DIGEST_PROJECTION_RETIRED, ...RECIPE_CHECK_RETIRED, ...CLOSED_RECORD_RETIRED, ...MAIN_CHECKOUT_ROOT_FIX_APPLIER_RETIRED],
     args: { worktree: "/abs/wt-fix", branch: "fix-branch", testCmd: "TESTCMD-1", scratch: "/abs/scratch-fix", pr: "3293", run: "run-AbCd1234" },
     fills: { "abs-path": "worktree", branch: "branch", testCmd: "testCmd", scratch: "scratch", pr: "pr", run: "run" } },
   { role: "fix-applier", kind: "conflict", fixture: "fix-applier-conflict.md", retired: [...PUSH_HELPER_RETIRED, ...MAIN_CHECKOUT_ROOT_FIX_APPLIER_RETIRED, ...CONFLICT_ALWAYS_REBASES_RETIRED],
     args: { worktree: "/abs/wt-conflict", branch: "conflict-branch", testCmd: "TESTCMD-2", scratch: "/abs/scratch-conflict" },
     fills: { "abs-path": "worktree", branch: "branch", testCmd: "testCmd", scratch: "scratch" } },
-  { role: "fix-applier", kind: "dispositions-retry", fixture: "fix-applier-dispositions-retry.md", retired: [...REPORT_FILE_RETIRED, ...DIGEST_PROJECTION_RETIRED, ...RECIPE_CHECK_RETIRED, ...CLOSED_RECORD_RETIRED, ...MAIN_CHECKOUT_ROOT_FIX_APPLIER_RETIRED],
+  { role: "fix-applier", kind: "dispositions-retry", fixture: "fix-applier-dispositions-retry.md", unquoted: true, retired: [...REFUTER_RETIRED, ...REPORT_FILE_RETIRED, ...DIGEST_PROJECTION_RETIRED, ...RECIPE_CHECK_RETIRED, ...CLOSED_RECORD_RETIRED, ...MAIN_CHECKOUT_ROOT_FIX_APPLIER_RETIRED],
     args: { worktree: "/abs/wt-retry", branch: "retry-branch", testCmd: "TESTCMD-3", scratch: "/abs/scratch-retry", pr: "3294", run: "run-ZyXw9876", "mismatched-record": "/abs/scratch-retry/dispositions-fix-pr-3294.json", violations: "VIOLATION-LIST-1" },
     fills: { "abs-path": "worktree", branch: "branch", testCmd: "testCmd", scratch: "scratch", pr: "pr", run: "run", "mismatched record": "mismatched-record", violations: "violations" } },
   { role: "finisher", kind: "fresh", fixture: "finisher-fresh.md", retired: [...DUTY3_TICKETLESS_RETIRED, ...DUTY3_KILL_RETIRED, ...INSTALL_ROOT_RETIRED, ...AUDIT_EXIT_RETIRED, ...MAIN_CHECKOUT_ROOT_FINISHER_RETIRED],
@@ -262,7 +285,8 @@ const label = ({ role, kind }) => (kind ? `${role} ${kind}` : role);
 
 for (const p of PAIRS) {
   test(`${label(p)}: its body and its rendered brief hold every sentence of the pre-change text, each as often as it stood`, () => {
-    const fixture = readFileSync(join(FIXTURES, p.fixture), "utf8");
+    const stated = readFileSync(join(FIXTURES, p.fixture), "utf8");
+    const fixture = p.unquoted ? stated.split("\n").filter((l) => !l.startsWith(">")).join("\n") : stated;
     const body = fold(bodyOf(agentText(`fleet-${p.role}`)));
     const brief = fold(readFileSync(join(GOLDEN, p.fixture), "utf8"));
     const fillValues = Object.fromEntries(Object.entries(p.fills).map(([inner, flag]) => [inner, p.args[flag]]));

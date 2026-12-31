@@ -38,7 +38,6 @@
 //                    "disposition": "apply" | "defer",
 //                    "reason": "<string>",          required, non-empty, on a `refuted` entry; else optional
 //                    "issue": <number>,             optional: filed or commented to
-//                    "verdictPath": "<path>",       optional: a suggestion's refuter verdict
 //                    "remedyFiles": ["<path>", …],  optional: files the remedy names
 //                    "charge": "false-claim" | "unmet" | "both" | "none",
 //                                                   the Charge, on an entry whose finding stands
@@ -100,23 +99,16 @@
 //     output names each such finding. A `suggestion` passes as `ok`. A record
 //     that also breaks a rule is a `mismatch`, its escalations printed too.
 //     The maintainer's answers (below) clear an escalation.
-//   - Refuter evidence: a suggestion — an `unverified` finding no refuter
-//     was dispatched against (`refutersDispatched` zero or absent) — needs
-//     `verdictPath` when it is in scope, by the presumption above or by its
-//     entry, and when it is out of scope with `claimKind` `behavior`, above
-//     the claim bar; out of scope below it, its `verdictPath` is never read.
-//     `verdictPath` is an absolute path to a file under the fix-applier's own
-//     run root, `<scratch>/pr<N>/fix-XXXXXXXX/<finding>/`, holding a JSON
-//     object that validates against the refuter verdict schema
-//     `{refuted, reason}`. No `verdictPath`, or a path outside that root, is
-//     a mismatch in either scope. In scope a file missing, or one failing
-//     the schema — or abstaining, `inconclusive: true` — is a mismatch too.
-//     Out of scope, under a finding directory that exists, it is a refuter that
-//     crashed or abstained and decided nothing. `refuted: true` puts the
-//     finding on filing row 4 in scope and 6a out of scope, where applying
-//     it is a mismatch too; `refuted: false` on row 5 in scope and 6b out of
-//     scope. Out of scope, a refuter that decided nothing puts it on row 6b,
-//     where applying it is a mismatch.
+//   - Refuter verdict: a suggestion is an `unverified` finding carrying
+//     `suggestionVerdict`, which the review wrote — `survived`, `refuted` or
+//     `undecided` — and nothing in the record states it. A `refuted` or
+//     `undecided` one applied is a mismatch, in either scope. In scope,
+//     `refuted` puts the finding on filing row 4, `survived` on row 5 and
+//     `undecided` on row 3; out of scope, `refuted` on row 6a, and
+//     `survived` or `undecided` on row 6b. A review file holding an
+//     `unverified` finding with neither `suggestionVerdict` nor a dispatched
+//     refuter (`refutersDispatched` above zero) is malformed: nothing is
+//     judged.
 //   - Filing: every deferral names in `issue` the issue it was filed to, and
 //     that issue — read back through `gh issue view --json
 //     labels,state,title` — must be its finding's home in this table. A
@@ -127,13 +119,13 @@
 //            reason other than false-rationale
 //       2    survived, in scope, deferred false-rationale        suggestion-band record
 //       3    unverified, its refuters dispatched and crashed     open, needs-triage
-//            or abstained
+//            or abstained, or an in-scope suggestion undecided
 //       4    in-scope suggestion, its refuter refuted it         suggestion-band record
 //       5    in-scope suggestion, its refuter let it survive     applied, or deferred as row 1
 //       6a   out-of-scope suggestion alleging wrong behavior,    suggestion-band record
 //            its refuter refuted it
 //       6b   out-of-scope suggestion alleging wrong behavior,    open, needs-triage
-//            its refuter let it survive, crashed or abstained
+//            its refuter let it survive or left it undecided
 //       7    claimKind shape, below the claim bar                suggestion-band record
 //       8    survived, out of scope, whatever its reason         open, needs-triage
 //
@@ -214,9 +206,9 @@
 // that state outright: no ledger is looked for, whatever the repository
 // holds. `--ledger`, `--uphold` and `--send-back` are the verb's and refused.
 
-import { readFileSync, existsSync, lstatSync, realpathSync, statSync } from "node:fs";
+import { readFileSync, existsSync, lstatSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { join, dirname, basename, isAbsolute, relative, posix, sep } from "node:path";
+import { join, isAbsolute, relative, posix } from "node:path";
 import { makeDie, defineFlags } from "./arg.mjs";
 import { isCLI } from "./is-cli.mjs";
 import { gitEnv } from "./git-env.mjs";
@@ -224,7 +216,7 @@ import { fleetFile, FleetDirUnresolvable } from "./fleet-dir.mjs";
 import { readLabelMap } from "./label-map.mjs";
 import { parseMember, memberTokens, rowNums, dispositionsToken, escalationAnswerToken, escalationAnswers, firstReview, prTokens } from "./ledger-grammar.mjs";
 import { deriveRun, LedgerError } from "./fleet-tick.mjs";
-import { VERDICT_SCHEMA } from "./review-core.mjs";
+import { SUGGESTION_VERDICTS } from "./review-core.mjs";
 
 const NAME = "dispositions-check";
 
@@ -258,11 +250,11 @@ export const CHARGE_REASONS = Object.freeze(["defect-outside-acceptance", "not-t
 export const FILING_ROWS = Object.freeze({
   1: { finding: "an in-scope survived finding deferred for an allowed reason other than false-rationale", open: "needs-triage" },
   2: { finding: "an in-scope survived finding deferred false-rationale", record: true },
-  3: { finding: "an unverified finding whose refuters crashed or abstained", open: "needs-triage" },
+  3: { finding: "an unverified finding its refuters left undecided, by crash or abstention", open: "needs-triage" },
   4: { finding: "an in-scope suggestion its refuter refuted", record: true },
   5: { finding: "an in-scope suggestion its refuter let survive", open: "needs-triage" },
   "6a": { finding: "an out-of-scope suggestion alleging wrong behavior, its refuter refuted it", record: true },
-  "6b": { finding: "an out-of-scope suggestion alleging wrong behavior, its refuter let it survive, crashed or abstained", open: "needs-triage" },
+  "6b": { finding: "an out-of-scope suggestion alleging wrong behavior, its refuter let it survive or left it undecided", open: "needs-triage" },
   7: { finding: "a finding whose claim is about shape, below the claim bar", record: true },
   8: { finding: "an out-of-scope survived finding, whatever its reason", open: "needs-triage" },
 });
@@ -301,49 +293,33 @@ function homeHolds(row, { state, title, labels }, pr, roles) {
 
 // The row a deferral's finding state puts it on, by precedence, or null when
 // no row holds it: only a reversed refutation (the refuted bucket) whose claim
-// is not about shape. `refuted` is a suggestion's refuter verdict — `true`,
-// `false`, or null for any other finding and for an out-of-scope suggestion
-// whose refuter decided nothing.
-function filingRow({ bucket, inScope, crashed, refuted, shape, reason }) {
-  if (refuted === true) return inScope ? 4 : "6a";
+// is not about shape. `verdict` is a suggestion's `suggestionVerdict`,
+// undefined for any other finding — an `unverified` one of those has refuters
+// that decided nothing. A refuted suggestion outranks shape in scope only.
+function filingRow({ bucket, inScope, verdict, shape, reason }) {
+  if (verdict === "refuted" && (inScope || !shape)) return inScope ? 4 : "6a";
   if (shape) return 7;
   if (bucket === "refuted") return null;
-  if (crashed) return 3;
-  if (!inScope) return bucket === "survived" ? 8 : "6b";
-  if (bucket === "unverified") return 5;
-  return reason === "false-rationale" ? 2 : 1;
+  if (bucket === "survived") {
+    if (!inScope) return 8;
+    return reason === "false-rationale" ? 2 : 1;
+  }
+  if (verdict === undefined) return 3;
+  if (!inScope) return "6b";
+  return verdict === "survived" ? 5 : 3;
 }
 
 function describeIssue({ state, title, labels }) {
   return `${state.toLowerCase()}, titled ${JSON.stringify(title)}, labelled ${labels.length === 0 ? "nothing" : labels.join(", ")}`;
 }
 
-const ABSTAINED = "is inconclusive — its refuter abstained, so it decided nothing about the finding";
-
-// Why `value` is not a refuter verdict, or null when it is: the shape
-// VERDICT_SCHEMA declares, checked key by key. An abstaining verdict
-// (`inconclusive: true`) is refused on top: the suggestion refuter this
-// reads is never offered an abstain, and one that abstained anyway decided
-// nothing a filing row can be keyed on.
-export function verdictProblem(value) {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) return "is not a JSON object";
-  for (const key of VERDICT_SCHEMA.required) {
-    if (!(key in value)) return `has no ${key}`;
-  }
-  for (const [key, v] of Object.entries(value)) {
-    const declared = VERDICT_SCHEMA.properties[key];
-    if (declared === undefined) return `carries ${key}, which a refuter verdict does not`;
-    if (typeof v !== declared.type) return `has a ${key} that is not a ${declared.type}`;
-  }
-  if (value.inconclusive === true) return ABSTAINED;
-  return null;
-}
-
 // Why `review` is not a review file this check can judge a record against,
 // or null when it is: a 7-40 hex `head`, every bucket a list of finding
-// objects, and `counts` reconciling with the lists it counts. checkDispositions
-// reads `review` on that precondition, and main() refuses a file that breaks
-// it rather than judging a record against it.
+// objects, `counts` reconciling with the lists it counts, and every
+// `unverified` finding saying what was checked — a `suggestionVerdict` or a
+// dispatched refuter. checkDispositions reads `review` on that precondition,
+// and main() refuses a file that breaks it rather than judging a record
+// against it.
 export function reviewProblem(review) {
   if (review === null || typeof review !== "object" || Array.isArray(review)) return "is not a review result object";
   if (!/^[0-9a-f]{7,40}$/i.test(String(review.head ?? ""))) return "carries no head commit";
@@ -353,6 +329,13 @@ export function reviewProblem(review) {
     if (bad !== -1) return `has a ${bucket}[${bad}] that is not a finding object`;
     if (bucket !== "refuted" && review.counts?.[bucket] !== review[bucket].length) {
       return `says counts.${bucket} is ${review.counts?.[bucket]}, but ${bucket} holds ${review[bucket].length} — the review file does not reconcile with itself`;
+    }
+  }
+  for (const [i, { suggestionVerdict: verdict, refutersDispatched }] of review.unverified.entries()) {
+    if (verdict === undefined) {
+      if (!(refutersDispatched > 0)) return `has an unverified[${i}] with neither suggestionVerdict nor a dispatched refuter — nothing says what the review checked`;
+    } else if (!SUGGESTION_VERDICTS.includes(verdict)) {
+      return `has an unverified[${i}] whose suggestionVerdict ${JSON.stringify(verdict)} is not one of ${SUGGESTION_VERDICTS.join("|")}`;
     }
   }
   return null;
@@ -470,7 +453,6 @@ function shapeErrors(e) {
   }
   if (e.reason !== undefined && typeof e.reason !== "string") errors.push("reason is not a string");
   if (e.issue !== undefined && !(Number.isInteger(e.issue) && e.issue > 0)) errors.push("issue is not an issue number");
-  if (e.verdictPath !== undefined && typeof e.verdictPath !== "string") errors.push("verdictPath is not a string");
   if (e.remedyFiles !== undefined && !(Array.isArray(e.remedyFiles) && e.remedyFiles.every((f) => typeof f === "string"))) {
     errors.push("remedyFiles is not an array of paths");
   }
@@ -522,14 +504,12 @@ function chargeProblem(e, { inScope, required }) {
  * defers `remedy-outside-diff`; `run` the review's run root name, or null when
  * no ledger names it — a record answers it only by carrying the same `run`;
  * `roots` the directories an absolute finding
- * or remedy path is read relative to. `filing` is `{pr, roles, issue(n), verdict(path)}`,
- * required only when an entry defers or is a suggestion whose verdict is read: `roles` is
- * the Label map's role -> string table, the spelling a home's labels are compared and worded
- * in; `issue`
- * answers `{state, title, labels}` — `state` upper-case, `labels` names — or
- * `{problem}` when the tracker cannot say; `verdict` answers `{refuted}` for
- * a refuter verdict path or `{problem}` when it is no usable evidence, with
- * `undecided: true` when the path is a refuter's own location holding no decision.
+ * or remedy path is read relative to. `filing` is `{pr, roles, issue(n)}`,
+ * required only when an entry defers, or applies a refuted or undecided
+ * suggestion: `roles` is the Label map's role -> string table, the spelling a
+ * home's labels are compared and worded in; `issue` answers
+ * `{state, title, labels}` — `state` upper-case, `labels` names — or
+ * `{problem}` when the tracker cannot say.
  * `charges` is whether the record answers the PR's first review (firstReview()
  * in ledger-grammar.mjs), where every entry whose finding stands carries a
  * Charge; a Charge an entry carries anywhere is judged all the same.
@@ -547,7 +527,7 @@ export function checkDispositions({ review, record, recordProblem = null, run = 
   const unchecked = [];
   const at = (bucket, index, rule) => violations.push({ bucket, index, rule });
   const filingOf = () => {
-    if (filing === null) throw new TypeError("checkDispositions: an entry is judged against the tracker or a verdict file and no filing was given");
+    if (filing === null) throw new TypeError("checkDispositions: an entry is judged against the tracker and no filing was given");
     return filing;
   };
 
@@ -610,41 +590,24 @@ export function checkDispositions({ review, record, recordProblem = null, run = 
       at(bucket, index, "a reversed refutation names its evidence in reason, and this one names none");
       return;
     }
-    if (bucket !== "unverified" && e.disposition !== "defer") return;
     const why = presumed === null ? "its entry declares scope in" : `${presumed}, so it is in scope whatever its entry declares`;
-    const crashed = bucket === "unverified" && finding.refutersDispatched > 0;
     const shape = e.claimKind === "shape";
-    // A suggestion's refuter verdict is the evidence a refuter ran: every
-    // in-scope one's, and an out-of-scope one's above the claim bar.
-    let refuted = null;
-    if (bucket === "unverified" && !crashed && (inScope || !shape)) {
-      const what = inScope ? "an in-scope suggestion" : "an out-of-scope suggestion alleging wrong behavior";
-      if (e.verdictPath === undefined) {
-        at(bucket, index, `${what} carries no refuter evidence — its entry names no verdictPath; ${inScope ? why : "claimKind behavior puts it above the claim bar"}`);
-        return;
+    // What the review's refuters made of a suggestion, read off the review
+    // file; undefined for every other finding.
+    const verdict = bucket === "unverified" ? finding.suggestionVerdict : undefined;
+    if (e.disposition === "apply") {
+      if (verdict === "refuted" || verdict === "undecided") {
+        const rowNo = filingRow({ bucket, inScope, verdict, shape });
+        const { pr, roles } = filingOf();
+        at(bucket, index, `filing row ${rowNo} (${FILING_ROWS[rowNo].finding}): applied, though its suggestionVerdict is ${verdict} — it belongs in ${homeText(FILING_ROWS[rowNo], pr, roles)}`);
       }
-      const v = filingOf().verdict(e.verdictPath);
-      const problem = `verdictPath ${JSON.stringify(e.verdictPath)} ${v.problem}`;
-      // Out of scope, a refuter's own location holding no decision is a
-      // refuter that crashed or abstained: the finding defers open, row 6b.
-      if (v.problem !== undefined && (inScope || v.undecided !== true)) {
-        at(bucket, index, `${what} carries no refuter evidence — ${problem}`);
-        return;
-      }
-      refuted = v.refuted ?? null;
-      if (e.disposition === "apply" && (refuted === true || (refuted === null && !inScope))) {
-        const rowNo = filingRow({ bucket, inScope, crashed, refuted, shape });
-        const though = refuted ? "its verdict is refuted: true —" : `its refuter decided nothing — ${problem};`;
-        at(bucket, index, `filing row ${rowNo} (${FILING_ROWS[rowNo].finding}): applied, though ${though} it belongs in ${homeText(FILING_ROWS[rowNo], filing.pr, filing.roles)}`);
-        return;
-      }
+      return;
     }
-    if (e.disposition !== "defer") return;
     // A finding that stands defers only for a reason: an in-scope survivor
     // for one of ALLOWED_DEFER, an in-scope suggestion its refuter let
     // through for one of row 1's — unless row 7 takes it. An out-of-scope
     // survivor, or suggestion, defers for any reason, and escalates nothing.
-    if (inScope && (bucket === "survived" || (refuted === false && !shape))) {
+    if (inScope && (bucket === "survived" || (verdict === "survived" && !shape))) {
       const allowed = bucket === "survived" ? ALLOWED_DEFER : ROW_1_DEFER;
       if (!allowed.includes(e.reason)) {
         const reason = e.reason === undefined || e.reason === "" ? "no reason" : `reason ${JSON.stringify(e.reason)}`;
@@ -668,7 +631,7 @@ export function checkDispositions({ review, record, recordProblem = null, run = 
       }
     }
     // Where the deferral must be filed. `claimKind` is trusted, never judged.
-    const rowNo = filingRow({ bucket, inScope, crashed, refuted, shape, reason: e.reason });
+    const rowNo = filingRow({ bucket, inScope, verdict, shape, reason: e.reason });
     if (rowNo === null) {
       at(bucket, index, `no filing-table row holds a deferred ${bucket} finding, scope ${inScope ? "in" : "out"}, claimKind ${e.claimKind} — the table names no home for it`);
       return;
@@ -799,55 +762,6 @@ function issueReader(repo) {
   return (n) => {
     if (!cache.has(n)) cache.set(n, read(n));
     return cache.get(n);
-  };
-}
-
-// A refuter verdict, as checkDispositions' `filing.verdict` reads it: an
-// absolute path to a file under `<scratch>/pr<pr>/fix-XXXXXXXX/<finding>/`,
-// both sides resolved through symlinks, holding JSON in the refuter verdict
-// schema. Anything else is `{problem}` — no evidence a refuter ran. A path
-// that is a refuter's own location — under that root, its `<finding>`
-// directory present — holding no decision is `{problem, undecided: true}`:
-// no file, one that is no JSON or off the schema, or an abstention, which is
-// what a refuter that crashed or abstained leaves. A finding directory that
-// was never made is a refuter that never ran, and stays a plain `{problem}`.
-function verdictReader(scratch, pr) {
-  const runs = join(scratch, `pr${pr}`);
-  const notUnder = `is not under a fix-applier run root, ${runs}/fix-XXXXXXXX/<finding>/`;
-  return (path) => {
-    if (!isAbsolute(path)) return { problem: "is not an absolute path" };
-    let file, root;
-    let missing = false;
-    try {
-      file = realpathSync(path);
-    } catch {
-      // No file there: its finding directory decides whether it is a
-      // refuter's location.
-      try {
-        file = join(realpathSync(dirname(path)), basename(path));
-      } catch {
-        return { problem: "names no file that exists" };
-      }
-      missing = true;
-    }
-    try {
-      root = realpathSync(runs);
-    } catch {
-      return { problem: notUnder };
-    }
-    if (!/^fix-[^/]+\/[^/]+\/./.test(relative(root, file).split(sep).join("/"))) return { problem: notUnder };
-    if (missing) return { problem: "names no file that exists", undecided: true };
-    let value;
-    try {
-      if (!statSync(file).isFile()) return { problem: "names something that is not a file", undecided: true };
-      value = JSON.parse(readFileSync(file, "utf8"));
-    } catch (e) {
-      return { problem: `cannot be read as JSON — ${e.message}`, undecided: true };
-    }
-    const why = verdictProblem(value);
-    if (why === null) return { refuted: value.refuted };
-    // An abstention validates against the schema; it is refused as evidence, not as a malformed file.
-    return { problem: why === ABSTAINED ? why : `fails the refuter verdict schema — it ${why}`, undecided: true };
   };
 }
 
@@ -1056,7 +970,7 @@ export function judgeMember({ name, scratch, repo, ledger = null, reviewPath = n
     `list the files of ${base}..${head}`).split("\0").filter(Boolean);
 
   const touched = touchedLines(diff);
-  const filing = { pr, roles, issue: issueReader(repo), verdict: verdictReader(scratch, pr) };
+  const filing = { pr, roles, issue: issueReader(repo) };
   const judge = (answered) => checkDispositions({
     review, record, recordProblem, run, touched, diffFiles, roots: [review.snapshot, top], charges, answers: answered, filing,
   });

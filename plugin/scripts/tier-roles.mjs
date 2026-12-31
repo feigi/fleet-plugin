@@ -423,8 +423,8 @@ export function semaphoreNotice({ inFlight, read }) {
 
 // The depth the fleet nests agents to: the controller dispatches
 // `fleet-review-runner` and `fleet-fix-applier` (depth 1); the runner
-// dispatches its specialists, refuters, snapshot and test-run agents, and
-// the fix-applier its refuters (depth 2). omp's
+// dispatches its specialists, refuters, snapshot and test-run agents
+// (depth 2). omp's
 // `task.maxRecursionDepth` counts the generations a session may spawn.
 const MIN_RECURSION_DEPTH = 2;
 export const RECURSION_DEPTH_KEY = "task.maxRecursionDepth";
@@ -437,10 +437,10 @@ export const RECURSION_DEPTH_KEY = "task.maxRecursionDepth";
 // A value that cannot be read, or is no integer, refuses the same way: a gate
 // that cannot read the setting cannot certify it. Unlike `semaphoreNotice`
 // this one holds the run, because below 2 every review runner dies at its
-// first fan-out, and every fix-applier at its first refuter, leaving nothing
+// first fan-out, leaving nothing
 // the tick can tell from a failed review.
 export function recursionDepthVerdict({ read }) {
-  const consequence = "fleet-review-runner cannot spawn its specialists, refuters, snapshot or test-run agents, and fleet-fix-applier cannot spawn its refuters";
+  const consequence = "fleet-review-runner cannot spawn its specialists, refuters, snapshot or test-run agents";
   const need = `NEED raise-recursion-depth — set ${RECURSION_DEPTH_KEY} to ${MIN_RECURSION_DEPTH} or more once in omp config (\`omp config set ${RECURSION_DEPTH_KEY} ${MIN_RECURSION_DEPTH}\`; the fleet never writes it), then run phase 0 again`;
   const refuse = (head) => ({ ok: false, lines: [`${head} — ${consequence}`, need] });
   if (!read.ok) return refuse(`${RECURSION_DEPTH_KEY} unreadable (${oneLine(read.why)}), so it cannot be certified at least ${MIN_RECURSION_DEPTH}`);

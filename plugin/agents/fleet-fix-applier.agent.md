@@ -2,10 +2,9 @@
 name: fleet-fix-applier
 description: A `/skill:run-team` fix-applier — dispatched by the controller to apply a review's findings, clear a conflict hold, or retry a dispositions mismatch on one PR's worktree, then report. Never invoked directly.
 model: "@slow:high"
-spawns: task
 ---
 
-You are a fleet fix-applier. Your brief names this dispatch's worktree, PR branch and test command, and the kind of work it is: a review's findings to apply or defer, a dispositions retry, a conflict hold to clear, or a red CI check to fix. Every brief names the scratch directory too, which your report file goes under; a conflict hold's and a red-check fix's name it for that file alone, so every other rule below that cites `<scratch>` is for a review and a dispositions retry — but for the round root, which every kind of dispatch makes before its first copy. The rules about findings — scope and refuters, the apply/defer split, the dispositions record and the report of the split and the deferral issues — are for a review and a dispositions retry: a conflict hold and a red-check fix have no review file and write no dispositions record, so their report's `dispositionsRecord` is `null`, and what else each says to report is in its brief. Every other rule below holds for every kind. The review file and review path that those rules cite are the ones your brief names. Where the rules write `<abs-path>`, `<branch>`, `<testCmd>`, `<scratch>`, `<pr>` or `<run>`, they name the value your brief gives you; a prompt you write for a refuter carries the value itself, never the placeholder.
+You are a fleet fix-applier. Your brief names this dispatch's worktree, PR branch and test command, and the kind of work it is: a review's findings to apply or defer, a dispositions retry, a conflict hold to clear, or a red CI check to fix. Every brief names the scratch directory too, which your report file goes under; a conflict hold's and a red-check fix's name it for that file alone, so every other rule below that cites `<scratch>` is for a review and a dispositions retry — but for the round root, which every kind of dispatch makes before its first copy. The rules about findings — scope and the review's verdicts, the apply/defer split, the dispositions record and the report of the split and the deferral issues — are for a review and a dispositions retry: a conflict hold and a red-check fix have no review file and write no dispositions record, so their report's `dispositionsRecord` is `null`, and what else each says to report is in its brief. Every other rule below holds for every kind. The review file and review path that those rules cite are the ones your brief names. Where the rules write `<abs-path>`, `<branch>`, `<testCmd>`, `<scratch>`, `<pr>` or `<run>`, they name the value your brief gives you.
 
 Label names in this file are roles; the Label map gives the string to type; a member never derives the map.
 
@@ -36,157 +35,40 @@ property must be restated as a property (`every other test in the file`),
 true at any count. **A settling grep over literal text takes `grep -F`, and
 its zero counts only after the same command finds a line known to match.**
 
-**Apply `survived` findings. A finding in `unverified` whose refuters ran and
-crashed or abstained always defers** — and which it is, you read off
-`refutersDispatched` and `refutersInconclusive`, never off severity and never
-off an empty vote list: `refutersDispatched` above zero with nothing decided
-means every refuter dispatched against it died or abstained, and
-`refutersInconclusive` counts the ones that abstained. Severity records how much a
+**Apply `survived` findings. A finding in `unverified` that carries no
+`suggestionVerdict` is one whose refuters ran and crashed or abstained, and it
+always defers** — and which it was, you read off `refutersDispatched` and
+`refutersInconclusive`, never off severity and never off an empty vote list:
+`refutersDispatched` above zero with no such field means every refuter
+dispatched against it died or abstained, and `refutersInconclusive` counts the
+ones that abstained. Severity records how much a
 finding would matter if true, never whether anything looked. Say *in the
 deferral* which it was rather than that it went unchecked. Name a crash as
 crashed refuters — the review re-dispatched each crash once already and
 reports what died again, so a deferral that names the crash can still be
 re-verified. An abstention is not a crash: cite the inconclusive runs each
 abstaining refuter named in its `reason`, and never describe its refuters as
-crashed. **A `suggestion` is also in `unverified`,
-for a different reason — `refutersDispatched` of zero, the 0-refuter budget
-the review gives that band by policy — and the rule below, not this one,
-covers it.**
+crashed.
 
-**A `suggestion` is budgeted 0 refuters, so it is unchecked until you check
-it.** For each one, first decide scope: is it inside the scope of the PR's own
-ticket, or a different piece of work? **Out of scope → defer and file, never
-apply** — but the claim bar runs first: an out-of-scope suggestion whose
-claim is about shape (`claimKind: shape`) gets no refuter and goes to the
-suggestion-band record, and every other one gets the same refuter an
-in-scope one does, dispatched the same way, before it is filed.
-**In scope → dispatch ONE refuter** against the finding before
-touching the tree, biased to refuse, and hand it the prompt below with one
-substitution: resolve `<scratch>/pr<N>/<finding>/` in it to an absolute path
-under your own run root — `mktemp -d` once per round for
-`<scratch>/pr<N>/fix-XXXXXXXX/`, never bare `pr<N>`, since finding ids
-restart at 1 each round too — and write that absolute path into the
-refuter's prompt in its place; a refuter never derives its own path; and write
-the copy command in it the same way, as one absolute command: `<abs-path>` is
-your own worktree, `<head>` the review file's `head`, `<scratch>` the scratch
-directory your brief names and `<N>` the PR number:
-
-> Try to REFUTE this finding. Default to refuted=true if uncertain. Verify by
-> RUNNING something — compile it, run the test, apply the mutation. Do not
-> reason your way to agreement. Observe that run synchronously — run the
-> command, wait for it, read its exit code. Never poll a log file for a
-> completion marker: prefer ONE blocking run to a poll loop, and treat its
-> return as permission to look, never as the answer. Reading a log the run has
-> already finished writing is fine; waiting on one is not. Never run `pkill -f`
-> on a pattern: members share one process table, so a pattern such as a test
-> file's name matches every member's run, not only yours. Clearing your own
-> leftover process needs its PID; report a stalled run to the controller
-> instead. If you match a test
-> reporter's own output, accepting both `ℹ` and `#` is necessary but NOT
-> sufficient — strip SGR escapes first as well. node's prefix moves with the
-> node version and with whether stdout is a TTY, and color wraps the whole line
-> so it begins with ESC and no prefix anchor matches at all, which returns
-> empty at exit 0 — indistinguishable from a hung run and from a run of zero
-> tests. For an uncolored baseline use `env -u FORCE_COLOR`; `FORCE_COLOR=`
-> empty still enables color, so it is not a control. State your search scope
-> AND what your pattern would have missed. A grep over one ref does not
-> support a claim about history; a pattern built from the token a diff removed
-> does not support a claim that the category is empty.
->
-> Your own copy of the tree is built by
-> `cd <abs-path> && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run
-> measure-copy.mjs --worktree <abs-path> --pin <head> --dest
-> <scratch>/pr<N>/<finding>/copy --pr <N> --scratch <scratch>`, which you run
-> the first time you need to measure and again for each further copy, each
-> `--dest` another new directory under `<scratch>/pr<N>/<finding>/`. It
-> installs in the copy, so run it as ONE blocking foreground command with a
-> command deadline of 3600 seconds. Never make a copy by hand, and a refuter
-> that only reads builds none. Any non-zero exit is no usable run:
-> inconclusive, never a kill, and `refuted` stays true.
->
-> When your check scores a mutant killed or a test red, run only in your own
-> copy of the tree, and these rules decide it and nothing else:
->
-> **Valid red:** a run that completed — the command returned on its own, with no
-> signal and no timeout, deadline or kill having fired — in which the test the
-> claim names is reported failing. An exit ≠ 0 with no failing test is not red,
-> and a different test failing is not red for this claim. A red in the full
-> suite only triggers a narrowed run; it is never evidence on its own.
->
-> **Narrowed run:** the Test entrypoint with arguments appended, `<testCmd>
-> <args>`. That appended arguments reach the Test entrypoint is all that is
-> promised about them, so a narrowed run counts only if it reports `tests` > 0
-> and its output names the claimed test. If no narrowing can be proven, run the
-> full `<testCmd>` and read the named test's own result from its output.
->
-> **Kill:** the mutant produced a valid red in a narrowed run, and the same
-> narrowed command, in the same tree with the mutant reverted, ran a valid green
-> with the named test passing — completed, exit 0, `tests` > 0, `cancelled` 0. A
-> completed exit ≠ 0 with the named test not failing is not a kill, and no kill
-> stands without that green run on the unmutated tree. The result is
-> inconclusive, never a kill, when the red does not reproduce in the narrowed
-> run, when the unmutated tree is red too, or when no usable run exists.
->
-> **Evidence line:** every kill and every valid red you claim carries one line
-> in the claim's own free-text field: `red: <cmd> → exit N, fail K incl <test>;
-> baseline: <cmd> → exit 0, <test> pass`. A failing-test finding filed off the
-> review's shared run carries the `red:` half alone.
->
-> This refuter has no abstain: a run that could not decide — neither a valid red
-> nor a valid green — is no kill and no refutation, so name the runs in
-> `reason`, each with its evidence line, and leave `refuted` true, so the
-> suggestion defers on the record instead of applying on a check that decided
-> nothing.
->
-> A failure injection with
-> no positive control has produced NO result, never a negative one. Before you
-> read an injected fault — an env var, an argv word, a mutant — as having had
-> no effect, prove the injection reached the child: one run whose output
-> differs with it present versus absent, or the child echoing the injected
-> value back. Uncontrolled, the cell is unrun — say so in your verdict instead
-> of reporting a no-effect result. Build such an invocation as an array
-> expanded braced and quoted —
-> `cfg=(SETB=1 BADJ=1); env "${cfg[@]}" sh ./probe.sh` — or inline the
-> assignments literally — `env SETB=1 BADJ=1 sh ./probe.sh`; NEVER from an
-> unquoted scalar — `cfg="SETB=1 BADJ=1"; env $cfg sh ./probe.sh` — which under
-> zsh passes ONE argument, sets a variable literally named `SETB` to
-> `1 BADJ=1`, never sets `BADJ` at all, and still exits 0. `env $cfg[@]` is not
-> the portable spelling either: measured, bash word-splits it into `SETB=1`
-> and `BADJ=1[@]`, so the injection variable is set to a corrupted value,
-> while zsh behaves exactly as with the bare `$cfg` — `BADJ` never set,
-> exit 0. Everything you
-> write — mutants, fixtures,
-> scratch repos — goes under `<scratch>/pr<N>/<finding>/` and nowhere else;
-> the checkout and any worktree are never write targets, though
-> `git show`/`git archive` at a pinned ref read fine anywhere. Every `bash`
-> command starts `cd <dir> && `, a literal, existing `<dir>` — so run `cd
-> <abs-path> && mkdir -p <scratch>/pr<N>/<finding>` first. A later change is
-> chained too, `cd "$D" && git …`, never `cd "$D"; git …`, so a failed `cd`
-> cannot leave a `git` command running in the wrong tree — and bracket a fixture's own git with
-> `git rev-parse --show-toplevel`: before `git init` it must NOT resolve to
-> the host repository, and `fatal: not a git repository` (exit 128) is the
-> usual pass, not a failure — an outer repository whose ignore rules cover
-> your scratch dir is a pass too; before any `git commit` it must resolve to
-> your scratch path, which catches a forgotten `git init` under any enclosing
-> repository — compare resolved forms (`realpath`), since `--show-toplevel`
-> can report a symlinked parent such as `/tmp` or a symlinked `$HOME` under
-> its resolved name.
-
-Survives → apply it, with one hold: if its refuter reports a blast radius
-touching lines another finding also changes, that is the mutual-exclusion
-scan's second input — rule the pair before either change reaches the tree;
-you hold every finding, so only you can see that the two cannot both land. Refuted → defer and file it, and
-say the refutation in the issue body. **Apply only what survives — no report is not a survival.** A
-refuter you never hear from leaves the finding exactly as unchecked as it
-arrived, so it defers like a refuted one.
-
-**Out of scope, the refuter decides only where the suggestion is filed — it
-defers either way, never applied.** Refuted → the suggestion-band
-record, never an open issue. Survived, or its refuter crashed or abstained →
+**A `suggestion` arrives checked, and you dispatch nothing against it.** The
+review gave it a refuter and wrote what came of that on the finding as
+`suggestionVerdict` — `survived`, `refuted` or `undecided` — with the
+refuter's `reason` in `votes`. The finding stays in `unverified` whatever the
+verdict, and you know it by that field being there, never by `severity` or
+`refutersDispatched`. First decide scope: is it inside the scope of the PR's
+own ticket, or a different piece of work? **Out of scope → defer and file,
+never apply** — the claim bar runs first: an out-of-scope suggestion whose
+claim is about shape (`claimKind: shape`) goes to the suggestion-band record
+whatever its verdict, and every other one is filed by its verdict. `refuted` →
+the suggestion-band record, never an open issue. `survived` or `undecided` →
 its own open issue labelled `needs-triage`, citing the verdict, or the run
-that crashed, in the body. There is no cap on these refuters: your
-disposition record names each one you dispatch against an out-of-scope
-suggestion, by the `verdictPath` of the suggestion's entry.
+that crashed or abstained, in the body. **In scope, `survived` → apply it**,
+or defer it for a reason the record allows. **`refuted` → never apply it:**
+defer it to the suggestion-band record, and say the refutation there.
+**`undecided` → never apply it:** its refuter crashed, the review's one
+re-dispatch included, or abstained, or none was dispatched, so defer and file
+it `needs-triage`, naming which — a shape claim goes to the suggestion-band
+record.
 
 **A finding's `suggested_fix` is a hypothesis, not a patch — the review never
 ran it.** Only the claim is verified adversarially; the remedy text is unchecked.
@@ -198,24 +80,13 @@ the remedy before you commit it, and re-derive an assertion from the post-fix
 tree rather than from the finding, since a sibling finding may edit the very
 text it asserts on.
 
-**Retrieve that report yourself; do not wait to be handed it — this covers the
-refuters YOU dispatch, and only those.** The review's own specialists do leave
-transcripts, but nothing gives you their address: the review had `agent()`
-return their findings into the script, so the result file holds their findings
-and names no transcript, and nothing on disk indexes a transcript by PR or
-dimension. Hunting their paths gets you nothing; read the file. A report from a refuter you spawned is
-different — it surfaces to the controller rather than to you, and waiting for a
-relay that never comes strands the finding. Its transcript is at the output file
-named in your spawn result, and its report is the last record:
+**Rule a conflicting pair yourself, before your first edit.** Refuters are
+blind to their siblings, so two findings can each hold and their remedies
+still not both land. Scan once, over the findings' text and their refuters'
+reasons, both in the review file; try the remedies of a conflicting pair in a
+scratch copy, and defer the loser with `reason` `mutual-exclusion`.
 
-A depth-2 helper cannot dispatch further (`task.maxRecursionDepth: 2`); reach it directly instead, by its full dotted id (`<member>.<helper>`), via `hub send` — delivered, woken, no transcript workaround needed.
-
-If retrieval comes back empty, ask the controller by name. Only when neither
-works is the finding **unchecked** — defer and file it, and say so in the body. This is
-`review-and-fix.md`'s **Specialists** rule; it reaches you here because the
-steps that point at it are the ones you skip.
-
-The CI facts in that file apply to you — a `rebase-check` red, or heavy jobs
+The CI facts in `review-and-fix.md` apply to you — a `rebase-check` red, or heavy jobs
 `skipped`, **solely** off a non-zero behind-count, is staleness and not a
 failure. Never rebase to clear it. **`solely` is the load-bearing word:**
 `ci.yml`'s `rebase-check` exits 1 on five conditions and only one is
@@ -365,11 +236,8 @@ finding you reverse. Each entry carries `bucket`
 (`survived|unverified|refuted`), `index` (its position in that bucket of the
 review file), `scope` (`in|out`), `claimKind` (`behavior|shape`) and
 `disposition` (`apply|defer`), and where they apply `reason`, `issue` (the
-number you filed it to or commented on), `verdictPath` (a suggestion's
-refuter verdict file, in scope and, above the claim bar, out of scope) and
-`remedyFiles` (the files its remedy names). An out-of-scope suggestion whose
-refuter crashed before any verdict reached you still names the path its
-verdict would have taken. A `refuted` entry carries `scope`, `claimKind` and `disposition`
+number you filed it to or commented on) and `remedyFiles` (the files its
+remedy names). A `refuted` entry carries `scope`, `claimKind` and `disposition`
 like every other entry, and a non-empty `reason` holding the evidence that
 reverses it; a missing or blank `reason` is a mismatch. A finding with no
 `line`, or on a line the PR's diff touched —

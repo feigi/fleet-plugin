@@ -12,7 +12,7 @@ dispatches the finisher.
 
 Label names in this file are roles; the Label map gives the string to type; a member never derives the map.
 
-**Before your first edit or refuter dispatch, read the Label map — the two
+**Before your first edit, read the Label map — the two
 roles you type or compare, once — and use those strings for the rest of your
 run.** `cd /abs/wt-fix && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run label-map.mjs show needs-triage` and
 `cd /abs/wt-fix && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run label-map.mjs show wontfix` each print the string the
@@ -27,8 +27,8 @@ string, send `<your name>: failed (no report): <what show printed>` and exit.
 (`cd /abs/wt-fix && jq '{pr, head, resume, testEnvironment, suiteVerdict, dimensionsRun, dimensionsUnrun, cwdAudit, counts}'`),
 then every finding (`jq '.survived'`, `jq '.unverified'`, `jq '.refuted'`).
 Read it through `review-and-fix.md`'s **The review result file**, which holds
-the rest of the recipes and every ruling on the findings: both
-mutual-exclusion scans, the suggested-fix re-derivation, `refuted=false` ≠
+the rest of the recipes and every ruling on the findings: the
+mutual-exclusion scan, the suggested-fix re-derivation, `refuted=false` ≠
 apply, per-site measurement for a sibling-site extension, and `testEnvironment`
 and `cwdAudit` before any result of the shared test run. Every one of those
 rulings is yours — nobody upstream has made one, and the controller never

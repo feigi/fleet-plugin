@@ -354,12 +354,11 @@ person choosing to.
 **Check omp's `task.maxRecursionDepth`, straight after the `tier-roles` step and
 before anything is dispatched.** The fleet nests the controller, then
 `fleet-review-runner` and `fleet-fix-applier` (dispatched at depth 1), then the
-runner's specialists, refuters, snapshot and test-run agents and the fix-applier's
-refuters (depth 2). With the setting below 2 a runner fails at its first fan-out,
-and a fix-applier at its first refuter — omp refuses it with "Cannot spawn another
-agent at task depth 1; maximum depth is 1." A stock install can read 1 (measured
-on omp 19.4.9), so a fresh machine would fail every review with nothing pointing
-at the cause; this step is that pointer.
+runner's specialists, refuters, snapshot and test-run agents (depth 2). With the
+setting below 2 a runner fails at its first fan-out — omp refuses it with "Cannot
+spawn another agent at task depth 1; maximum depth is 1." A stock install can
+read 1 (measured on omp 19.4.9), so a fresh machine would fail every review with
+nothing pointing at the cause; this step is that pointer.
 
 The `recursion-depth` step reads the setting live, with `omp config get
 task.maxRecursionDepth --json` — the merged value, the read the `tier-roles`
@@ -367,7 +366,7 @@ step makes of `task.maxConcurrency`. **2 or more, or a negative value (omp's
 unlimited), is `ok`** and prints nothing beyond its one line: no `NEED`.
 **0 or 1 fails the step**, so the script exits 3 and nothing after it runs. Its
 output names the setting, the required 2 and the consequence (`fleet-review-runner`
-cannot spawn its specialists, and `fleet-fix-applier` its refuters), and carries
+cannot spawn its specialists), and carries
 `NEED raise-recursion-depth`. A value that cannot be read — omp failing, or not
 answering within 10 seconds — or that is no integer, fails it the same way and
 names the cause: a gate that cannot read the setting cannot certify it. Unlike

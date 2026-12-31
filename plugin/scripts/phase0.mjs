@@ -78,9 +78,9 @@
 //   recursion-depth  omp's `task.maxRecursionDepth`, read live with `omp config get
 //                 task.maxRecursionDepth --json`, straight after tier-roles. A
 //                 value of 2 or more, or a negative one (omp's unlimited), is ok.
-//                 0 or 1 fails: a `fleet-review-runner` or `fleet-fix-applier`
-//                 dispatched at depth 1 cannot spawn its specialists or
-//                 refuters at depth 2. So does a value that cannot be read or
+//                 0 or 1 fails: a `fleet-review-runner` dispatched at depth 1
+//                 cannot spawn its specialists or refuters at depth 2. So does
+//                 a value that cannot be read or
 //                 is no integer, since a gate that cannot read the setting
 //                 cannot certify it. The failure prints a `NEED` line for the
 //                 maintainer to set it once in omp config; the run never
@@ -471,8 +471,8 @@ function settingGate(key, verdict) {
 }
 
 // omp's `task.maxRecursionDepth`. Below 2 the step fails and holds the run: a
-// review runner or fix-applier dispatched at depth 1 cannot spawn its
-// specialists or refuters.
+// review runner dispatched at depth 1 cannot spawn its specialists or
+// refuters.
 const recursionDepth = () => settingGate(RECURSION_DEPTH_KEY, recursionDepthVerdict);
 
 // omp's `task.capEffortAtParent`. Anything but `false` fails the step and holds

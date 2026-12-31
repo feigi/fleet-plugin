@@ -23,7 +23,7 @@
 // pin named beside it; removing a mirror removes its entry, and an entry that
 // no sentence matches fails, so the list cannot outlive what it excuses. The
 // `env $cfg sh ./probe.sh` instance SKILL.md's Shell traps names as the one
-// deliberate copy sits in the first entry, the refuter prompt.
+// deliberate copy sits in the first entry, the fix-applier and command mirror.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
@@ -109,7 +109,7 @@ const BRIEF = (n) => `briefs/${n}.md`;
 const ALLOWED = [
   {
     files: [A("fix-applier"), "commands/review-and-fix.md"],
-    reason: "the refuter prompt, handed to a refuter word for word from both seats (the `env $cfg sh ./probe.sh` line among it), and the rules around it; reporter-output-rule-prose and kill-rule-prose hold both copies",
+    reason: "the fix-applier's rules about findings and tests, stated in its definition and in the command a standalone review runs, whose refuter instruction repeats the testing rules (the `env $cfg sh ./probe.sh` line among them); kill-rule-prose holds both copies of the kill rules",
   },
   {
     files: [A("finisher"), A("fix-applier"), A("review-tests"), A("review-verifier"), "commands/review-and-fix.md"],
@@ -117,7 +117,8 @@ const ALLOWED = [
   },
   { files: [A("finisher"), A("fix-applier")], reason: "the Valid red sentence in the two members that carry the kill rule beside a longer sentence; kill-rule-prose" },
   { files: [BRIEF("finisher"), BRIEF("fix-applier"), BRIEF("implementer")], reason: "the report paragraph's closing line, the one shape every ledger-family member answers in, and the exit-75 line carried by every member that runs a suite; report-schema holds the shape and suite-slot-prose pins the exit-75 line" },
-  { files: [A("fix-applier"), BRIEF("finisher"), BRIEF("fix-applier"), BRIEF("implementer"), "commands/review-and-fix.md"], reason: "the pattern-kill prohibition, carried by every member that runs a suite and by the refuter prompt the fix-applier hands on word for word from both seats; run-team-no-member-blocks-prose pins it in each brief and review-pattern-kill-rule in each refuter prompt" },
+  { files: [A("review-verifier"), "commands/review-and-fix.md"], reason: "the abstain rule, carried by the verifier's definition and by the dispatch prompt a standalone review hands it, as review-core.mjs's own prompt does" },
+  { files: [BRIEF("finisher"), BRIEF("fix-applier"), BRIEF("implementer"), "commands/review-and-fix.md"], reason: "the pattern-kill prohibition, carried by every member that runs a suite and by the refuter prompt a standalone review hand-dispatches; run-team-no-member-blocks-prose pins it in each brief and review-pattern-kill-rule in each refuter prompt" },
   { files: [BRIEF("finisher"), BRIEF("fix-applier"), BRIEF("implementer"), BRIEF("merge-bot"), BRIEF("review-runner")], reason: "the no-acknowledgement line and the warnings-acted-on line, carried by every brief; run-team-no-member-blocks-prose pins each" },
   { files: [A("fix-applier"), A("implementer")], reason: "the session-root rule both members that write in a worktree carry; stash-prohibition-prose and dispatch-block-pins-prose pin each" },
   { files: [BRIEF("fix-applier"), BRIEF("implementer"), "commands/review-and-fix.md"], reason: "the after-the-commit tree comparison, its listing of the paths a hook re-staged, and the re-run or the stale-base route that listing picks, carried by every member-facing file that tells a member to run recipe-check.mjs before the commit (#3668); post-commit-tree-prose pins each" },
@@ -168,5 +169,5 @@ test("the duplication check reds on a sentence copied into a third file, and acc
   const reflowed = srcs.map((s) => (s.label === BRIEF("merge-bot") ? { ...s, text: `${s.text}\n> ${sentence.split(" ").join("\n> ")}. A different closing sentence follows it here.\n` } : s));
   assert.ok([...sharedSentences(reflowed)].some(([key]) => key === keyOf([A("implementer"), BRIEF("merge-bot")])), "a reflowed copy escaped the check");
   // A sentence a mirror already shares, reflowed in the same two files, is still the allowed set.
-  assert.ok(sharedSentences(srcs).has(keyOf([A("fix-applier"), "commands/review-and-fix.md"])), "the refuter-prompt mirror is not seen at all");
+  assert.ok(sharedSentences(srcs).has(keyOf([A("fix-applier"), "commands/review-and-fix.md"])), "the fix-applier and command mirror is not seen at all");
 });

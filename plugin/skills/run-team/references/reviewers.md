@@ -105,9 +105,10 @@ destination at all, which is why the renderer requires it.
 
 **`selectDimensions` sizes the fan-out to the diff and the verify budget
 follows severity.** It cuts one immutable
-snapshot, verifies every critical/important finding adversarially,
-re-dispatches each crashed specialist and each crashed refuter pair once before
-it assembles the result, and has `agent()` return **into the script**, so no
+snapshot, verifies every finding adversarially — a `suggestion` with one
+refuter — re-dispatches each crashed specialist and each finding's crashed
+refuters once before it assembles the result, and has `agent()` return **into
+the script**, so no
 report can go undelivered and you relay nothing — the delivery failure that
 cost one fleet five reports on one PR and four on another. None of it runs on
 your turn: a review takes 20-40 minutes, and a controller that held its turn
@@ -160,18 +161,19 @@ and it is present on a healthy run as well as a degraded one, so there is
 nothing to notice by its absence. The
 fix-applier reads it before acting on any count from the shared test run; you
 read it so a degraded review never passes for a clean one.
-`unverified` is *not* "checked and cleared" — a `suggestion` skips the pass by
-policy, and a finding whose refuters all crashed or abstained lands there too.
+`unverified` is *not* "checked and cleared" — every `suggestion` lands there
+whatever its refuter made of it, and so does a finding whose refuters all
+crashed or abstained.
 All go to the fix-applier with the rest, in the file; never rule on them yourself.
-**`refutersDispatched`, carried on every finding, is what tells the skip
-apart** — zero is the policy skip, above zero with no deciding vote is a
-refuter pass that decided nothing — and `refutersInconclusive` splits that
-one: the refuters it counts abstained, every other one dispatched crashed. So
-the population is read off those fields rather than off severity,
-which records only how much a finding would matter if true. `resume` is
-non-null exactly when a specialist or a refuter pair crashed again after the
-review's own in-run retry, and **resume beats handing a crash-heavy review
-on**: a deferred crash is a finding nobody ever looked at.
+**`suggestionVerdict`, on a suggestion, is what its refuter made of it** —
+`survived`, `refuted` or `undecided`. A finding in `unverified` without that
+field is there because its refuter pass decided nothing: `refutersDispatched`
+is above zero, `refutersInconclusive` counts the refuters that abstained, and
+every other one dispatched crashed. So the population is read off those fields
+rather than off severity, which records only how much a finding would matter if
+true. `resume` is non-null exactly when a specialist or a finding's refuters
+crashed again after the review's own in-run retry, and **resume beats handing a
+crash-heavy review on**: a deferred crash is a finding nobody ever looked at.
 No replay exists for a review that ran in a runner's own kernel — `resume` is reported, not acted on, and the fix-applier defers what it names.
 `refuted` comes back deliberately as well — a refutation is itself a claim, and
 one has been reversed on new evidence. The fix-applier may reverse one; it

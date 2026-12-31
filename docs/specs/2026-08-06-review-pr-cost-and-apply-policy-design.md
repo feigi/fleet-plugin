@@ -342,6 +342,7 @@ Verification is placed at the fix-applier, not in the workflow.
 suggestions **applied**, not the number **found** — moving it into the workflow
 would add one agent per suggestion on every PR, including every suggestion nobody
 applies, which would partly cancel Changes 1 and 2.
+*Amended (#4568): verification of a `suggestion` is in the workflow: its budget is 1, the Verify phase writes `suggestionVerdict` onto the finding, and the fix-applier dispatches no refuter.*
 
 Scope adjudication stays where it already is. The workflow does not know the
 ticket; the fix-applier does, and step 2 is already its apply/defer split. "In

@@ -28,29 +28,21 @@
 // never a citation, so the rule that shipped is the portable spelling with the
 // zsh-only one named as the trap it is.
 //
-// FOUR SEATS, because the rule has to reach the member that WRITES the harness,
-// in the prompt text, and no member reads all four:
+// THREE SEATS, because the rule has to reach the member that WRITES the harness,
+// in the prompt text, and no member reads all of them:
 //
 //   1. run-team/SKILL.md's Reviewers prose — the controller's own admission
 //      gate, and the one place the rule is JUSTIFIED rather than dictated, so
 //      the two-shell reproduction lives there and is pinned as one span.
-//   2/3. The two hand-dispatch refuter briefs — the fix-applier's member
-//      prompt (its agent body's nested `> ` block) and review-and-fix.md step 2 — the pair
-//      refuter-scratch-prose.test.mjs already treats as one population,
-//      for the reason it gives: a rule added to one is the one that misses
-//      whichever path a caller takes.
-//   4. The refuter prompt TEMPLATE — scripts/review-core.mjs. It carries the
-//      largest refuter population by far: the review dispatches up to two per
-//      critical/important finding, where the hand-dispatch briefs cover one per
-//      in-scope `suggestion`. The ticket's Key interfaces say no script change
-//      is required; against this tree that is false, and leaving it out would
-//      have put the rule everywhere except where most refuters read it.
+//   2. The hand-dispatch refuter brief — review-and-fix.md step 1.
+//   3. The refuter prompt TEMPLATE — scripts/review-core.mjs. It carries the
+//      largest refuter population by far.
 //
-// Plus the fix-applier's own mutation paragraph, which is a sixth site with
+// Plus the fix-applier's own mutation paragraph, which is a further site with
 // different wording — it governs the fix-applier's OWN mutants rather than a
 // refuter's verdict, so only the invocation-form clause is shared verbatim.
 //
-// WHY 4/5 RENDER RATHER THAN GREP. The prescribed array expansion is
+// WHY SEAT 3 RENDERS RATHER THAN GREPS. The prescribed array expansion is
 // `env "${cfg[@]}"`, and inside a JS template literal that `${` must be
 // escaped or it interpolates a free name and the template stops compiling.
 // A source grep cannot tell a correctly escaped `\${cfg[@]}` from one that
@@ -141,18 +133,14 @@ const REFUTER_CONTROL = span(
 
 const SEATS = [
   [
-    "the fix-applier member prompt's nested refuter brief",
-    () => stripQuoteGutter(Pin.of(memberPrompt("fix-applier", "review"), "the fix-applier member prompt").between("Try to REFUTE this finding", "Survives → apply it, with one hold", "the fix-applier member prompt").text),
-  ],
-  [
-    "review-and-fix.md step 2's refuter brief",
-    () => REVIEW_AND_FIX.between("Try to REFUTE this finding", "That last clause is the whole mechanism", "review-and-fix.md").text,
+    "review-and-fix.md step 1's refuter brief",
+    () => REVIEW_AND_FIX.between("Try to REFUTE this finding", "Running something is the whole mechanism", "review-and-fix.md").text,
   ],
   ["scripts/review-core.mjs's rendered refuter prompt", () => renderTemplate("scripts", "review-core.mjs")],
 ];
 
 // The free names the template interpolates, in the order `render` binds them.
-const SCOPE = ["pr", "f", "snap", "worktree", "scratch", "stats", "d", "i", "fi", "readRules", "usable", "environmentNote", "testCmd", "KILL_RULES", "copyRule", "PATTERN_KILL_RULE", "STRAY_WRITE_RULE"];
+const SCOPE = ["pr", "f", "snap", "worktree", "scratch", "stats", "d", "i", "fi", "n", "readRules", "usable", "environmentNote", "testCmd", "KILL_RULES", "copyRule", "PATTERN_KILL_RULE", "STRAY_WRITE_RULE"];
 const TEMPLATE_START = "`Try to REFUTE this finding from PR #";
 const TEMPLATE_END = "{ label: `verify:";
 
@@ -179,6 +167,7 @@ function renderTemplate(dir, file) {
     { key: "correctness" },
     0,
     0,
+    2,
     () => "READ RULES",
     null,
     () => "TEST ENVIRONMENT",

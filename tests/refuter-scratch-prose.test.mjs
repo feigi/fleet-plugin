@@ -13,10 +13,8 @@
 // a fix-applier's own scratch path is out of scope. Citing that failure as
 // motivation here would claim coverage these pins do not have.
 //
-// The instruction is quoted VERBATIM in two documents — the fix-applier's
-// member prompt (its agent body's dispatch block), and review-and-fix.md step 2 — and neither carried
-// a scratch clause. A fix added to only one is the one that does not reach
-// whichever path a given caller takes, so both slices are pinned here.
+// The pinned instruction is the one a standalone review hands each suggestion's
+// refuter: review-and-fix.md step 1.
 //
 // THE CEILING, same as fleet-tick-prose.test.mjs and issue-tracker-prose.test.mjs:
 // these are PRESENCE pins over a bounded slice. Every one is a single regex —
@@ -36,12 +34,8 @@ const REPO = join(import.meta.dirname, "..", "plugin");
 const FIX_APPLIER = () => memberPrompt("fix-applier", "review");
 const REVIEW_AND_FIX = Pin.file(join(REPO, "commands", "review-and-fix.md"));
 
-// The fix-applier member prompt's copy sits inside a nested `> ` blockquote, so a hard
-// wrap can land INSIDE a phrase with the quote gutter, not whitespace, at the
-// break — `\s+` does not span it, `>` is not whitespace. Strip the gutter per
-// line and rejoin with a single space, which restores exactly the original
-// inter-word space at a wrap point (markdown only ever wraps AT one). Harmless
-// on review-and-fix.md's copy, which carries no `>` prefix to strip.
+// A hard wrap inside a blockquote lands a `>` gutter INSIDE a phrase, which
+// `\s+` does not span. Strip the gutter per line and rejoin with a single space.
 function stripQuoteGutter(text) {
   return text
     .split("\n")
@@ -49,23 +43,16 @@ function stripQuoteGutter(text) {
     .join(" ");
 }
 
-const runTeamPrompt = () =>
-  stripQuoteGutter(
-    Pin.of(FIX_APPLIER(), "the fix-applier member prompt").between("Try to REFUTE this finding", "Survives → apply it, with one hold", "the fix-applier member prompt").text,
-  );
 const reviewAndFixPrompt = () =>
   stripQuoteGutter(
     REVIEW_AND_FIX.between(
       "Try to REFUTE this finding",
-      "That last clause is the whole mechanism",
+      "Running something is the whole mechanism",
       "review-and-fix.md",
     ).text,
   );
 
-for (const [name, getPrompt] of [
-  ["the fix-applier member prompt", runTeamPrompt],
-  ["review-and-fix.md", reviewAndFixPrompt],
-]) {
+for (const [name, getPrompt] of [["review-and-fix.md", reviewAndFixPrompt]]) {
   // `\s+` between every word, never a literal space — a wrap point can land
   // INSIDE a pinned phrase, not just between clauses, and dropped this whole
   // group to 4/8 the first time it was measured (see the mutation-test note
@@ -113,43 +100,35 @@ for (const [name, getPrompt] of [
 // #1150. The clause above names `<scratch>/pr<N>/<finding>/` inside the
 // instruction the REFUTER reads, which left the refuter to resolve it — a
 // child deriving its own path. The ruling is that the parent assigns it: the
-// fix-applier resolves the placeholder to an absolute path (its own `pr<N>`,
+// dispatcher resolves the placeholder to an absolute path (its own `pr<N>`,
 // the finding's id) and writes that path into the refuter's prompt. That
-// clause sits in the lead-in the FIX-APPLIER reads, ahead of the quoted
-// instruction, so it is sliced from the dispatch line to the instruction's
-// opening words — both copies, one phrase, for this file's two-copies reason.
+// clause sits in the lead-in the dispatcher reads, ahead of the quoted
+// instruction, so it is sliced from the step's verify paragraph to the
+// instruction's opening words.
 const SUBSTITUTION =
   "with one substitution: resolve `<scratch>/pr<N>/<finding>/` in it to an absolute path under your own run root — `mktemp -d` once per round for `<scratch>/pr<N>/fix-XXXXXXXX/`, never bare `pr<N>`, since finding ids restart at 1 each round too — and write that absolute path into the refuter's prompt in its place; a refuter never derives its own path";
-for (const [name, getLeadIn] of [
-  ["the fix-applier member prompt", () => stripQuoteGutter(Pin.of(FIX_APPLIER(), "the fix-applier member prompt").between("In scope → dispatch ONE refuter", "Try to REFUTE this finding", "the fix-applier member prompt").text)],
-  ["review-and-fix.md", () => REVIEW_AND_FIX.between("In scope → dispatch one refuter", "Try to REFUTE this finding", "review-and-fix.md").text],
-]) {
-  test(`${name}: the fix-applier resolves the refuter's scratch path to an absolute one and writes it into the refuter's prompt`, () => {
-    assert.match(
-      getLeadIn(),
-      Pin.phrase(SUBSTITUTION),
-      "the fix-applier is no longer told to resolve `<scratch>/pr<N>/<finding>/` to an absolute path of its own and write it into the refuter's prompt — the refuter is back to deriving its own path from a placeholder",
-    );
-  });
-}
+const leadIn = () => REVIEW_AND_FIX.between("**Then verify what they returned.**", "Try to REFUTE this finding", "review-and-fix.md").text;
 
-// The copy a refuter measures in is built by one script, and the fix-applier
-// writes the whole command into the refuter's prompt. Both copies of the
-// instruction carry the command, the rule that a non-zero exit is no usable
-// run, and the lead-in the fix-applier reads carries the substitution that
-// makes the command absolute. PRESENCE pins, one contiguous span each.
+test("review-and-fix.md: the dispatcher resolves the refuter's scratch path to an absolute one and writes it into the refuter's prompt", () => {
+  assert.match(
+    leadIn(),
+    Pin.phrase(SUBSTITUTION),
+    "the dispatcher is no longer told to resolve `<scratch>/pr<N>/<finding>/` to an absolute path of its own and write it into the refuter's prompt — the refuter is back to deriving its own path from a placeholder",
+  );
+});
+
+// The copy a refuter measures in is built by one script, and the dispatcher
+// writes the whole command into the refuter's prompt. The instruction carries
+// the command and the rule that a non-zero exit is no usable run, and the
+// lead-in the dispatcher reads carries the substitution that makes the command
+// absolute. PRESENCE pins, one contiguous span each.
 const COPY_COMMAND =
   "`cd <abs-path> && ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run measure-copy.mjs --worktree <abs-path> --pin <head> --dest <scratch>/pr<N>/<finding>/copy --pr <N> --scratch <scratch>`";
 const NO_USABLE_RUN = "Any non-zero exit is no usable run: inconclusive, never a kill, and `refuted` stays true.";
-const COPY_LEAD_IN =
-  "and write the copy command in it the same way, as one absolute command: `<abs-path>` is your own worktree, `<head>` the review file's `head`, `<scratch>` the scratch directory your brief names and `<N>` the PR number";
 const COPY_LEAD_IN_REVIEW_AND_FIX =
-  "write the copy command in the same way — `<abs-path>` your own worktree, `<head>` the review file's `head`, the rest resolved likewise";
+  "write the copy command in the same way — `<abs-path>` your own worktree, `<head>` the reviewed head, the rest resolved likewise";
 
-for (const [name, getPrompt] of [
-  ["the fix-applier member prompt", runTeamPrompt],
-  ["review-and-fix.md", reviewAndFixPrompt],
-]) {
+for (const [name, getPrompt] of [["review-and-fix.md", reviewAndFixPrompt]]) {
   test(`${name}: the refuter instruction carries the copy command, builds nothing for a refuter that only reads, and calls a non-zero exit no usable run`, () => {
     const prompt = getPrompt();
     assert.match(prompt, Pin.phrase(COPY_COMMAND), "the refuter instruction no longer carries the command that builds its own copy");
@@ -160,14 +139,8 @@ for (const [name, getPrompt] of [
   });
 }
 
-test("the fix-applier member prompt tells the fix-applier to write the copy command in absolute, with its worktree, the review file's head and the scratch", () => {
-  const lead = stripQuoteGutter(Pin.of(FIX_APPLIER(), "the fix-applier member prompt").between("In scope → dispatch ONE refuter", "Try to REFUTE this finding", "the fix-applier member prompt").text);
-  assert.match(lead, Pin.phrase(COPY_LEAD_IN));
-});
-
-test("review-and-fix.md step 2 tells the fix-applier to write the copy command in absolute, with its worktree, the review file's head and the scratch", () => {
-  const lead = REVIEW_AND_FIX.between("In scope → dispatch one refuter", "Try to REFUTE this finding", "review-and-fix.md").text;
-  assert.match(lead, Pin.phrase(COPY_LEAD_IN_REVIEW_AND_FIX));
+test("review-and-fix.md tells the dispatcher to write the copy command in absolute, with its worktree, the reviewed head and the scratch", () => {
+  assert.match(leadIn(), Pin.phrase(COPY_LEAD_IN_REVIEW_AND_FIX));
 });
 
 test("review-and-fix.md's last numbered step runs the root sweep standalone, and under the fleet runs no eviction step", () => {

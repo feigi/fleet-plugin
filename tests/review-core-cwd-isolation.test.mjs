@@ -57,9 +57,9 @@ const refuter = promptRenderer({
   file: FILE,
   start: "`Try to REFUTE this finding from PR #",
   end: "{ label: `verify:",
-  scope: ["pr", "f", "snap", "worktree", "scratch", "stats", "d", "i", "fi", "readRules", "usable", "environmentNote", "testCmd", "KILL_RULES", "copyRule", "PATTERN_KILL_RULE", "STRAY_WRITE_RULE"],
+  scope: ["pr", "f", "snap", "worktree", "scratch", "stats", "d", "i", "fi", "n", "readRules", "usable", "environmentNote", "testCmd", "KILL_RULES", "copyRule", "PATTERN_KILL_RULE", "STRAY_WRITE_RULE"],
   what: "review-core.mjs's refuter prompt (opening `Try to REFUTE this finding from PR #`, labelled `verify:`)",
-})(7, { claim: "the guard fails open", file: "a.js", line: 12, evidence: "line 12 has no else" }, SNAP, "/repo/.worktrees/7-x", "/scr", null, { key: "correctness" }, 0, 0, () => "READ RULES", null, () => "TEST ENVIRONMENT", "node --test", "KILL RULES", copyRule, "PATTERN KILL RULE", STRAY_WRITE_RULE);
+})(7, { claim: "the guard fails open", file: "a.js", line: 12, evidence: "line 12 has no else" }, SNAP, "/repo/.worktrees/7-x", "/scr", null, { key: "correctness" }, 0, 0, 2, () => "READ RULES", null, () => "TEST ENVIRONMENT", "node --test", "KILL RULES", copyRule, "PATTERN KILL RULE", STRAY_WRITE_RULE);
 
 const snapshot = promptRenderer({
   file: FILE,

@@ -62,7 +62,7 @@
 //            keeps the directory but never its trees. A directory kept for
 //            a reason that names no state of the PR — GitHub did not answer,
 //            or the number names an issue — is not evicted. What is left in
-//            it — verdict files, prompts, receipts, logs, review.json, the
+//            it — prompts, receipts, logs, review.json, the
 //            mutants — stays.
 //   impl-<N>/
 //            removed when issue #N is CLOSED, or OPEN with no live

@@ -26,14 +26,9 @@
 // rather than asserting what was not measured — which is also why it demands
 // SGR stripping instead of a wider prefix alternation.
 //
-// All THREE live dispatch sites are pinned, not the two the ticket counted:
-// `grep -rn 'Try to REFUTE this finding'` finds the instruction quoted
-// verbatim in the fix-applier's agent body (the fix-applier member prompt,
-// which SKILL.md no longer carries), in review-and-fix.md step 2, and in
-// review-core.mjs's own prompt.
-// refuter-scratch-prose.test.mjs already ruled the reason — "a fix added to
-// only one is the one that does not reach whichever path a given caller
-// takes".
+// Both live dispatch sites are pinned: review-and-fix.md step 1's
+// hand-dispatch instruction and review-core.mjs's own prompt. A fix added to
+// only one is the one that does not reach whichever path a given caller takes.
 //
 // THE CEILING, same as refuter-scratch-prose.test.mjs: these are PRESENCE pins
 // over a bounded slice, each a single regex. Every join is `\s+` and no pin
@@ -51,17 +46,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { Pin } from "./support/prose-pin.mjs";
-import { memberPrompt } from "./support/render-brief.mjs";
 
 const REPO = join(import.meta.dirname, "..", "plugin");
 const read = (...p) => Pin.file(join(REPO, ...p));
 
-// Two source shapes reach these regexes. The fix-applier body's copy sits in a
-// nested `> ` blockquote, so a hard wrap lands with the quote gutter — not
-// whitespace — at the break, and `\s+` does not span `>`. review-core.mjs's copy
-// is inside a template literal, so every backtick in it is BACKSLASH-ESCAPED
-// in the source text; unescape them or every pin naming a code span fails on
-// that file alone. Both normalizations are harmless on review-and-fix.md.
+// A hard wrap inside a blockquote lands with the quote gutter — not whitespace
+// — at the break, and `\s+` does not span `>`. review-core.mjs's copy is inside
+// a template literal, so every backtick in it is BACKSLASH-ESCAPED in the source
+// text; unescape them or every pin naming a code span fails on that file alone.
+// Both normalizations are harmless on review-and-fix.md.
 const norm = (text) =>
   text
     .split("\n")
@@ -71,23 +64,12 @@ const norm = (text) =>
 
 const SITES = [
   [
-    "the fix-applier member prompt",
-    () =>
-      norm(
-        Pin.of(memberPrompt("fix-applier", "review"), "the fix-applier member prompt").between(
-          "Try to REFUTE this finding",
-          "Survives → apply it, with one hold",
-          "the fix-applier member prompt",
-        ).text,
-      ),
-  ],
-  [
     "review-and-fix.md",
     () =>
       norm(
         read("commands", "review-and-fix.md").between(
           "Try to REFUTE this finding",
-          "That last clause is the whole mechanism",
+          "Running something is the whole mechanism",
           "review-and-fix.md",
         ).text,
       ),
@@ -192,7 +174,6 @@ for (const [name, getPrompt] of SITES) {
 // refuter-scratch-prose.test.mjs and review-core-reads.test.mjs, so this one
 // guard covers their slices too.
 for (const [name, text] of [
-  ["the fix-applier member prompt", () => memberPrompt("fix-applier", "review")],
   ["review-and-fix.md", () => read("commands", "review-and-fix.md").text],
   ["review-core.mjs", () => read("scripts", "review-core.mjs").text],
 ]) {
