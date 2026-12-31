@@ -2500,6 +2500,40 @@ test("the real rotation files the previous run's receipt under the ledger archiv
   assert.equal(f.receipt().session, f.session, "and this run's own receipt is the one at phase0.json");
 });
 
+test("a dead rotation that cannot record its controller refuses, and the re-run retires only the finished names", () => {
+  const f = fixture();
+  f.setReceipt(stale(f, { run: RUN_AT - 5 }));
+  // A pid the process table does not list: the previous run's controller is dead.
+  writeFileSync(join(f.fleet, "heartbeat.json"), JSON.stringify({ quiet: 0, digest: "", controller: { pid: 2_000_000_001, lstart: "gone", prior: "none", at: RUN_AT } }));
+  f.ledgerRow(5, "impl-5");
+  f.ledgerRow(6, "impl-6=PR#7");
+  for (const name of ["impl-5", "impl-6"]) writeFileSync(join(f.session, `${name}.jsonl`), "");
+  const preload = join(f.dir, "fail-record-write.cjs");
+  writeFileSync(preload, `const fs = require("node:fs");
+const real = fs.renameSync;
+fs.renameSync = (from, to) => {
+  if (/heartbeat\\.json$/.test(String(to))) throw Object.assign(new Error("EIO: injected"), { code: "EIO" });
+  return real(from, to);
+};
+require("node:module").syncBuiltinESMExports();
+`);
+  const before = readFileSync(join(f.fleet, "ledger.md"), "utf8");
+
+  const refused = f.run(null, { env: { PH0_REAL_ROTATE: "1", NODE_OPTIONS: `--import ${LISTED} --require ${preload}` } });
+  assert.equal(refused.status, 3, refused.stdout + refused.err);
+  assert.equal(readFileSync(join(f.fleet, "ledger.md"), "utf8"), before);
+  assert.equal(JSON.parse(readFileSync(join(f.fleet, HELD_NAME), "utf8")).run, RUN_AT - 5, "held again, not filed");
+  assert.equal(f.asides().length, 0);
+
+  const again = f.run(null, { env: { PH0_REAL_ROTATE: "1" } });
+  assert.equal(again.status, 0, again.stdout + again.err);
+  const [ledger] = readdirSync(f.fleet).filter((n) => /^ledger\.\d.+\.md$/.test(n));
+  assert.deepEqual(f.asides(), [ledger.replace(/^ledger\./, "phase0.").replace(/\.md$/, ".json")], "one stamp names both");
+  assert.equal(JSON.parse(readFileSync(join(f.fleet, f.asides()[0]), "utf8")).run, RUN_AT - 5);
+  const after = readFileSync(join(f.fleet, "ledger.md"), "utf8");
+  assert.match(after, /## Retired\n\n- impl-6\n$/);
+});
+
 test("a rotation that refuses leaves the previous run's receipt held, and the re-run files it", () => {
   const f = fixture();
   f.setRecord(RUN_AT);

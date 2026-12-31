@@ -496,7 +496,9 @@ in that directory, and writes a new ledger holding them under
 `## Retired` and nothing else. It leaves out an unfinished member — a name
 the old ledger holds bare, in `## Dispatched` or on any row, and gives an
 outcome nowhere — because a restarted omp can continue interrupted turns,
-so the tick keeps printing `UNRECORDED` for it. A new session's directory
+so the tick keeps printing `UNRECORDED` for it, but only until the next
+`dead` rotation: the new ledger does not hold that name bare, so that
+rotation retires it. A new session's directory
 holds no transcript and one not there yet none either, so nothing is
 retired; then, as after `none`, this run's first write starts the empty
 skeleton. After `ancestor` — this
@@ -582,9 +584,16 @@ this run's latest ledger write, which every write subcommand stamps from
 then on. An `adopt` that changes nothing stamps nothing.
 That write can fail, and then exit 2 follows
 a move: `rotated <file> -> <archive>` on stderr, then the refusal that the
-record could not be written. Run the rotation before this run's own first
-tick, beat or ledger write, each of which writes a mark the fallback reads. Older
-archives, hand-named ones included, are left alone.
+record could not be written. A `dead` rotation given `--session` undoes
+that move before it refuses — the ledger first, then the receipts and
+`briefs/` — and says so, so a re-run judges the same ledger. A file it
+cannot put back is named with the archive that holds it, and a ledger named
+that way is restored by hand before phase 0 runs again. Where there was no
+ledger before, the undo removes the new one instead; one it cannot remove is
+named, and is removed by hand before phase 0 runs again. Run the rotation
+before this run's own first tick, beat or ledger write, each of which writes
+a mark the fallback reads. Older archives, hand-named ones included, are
+left alone.
 
 Before the rotation, `phase0.mjs` puts the held-aside receipt (`phase0.previous.json`) back at `phase0.json`, which `ledger.mjs rotate` then files as `phase0.<UTC stamp>.json`.
 `ledger.mjs rotate` archives the run's two receipts with the ledger, under the ledger archive's own stamp: `.fleet/phase0.<UTC stamp>.json` and `.fleet/closeout.<UTC stamp>.json` beside `.fleet/ledger.<UTC stamp>.md`.
