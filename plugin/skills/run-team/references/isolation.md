@@ -286,8 +286,8 @@ where the controller itself runs from.
 
 Review specialists and refuters are covered too: every specialist prompt and
 every refuter prompt `review-core.mjs` dispatches carries the same sentence the
-three briefs do, from one constant, and so does the refuter prompt the
-fix-applier hands on. They carried none, and measured: the tests-dimension
+three briefs do, from one constant, and so does the refuter prompt a
+standalone `/fleet-ctl:review-and-fix` hands on. They carried none, and measured: the tests-dimension
 specialist of one PR's review ran `pkill -f 'node --test'`, and the shared test
 run of another PR's review was SIGTERMed 298.7 s into a command whose deadline
 was 3600 s — a cutoff that read as a cap until the specialist's own `pkill` was

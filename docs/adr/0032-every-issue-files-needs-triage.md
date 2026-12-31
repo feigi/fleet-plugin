@@ -8,7 +8,9 @@ evidence to it rather than re-entering the queue. The Satisfaction bullet's
 `TRIAGE_ROLES` ordering is now `TRIAGE_TIERS` in `dispositions-check.mjs`:
 `needs-triage` in the lower tier, `ready-for-agent` and `ready-for-human`
 sharing the tier above it, and an open home carries a label of its row's tier
-or a stronger one.
+or a stronger one. Amended by #4568: `verdictPath` is removed, so the Body
+bullet's evidence is the review's votes and their reasons, a suggestion's
+`suggestionVerdict` included.
 
 ## Context
 

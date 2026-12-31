@@ -31,10 +31,9 @@
 //
 // #1002 closed that half for this prompt, with a mechanism that is not a
 // regex: `dispatch-block-golden-prose.test.mjs` holds a whole-block golden
-// fixture for the fix-applier prompt — its nested refuter prompt included —
-// and any insertion reds there, because the prompt no longer equals its
-// known-good copy. An LLM judge and a schema'd rule format were the two
-// candidates considered there and both were rejected.
+// fixture for the fix-applier prompt, and any insertion reds there, because
+// the prompt no longer equals its known-good copy. An LLM judge and a schema'd
+// rule format were the two candidates considered there and both were rejected.
 //
 // These pins were kept, not replaced. A golden red says the prompt changed
 // and hands the reader a diff; a red here names the correction rule that

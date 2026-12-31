@@ -297,8 +297,9 @@ function homeHolds(row, { state, title, labels }, pr, roles) {
 // undefined for any other finding — an `unverified` one of those has refuters
 // that decided nothing. A refuted suggestion outranks shape in scope only.
 function filingRow({ bucket, inScope, verdict, shape, reason }) {
-  if (verdict === "refuted" && (inScope || !shape)) return inScope ? 4 : "6a";
+  if (verdict === "refuted" && inScope) return 4;
   if (shape) return 7;
+  if (verdict === "refuted") return "6a";
   if (bucket === "refuted") return null;
   if (bucket === "survived") {
     if (!inScope) return 8;
@@ -333,7 +334,7 @@ export function reviewProblem(review) {
   }
   for (const [i, { suggestionVerdict: verdict, refutersDispatched }] of review.unverified.entries()) {
     if (verdict === undefined) {
-      if (!(refutersDispatched > 0)) return `has an unverified[${i}] with neither suggestionVerdict nor a dispatched refuter — nothing says what the review checked`;
+      if (!(Number.isInteger(refutersDispatched) && refutersDispatched > 0)) return `has an unverified[${i}] with neither suggestionVerdict nor a dispatched refuter — nothing says what the review checked`;
     } else if (!SUGGESTION_VERDICTS.includes(verdict)) {
       return `has an unverified[${i}] whose suggestionVerdict ${JSON.stringify(verdict)} is not one of ${SUGGESTION_VERDICTS.join("|")}`;
     }

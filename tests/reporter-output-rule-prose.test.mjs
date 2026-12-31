@@ -50,17 +50,10 @@ import { Pin } from "./support/prose-pin.mjs";
 const REPO = join(import.meta.dirname, "..", "plugin");
 const read = (...p) => Pin.file(join(REPO, ...p));
 
-// A hard wrap inside a blockquote lands with the quote gutter — not whitespace
-// — at the break, and `\s+` does not span `>`. review-core.mjs's copy is inside
-// a template literal, so every backtick in it is BACKSLASH-ESCAPED in the source
-// text; unescape them or every pin naming a code span fails on that file alone.
-// Both normalizations are harmless on review-and-fix.md.
-const norm = (text) =>
-  text
-    .split("\n")
-    .map((l) => l.replace(/^(>\s?)+/, ""))
-    .join(" ")
-    .replace(/\\`/g, "`");
+// review-core.mjs's copy is inside a template literal, so every backtick in it is
+// BACKSLASH-ESCAPED in the source text; unescape them or every pin naming a code
+// span fails on that file alone. Harmless on review-and-fix.md.
+const norm = (text) => text.replace(/\\`/g, "`");
 
 const SITES = [
   [

@@ -217,6 +217,12 @@ test("the fix-applier dispatch is specified: named, apply-only-survived, push, r
   for (const verdict of ["refuted", "undecided"]) {
     assert.match(prompt, Pin.phrase(`**\`${verdict}\` → never apply it:**`), `the prompt no longer bars applying a ${verdict} suggestion`);
   }
+  assert.match(prompt, Pin.phrase("**Out of scope → defer and file, never apply**"), "the prompt no longer bars applying an out-of-scope suggestion");
+  assert.match(
+    prompt,
+    Pin.phrase("`refuted` → the suggestion-band record, never an open issue."),
+    "the prompt no longer files a refuted out-of-scope suggestion on the suggestion-band record",
+  );
   assert.match(
     prompt,
     /`unverified`[^.]{0,200}always defers/i,
@@ -523,16 +529,10 @@ test("the fix commit is gated on a test run, in both files", () => {
 // semantic, and they are what a revert has to get past.
 test("the fix commit pushes by refspec, in both files, to a branch the prompt binds", () => {
   const step3 = REVIEW_AND_FIX.between("3. **Run `checkCmd` and `testCmd`", "\n4. **Under the fleet", "review-and-fix step 3").text;
-  // The prompt's gutter is stripped before matching, never the command doc's:
-  // `phrase`'s `\s+` joins do not span a `>`, so every pinned span below would
-  // red on the prompt's wrap points rather than on its meaning — a false red on
-  // a pure reflow, which is how a pin gets deleted by the next editor.
-  // `review-and-fix.md` carries no gutter and needs no stripping.
-  const prompt = () => Pin.of(fixApplierPrompt(), "fixApplierPrompt()").stripGutter(">").text;
   // Per file, and each against its own narrow slice: a file-wide match is
   // satisfied by the sibling copy of this command elsewhere in the same
   // document, which is the failure mode every pin above is sliced against.
-  for (const [label, slice] of [["review-and-fix step 3", step3], ["the fix-applier prompt", prompt()]]) {
+  for (const [label, slice] of [["review-and-fix step 3", step3], ["the fix-applier prompt", fixApplierPrompt()]]) {
     assert.match(
       slice,
       Pin.phrase("~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run push-sync.mjs --branch <branch>"),
@@ -557,7 +557,7 @@ test("the fix commit pushes by refspec, in both files, to a branch the prompt bi
   // member unsubstituted, and pinned the same way: once in the prompt that
   // spends the operand, once in the lead-in that carries it.
   assert.match(
-    prompt(),
+    fixApplierPrompt(),
     Pin.phrase("whose PR branch is `fix-branch`"),
     "the fix-applier prompt no longer binds the branch it was handed yet still pushes to it — the operand it spends is introduced nowhere in the prompt, and a detached worktree cannot supply one",
   );

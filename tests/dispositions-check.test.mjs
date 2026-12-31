@@ -704,8 +704,8 @@ const SUGGESTIONS = [[1, "in"], [2, "out"]];
 test("a refuted or undecided suggestion applied is a mismatch in either scope, naming its row and home; a survived one passes", () => {
   const record = 'the closed "PR #40 review: the suggestion band, checked" issue, labelled wontfix';
   const open = "an open issue labelled needs-triage, ready-for-agent or ready-for-human";
-  for (const [index, verdict, row, home] of [[1, "refuted", 4, record], [2, "refuted", "6a", record], [1, "undecided", 3, open], [2, "undecided", "6b", open]]) {
-    const entry = deferred("unverified", index, { scope: index === 1 ? "in" : "out", disposition: "apply" });
+  for (const [index, scope, verdict, row, home] of [[1, "in", "refuted", 4, record], [2, "out", "refuted", "6a", record], [1, "in", "undecided", 3, open], [2, "out", "undecided", "6b", open]]) {
+    const entry = deferred("unverified", index, { scope, disposition: "apply" });
     assert.deepEqual(tableCore(entry, {}, IDENTITY, { [index]: verdict }), [
       `unverified[${index}]: filing row ${row} (${FILING_ROWS[row].finding}): applied, though its suggestionVerdict is ${verdict} — it belongs in ${home}`,
     ]);
@@ -715,8 +715,8 @@ test("a refuted or undecided suggestion applied is a mismatch in either scope, n
     const entry = deferred("unverified", 2, { scope: "out", claimKind: "shape", disposition: "apply" });
     assert.match(tableCore(entry, {}, IDENTITY, { 2: verdict })[0], /^unverified\[2\]: filing row 7 \(.*applied, though its suggestionVerdict is /, verdict);
   }
-  for (const [index] of SUGGESTIONS) {
-    assert.deepEqual(tableCore(deferred("unverified", index, { scope: index === 1 ? "in" : "out", disposition: "apply" })), [], `survived ${index}`);
+  for (const [index, scope] of SUGGESTIONS) {
+    assert.deepEqual(tableCore(deferred("unverified", index, { scope, disposition: "apply" })), [], `survived ${index}`);
   }
   // Declared out on a touched line it is in scope, so a refuted one is row 4's.
   assert.match(tableCore(deferred("unverified", 1, { scope: "out", disposition: "apply" }), {}, IDENTITY, { 1: "refuted" })[0], /: filing row 4 \(/);
@@ -830,7 +830,7 @@ test("reviewProblem refuses an unverified finding that says nothing about what w
   for (const finding of [{ refutersDispatched: 1 }, { suggestionVerdict: "undecided", refutersDispatched: 0 }, { suggestionVerdict: "survived" }]) {
     assert.equal(reviewProblem(review(finding)), null, JSON.stringify(finding));
   }
-  for (const finding of [{}, { refutersDispatched: 0 }]) {
+  for (const finding of [{}, { refutersDispatched: 0 }, { refutersDispatched: "1" }, { refutersDispatched: true }]) {
     assert.match(reviewProblem(review(finding)), /unverified\[0\] with neither suggestionVerdict nor a dispatched refuter/, JSON.stringify(finding));
   }
   assert.match(reviewProblem(review({ suggestionVerdict: "unverified", refutersDispatched: 1 })), /suggestionVerdict "unverified" is not one of survived\|refuted\|undecided/);

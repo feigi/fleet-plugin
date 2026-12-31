@@ -47,11 +47,10 @@
 // next person weakens or deletes. `**` emphasis, punctuation and word choice are
 // NOT normalized: they are the verbatim text itself. Paragraph boundaries are
 // kept — a line with no words on it is a break the member reads, so merging two
-// paragraphs is a change and not a rewrap. NESTING DEPTH IS STRUCTURE: the
-// fix-applier body quotes a refuter prompt inside itself, and un-nesting it
-// changes what the fix-applier hands a refuter, so every `>` level is counted
-// and re-emitted as a marker, relative to the text's own outermost level, which
-// is also what makes the comparison reflow-proof.
+// paragraphs is a change and not a rewrap. NESTING DEPTH IS STRUCTURE:
+// quoting a passage, or un-quoting it, changes whose words the member reads, so
+// every `>` level is counted and re-emitted as a marker, relative to the text's
+// own outermost level, which is also what makes the comparison reflow-proof.
 //
 // What each text must carry is the other half, and the coverage suite owns it:
 // member-text-coverage.test.mjs fails a template or an agent body with no fixture
@@ -118,9 +117,9 @@ for (const agent of agentNames()) {
 
 // --- the controls: what this mechanism must ACCEPT, and what it must REFUSE ----
 
-// Re-wrapped, one gutter depth at a time, so the fix-applier body's nested
-// refuter prompt is re-wrapped as its own quote rather than having its inner `>`
-// markers shuffled into the outer text. Wrapping at word boundaries, never one
+// Re-wrapped, one gutter depth at a time, so a quoted passage is re-wrapped as
+// its own quote rather than having its `>` markers shuffled into the text
+// around it. Wrapping at word boundaries, never one
 // word per line: an unconditional break would split a block's own opener.
 const rewrap = (text, width) =>
   text

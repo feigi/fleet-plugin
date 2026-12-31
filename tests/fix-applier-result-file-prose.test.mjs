@@ -42,6 +42,13 @@ test("the fix-applier reads the review off the result file, at the path the runn
   assert.match(step1, Pin.phrase("see **The review result file**"), "step 1 no longer points a fix-applier at the result file");
 });
 
+// A standalone review writes the field the check and step 2 rule by, so a
+// swapped word here applies what a refuter refuted.
+test("step 1 records each refuter's answer as the suggestionVerdict it gave", () => {
+  const p = DOC.between("**Write each result onto its finding in your review file", "\n2. Plan the actions.", "review-and-fix.md step 1's result paragraph").text;
+  assert.match(p, Pin.phrase("the suggestion stays in `unverified` whatever came back, with `suggestionVerdict` `refuted` on `refuted: true`, `survived` on `refuted: false`, and `undecided` on an abstention or a refuter that never returned"));
+});
+
 test("every top-level field the jq recipes read is a field the review returns", () => {
   const recipes = DOC.section("## The review result file", "review-and-fix.md's result-file section").text.match(/^jq .*$/gm) ?? [];
   assert.ok(recipes.length >= 5, `found ${recipes.length} jq recipes — the section lost its reading recipes`);

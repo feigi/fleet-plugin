@@ -70,14 +70,6 @@ import { promptRenderer } from "./support/prompt-renderer.mjs";
 
 const REPO = join(import.meta.dirname, "..", "plugin");
 
-// NOT `Pin`'s `.stripGutter(">")`, for the reason
-// refuter-scratch-prose.test.mjs duplicates it too: the refuter brief sits in a
-// NESTED `> > ` blockquote, and that gutter's `>+` matches only CONSECUTIVE
-// markers, so `> > text` comes back as `> text` and a hard wrap inside a pinned
-// phrase leaves a `>` where `\s+` needs whitespace. `(>\s?)+` eats both levels,
-// and the join is a single space, which is exactly the inter-word space a
-// markdown wrap point replaces.
-const stripQuoteGutter = (text) => text.split("\n").map((l) => l.replace(/^(>\s?)+/, "")).join(" ");
 const RUN_TEAM = Pin.file(join(REPO, "skills", "run-team", "SKILL.md"));
 const REVIEW_AND_FIX = Pin.file(join(REPO, "commands", "review-and-fix.md"));
 
@@ -270,9 +262,7 @@ test("the rule names both failure directions, not only the injection that never 
 
 // --- the sixth seat: the fix-applier's own mutation paragraph ----------------
 const fixApplierMutationRule = () =>
-  stripQuoteGutter(
-    Pin.of(memberPrompt("fix-applier", "review"), "the fix-applier member prompt").between("A mutation that never landed is not a green", "**Commit BEFORE you mutate", "the fix-applier member prompt").text,
-  );
+  Pin.of(memberPrompt("fix-applier", "review"), "the fix-applier member prompt").between("A mutation that never landed is not a green", "**Commit BEFORE you mutate", "the fix-applier member prompt").text;
 
 test("the fix-applier prompt refuses a mutation nothing proved landed, and carries the same invocation form", () => {
   const seat = fixApplierMutationRule();

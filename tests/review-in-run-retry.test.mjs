@@ -170,13 +170,14 @@ for (const [name, run] of COPIES) {
     assert.deepEqual(result.counts, { survived: 0, refuted: 1, unverified: 0, crashed: 0 });
   });
 
-  // The four things one suggestion's refuter can come back with. The finding
+  // What one suggestion's refuter can come back with. The finding
   // stays in `unverified` for every one of them.
   const OUTCOMES = [
     ["survived", [vote(false)], 1, 0],
     ["refuted", [vote(true)], 1, 0],
     ["abstained", [{ ...vote(true), inconclusive: true }], 1, 0],
     ["crashed twice", [null, null], 2, 1],
+    ["was rejected twice", [new Error("spend limit"), new Error("spend limit")], 2, 1],
   ];
   for (const [outcome, answers, dispatches, crashed] of OUTCOMES) {
     test(`${name}: a suggestion whose refuter ${outcome} is unverified with that verdict beside it`, async () => {
@@ -191,6 +192,23 @@ for (const [name, run] of COPIES) {
       assert.equal(result.resume === null, crashed === 0);
     });
   }
+
+  // A lone refuter that got half the question would leave the other half unasked,
+  // and a pair that both got the whole of it would be one refuter twice.
+  test(`${name}: a sole refuter is asked both questions, and each of a pair its own one`, async () => {
+    const { host, prompts } = scriptedHost({
+      snapshot: [SNAP],
+      "review:correctness": [review([finding("critical"), finding("suggestion")])],
+      "verify:correctness": [vote(false)],
+    });
+    await run(host, ARGS);
+    const asked = (severity) =>
+      prompts["verify:correctness"]
+        .filter((p) => p.includes(finding(severity).claim))
+        .map((p) => [/is the claim true of the code/i.test(p), /is it already handled elsewhere/i.test(p)]);
+    assert.deepEqual(asked("suggestion"), [[true, true]]);
+    assert.deepEqual(asked("critical"), [[true, false], [false, true]]);
+  });
 
   test(`${name}: an explicit suggestion budget of 0 dispatches no refuter and leaves it undecided`, async () => {
     const { host, calls } = scriptedHost({ snapshot: [SNAP], "review:correctness": [review([finding("suggestion")])] });

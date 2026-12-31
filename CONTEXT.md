@@ -431,8 +431,8 @@ written by a run — a run that wrote one would be changing every other session 
 machine to dispatch its own members. Three exist, all session-wide:
 `modelRoles.slow|task|smol` pointing at models this install has, the fleet's tier
 routes (ADR 0011, ADR 0014, ADR 0021); `task.maxRecursionDepth` of at least 2,
-which `fleet-review-runner` and `fleet-fix-applier` need to spawn their specialists
-and refuters (ADR 0040); and `task.capEffortAtParent` off, without which omp caps
+which `fleet-review-runner` needs to spawn its specialists and refuters
+(ADR 0040); and `task.capEffortAtParent` off, without which omp caps
 every subagent at its spawner's thinking level (ADR 0042). The former
 `enabledProviders` gate retired with the marketplace install route: omp exempts its
 own installs from it since 18.2.1, and the native package route never used it.

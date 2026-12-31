@@ -227,7 +227,7 @@ export const okVerdict = (r) => {
 // The pure core, on one review: survived[0] on touched src/a.js:5, one refuted finding.
 export const H40 = "abc1234abc1234abc1234abc1234abc1234abcde";
 // `issues` the tracker by number — an issue it does not hold is an open
-// `ready-for-agent` one — and `verdicts` the refuter verdicts by path.
+// `ready-for-agent` one.
 export const coreRun = (entries, {
   head = H40, reviewHead = H40, survived = [{ file: "src/a.js", line: 5 }], unverified = [], record, diffFiles = ["src/a.js"],
   issues = {}, charges = false, roles = IDENTITY, answers = new Map(),

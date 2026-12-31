@@ -59,25 +59,15 @@ a better message, not a different verdict: a missing anchor has no line to
 report, and only the non-unique case would gain line numbers. `what` stays
 required and still names the claim.
 
-**De-duplicating the local quote-gutter regexes.** Eleven sites in ten test
-files strip a quote gutter with their own regex and join. These regexes are
-defined in:
-`refuter-scratch-prose.test.mjs` stripQuoteGutter function,
-`injection-control-prose.test.mjs` stripQuoteGutter const,
-`dispatch-block-golden-prose.test.mjs` unquoted const (the halt-cause block's
-mutant),
-`dispatch-block-pins-prose.test.mjs` flatten function,
-`immutable-body-claim-prose.test.mjs` flatten function,
-`tracker-block-copy-prose.test.mjs` block function and flat function,
-`reporter-output-rule-prose.test.mjs` norm function,
-`stash-prohibition-prose.test.mjs` flatten function,
-`fix-applier-correction-rules-prose.test.mjs` flatten function,
-`kill-rule-prose.test.mjs` suggestionRefuter function.
-None matches the module's `/^\s*>+\s?/` joined with `\n`. Swapping the module's version into
-the two named `stripQuoteGutter` copies turns 2 tests red in `refuter-scratch`
-and 3 in `injection-control`, because nested `> >` quotes strip differently.
-Replacing them re-spans pins. Merely de-duplicating them is below ADR 0002's
-bar.
+**De-duplicating the local quote-gutter regexes.** Some test files strip a
+quote gutter with their own regex and join: the `flatten` functions of several
+prose suites, and `tracker-block-copy-prose.test.mjs`'s block and flat functions. None matches the module's `/^\s*>+\s?/` joined with `\n`. At the
+measured commit, swapping the module's version into the `stripQuoteGutter`
+copies `refuter-scratch-prose.test.mjs` and `injection-control-prose.test.mjs`
+then held turned 2 and 3 tests red, because nested `> >` quotes strip
+differently. Those two copies are gone, with the quoted refuter prompt they were
+written for. Replacing the others re-spans pins. Merely de-duplicating them is
+below ADR 0002's bar.
 
 ## When to reconsider
 
