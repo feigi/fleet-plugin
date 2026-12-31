@@ -1672,6 +1672,14 @@ function runCheck() {
 // This run's own record is computed before anything moves too, so a process
 // table that cannot be read refuses with nothing moved rather than after the
 // move.
+//
+// A `dead` rotate given `--session` whose record write fails undoes its move
+// before it refuses (undoRotate()). Its new ledger holds no unfinished member's
+// name bare, and no tick runs between the refusal and a re-run of phase 0, so
+// a re-run judging that new ledger would retire the member with its
+// UNRECORDED line never printed. A second `dead` rotate after one that
+// succeeded does retire it, which is accepted: a tick can have printed the
+// line by then.
 function runRotate(session) {
   const beatFile = stateFileIn(dirname(file));
   const state = readState(beatFile, NAME);
@@ -1783,9 +1791,11 @@ function runRotate(session) {
   // After the ledger has moved, and a warning rather than a refusal: the
   // ledger is already archived, and a receipt left where it is is read as a
   // previous run's by the next phase 0, which moves it aside itself.
+  const moved = [];
   for (const { from, to } of receipts) {
     try {
       renameSync(from, to);
+      moved.push({ from, to });
       console.error(`    archived ${from} -> ${to}`);
     } catch (e) {
       console.error(`    could not archive ${from} -> ${to}: ${e.message}`);
@@ -1815,7 +1825,11 @@ function runRotate(session) {
   const now = Date.now();
   const record = ours === null ? undefined : { ...ours, prior, at: now };
   if (!writeState(beatFile, NAME, readState(beatFile, NAME), { controller: record, acted: { at: now } })) {
-    die(`${archive === null ? "found no ledger" : `rotated ${file} -> ${archive}`} but could not record this run's controller in ${beatFile} — the next run judges whatever record that file still holds, and none if it cannot be read`);
+    const unrecorded = `could not record this run's controller in ${beatFile}`;
+    if (prior === "dead" && session !== null) {
+      die(`${unrecorded} — ${undoRotate(archive, carrying, moved)}`);
+    }
+    die(`${archive === null ? "found no ledger" : `rotated ${file} -> ${archive}`} but ${unrecorded} — the next run judges whatever record that file still holds, and none if it cannot be read`);
   }
   console.log(JSON.stringify({
     rotated: archive !== null, archive,
@@ -1824,6 +1838,38 @@ function runRotate(session) {
     skipped: carry.skipped.map((s) => s.line),
     stamped: sessions.stamped, unstamped: sessions.unstamped,
   }));
+}
+
+// Puts back what a rotate moved or wrote: the ledger first, then the receipts
+// and briefs/ in `moved`, each tried whatever became of the others. `archive`
+// is null where there was no ledger, and `wrote` says one was written then.
+// Returns what the refusal says about the files.
+function undoRotate(archive, wrote, moved) {
+  const stuck = [];
+  try {
+    if (archive !== null) {
+      renameSync(archive, file);
+      console.error(`    put back ${archive} -> ${file}`);
+    } else if (wrote) {
+      unlinkSync(file);
+      console.error(`    removed ${file}`);
+    }
+  } catch (e) {
+    stuck.push(archive === null
+      ? `could not remove the new ledger ${file} (${e.message}) — remove it by hand before running phase 0 again`
+      : `${archive} still holds the ledger (${e.message}) — restore it to ${file} by hand before running phase 0 again`);
+  }
+  for (const { from, to } of moved) {
+    try {
+      renameSync(to, from);
+      console.error(`    put back ${to} -> ${from}`);
+    } catch (e) {
+      stuck.push(`${to} still holds ${basename(from)} (${e.message})`);
+    }
+  }
+  return stuck.length === 0
+    ? "undid the rotation reported above: the run's files are as it found them"
+    : `could not undo all of the rotation reported above: ${stuck.join("; ")}`;
 }
 
 // A carried implementer's transcript sits in the session of the run being

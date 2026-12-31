@@ -1359,3 +1359,103 @@ test("none and ancestor rotates ignore --session, whatever it names", (t) => {
     assert.equal(unlisted.cli(["rotate", "--session", unlisted.file]).status, 0, `${label}: the session was listed`);
   }
 });
+
+// -- a dead rotate that cannot record its controller --------------------------
+
+// Fails each rename whose `<from name>><to name>` matches FAIL_RENAME.
+function failingRenames(f) {
+  const preload = join(f.dir, "fail-rename.cjs");
+  writeFileSync(preload, `const fs = require("node:fs");
+const { basename } = require("node:path");
+const real = fs.renameSync;
+const fail = new RegExp(process.env.FAIL_RENAME);
+fs.renameSync = (from, to) => {
+  if (fail.test(basename(String(from)) + ">" + basename(String(to)))) throw Object.assign(new Error("EIO: injected"), { code: "EIO" });
+  return real(from, to);
+};
+require("node:module").syncBuiltinESMExports();
+`);
+  return (...pattern) => ({ NODE_OPTIONS: `--require ${preload}`, FAIL_RENAME: pattern.join("|") });
+}
+const RECORD_WRITE = ">heartbeat\\.json$";
+
+// A dead owner's run: `ledger`, both receipts, briefs/, and a session holding
+// a transcript per stem.
+function deadRun(t, { ledger = DEAD_LEDGER, stems = [...UNFINISHED, ...GONE] } = {}) {
+  const f = fixture(t, { ledger, ...deadOwner() });
+  const session = sessionWith(f, stems);
+  writeFileSync(join(f.dir, "phase0.json"), "phase0 of the previous run\n");
+  writeFileSync(join(f.dir, "closeout.json"), "closeout of the previous run\n");
+  mkdirSync(join(f.dir, "briefs"));
+  writeFileSync(join(f.dir, "briefs", "impl-3.json"), "brief\n");
+  const env = failingRenames(f);
+  const files = () => Object.fromEntries(readdirSync(f.dir, { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile())
+    .map((e) => join(e.parentPath, e.name))
+    .sort()
+    .map((p) => [p.slice(f.dir.length + 1), readFileSync(p, "utf8")]));
+  const rotate = (...failures) => f.cli(["rotate", "--session", session], failures.length ? env(...failures) : {});
+  return { f, session, files, rotate };
+}
+
+test("a dead rotate that cannot record its controller leaves every file as it found it", (t) => {
+  for (const [label, opts] of [
+    ["names to retire", {}],
+    ["only unfinished members, so no new ledger", { stems: UNFINISHED }],
+    ["no ledger before", { ledger: null }],
+  ]) {
+    const { files, rotate } = deadRun(t, opts);
+    const before = files();
+    const r = rotate(RECORD_WRITE);
+    assert.equal(r.status, 2, `${label}: ${r.stderr}`);
+    assert.equal(r.stdout, "", label);
+    assert.match(r.stderr, /could not record this run's controller in .*heartbeat\.json — undid the rotation reported above/, label);
+    assert.deepEqual(files(), before, label);
+  }
+});
+
+test("a retry after failed controller records retires the finished names and the tick still prints UNRECORDED", (t) => {
+  for (const failures of [1, 2]) {
+    const { f, session, rotate } = deadRun(t);
+    for (let i = 0; i < failures; i++) assert.equal(rotate(RECORD_WRITE).status, 2);
+    const r = rotate();
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(read(f).retired, GONE);
+    const { recorded } = deriveRun(read(f), [], "ready-to-merge");
+    const stems = transcriptStems(readdirSync(session));
+    assert.deepEqual(unrecordedLines({ stems, recorded }).map((l) => l.name), UNFINISHED);
+  }
+});
+
+test("a dead rotate that cannot put a file back still puts the others back and names the archive holding it", (t) => {
+  const ledgerStuck = deadRun(t);
+  const a = ledgerStuck.rotate(RECORD_WRITE, "^ledger\\.\\d.*\\.md>ledger\\.md$");
+  assert.equal(a.status, 2, a.stderr);
+  const [archive] = ledgerStuck.f.archives();
+  assert.ok(a.stderr.includes(`${join(ledgerStuck.f.dir, archive)} still holds the ledger (EIO: injected) — restore it to ${ledgerStuck.f.file} by hand before running phase 0 again`), a.stderr);
+  assert.doesNotMatch(a.stderr, /undid the rotation/);
+  assert.equal(readFileSync(join(ledgerStuck.f.dir, archive), "utf8"), DEAD_LEDGER);
+  for (const name of ["phase0.json", "closeout.json", "briefs/impl-3.json"]) assert.ok(existsSync(join(ledgerStuck.f.dir, name)), name);
+
+  const receiptStuck = deadRun(t);
+  const b = receiptStuck.rotate(RECORD_WRITE, "^phase0\\..+\\.json>phase0\\.json$");
+  assert.equal(b.status, 2, b.stderr);
+  assert.equal(readFileSync(receiptStuck.f.file, "utf8"), DEAD_LEDGER);
+  assert.deepEqual(receiptStuck.f.archives(), []);
+  const held = readdirSync(receiptStuck.f.dir).find((n) => /^phase0\..+\.json$/.test(n));
+  assert.ok(held, "the receipt stays under its archive name");
+  assert.ok(b.stderr.includes(`${join(receiptStuck.f.dir, held)} still holds phase0.json (EIO: injected)`), b.stderr);
+  assert.doesNotMatch(b.stderr, /by hand/);
+  for (const name of ["closeout.json", "briefs/impl-3.json"]) assert.ok(existsSync(join(receiptStuck.f.dir, name)), name);
+});
+
+test("a second dead rotate after a recorded one retires the unfinished members the first left out", (t) => {
+  const { f, rotate } = deadRun(t);
+  assert.equal(rotate().status, 0);
+  // Off its stamped name, so a second rotate inside the same second cannot collide.
+  renameSync(join(f.dir, f.archives()[0]), join(f.dir, "ledger.first.md"));
+  writeFileSync(join(f.dir, "heartbeat.json"), JSON.stringify({ quiet: 0, digest: "", ...deadOwner() }));
+  const r = rotate();
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(read(f).retired, [...UNFINISHED, ...GONE].sort());
+});
