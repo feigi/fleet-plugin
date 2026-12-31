@@ -84,7 +84,7 @@ test("step 5 files every issue needs-triage, a confirmed defect with an open rem
   // What triage reads to decide, required in the body.
   assert.match(
     s,
-    Pin.phrase("**The body also carries the evidence triage needs: the refuter's verdict — the `verdictPath` reason, or the review's votes — and the candidate remedy.**"),
+    Pin.phrase("**The body also carries the evidence triage needs: the refuters' verdict — the review's votes and their reasons — and the candidate remedy.**"),
     "step 5 no longer requires the refuter's verdict and the candidate remedy in the filed issue's body",
   );
   // The rule's pre-chosen guard: floor and trigger as one span, so neither is

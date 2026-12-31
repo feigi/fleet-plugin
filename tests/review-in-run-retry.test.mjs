@@ -170,14 +170,53 @@ for (const [name, run] of COPIES) {
     assert.deepEqual(result.counts, { survived: 0, refuted: 1, unverified: 0, crashed: 0 });
   });
 
-  test(`${name}: a suggestion's 0-refuter budget is policy, not a crash — nothing is dispatched for it`, async () => {
+  // What one suggestion's refuter can come back with. The finding
+  // stays in `unverified` for every one of them.
+  const OUTCOMES = [
+    ["survived", [vote(false)], 1, 0],
+    ["refuted", [vote(true)], 1, 0],
+    ["abstained", [{ ...vote(true), inconclusive: true }], 1, 0],
+    ["crashed twice", [null, null], 2, 1],
+    ["was rejected twice", [new Error("spend limit"), new Error("spend limit")], 2, 1],
+  ];
+  for (const [outcome, answers, dispatches, crashed] of OUTCOMES) {
+    test(`${name}: a suggestion whose refuter ${outcome} is unverified with that verdict beside it`, async () => {
+      const { host, calls } = scriptedHost({ snapshot: [SNAP], "review:correctness": [review([finding("suggestion")])], "verify:correctness": answers });
+      const result = await run(host, ARGS);
+      assert.equal(calls["verify:correctness"], dispatches, "a suggestion gets one refuter, re-dispatched once only when it died");
+      const [only] = result.unverified;
+      assert.equal(only.suggestionVerdict, outcome === "survived" || outcome === "refuted" ? outcome : "undecided");
+      assert.equal(only.verdict, "unverified");
+      assert.equal(only.refutersDispatched, 1);
+      assert.deepEqual(result.counts, { survived: 0, refuted: 0, unverified: 1, crashed });
+      assert.equal(result.resume === null, crashed === 0);
+    });
+  }
+
+  // A lone refuter that got half the question would leave the other half unasked,
+  // and a pair that both got the whole of it would be one refuter twice.
+  test(`${name}: a sole refuter is asked both questions, and each of a pair its own one`, async () => {
+    const { host, prompts } = scriptedHost({
+      snapshot: [SNAP],
+      "review:correctness": [review([finding("critical"), finding("suggestion")])],
+      "verify:correctness": [vote(false)],
+    });
+    await run(host, ARGS);
+    const asked = (severity) =>
+      prompts["verify:correctness"]
+        .filter((p) => p.includes(finding(severity).claim))
+        .map((p) => [/is the claim true of the code/i.test(p), /is it already handled elsewhere/i.test(p)]);
+    assert.deepEqual(asked("suggestion"), [[true, true]]);
+    assert.deepEqual(asked("critical"), [[true, false], [false, true]]);
+  });
+
+  test(`${name}: an explicit suggestion budget of 0 dispatches no refuter and leaves it undecided`, async () => {
     const { host, calls } = scriptedHost({ snapshot: [SNAP], "review:correctness": [review([finding("suggestion")])] });
-    const result = await run(host, ARGS);
-    assert.equal(calls["verify:correctness"], undefined, "a 0-refuter suggestion bought a refuter dispatch");
-    assert.equal(result.unverified.length, 1);
+    const result = await run(host, { ...ARGS, verifiersBySeverity: { critical: 2, important: 2, suggestion: 0 } });
+    assert.equal(calls["verify:correctness"], undefined);
+    assert.equal(result.unverified[0].suggestionVerdict, "undecided");
     assert.equal(result.unverified[0].refutersDispatched, 0);
     assert.deepEqual(result.counts, { survived: 0, refuted: 0, unverified: 1, crashed: 0 });
-    assert.equal(result.resume, null);
   });
 
   test(`${name}: the digest leads the returned object, so it is a prefix of the serialized result`, async () => {

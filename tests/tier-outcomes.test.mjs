@@ -1158,6 +1158,8 @@ const answeredToken = (run, member = "fix-pr-20", verdict = "ok") => `dispositio
 
 const finding = (claim) => ({ severity: "important", claim, evidence: "ran it", file: "a.mjs", line: 1 });
 const entry = (bucket, index, extra = {}) => ({ bucket, index, scope: "in", claimKind: "behavior", disposition: "apply", ...extra });
+// A suggestion as the review writes it: in `unverified`, its verdict beside it.
+const suggestion = (claim, suggestionVerdict = "survived") => ({ ...finding(claim), severity: "suggestion", refutersDispatched: 1, suggestionVerdict });
 const charged = (bucket, index, charge, extra = {}) => entry(bucket, index, { charge, ...extra });
 const chargedNone = (bucket, index, chargeReason) => entry(bucket, index, { charge: "none", chargeReason });
 
@@ -1375,14 +1377,18 @@ test("append: a record whose dispositions verdict was escalate still yields a ro
   assert.equal(verdicts(f).closed, "no");
 });
 
-test("append: a unverified finding never stands, so a record answering only it needs no Charge", (t) => {
-  const f = oneReview(t, { survived: [], unverified: [finding("suggestion")], entries: [entry("unverified", 0, { disposition: "defer" })] });
-  const r = f.derive();
-  assert.equal(r.code, 0, r.stderr);
-  assert.deepEqual(verdicts(f), {
-    closed: "yes", minted: "no",
-    note: `review ${RUN_1} at 1111111, record dispositions-fix-pr-20.json: no finding stands`,
-  });
+test("append: a suggestion never stands whatever its verdict, so a record answering only it needs no Charge", async (t) => {
+  for (const verdict of ["survived", "refuted", "undecided"]) {
+    await t.test(verdict, (t) => {
+      const f = oneReview(t, { survived: [], unverified: [suggestion("s", verdict)], entries: [entry("unverified", 0, { disposition: "defer" })] });
+      const r = f.derive();
+      assert.equal(r.code, 0, r.stderr);
+      assert.deepEqual(verdicts(f), {
+        closed: "yes", minted: "no",
+        note: `review ${RUN_1} at 1111111, record dispositions-fix-pr-20.json: no finding stands`,
+      });
+    });
+  }
 });
 
 test("append: a derivation on an open PR is written, and asks gh nothing about its state", (t) => {
@@ -1515,7 +1521,7 @@ const REFUSALS = [
   }, /review\.json holds 1 survived and 0 unverified, not the 0 and 0 the ledger's review run-aaaaaaa1 counted/],
   ["the review file holds fewer findings than the ledger's review counted", {
     tokens: [reviewedToken(HEAD_1, 1, 0, 1, RUN_1), answeredToken(RUN_1)],
-    reviews: [{ run: RUN_1, head: HEAD_1, unverified: [finding("x")] }],
+    reviews: [{ run: RUN_1, head: HEAD_1, unverified: [suggestion("x")] }],
     records: [{ run: RUN_1, entries: [entry("unverified", 0, { disposition: "defer" })] }],
   }, /review\.json holds 0 survived and 1 unverified, not the 1 and 1 the ledger's review run-aaaaaaa1 counted/],
 ];

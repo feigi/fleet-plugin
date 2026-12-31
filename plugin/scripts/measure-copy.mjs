@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // A measuring copy as one command: the tree an agent mutates, runs a suite in
 // or reproduces a failure in, built at a pinned commit with the Install step
-// already run in it. Every copy a fix-applier, a fix-applier's refuter, a
-// review specialist or a review refuter measures in is built by this script,
+// already run in it. Every copy a fix-applier, a review specialist, a review
+// refuter or a standalone review's hand-dispatched refuter measures in is
+// built by this script,
 // so each is a repository of its own (the root sweep evicts only a directory
 // that holds a `.git` of its own) and each has what the Install step leaves.
 //

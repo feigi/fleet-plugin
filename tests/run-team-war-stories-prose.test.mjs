@@ -58,6 +58,9 @@ const occurrences = (haystack, needle) => {
 // placeholder; a positional pointer whose target stayed in SKILL.md would point
 // at nothing in the reference file, so it names where the target is.
 const CORRECTIONS = [
+  // The review gives every suggestion one refuter, and a fix-applier none.
+  ["specialists + 2 refuters per finding.", "specialists + 2 refuters per critical or important finding and 1 per suggestion."],
+  ["The refuter's own observation rule in the fix-applier body stops a", "The observation rule every refuter prompt carries stops a"],
   ["`dispositions-ok` verdict from `dispositions-check.mjs` on that review", "`dispositions-ok` verdict from `ledger.mjs dispositions` on that review"],
   ["`fix-pr-1184` backgrounded its suite", "`fix-pr-<M>` backgrounded its suite"],
   ["`finisher-pr-1184` reached", "`finisher-pr-<M>` reached"],

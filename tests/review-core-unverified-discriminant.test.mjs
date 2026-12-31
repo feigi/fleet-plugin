@@ -6,8 +6,8 @@ import { stripComments } from "./support/strip-comments.mjs";
 import { Pin } from "./support/prose-pin.mjs";
 import { verdictFor, resumeFor } from "../plugin/scripts/review-core.mjs";
 
-// The band `unverified` had two producers and one shape. A `suggestion` skips
-// the adversarial pass because the workflow budgets that band 0 refuters, and a
+// The band `unverified` had two producers and one shape. A finding given a
+// budget of 0 refuters skips the adversarial pass, and a
 // finding whose refuters were all dispatched and all died reaches the same band
 // with the same empty vote list — so a consumer read "nothing looked, on
 // purpose" and "nothing looked, by accident" off byte-identical objects (#591).
@@ -82,47 +82,6 @@ test("the majority rule survives the extraction — a live vote list still bands
   );
 });
 
-// --- the call sites -------------------------------------------------------
-
-// The lift proves `verdictFor` classifies correctly; it cannot prove the script
-// calls it. Both producers of the band are pinned as text, because a call site
-// is the half no lifted function can see — and one of the two calling it while
-// the other keeps its own inline copy is exactly the state #591 describes.
-//
-// Each is pinned as the WHOLE returned expression, spread included, and not as
-// a span that any mention of `verdictFor` inside it satisfies. A span is the
-// weaker pin and it does not hold: `stripComments` documents its own ceiling —
-// an inline `/* */` and a trailing `//` keep their text — so a revert that
-// rebuilds the object inline and leaves the call named in a surviving comment
-// puts the pinned token back where the span reads it. Measured on both spans
-// while they were still written that way: each revert passed with its comment
-// and failed without it, which is the pin discriminating on comment text.
-test("both producers of the unverified band route through verdictFor", () => {
-  assert.match(
-    CODE,
-    /if \(n === 0\) return Promise\.resolve\(\{ \.\.\.f, dimension: d\.key, \.\.\.verdictFor\(0, \[\]\) \}\);/,
-    "the policy-skip branch builds its own verdict again instead of routing through verdictFor (#591)",
-  );
-
-  // #1813 (crash isolation) turned the single-argument `.then((votes) => {...})`
-  // into a two-argument `.then(onFulfilled, onRejected)`: a `retryCrashed`
-  // rejection (both dispatches of the refuter pair crashed) must still land
-  // in `unverified` through `verdictFor`, not propagate into the shared
-  // `Promise.all` and erase every OTHER finding in the dimension. Both
-  // branches are pinned in the SAME `.then(...)` call — a revert that keeps
-  // the rejected branch but drops the fulfilled one (or the reverse) fails
-  // this just as a revert to the old single-argument shape does.
-  assert.match(
-    CODE,
-    /\.then\(\s*\(votes\) => \(\{ \.\.\.f, dimension: d\.key, \.\.\.verdictFor\(n, votes\) \}\),\s*\(\) => \(\{ \.\.\.f, dimension: d\.key, \.\.\.verdictFor\(n, \[\]\) \}\),\s*\);/,
-    "the post-refuter .then() no longer routes both the fulfilled and the crashed-refuter branch through verdictFor (#591, #1813)",
-  );
-  // The dispatched count is what the discriminant IS, so a call passing a
-  // literal or a re-derived value would pin nothing. `n` is the value the
-  // policy-skip branch tests, which is what makes the field free.
-  assert.match(CODE, /const n = verifiersForRun\(f\.severity\)/, "the dispatched count is no longer `n` — update this test");
-});
-
 // --- the resume path ------------------------------------------------------
 
 // A crash-heavy `unverified` is DEFERRED: omp's eval has no cached-replay
@@ -153,8 +112,10 @@ test("the crash population is the dispatched-refuter half of unverified, and onl
   const skipped = { severity: "suggestion", verdict: "unverified", votes: [], refutersDispatched: 0 };
   const crashed = { severity: "critical", verdict: "unverified", votes: [], refutersDispatched: 2 };
 
-  const quiet = resumeFor([skipped]);
-  assert.deepEqual(quiet.crashed, [], "a policy skip counts as a crashed refuter — the two populations read alike again (#591)");
+  // A suggestion its refuter decided is dispatched and in the band too.
+  const decided = { severity: "suggestion", verdict: "unverified", suggestionVerdict: "refuted", votes: [{ refuted: true }], refutersDispatched: 1, refutersInconclusive: 0 };
+  const quiet = resumeFor([skipped, decided]);
+  assert.deepEqual(quiet.crashed, [], "a policy skip or a decided suggestion counts as a crashed refuter");
   assert.equal(quiet.resume, null, "a run where nothing died is told to relaunch — the instruction is boilerplate, not a signal");
 
   const armed = resumeFor([skipped, crashed]);
@@ -182,7 +143,7 @@ test("the crash population is the dispatched-refuter half of unverified, and onl
 // lived in more than one file. A rule re-expressed in one copy and left resting
 // on the reader in the other is the defect moved, not fixed.
 const RULE_FILES = [
-  ["commands/review-and-fix.md", "A finding in `unverified` whose refuters ran and", "Only a `survived` finding"],
+  ["commands/review-and-fix.md", "A finding in `unverified` with no `suggestionVerdict`", "Only a finding its refuters decided"],
   ["agents/fleet-fix-applier.agent.md", "Apply `survived` findings. A finding in `unverified`", "Severity records how much"],
 ];
 

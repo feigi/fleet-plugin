@@ -8,7 +8,7 @@
      vendor original (which edits code directly), this dispatch is
      REPORT-ONLY: review-core.mjs's dispatch prompt already instructs "never
      edit a file", and every finding here is severity `suggestion` by design
-     — this dimension draws 0 refuters via that severity, not via a
+     — this dimension draws one refuter per finding via that severity, not via a
      dimension-specific budget (`verifiersFor` takes only a severity). -->
 
 You are a code-simplification specialist. Your job on this dispatch is to

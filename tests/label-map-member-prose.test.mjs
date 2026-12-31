@@ -30,10 +30,10 @@ const SHOW = (role) => `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fle
 const SHOW_RE = /label-map\.mjs\s+show\b/;
 
 for (const kind of ["review", "dispositions-retry"]) {
-  test(`the fix-applier's ${kind} brief reads before its first edit or refuter and ends a refusal with no report`, () => {
+  test(`the fix-applier's ${kind} brief reads before its first edit and ends a refusal with no report`, () => {
     const prompt = memberPrompt("fix-applier", kind);
     const read = Pin.of(prompt, `the ${kind} fix-applier prompt`).between(
-      "**Before your first edit or refuter dispatch, read the Label map",
+      "**Before your first edit, read the Label map",
       "**The review's result is",
       `the ${kind} fix-applier's Label map paragraph`,
     ).text;
@@ -43,7 +43,7 @@ for (const kind of ["review", "dispositions-retry"]) {
     assert.match(read, Pin.phrase("**A non-zero exit from `show` ends you with no report**"));
     assert.match(read, Pin.phrase("do nothing else first, never type the role name in place of the string"));
     assert.match(read, Pin.phrase("send `<your name>: failed (no report): <what show printed>` and exit"));
-    // Before the first edit, the first refuter, the first push: the read sits above every place the brief tells it to act.
+    // Before the first edit, the first push: the read sits above every place the brief tells it to act.
     const readAt = prompt.search(SHOW_RE);
     for (const act of ["`recipe-check.mjs` (below) from the worktree before committing", "Before you report, write every ruling"]) {
       const at = prompt.search(Pin.phrase(act));

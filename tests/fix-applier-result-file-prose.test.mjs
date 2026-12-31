@@ -1,7 +1,7 @@
 // #1802 (spec docs/specs/2026-09-24-slot-based-fleet-loop-design.md § 3 §4,
 // §8). The fix-applier now reads the review off `<scratch>/pr<pr>/<run>/review.json`
 // and owns every per-PR ruling the controller used to make before dispatch —
-// both mutual-exclusion scans, the suggested-fix re-derivation, `refuted=false`
+// the mutual-exclusion scan, the suggested-fix re-derivation, `refuted=false`
 // ≠ apply, per-site measurement for a sibling-site extension, and reading
 // `testEnvironment`/`cwdAudit` before acting on a result of the shared test
 // run. Their new home is review-and-fix.md's `## The review result file`, which
@@ -42,6 +42,13 @@ test("the fix-applier reads the review off the result file, at the path the runn
   assert.match(step1, Pin.phrase("see **The review result file**"), "step 1 no longer points a fix-applier at the result file");
 });
 
+// A standalone review writes the field the check and step 2 rule by, so a
+// swapped word here applies what a refuter refuted.
+test("step 1 records each refuter's answer as the suggestionVerdict it gave", () => {
+  const p = DOC.between("**Write each result onto its finding in your review file", "\n2. Plan the actions.", "review-and-fix.md step 1's result paragraph").text;
+  assert.match(p, Pin.phrase("the suggestion stays in `unverified` whatever came back, with `suggestionVerdict` `refuted` on `refuted: true`, `survived` on `refuted: false`, and `undecided` on an abstention or a refuter that never returned"));
+});
+
 test("every top-level field the jq recipes read is a field the review returns", () => {
   const recipes = DOC.section("## The review result file", "review-and-fix.md's result-file section").text.match(/^jq .*$/gm) ?? [];
   assert.ok(recipes.length >= 5, `found ${recipes.length} jq recipes — the section lost its reading recipes`);
@@ -64,11 +71,12 @@ test("every top-level field the jq recipes read is a field the review returns", 
   }
 });
 
-test("the crash populations are told apart off refutersDispatched in the recipes, never off severity", () => {
+test("the recipes tell crash populations apart off refutersDispatched, and suggestions off suggestionVerdict, never off severity", () => {
   const recipes = (DOC.section("## The review result file", "review-and-fix.md's result-file section").text.match(/^jq .*$/gm) ?? []).join("\n");
-  assert.match(recipes, /select\(\.refutersDispatched > \(\.refutersInconclusive \/\/ 0\)\)/);
-  assert.match(recipes, /select\(\.refutersDispatched > 0 and \.refutersDispatched == \.refutersInconclusive\)/);
-  assert.match(recipes, /select\(\.refutersDispatched == 0\)/);
+  assert.match(recipes, /select\(\.suggestionVerdict == null and \.refutersDispatched > \(\.refutersInconclusive \/\/ 0\)\)/);
+  assert.match(recipes, /select\(\.suggestionVerdict == null and \.refutersDispatched > 0 and \.refutersDispatched == \.refutersInconclusive\)/);
+  assert.match(recipes, /select\(\.suggestionVerdict != null\)/);
+  assert.doesNotMatch(recipes, /severity/);
 });
 
 // The recipes' comments are prose no ruling paragraph's pin reads. The one on
@@ -97,12 +105,11 @@ test("the result-file section reads suiteVerdict in the digest and in a recipe o
   assert.ok(recipes.some((l) => l.startsWith("jq -r '.suiteVerdict' ")), "the result-file section no longer has a `jq -r '.suiteVerdict'` recipe");
 });
 
-test("the fix-applier owns the mutual-exclusion scan, run twice, with a single refuter for a conflicting pair", () => {
+test("the fix-applier owns the mutual-exclusion scan, run before its first edit, and rules a conflicting pair itself", () => {
   const p = ruling("**Scan the findings against each other for MUTUAL EXCLUSION");
-  assert.match(p, Pin.phrase("run it twice"));
-  assert.match(p, Pin.phrase("**Before you apply anything**"));
-  assert.match(p, Pin.phrase("**Then as each refuter you dispatch reports**"));
-  assert.match(p, Pin.phrase("**A conflicting pair goes to a SINGLE refuter, briefed with both claims**"));
+  assert.match(p, Pin.phrase("once, before your first edit"));
+  assert.match(p, Pin.phrase("over the findings' text and their refuters' reasons"));
+  assert.match(p, Pin.phrase("**Rule a conflicting pair yourself:** try the remedies in a scratch copy and defer the loser with `reason` `mutual-exclusion`"));
 });
 
 test("the fix-applier owns the suggested-fix re-derivation, ordered so the tree to derive from exists", () => {

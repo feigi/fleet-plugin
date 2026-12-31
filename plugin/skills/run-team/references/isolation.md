@@ -123,8 +123,8 @@ or a fix-applier into one; before you run code in one by hand, restore it with
 Install step there as a claim does.
 
 **One script builds every measuring copy.** A copy an agent mutates or runs a
-suite in — a fix-applier's own, its refuters', a review specialist's and a
-review refuter's — is built by `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run measure-copy.mjs --worktree <abs-path> --pin <sha> --dest <abs> --pr <N> --scratch <scratch>`:
+suite in — a fix-applier's own, a review specialist's, a review refuter's and
+a standalone review's hand-dispatched refuter's — is built by `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run measure-copy.mjs --worktree <abs-path> --pin <sha> --dest <abs> --pr <N> --scratch <scratch>`:
 the tree at the pinned commit, made a repository of its own, with the Install
 step run in it. It reads the Install step from the PR worktree, since a copy
 holds no Recipe cache, and it refuses any `--dest` that is not a new directory
@@ -146,7 +146,7 @@ Private copy and test command solve different problems; conflating them is how s
 
 One flat namespace, generic filenames (`b.min.js`, `probe.mjs`) — one agent overwrote sibling's `package.json`. And finding ids restart at 1 every review, so two fix-appliers on different PRs both reach for `unv1`. Two levels, and nothing outside them — a probe built a git repo at the *checkout root*.
 
-The axis is two-sided: the member partitions, and the parent assigns each child's path. `<scratch>` itself is assigned, never invented: the controller resolves it with `scratch-root.mjs` and writes the absolute path into each member's prompt. A member owns one directory — `<scratch>/impl-<N>/` for an implementer, `<scratch>/pr<N>/…` on the review side — and every agent it dispatches gets a directory under that one, unique to that child and never shared, written into the child's prompt as an absolute path; a child never derives its own. The review side is already laid out this way: `review-core.mjs` makes the run root `<scratch>/pr<N>/run-XXXXXXXX/` with `mktemp` — it appends `pr<N>/` to the scratch root it is handed and refuses a scratch already ending in one, so a review runner is given the root, never `<scratch>/pr<N>` — then writes `<run>/<dim>/` into each specialist's prompt and `<run>/verify-<dim>/f<i>-l<j>/` into each refuter's. A fix-applier makes its own run root the same way — `<scratch>/pr<N>/fix-XXXXXXXX/` with `mktemp` — then resolves `<run>/<finding>/` to an absolute path for the refuter it dispatches on a suggestion; the bare `<scratch>/pr<N>/<finding>/` is not that path, since finding ids restart at 1 each fix-applier round too, and a later round on the same PR would reach for the same directory a prior round's refuter left fixtures in. An implementer's child gets `<scratch>/impl-<N>/<childName>/`, named after its dispatch name. Refuters are grandchildren, not members, which is why the member partition alone is not the rule: the agents that actually collided were ones no member rule reaches, and a parent-assigned path is what reaches them. Read from the object store at a pinned ref, write only under own path.
+The axis is two-sided: the member partitions, and the parent assigns each child's path. `<scratch>` itself is assigned, never invented: the controller resolves it with `scratch-root.mjs` and writes the absolute path into each member's prompt. A member owns one directory — `<scratch>/impl-<N>/` for an implementer, `<scratch>/pr<N>/…` on the review side — and every agent it dispatches gets a directory under that one, unique to that child and never shared, written into the child's prompt as an absolute path; a child never derives its own. The review side is already laid out this way: `review-core.mjs` makes the run root `<scratch>/pr<N>/run-XXXXXXXX/` with `mktemp` — it appends `pr<N>/` to the scratch root it is handed and refuses a scratch already ending in one, so a review runner is given the root, never `<scratch>/pr<N>` — then writes `<run>/<dim>/` into each specialist's prompt and `<run>/verify-<dim>/f<i>-l<j>/` into each refuter's. A fix-applier makes its own run root the same way — `<scratch>/pr<N>/fix-XXXXXXXX/` with `mktemp` — and builds its measuring copies under it. A standalone review resolves `<run>/<finding>/` to an absolute path for each refuter it hand-dispatches; the bare `<scratch>/pr<N>/<finding>/` is not that path, since finding ids restart at 1 each round too, and a later round on the same PR would reach for the same directory a prior round's refuter left fixtures in. An implementer's child gets `<scratch>/impl-<N>/<childName>/`, named after its dispatch name. Refuters are grandchildren, not members, which is why the member partition alone is not the rule: the agents that actually collided were ones no member rule reaches, and a parent-assigned path is what reaches them. Read from the object store at a pinned ref, write only under own path.
 
 ## The scratch root is computed, never invented and never recorded
 
@@ -286,8 +286,8 @@ where the controller itself runs from.
 
 Review specialists and refuters are covered too: every specialist prompt and
 every refuter prompt `review-core.mjs` dispatches carries the same sentence the
-three briefs do, from one constant, and so does the refuter prompt the
-fix-applier hands on. They carried none, and measured: the tests-dimension
+three briefs do, from one constant, and so does the refuter prompt a
+standalone `/fleet-ctl:review-and-fix` hands on. They carried none, and measured: the tests-dimension
 specialist of one PR's review ran `pkill -f 'node --test'`, and the shared test
 run of another PR's review was SIGTERMed 298.7 s into a command whose deadline
 was 3600 s — a cutoff that read as a cap until the specialist's own `pkill` was

@@ -3,6 +3,7 @@
 **Status:** Accepted. Decided in the brief of #4585. Adds a second Install-time precondition beside `modelRoles` (ADR 0011, ADR 0014, ADR 0021); follows ADR 0031 § 7's rule that the fleet reads such a setting and never writes it. Unlike the `task.maxConcurrency` notice of § 7, this one holds.
 
 Amended by ADR 0042: the Install-time precondition has a third setting, `task.capEffortAtParent` off, gated by its own step.
+Amended by #4568: the fix-applier no longer nests, since it dispatches no refuter; the gate stands for `fleet-review-runner`.
 
 ## Context
 

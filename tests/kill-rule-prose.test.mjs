@@ -73,13 +73,8 @@ const finisher = () =>
   ).text;
 const agent = (name) => read("plugin", "agents", `${name}.agent.md`).text.split("---").slice(2).join("---");
 
-// The in-scope suggestion refuter has no abstain — its verdict is `{refuted,
-// reason}` and dispositions-check refuses one that abstains — so its inconclusive
-// path leaves `refuted` true: the suggestion defers instead of applying unchecked.
-const SUGGESTION_ABSTAIN = "leave `refuted` true, so the suggestion defers on the record instead of applying on a check that decided nothing";
-// A quote nested in the fix-applier's quote carries `> > ` — every level goes.
-const suggestionRefuter = (text, what, end) =>
-  Pin.of(text, "text").between("Try to REFUTE this finding", end, what).text.split("\n").map((l) => l.replace(/^(?:\s*>)+ ?/, "")).join("\n");
+const handRefuter = () =>
+  Pin.of(REVIEW_AND_FIX, "review-and-fix.md").between("Try to REFUTE this finding", "Running something is the whole mechanism", "review-and-fix.md").text;
 
 // Every kill site: its text, the clause its own inconclusive path takes, and
 // whether it lays the rules out as paragraphs of their own.
@@ -91,8 +86,7 @@ const KILL_SITES = async () => {
     ["the refuter's dispatched prompt", refuter, "set `inconclusive` to true and name the runs in `reason`", true],
     ["agents/fleet-review-verifier.agent.md", agent("fleet-review-verifier"), "set `inconclusive` to true and name the runs in `reason`", true],
     ["the fix-applier's member prompt", fixApplier(), "do not report the test as proven, and measure again in a clean state", true],
-    ["the fix-applier's in-scope suggestion refuter brief", suggestionRefuter(fixApplier(), "the fix-applier's member prompt", "Survives → apply it, with one hold"), SUGGESTION_ABSTAIN, true],
-    ["review-and-fix.md step 2's in-scope suggestion refuter brief", suggestionRefuter(REVIEW_AND_FIX, "review-and-fix.md", "That last clause is the whole mechanism"), SUGGESTION_ABSTAIN, false],
+    ["review-and-fix.md step 1's hand-dispatched refuter brief", handRefuter(), "set `inconclusive` to true and name the runs in `reason`", false],
     ["the finisher's test-run verdict block", finisher(), "halt with cause `other`, with both runs — the mutant's and the unmutated tree's — as evidence", true],
   ];
 };
@@ -156,8 +150,7 @@ test("the narrowed-run paragraph names no runner-specific command", () => {
 });
 
 // The pin's own controls: it must REFUSE a site that drops the clause a kill
-// turns on — at every copy, since the fix-applier prompt carries the rules twice
-// — and ACCEPT the same words rewrapped.
+// turns on — and ACCEPT the same words rewrapped.
 test("the pin reds on a dropped baseline clause and stays green on a reflow", () => {
   const text = fixApplier();
   const gutted = text.replace(/,\s*(?:>\s*)*and\s+(?:>\s*)*no\s+(?:>\s*)*kill\s+(?:>\s*)*stands\s+(?:>\s*)*without\s+(?:>\s*)*that\s+(?:>\s*)*green\s+(?:>\s*)*run\s+(?:>\s*)*on\s+(?:>\s*)*the\s+(?:>\s*)*unmutated\s+(?:>\s*)*tree/g, "");

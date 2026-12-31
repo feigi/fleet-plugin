@@ -760,6 +760,28 @@ const FIXTURED_CHANGED = [
     "It applies to **every** loop in this block, the `blind`-latch removal included: under a bare `for b in $blind` a recovered PR never leaves the list and the block emits a fresh RECOVERED every tick thereafter — the per-tick volume the latch exists to prevent, wearing a latch's clothes again.",
     "It applies to **every** loop in this block: under a bare parameter the whole list is one word.",
   ],
+  // A fix-applier spawns nothing, so no refuter report of its own surfaces to the controller.
+  [
+    "It holds every finding and you hold none, so there is nothing for you to rank, relay or pre-rule — and a report from a refuter it spawns that surfaces to you is its to retrieve, never yours to scan or pass on.",
+    "It holds every finding and you hold none, so there is nothing for you to rank, relay or pre-rule.",
+  ],
+  // The review gives every suggestion one refuter, so no band skips the verify pass by policy.
+  [
+    "It cuts one immutable snapshot, verifies every critical/important finding adversarially, re-dispatches each crashed specialist and each crashed refuter pair once before it assembles the result, and has `agent()` return **into the script**, so no report can go undelivered and you relay nothing — the delivery failure that cost one fleet five reports on one PR and four on another.",
+    "It cuts one immutable snapshot, verifies every finding adversarially — a `suggestion` with one refuter — re-dispatches each crashed specialist and each finding's crashed refuters once before it assembles the result, and has `agent()` return **into the script**, so no report can go undelivered and you relay nothing — the delivery failure that cost one fleet five reports on one PR and four on another.",
+  ],
+  [
+    "`unverified` is *not* \"checked and cleared\" — a `suggestion` skips the pass by policy, and a finding whose refuters all crashed or abstained lands there too.",
+    "`unverified` is *not* \"checked and cleared\" — every `suggestion` lands there whatever its refuter made of it, and so does a finding whose refuters all crashed or abstained.",
+  ],
+  [
+    "**`refutersDispatched`, carried on every finding, is what tells the skip apart** — zero is the policy skip, above zero with no deciding vote is a refuter pass that decided nothing — and `refutersInconclusive` splits that one: the refuters it counts abstained, every other one dispatched crashed.",
+    "**`suggestionVerdict`, on a suggestion, is what its refuter made of it** — `survived`, `refuted` or `undecided`.",
+  ],
+  [
+    "`resume` is non-null exactly when a specialist or a refuter pair crashed again after the review's own in-run retry, and **resume beats handing a crash-heavy review on**: a deferred crash is a finding nobody ever looked at.",
+    "`resume` is non-null exactly when a specialist or a finding's refuters crashed again after the review's own in-run retry, and **resume beats handing a crash-heavy review on**: a deferred crash is a finding nobody ever looked at.",
+  ],
 ];
 
 // The pairs the fixtures above still carry for text the S2 prose cut changed again: each is read to

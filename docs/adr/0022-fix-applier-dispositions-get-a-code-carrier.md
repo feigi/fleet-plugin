@@ -75,6 +75,25 @@ of an escalation answer. The check's verdict and the maintainer's answers reach
 the ledger only through that verb; `dispositions-check.mjs` writes nothing and
 refuses a ledger outside `--no-ledger`. `token` refuses to add a
 verdict or an answer, and `row` refuses to add, change or drop one.
+Amended by #4568: the review dispatches the suggestion refuters, reversing
+Decision 7's rejection of moving them into the review script and the part of the
+#2878 amendment that keeps the review's `verifiersBySeverity.suggestion` budget
+at 0 and gives the refuter to the fix-applier. Every suggestion gets one
+`fleet-review-verifier` in the review's Verify phase, in either scope and
+whatever its claim kind, and the review writes what came of it onto the finding
+as `suggestionVerdict` (`survived`, `refuted` or `undecided`); the finding stays
+in `unverified`. The fix-applier reads that field and dispatches nothing.
+`verdictPath` and the verdict file are removed: the field is Decision 7's
+evidence, and a review file holding an `unverified` finding with neither it nor
+a dispatched refuter is not judged. Decision 5's rows keep their homes and
+precedence, an in-scope undecided suggestion taking the `unverified` row, and a
+refuted or undecided suggestion applied is a mismatch in either scope. Guard,
+read once 30 PRs have been reviewed under this change: compare the refuted share
+of decided suggestions with the share before it on the same refuter model, as
+the ruling measured it — 20% (29 of 142) on `claude-sonnet-5-6`, 45% (157 of
+348) on `claude-sonnet-5-5`. More than 15 points away in either direction:
+raise the tier of the suggestion refuter. A model change inside the window
+restarts the count. The 15 points is a judgement, not a derived figure.
 
 ## Context
 

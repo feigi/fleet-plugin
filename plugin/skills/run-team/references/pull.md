@@ -544,7 +544,8 @@ What it checks is in the header of `scripts/tier-roles.mjs`, under the tier rout
 **Default: In-flight bound 5, fixed for the run.** The level is set by load, not
 throughput: B caps live review units (≤ open PRs ≤ B), and the review side is
 about 84 % of cache-write tokens, fanning out to 1 snapshot + up to 6
-specialists + 2 refuters per finding. 5 keeps worst-case review concurrency
+specialists + 2 refuters per critical or important finding and 1 per
+suggestion. 5 keeps worst-case review concurrency
 below the former reviewer count of 6 and sits near the measured mean In flight
 of 5.6. On the means that allows ≈ 1.7 merges per open-time hour against 1.89
 measured, so the default does not rest on throughput headroom and the guard's

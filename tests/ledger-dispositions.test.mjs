@@ -11,7 +11,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { rmSync, writeFileSync, readFileSync, mkdirSync, symlinkSync, existsSync, realpathSync, chmodSync } from "node:fs";
+import { rmSync, writeFileSync, readFileSync, mkdirSync, existsSync, realpathSync, chmodSync } from "node:fs";
 import { join } from "node:path";
 import { deriveRun } from "../plugin/scripts/fleet-tick.mjs";
 import { recordTitle } from "../plugin/scripts/dispositions-check.mjs";
@@ -156,10 +156,11 @@ test("a fix-applier commit that shifts line numbers after the review head does n
 test("what the check accepts: applied survivors, out-of-scope deferrals, unverified deferrals, reversed refutations with evidence", (t) => {
   const f = fixture(t);
   f.setIssues({ 13: bandRecord() });
+  f.suggestion("refuted");
   f.writeRecord([
     f.entry("survived", 0),
     f.entry("survived", 1, { scope: "out", claimKind: "shape", disposition: "defer", issue: 13 }),
-    f.entry("unverified", 0, { disposition: "defer", reason: "anything", issue: 13, verdictPath: f.writeVerdict({ refuted: true, reason: "r" }) }),
+    f.entry("unverified", 0, { disposition: "defer", reason: "anything", issue: 13 }),
     f.entry("refuted", 0, { reason: "re-ran the refuter's probe at the head and the defect reproduces", remedyFiles: ["src/b.js"] }),
   ]);
   const r = f.check();
@@ -1153,124 +1154,73 @@ if (!existsSync(${JSON.stringify(marker)})) {
   assert.equal(f.ledgerCli("dispatch", "40", "finisher-pr-40").status, 2, "the finisher stays refused");
 });
 
-test("an in-scope suggestion with no verdictPath, a missing file, one outside the run root, or one failing the schema is a mismatch", (t) => {
+// unverified[0] is the review's one suggestion, on an untouched line: in scope
+// only where its entry declares it.
+const BAND_HOME = /in the closed "PR #40 review: the suggestion band, checked" issue, labelled wontfix, and #77 is open/;
+
+test("a refuted suggestion is never applied, in either scope, and is ok only on the closed record", (t) => {
   const f = fixture(t);
+  f.suggestion("refuted");
   f.setIssues({ 78: bandRecord() });
-  // unverified[0], an untouched line declared in scope: an in-scope suggestion.
-  const deferWith = (verdictPath) => {
+  for (const [scope, row] of [["in", "4"], ["out", "6a"]]) {
     const entries = f.baseEntries();
-    entries[2] = f.entry("unverified", 0, { disposition: "defer", issue: 78, ...(verdictPath === undefined ? {} : { verdictPath }) });
-    f.writeRecord(entries);
-    return f.check();
-  };
-  const noEvidence = /^fix-pr-40: unverified\[0\]: an in-scope suggestion carries no refuter evidence — /m;
-  mismatch(deferWith(undefined), /unverified\[0\]: an in-scope suggestion carries no refuter evidence — its entry names no verdictPath; its entry declares scope in/);
-  const good = f.writeVerdict({ refuted: true, reason: "the probe ran clean" });
-  for (const [path, why] of [
-    [join(f.scratch, "pr40", "fix-Ab12Cd34", "2", "verdict.json"), /names no file that exists/],
-    ["pr40/fix-Ab12Cd34/1/verdict.json", /is not an absolute path/],
-    [f.writeVerdict({ refuted: true, reason: "r" }, "1", join(f.scratch, "pr40", "elsewhere")), /is not under a fix-applier run root/],
-    [f.writeVerdict({ refuted: true, reason: "r" }, "1", join(f.dir, "pr40", "fix-Ab12Cd34")), /is not under a fix-applier run root/],
-    [join(f.scratch, "pr40", "fix-Ab12Cd34", "1"), /is not under a fix-applier run root/],
-    [(() => { const d = join(f.scratch, "pr40", "fix-Ab12Cd34", "6", "verdict.json"); mkdirSync(d, { recursive: true }); return d; })(), /names something that is not a file/],
-    [f.writeVerdict("{not json", "3"), /cannot be read as JSON/],
-    [f.writeVerdict({ refuted: "yes", reason: "r" }, "4"), /fails the refuter verdict schema — it has a refuted that is not a boolean/],
-    [f.writeVerdict({ refuted: true }, "5"), /fails the refuter verdict schema — it has no reason/],
-    [f.writeVerdict({ refuted: true, reason: "r", inconclusive: true }, "7"), /verdictPath "[^"]*" is inconclusive — its refuter abstained/],
-  ]) {
-    const r = deferWith(path);
-    mismatch(r, noEvidence);
-    assert.match(r.stderr, why, path);
+    const check = (more) => {
+      entries[2] = f.entry("unverified", 0, { scope, ...more });
+      f.writeRecord(entries);
+      return f.check();
+    };
+    mismatch(check({}), new RegExp(`^fix-pr-40: unverified\\[0\\]: filing row ${row} \\(.*\\): applied, though its suggestionVerdict is refuted`, "m"));
+    // Issue 77 is open, labelled needs-triage: a refuted finding filed as open work.
+    const open = check({ disposition: "defer", issue: 77 });
+    mismatch(open, new RegExp(`^fix-pr-40: unverified\\[0\\]: filing row ${row} `, "m"));
+    assert.match(open.stderr, BAND_HOME);
+    okVerdict(check({ disposition: "defer", issue: 78 }));
   }
-  okVerdict(deferWith(good));
-  // Reached through a symlink, the run root is still the run root.
-  const alias = join(f.dir, "alias");
-  symlinkSync(f.scratch, alias);
-  okVerdict(deferWith(join(alias, "pr40", "fix-Ab12Cd34", "1", "verdict.json")));
 });
 
-test("an in-scope suggestion refuted and filed as an open issue, or applied, is a mismatch naming row 4; filed to the closed record it is ok", (t) => {
+test("an undecided suggestion is never applied, in either scope, and is ok only on an open needs-triage issue", (t) => {
   const f = fixture(t);
-  const verdictPath = f.writeVerdict({ refuted: true, reason: "the probe ran clean" });
-  const entries = f.baseEntries();
-  // Issue 77 is open, labelled needs-triage — where #2226 and #2227 went.
-  entries[2] = f.entry("unverified", 0, { disposition: "defer", issue: 77, verdictPath });
-  f.writeRecord(entries);
-  mismatch(f.check(), /^fix-pr-40: unverified\[0\]: filing row 4 \(an in-scope suggestion its refuter refuted\): it belongs in the closed "PR #40 review: the suggestion band, checked" issue, labelled wontfix, and #77 is open/m);
-  entries[2] = f.entry("unverified", 0, { verdictPath });
-  f.writeRecord(entries);
-  mismatch(f.check(), /^fix-pr-40: unverified\[0\]: filing row 4 \(an in-scope suggestion its refuter refuted\): applied, though its verdict is refuted: true/m);
+  f.suggestion("undecided");
   f.setIssues({ 78: bandRecord() });
-  entries[2] = f.entry("unverified", 0, { disposition: "defer", issue: 78, verdictPath });
-  f.writeRecord(entries);
-  okVerdict(f.check());
-});
-
-test("an out-of-scope suggestion refuted and filed as an open issue is a mismatch naming row 6a; filed to the closed record it is ok", (t) => {
-  const f = fixture(t);
-  const verdictPath = f.writeVerdict({ refuted: true, reason: "the probe ran clean" });
-  const entries = f.baseEntries();
-  // Issue 77 is open, labelled needs-triage: a refuted finding filed as open work.
-  entries[2] = { ...entries[2], verdictPath };
-  f.writeRecord(entries);
-  mismatch(f.check(), /^fix-pr-40: unverified\[0\]: filing row 6a \(an out-of-scope suggestion alleging wrong behavior, its refuter refuted it\): it belongs in the closed "PR #40 review: the suggestion band, checked" issue, labelled wontfix, and #77 is open/m);
-  f.setIssues({ 78: bandRecord() });
-  entries[2] = { ...entries[2], issue: 78 };
-  f.writeRecord(entries);
-  okVerdict(f.check());
-});
-
-test("an out-of-scope suggestion above the claim bar with no verdictPath, or one that is no refuter's location, is a mismatch; one whose refuter crashed or abstained files open needs-triage", (t) => {
-  const f = fixture(t);
-  f.setIssues({ 78: bandRecord() });
-  // unverified[0], an untouched line declared out of scope.
-  const deferWith = (verdictPath, issue = 77) => {
+  for (const [scope, row] of [["in", "3"], ["out", "6b"]]) {
     const entries = f.baseEntries();
-    const { verdictPath: _, ...bare } = entries[2];
-    entries[2] = { ...bare, issue, ...(verdictPath === undefined ? {} : { verdictPath }) };
-    f.writeRecord(entries);
-    return f.check();
-  };
-  const noEvidence = /^fix-pr-40: unverified\[0\]: an out-of-scope suggestion alleging wrong behavior carries no refuter evidence — /m;
-  mismatch(deferWith(undefined), /unverified\[0\]: an out-of-scope suggestion alleging wrong behavior carries no refuter evidence — its entry names no verdictPath; claimKind behavior puts it above the claim bar/);
-  mkdirSync(join(f.scratch, "pr40", "fix-Ab12Cd34", "2"), { recursive: true });
-  for (const [path, why] of [
-    ["pr40/fix-Ab12Cd34/1/verdict.json", /is not an absolute path/],
-    [f.writeVerdict({ refuted: false, reason: "r" }, "1", join(f.scratch, "pr40", "elsewhere")), /is not under a fix-applier run root/],
-    [f.writeVerdict({ refuted: false, reason: "r" }, "1", join(f.dir, "pr40", "fix-Ab12Cd34")), /is not under a fix-applier run root/],
-    // No run directory either: no fix-applier round ever made a refuter's location there.
-    [join(f.scratch, "pr40", "fix-Zz99Zz99", "2", "verdict.json"), /names no file that exists/],
-    // The run directory exists but its finding directory was never made: no refuter ever ran.
-    [join(f.scratch, "pr40", "fix-Ab12Cd34", "9", "verdict.json"), /names no file that exists/],
-  ]) {
-    const r = deferWith(path);
-    mismatch(r, noEvidence);
-    assert.match(r.stderr, why, path);
-  }
-  // A refuter that crashed before writing its verdict, wrote a broken one,
-  // or abstained decided nothing.
-  for (const path of [
-    join(f.scratch, "pr40", "fix-Ab12Cd34", "2", "verdict.json"),
-    f.writeVerdict("{not json", "3"),
-    f.writeVerdict({ refuted: "yes", reason: "r" }, "4"),
-    f.writeVerdict({ refuted: true, reason: "r", inconclusive: true }, "5"),
-  ]) {
-    okVerdict(deferWith(path));
-    mismatch(deferWith(path, 78), /^fix-pr-40: unverified\[0\]: filing row 6b \(an out-of-scope suggestion alleging wrong behavior, its refuter let it survive, crashed or abstained\): it belongs in an open issue labelled needs-triage, ready-for-agent or ready-for-human, and #78 is closed/m);
+    const check = (more) => {
+      entries[2] = f.entry("unverified", 0, { scope, ...more });
+      f.writeRecord(entries);
+      return f.check();
+    };
+    mismatch(check({}), new RegExp(`^fix-pr-40: unverified\\[0\\]: filing row ${row} \\(.*\\): applied, though its suggestionVerdict is undecided`, "m"));
+    mismatch(check({ disposition: "defer", issue: 78 }), new RegExp(`^fix-pr-40: unverified\\[0\\]: filing row ${row} `, "m"));
+    okVerdict(check({ disposition: "defer", issue: 77 }));
   }
 });
 
-test("an out-of-scope suggestion below the claim bar names no verdictPath and files to the closed record", (t) => {
+test("a shape claim's suggestion files to the closed record whether its refuter let it survive or left it undecided", (t) => {
   const f = fixture(t);
   f.setIssues({ 78: bandRecord() });
   const entries = f.baseEntries();
-  const { verdictPath: _, ...bare } = entries[2];
-  entries[2] = { ...bare, claimKind: "shape", issue: 78 };
-  f.writeRecord(entries);
-  okVerdict(f.check());
-  entries[2] = { ...entries[2], issue: 77 };
-  f.writeRecord(entries);
-  mismatch(f.check(), /^fix-pr-40: unverified\[0\]: filing row 7 \(/m);
+  for (const verdict of ["survived", "undecided"]) {
+    f.suggestion(verdict);
+    entries[2] = { ...entries[2], claimKind: "shape", issue: 78 };
+    f.writeRecord(entries);
+    okVerdict(f.check());
+    entries[2] = { ...entries[2], issue: 77 };
+    f.writeRecord(entries);
+    mismatch(f.check(), /^fix-pr-40: unverified\[0\]: filing row 7 \(/m);
+  }
+});
+
+test("a review file whose unverified finding says nothing about what was checked is judged by nothing: exit 2", (t) => {
+  const f = fixture(t);
+  f.writeRecord(f.baseEntries());
+  const [{ suggestionVerdict: _, ...bare }] = f.review.unverified;
+  for (const finding of [{ ...bare, refutersDispatched: 0 }, { file: bare.file, line: bare.line, severity: bare.severity }]) {
+    f.writeReview({ ...f.review, unverified: [finding] });
+    const r = f.check();
+    assert.equal(r.status, 2, r.stderr);
+    assert.match(r.stderr, /unverified\[0\] with neither suggestionVerdict nor a dispatched refuter/);
+    assert.equal(r.stdout, "");
+  }
 });
 
 // ---------------------------------------------------------------------------

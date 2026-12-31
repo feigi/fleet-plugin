@@ -70,7 +70,7 @@ const TEMPLATE_END = "{ label: `verify:";
 // here. `environmentNote` is bound for the same reason as the workflow's copy:
 // a render that stops binding it throws a ReferenceError rather than dropping
 // a paragraph silently.
-const SCOPE = ["pr", "f", "snap", "worktree", "scratch", "stats", "d", "i", "fi", "readRules", "usable", "environmentNote", "testCmd", "KILL_RULES", "copyRule", "PATTERN_KILL_RULE", "STRAY_WRITE_RULE"];
+const SCOPE = ["pr", "f", "snap", "worktree", "scratch", "stats", "d", "i", "fi", "n", "readRules", "usable", "environmentNote", "testCmd", "KILL_RULES", "copyRule", "PATTERN_KILL_RULE", "STRAY_WRITE_RULE"];
 
 function refuterTemplate() {
   const start = CODE.indexOf(TEMPLATE_START);
@@ -101,6 +101,7 @@ const render = () =>
     { key: "correctness" },
     0,
     0,
+    2,
     () => "READ RULES",
     null,
     () => "TEST ENVIRONMENT",

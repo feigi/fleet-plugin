@@ -1,7 +1,7 @@
 ---
 name: fleet-review-verifier
 tools: read, grep, glob, bash, edit, write
-description: Dispatched by review-core.mjs's Verify phase to adversarially refute one finding. Never invoked directly.
+description: Dispatched by review-core.mjs's Verify phase, or by hand from a standalone `/fleet-ctl:review-and-fix`, to adversarially refute one finding.
 model: "@task:low"
 ---
 

@@ -41,41 +41,29 @@
 // re-argued here; this asserts only that the corrected text is still the text.
 //
 // SLICE SIZE IS THE PIN, as in `staleness-qualifier-prose.test.mjs`. The note
-// sits inside the fix-applier's blockquoted prompt, and this same document
-// carries a near-miss at SKILL.md:149 — `git fetch origin && git rev-list
-// --count main..origin/main`, same command family, no `--merges` — so a copy
-// of this command left anywhere in the document would satisfy a file-wide
-// match with the live one gutted. Measured: with the command replaced by the
-// `$BASE` form in place AND a correct copy appended elsewhere in the
-// document, in a genuinely separate paragraph with its `>` separator intact,
-// this still reds, and so does that separator deleted outright — the paragraphs
-// would merge and the slice take both, which `paragraph`'s `next` refuses.
-//
-// `.stripGutter(">")` before `.paragraph`, which is what makes the shared
-// paragraph bound reach into a blockquote at all: the `>`-only lines that fence
-// this note become genuinely blank, so `paragraph`'s `\n[ \t]*\n` search finds
-// them. It is also the reflow guard. `phrase()` joins on `\s+` and `\s+` does
-// not span a `>`, so a rewrap that moved a word of the command onto the next
-// blockquote line would red an untouched document without the strip.
+// is one paragraph of the member prompt, so a copy of this command left anywhere
+// else in it would satisfy a prompt-wide match with the live one gutted.
+// Measured: with the command replaced by the `$BASE` form in place AND a correct
+// copy appended as a paragraph of its own, this still reds, and so does the
+// blank line after the note deleted outright — the paragraphs would merge and
+// the slice take both, which `paragraph`'s `next` refuses.
 //
 // REFLOW CONTROL, measured on a scratch copy: the note rewrapped at 60, 72 and
 // 100 columns (Python `textwrap.fill`, `break_on_hyphens=False`,
-// `break_long_words=False`, `>` gutter re-applied) stays green — and at all
-// three the command itself is split across blockquote lines, so this control
-// exercises the gutter strip rather than passing on an unchanged line.
+// `break_long_words=False`) stays green — and at all three the command itself is
+// split across lines, so this control exercises `phrase()`'s `\s+` joins rather
+// than passing on an unchanged line.
 //
 // THE CEILING is the hyphen-break one `staleness-qualifier-prose.test.mjs`
-// records, and here it has exactly ONE carrier: `rev-list` is the only
-// hyphenated token inside the pinned span, so it is the only one a wrapper can
-// break where `\s+` cannot rejoin. Measured over widths 40-120 with
-// `break_on_hyphens` on, this reds at 45, 46, 77, 78, 87 and 88 — precisely the
-// widths that split `rev-list`, set-equal, not merely overlapping. The slice's
-// other hyphenated tokens are NOT a mechanism: `gh pr update-branch` splits at
-// 47, 48, 50 and 94 and this stays green there, because it sits in the note but
-// outside the pinned span. `--merges` and `--count` never split — a leading
-// double hyphen is not a break point. So the ceiling is a property of the
-// wrapper and of one token, not a width to memorise; a Markdown wrapper does
-// not break hyphenated words.
+// records: `<abs-path>` and `rev-list` are the hyphenated tokens inside the
+// pinned span, so they are the only ones a wrapper can break where `\s+` cannot
+// rejoin. Measured over widths 40–120 with `break_on_hyphens` on, this reds at
+// exactly the widths that split one of the two. The slice's other hyphenated
+// tokens are NOT a mechanism: `gh pr update-branch` splits at 41, 46, 48 and 63
+// and this stays green there, because it sits in the note but outside the pinned
+// span. `--merges` and `--count` never split — a leading double hyphen is not a
+// break point. So the ceiling is a property of the wrapper and of those tokens,
+// not a width to memorise; a Markdown wrapper does not break hyphenated words.
 //
 // THE CEILING on the assertion itself: it pins this command's text and nothing
 // else in the note — not the five-condition claim, not the `solely` qualifier
@@ -94,8 +82,8 @@ const WHERE = "the fix-applier's member prompt";
 // than widening the slice back to the file, which is the false green the bound
 // exists to prevent.
 const note = () =>
-  Pin.of(memberPrompt("fix-applier", "review"), WHERE).stripGutter(">").paragraph(
-    "The CI facts in that file apply to you",
+  Pin.of(memberPrompt("fix-applier", "review"), WHERE).paragraph(
+    "The CI facts in `review-and-fix.md` apply to you",
     WHERE,
     "**A test you ADD must kill its own mutant**",
   ).text;

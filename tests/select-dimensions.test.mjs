@@ -285,12 +285,16 @@ test("the refuter budget is keyed on severity alone, never on a dimension", () =
   // separate them. `suggestion` is the one band that differs, and it is a
   // SEVERITY, not a dimension.
   assert.equal(forSeverity("important"), forSeverity("critical"));
-  assert.equal(forSeverity("suggestion"), 0);
+  assert.equal(forSeverity("suggestion"), 1);
 });
 
-// The review budgets the suggestion band 0 refuters, and a caller that passes
-// that 0 explicitly keeps it: a falsy count is not "unset", so it never falls
-// back to `verifiers`. The fix-applier, not the review, checks the band.
+// The review budgets a suggestion one refuter, and a caller that passes 0
+// explicitly keeps it: a falsy count is not "unset", so it never falls back to
+// `verifiers`. A caller that names other severities only leaves it at one.
+test("a partial verifiersBySeverity leaves a suggestion its one refuter", () => {
+  assert.equal(verifiersFor({ verifiersBySeverity: { critical: 3 } })("suggestion"), 1);
+});
+
 test("an explicit verifiersBySeverity suggestion: 0 stays 0", () => {
   const forSeverity = verifiersFor({ verifiers: 3, verifiersBySeverity: { critical: 3, important: 3, suggestion: 0 } });
   assert.equal(forSeverity("suggestion"), 0);

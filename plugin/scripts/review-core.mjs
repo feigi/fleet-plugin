@@ -101,6 +101,11 @@ export const VERDICT_SCHEMA = {
   },
 };
 
+// What Verify writes onto a suggestion's finding as `suggestionVerdict`: what
+// its refuters made of it, `undecided` when none decided or none was
+// dispatched. Readers key on the field being present, never on `severity`.
+export const SUGGESTION_VERDICTS = Object.freeze(["survived", "refuted", "undecided"]);
+
 export const SNAPSHOT_SCHEMA = {
   type: "object",
   additionalProperties: false,
@@ -294,7 +299,7 @@ export const SIZE_TIER_DIMS = new Set(["correctness", "silent-failure", "comment
 // rather than re-deriving it from a lifted copy.
 export function verifiersFor(A) {
   const verifiers = A.verifiers || 2;
-  const by = A.verifiersBySeverity || { critical: verifiers, important: verifiers, suggestion: 0 };
+  const by = { critical: verifiers, important: verifiers, suggestion: 1, ...A.verifiersBySeverity };
   return (sev) => by[sev] ?? verifiers;
 }
 
@@ -908,7 +913,7 @@ export function verdictFor(dispatched, votes) {
 }
 
 // One in-run re-dispatch for a crashed dispatch, before the result is
-// assembled — the specialist call and the refuter PAIR are the two units it
+// assembled — the specialist call and a finding's refuters are the two units it
 // wraps. `crashed(value)` says whether a settled first attempt counts as a
 // crash; a THROWN first attempt is handed to it as `null`, because a
 // rejection is a crash too (omp's `agent()` can reject before its handle
@@ -927,12 +932,15 @@ export function retryCrashed(dispatch, crashed) {
 // legs, and the one re-dispatch this run gets was already spent in-run
 // — a crashed finding is reported and deferred, never resumed. Crashed
 // means a `null` refuter: an `unverified` finding whose dispatched refuters
-// all abstained is no crash, and stays out of this bucket.
+// all abstained is no crash, and stays out of this bucket, and so does a
+// suggestion whose refuters decided it.
 export function resumeFor(unverified) {
-  const crashed = unverified.filter((f) => f.refutersDispatched > (f.refutersInconclusive ?? 0));
+  const crashed = unverified.filter(
+    (f) => (f.suggestionVerdict ?? "undecided") === "undecided" && f.refutersDispatched > (f.refutersInconclusive ?? 0),
+  );
   if (!crashed.length) return { crashed, resume: null };
   const claim =
-    "Findings in `unverified` with `refutersDispatched` above `refutersInconclusive` lost a refuter to a crash — a pair whose every vote died was re-dispatched once in-run and died again — and no refuter that ran decided them. ";
+    "Findings in `unverified` with `refutersDispatched` above `refutersInconclusive`, and no `suggestionVerdict` of survived or refuted, lost a refuter to a crash — a dispatch whose every vote died was re-dispatched once in-run and died again — and no refuter that ran decided them. ";
   const verb =
     "Defer them as crashed — reported, not acted on: omp's eval has no cached-replay mechanism, so a fresh review re-dispatches every agent() live rather than only the crashed legs, and the in-run retry was this review's one re-dispatch. Re-run nothing for them.";
   return { crashed, resume: claim + verb };
@@ -1636,12 +1644,22 @@ ${STRAY_WRITE_RULE}`,
       return parallel(
         (review && review.findings ? review.findings : []).map((f, fi) => () => {
           const n = verifiersForRun(f.severity);
-          if (n === 0) return Promise.resolve({ ...f, dimension: d.key, ...verdictFor(0, []) });
-          // A pair in which no refuter decided and at least one died (or whose
-          // dispatch threw) is re-dispatched once, as a pair, before
-          // `verdictFor` reads it — one deciding vote means the pair did not
-          // crash and is ruled on that vote, and a pair that ALL abstained ran
-          // and could not decide, so a second dispatch would only repeat it.
+          // A suggestion carries what its refuters made of it beside it, and
+          // stays in `unverified` whatever that was: it is in no bucket a
+          // verdict moves.
+          const ruled = (votes) => {
+            const tally = verdictFor(n, votes);
+            if (f.severity !== "suggestion") return { ...f, dimension: d.key, ...tally };
+            const suggestionVerdict = tally.verdict === "unverified" ? "undecided" : tally.verdict;
+            return { ...f, dimension: d.key, ...tally, verdict: "unverified", suggestionVerdict };
+          };
+          if (n === 0) return Promise.resolve(ruled([]));
+          // A finding's refuters, of which none decided and at least one died
+          // (or whose dispatch threw), are re-dispatched once, together, before
+          // `verdictFor` reads them — one deciding vote means they did not
+          // crash and the finding is ruled on that vote, and refuters that ALL
+          // abstained ran and could not decide, so a second dispatch would only
+          // repeat it.
           return retryCrashed(
             () =>
               parallel(
@@ -1716,7 +1734,11 @@ ${readRules(usable, stats, snap)}
 ${d.key === "comments" ? `\n${refuterMessagesNote(usableMessages(snap))}\n` : ""}
 ${environmentNote(snap)}
 
-Lens ${i + 1}: ${i === 0 ? "is the claim true of the code as merged?" : "is it already handled elsewhere, or does the evidence prove something weaker than the claim?"}
+${
+  n === 1
+    ? "Lens: you are this finding's only refuter, so ask both: is the claim true of the code as merged? And is it already handled elsewhere, or does the evidence prove something weaker than the claim?"
+    : `Lens ${i + 1}: ${i === 0 ? "is the claim true of the code as merged?" : "is it already handled elsewhere, or does the evidence prove something weaker than the claim?"}`
+}
 Scratch: ${snap.runRoot}/verify-${d.key}/f${fi + 1}-l${i + 1}/
 Everything you write — mutants, fixtures, scratch repos — goes there and nowhere
 else. Every \`bash\` command you run starts with \`cd <dir> && \`, \`<dir>\`
@@ -1748,9 +1770,9 @@ ${STRAY_WRITE_RULE}`,
               !votes.length ||
               (!votes.some((v) => v && v.inconclusive !== true) && !votes.every((v) => v && v.inconclusive === true)),
           ).then(
-            (votes) => ({ ...f, dimension: d.key, ...verdictFor(n, votes) }),
+            ruled,
             // A rejection here means retryCrashed's OWN final attempt
-            // rejected — both dispatches of this finding's refuter pair
+            // rejected — both dispatches of this finding's refuters
             // crashed, not just returned no votes. Left unhandled, that
             // rejection propagates into the shared `parallel()` above (a bare
             // Promise.all), which rejects the WHOLE dimension and is caught by
@@ -1762,7 +1784,7 @@ ${STRAY_WRITE_RULE}`,
             // finding's crash local: it still flows into `unverified`,
             // `resumeFor`'s `crashed` bucket and `counts.crashed` exactly like
             // a partial-vote crash does, instead of erasing its dimension-mates.
-            () => ({ ...f, dimension: d.key, ...verdictFor(n, []) }),
+            () => ruled([]),
           );
         }),
       );
@@ -1792,10 +1814,10 @@ ${STRAY_WRITE_RULE}`,
 
   // Refuted findings are RETURNED, not dropped. A refutation is itself a claim,
   // and the controller has reversed a refutation on new evidence before.
-  // `unverified` are findings the adversarial pass did not settle — a suggestion
-  // that skipped it by policy, or one whose refuters crashed or abstained and
-  // decided nothing — surfaced separately so the caller never mistakes "not
-  // checked" for "survived".
+  // `unverified` holds every suggestion, what its refuters made of it in its
+  // `suggestionVerdict`, and every other finding whose refuters crashed or
+  // abstained and decided nothing — surfaced separately so the caller never
+  // mistakes it for "survived".
   // `dimensionsRun` names what was DISPATCHED after the size trim: a trimmed
   // fan-out must say so, never read as full coverage. It is not a coverage claim
   // on its own and never was — a specialist can be dispatched and die — so
@@ -1823,7 +1845,7 @@ ${STRAY_WRITE_RULE}`,
     pr,
     head: snap.head,
     // The recovery, next to the fields a controller reads first; null unless
-    // a refuter pair crashed again after the in-run retry.
+    // a finding's refuters crashed again after the in-run retry.
     resume,
     // Always present, in both regimes: a reader of this payload can
     // never be left unable to tell an environment artifact from a regression,

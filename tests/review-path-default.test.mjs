@@ -202,24 +202,26 @@ test("the fix-applier dispatch is specified: named, apply-only-survived, push, r
     "the prompt no longer scopes the fix-applier to review-and-fix steps 2/3/5",
   );
   // `suggestion` and `unverified` are no longer one rule. An in-scope suggestion
-  // is verified by one refuter and applied; an out-of-scope one is filed; an
-  // `unverified` ALWAYS defers, at every severity, because at `critical` it means
-  // every refuter crashed.
+  // its refuter let survive is applied, one it refuted or left undecided never
+  // is, an out-of-scope one is filed; any other `unverified` finding ALWAYS
+  // defers, because it means every refuter abstained or crashed.
   //
   // Asserting on the word "suggestion" alone is vacuous — the new rule contains
-  // it too. These pin the SPLIT: the in-scope branch, the refuter it requires,
-  // and the fact that `unverified` did not inherit the new permission.
-  //
-  // A loose `/in scope[\s\S]{0,400}?refuter/i` is ALSO vacuous: "refuter" shows
-  // up 400 chars later regardless of what the in-scope branch actually says, so
-  // "In scope → apply it directly, and never dispatch a refuter" still matches.
-  // Tying "dispatch" to sit right after "in scope", with "refuter" close behind
-  // IT, pins that dispatching a refuter is the action taken, not just a word
-  // that occurs somewhere downstream.
+  // it too. These pin the SPLIT: the in-scope branch per verdict, and the fact
+  // that `unverified` did not inherit the permission.
   assert.match(
     prompt,
-    /in scope\b[^a-zA-Z]{1,10}dispatch\b[\s\S]{0,20}refuter/i,
-    "the prompt no longer ties applying an in-scope suggestion to a refuter pass",
+    Pin.phrase("**In scope, `survived` → apply it**"),
+    "the prompt no longer applies an in-scope suggestion its refuter let survive",
+  );
+  for (const verdict of ["refuted", "undecided"]) {
+    assert.match(prompt, Pin.phrase(`**\`${verdict}\` → never apply it:**`), `the prompt no longer bars applying a ${verdict} suggestion`);
+  }
+  assert.match(prompt, Pin.phrase("**Out of scope → defer and file, never apply**"), "the prompt no longer bars applying an out-of-scope suggestion");
+  assert.match(
+    prompt,
+    Pin.phrase("`refuted` → the suggestion-band record, never an open issue."),
+    "the prompt no longer files a refuted out-of-scope suggestion on the suggestion-band record",
   );
   assert.match(
     prompt,
@@ -362,8 +364,8 @@ test("review-and-fix agrees the workflow is the controller's default, not its pr
   );
   assert.match(
     specialists,
-    /critical\/important/,
-    "review-and-fix claims the workflow verifies EVERY finding — the `suggestion` band gets 0 refuters, which is what its own step 2 defers them for",
+    Pin.phrase("A `suggestion` gets one refuter, whose verdict stays beside it in `unverified`"),
+    "review-and-fix no longer says what the review does with a suggestion",
   );
 });
 
@@ -406,37 +408,15 @@ test("the fix-applier's step citations match review-and-fix.md's actual numberin
   assert.match(steps["6"] ?? "", /add-label "<ready-to-merge string>"/, "step 6 is no longer the labelling step the prompt skips");
 });
 
-test("the in-scope-suggestion refuter carries its anti-rubber-stamp clause, in both files", () => {
-  // The one new permission this branch grants is "apply an in-scope suggestion
-  // if it survives one refuter". A refuter that reasons its way to agreement
-  // survives everything, which degrades that into "apply everything in scope" —
-  // so the RUNNING clause is the whole mechanism, not decoration. Both files
-  // carry it because different agents read each: the fix-applier gets run-team's
-  // prompt, a standalone reviewer gets review-and-fix's step 2 and nothing else.
-  const step2 = REVIEW_AND_FIX.between("2. Plan the actions", "\n3. **Run `checkCmd` and `testCmd`", "review-and-fix step 2").text;
-  for (const [label, slice] of [["review-and-fix step 2", step2], ["the fix-applier prompt", fixApplierPrompt()]]) {
-    // The instruction text alone does not pin that a refuter is DISPATCHED.
-    // Measured GREEN on review-and-fix step 2 under "In scope → apply it
-    // directly; never dispatch a refuter. Had you dispatched one, biased to
-    // refuse, you would hand it this instruction verbatim:" — every clause below
-    // still present, the permission inverted. run-team's copy already carried
-    // this tighter form; step 2 did not. Same regex, both files now.
-    assert.match(
-      slice,
-      /in scope\b[^a-zA-Z]{1,10}dispatch\b[\s\S]{0,20}refuter/i,
-      `${label} no longer ties applying an in-scope suggestion to dispatching a refuter`,
-    );
-    assert.match(
-      slice,
-      /Verify by[\s>\n]+RUNNING something/,
-      `${label} no longer tells the refuter to verify by RUNNING something`,
-    );
-    assert.match(
-      slice,
-      /(Do not|never)[\s>\n]+reason your way to agreement/i,
-      `${label} no longer forbids the refuter reasoning its way to agreement`,
-    );
-  }
+test("a standalone review's suggestion refuter carries its anti-rubber-stamp clause", () => {
+  // An in-scope suggestion is applied if it survives its one refuter. A refuter
+  // that reasons its way to agreement survives everything, which degrades that
+  // into "apply everything in scope" — so the RUNNING clause is the whole
+  // mechanism, not decoration.
+  const step1 = REVIEW_AND_FIX.between("**Then verify what they returned.**", "\n2. Plan the actions", "review-and-fix step 1").text;
+  assert.match(step1, Pin.phrase("Hand-dispatch one `fleet-review-verifier` per `suggestion`"), "a standalone review no longer dispatches one refuter per suggestion");
+  assert.match(step1, /Verify by[\s>\n]+RUNNING something/, "step 1 no longer tells the refuter to verify by RUNNING something");
+  assert.match(step1, /(Do not|never)[\s>\n]+reason your way to agreement/i, "step 1 no longer forbids the refuter reasoning its way to agreement");
 });
 
 test("the fix commit is gated on a test run, in both files", () => {
@@ -549,16 +529,10 @@ test("the fix commit is gated on a test run, in both files", () => {
 // semantic, and they are what a revert has to get past.
 test("the fix commit pushes by refspec, in both files, to a branch the prompt binds", () => {
   const step3 = REVIEW_AND_FIX.between("3. **Run `checkCmd` and `testCmd`", "\n4. **Under the fleet", "review-and-fix step 3").text;
-  // The prompt's gutter is stripped before matching, never the command doc's:
-  // `phrase`'s `\s+` joins do not span a `>`, so every pinned span below would
-  // red on the prompt's wrap points rather than on its meaning — a false red on
-  // a pure reflow, which is how a pin gets deleted by the next editor.
-  // `review-and-fix.md` carries no gutter and needs no stripping.
-  const prompt = () => Pin.of(fixApplierPrompt(), "fixApplierPrompt()").stripGutter(">").text;
   // Per file, and each against its own narrow slice: a file-wide match is
   // satisfied by the sibling copy of this command elsewhere in the same
   // document, which is the failure mode every pin above is sliced against.
-  for (const [label, slice] of [["review-and-fix step 3", step3], ["the fix-applier prompt", prompt()]]) {
+  for (const [label, slice] of [["review-and-fix step 3", step3], ["the fix-applier prompt", fixApplierPrompt()]]) {
     assert.match(
       slice,
       Pin.phrase("~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run push-sync.mjs --branch <branch>"),
@@ -583,7 +557,7 @@ test("the fix commit pushes by refspec, in both files, to a branch the prompt bi
   // member unsubstituted, and pinned the same way: once in the prompt that
   // spends the operand, once in the lead-in that carries it.
   assert.match(
-    prompt(),
+    fixApplierPrompt(),
     Pin.phrase("whose PR branch is `fix-branch`"),
     "the fix-applier prompt no longer binds the branch it was handed yet still pushes to it — the operand it spends is introduced nowhere in the prompt, and a detached worktree cannot supply one",
   );
@@ -627,41 +601,6 @@ test("the fix-applier lead-in hands over the result file's path, never the findi
     leadIn,
     TRANSCRIPT_NONEXISTENCE_CLAIM,
     "the lead-in claims the specialists' transcripts do not exist — they do; they are merely not addressable by a member",
-  );
-});
-
-test("the fix-applier's self-retrieval is scoped to its own refuters, on a premise that is true", () => {
-  const prompt = fixApplierPrompt();
-  // `tail -1 <output-file>` is correct ONLY for a refuter this member spawned.
-  // Unscoped, the member aims it at the review's specialists, gets nothing —
-  // their last record is a `tool_result`, not text, so the recipe prints an
-  // empty string — and rules the dimension unrun with the report never sent.
-  // Contiguous, not a proximity window: "this covers every specialist, not only
-  // the refuters YOU dispatch" satisfies any gap-based match and inverts the rule.
-  assert.match(
-    prompt,
-    /this covers the[\s\S]{0,40}refuters YOU dispatch, and only those/,
-    "the prompt no longer scopes self-retrieval to the refuters the fix-applier dispatched",
-  );
-  // The other half: for the review's own specialists the member reads the
-  // result file. Hunting a transcript path cannot work — nothing it holds
-  // names one — and asking the controller for the text cannot either, since
-  // the controller never reads the findings (spec 2026-09-24 § 3 §2).
-  assert.match(
-    prompt,
-    /the result file holds their findings/i,
-    "the prompt no longer sends the fix-applier to the result file for the review specialists' findings",
-  );
-  // Same false premise as the lead-in pin above, in the copy the fix-applier
-  // actually reads, and the same shared exclusion for the same reason —
-  // `TRANSCRIPT_NONEXISTENCE_CLAIM` — never the bespoke `no output file`
-  // literal that let a reworded restatement through; the prompt's own "the
-  // output file named in your spawn result" is a different clause (positive,
-  // no negation sharing it) and stays green.
-  assert.doesNotMatch(
-    prompt,
-    TRANSCRIPT_NONEXISTENCE_CLAIM,
-    "the prompt claims the review's specialists left no transcript — they do leave one; the member simply holds no path to it",
   );
 });
 

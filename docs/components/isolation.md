@@ -26,8 +26,8 @@ store.
 3. **Read-only vs. mutating stay physically separate.** The snapshot a
    review reads is not where anything is mutated, and no two agents share
    a copy. Every copy anything measures or mutates in — a fix-applier's
-   own mutation copy, its
-   refuters', a review specialist's and a review refuter's — is built by
+   own mutation copy, a review specialist's, a review refuter's and a
+   standalone review's hand-dispatched refuter's — is built by
    [`measure-copy.mjs`](../../plugin/scripts/measure-copy.mjs): the tree
    at a pinned commit, made a repository of its own, with the Install
    step run in it, inside a `fix-*` round root or a `run-*` run root

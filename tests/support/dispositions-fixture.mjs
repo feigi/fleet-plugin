@@ -164,7 +164,7 @@ export function fixture(t, { labelMap = {} } = {}) {
     // survived[0] on a touched line; survived[1] on an untouched one.
     survived: [finding("src/a.js", 5), finding("src/a.js", 12)],
     refuted: [finding("src/b.js", 3)],
-    unverified: [finding("src/a.js", 15, "suggestion")],
+    unverified: [{ ...finding("src/a.js", 15, "suggestion"), suggestionVerdict: "survived", refutersDispatched: 1 }],
   };
   const reviewPath = join(scratch, "pr40", run, "review.json");
   mkdirSync(join(scratch, "pr40", run), { recursive: true });
@@ -185,7 +185,7 @@ export function fixture(t, { labelMap = {} } = {}) {
   // suggestion checked by its refuter, which let it survive, and filed open
   // `needs-triage` (row 6b): an ok record.
   const baseEntries = () => [entry("survived", 0), entry("survived", 1),
-    entry("unverified", 0, { scope: "out", disposition: "defer", issue: 77, verdictPath: writeVerdict({ refuted: false, reason: "the claim held" }, "0") })];
+    entry("unverified", 0, { scope: "out", disposition: "defer", issue: 77 })];
   // One record per fix-applier, named by the member that wrote it.
   const recordPath = (member = "fix-pr-40") => join(scratch, `dispositions-${member}.json`);
   const writeRecord = (entries, recHead = head, member = "fix-pr-40", recRun = run) =>
@@ -204,18 +204,13 @@ export function fixture(t, { labelMap = {} } = {}) {
   setIssues({});
   // Any env, with the stub first on PATH.
   const env = (base = cleanEnv(), extra = {}) => ({ ...stubEnv(base), ...extra });
-  // A refuter verdict under the fix-applier's run root, as step 2 writes it;
-  // `value` an object written as JSON, or a string written as it stands.
-  const writeVerdict = (value, finding = "1", runRoot = join(scratch, "pr40", "fix-Ab12Cd34")) => {
-    const path = join(runRoot, finding, "verdict.json");
-    mkdirSync(join(runRoot, finding), { recursive: true });
-    writeFileSync(path, typeof value === "string" ? value : JSON.stringify(value));
-    return path;
-  };
+  // The review's one suggestion, `unverified[0]`, as its refuter left it.
+  const suggestion = (suggestionVerdict) =>
+    writeReview({ ...review, unverified: [{ ...review.unverified[0], suggestionVerdict }] });
 
   return {
     dir, repo, head, run, scratch, ledger, review, reviewPath, writeReview, entry, baseEntries, recordPath, writeRecord, ledgerCli, okLedger,
-    env, setIssues, writeVerdict,
+    env, setIssues, suggestion,
   };
 }
 
@@ -232,10 +227,10 @@ export const okVerdict = (r) => {
 // The pure core, on one review: survived[0] on touched src/a.js:5, one refuted finding.
 export const H40 = "abc1234abc1234abc1234abc1234abc1234abcde";
 // `issues` the tracker by number — an issue it does not hold is an open
-// `ready-for-agent` one — and `verdicts` the refuter verdicts by path.
+// `ready-for-agent` one.
 export const coreRun = (entries, {
   head = H40, reviewHead = H40, survived = [{ file: "src/a.js", line: 5 }], unverified = [], record, diffFiles = ["src/a.js"],
-  issues = {}, verdicts = {}, charges = false, roles = IDENTITY, answers = new Map(),
+  issues = {}, charges = false, roles = IDENTITY, answers = new Map(),
 } = {}) => checkDispositions({
   review: { head: reviewHead, survived, unverified, refuted: [{ file: "src/b.js", line: 1 }] },
   record: record === undefined ? { head, entries } : record,
@@ -245,7 +240,6 @@ export const coreRun = (entries, {
   filing: {
     pr: 40, roles,
     issue: (n) => issues[n] ?? { state: "OPEN", title: "a deferred finding", labels: ["ready-for-agent"] },
-    verdict: (p) => verdicts[p] ?? { problem: "names no file that exists" },
   },
   charges, answers,
 });

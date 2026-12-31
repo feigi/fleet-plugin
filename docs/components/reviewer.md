@@ -26,10 +26,11 @@ PR, off the controller's own turn.
    scaled to diff size and shape.
 3. **Verify.**
    [`fleet-review-verifier`](../../plugin/agents/fleet-review-verifier.agent.md)
-   adversarially refutes every `critical`/`important` finding by
-   running something concrete, defaulting to "refuted" only when
-   uncertain. `suggestion`-severity findings get a hard 0-refuter
-   budget.
+   adversarially refutes every finding by running something concrete,
+   defaulting to "refuted" only when uncertain. A `critical` or
+   `important` finding gets two refuters; a `suggestion` gets one, whose
+   verdict stays on the finding (`suggestionVerdict`) while the finding
+   stays unverified.
 4. **Fix.** The full result is written to `<scratch>/pr<pr>/<run>/review.json`,
    in the review's own run root, which the ledger's `reviewed=` token names;
    the controller reads only a digest and dispatches a **fix-applier**
@@ -57,7 +58,7 @@ flowchart TD
         SNAP["Snapshot — fleet-review-snapshot<br/>git archive + git init, diff-stats.mjs"]
         TESTRUN["Test run — fleet-review-test-run<br/>the test command, once, for every specialist"]
         SPEC["Specialists, parallel<br/>correctness always runs;<br/>+comments / silent-failure / tests /<br/>types / simplify by size + diff shape"]
-        VERI["Verifier — fleet-review-verifier<br/>refutes critical / important only"]
+        VERI["Verifier — fleet-review-verifier<br/>refutes every finding"]
         SNAP --> TESTRUN --> SPEC --> VERI
     end
 
@@ -80,9 +81,9 @@ flowchart TD
   merge bot are the only gates, justified the same way a low tier is
   acceptable on the merge bot — a deterministic, script-driven backstop
   catches what a cheap agent gets wrong.
-- **Suggestions get zero refuter budget.** A plausible-but-wrong finding
-  costs more than a missed one, so the pipeline is biased toward
-  refusal where being wrong is expensive.
+- **A suggestion gets one refuter, and the fix-applier dispatches none.** A
+  plausible-but-wrong finding costs more than a missed one, so the
+  pipeline is biased toward refusal where being wrong is expensive.
 - **Scope, not severity, decides apply-vs-defer.** In-scope survived
   findings are applied now; everything out of scope defers into a new
   ticket — see [Correction tickets](correction-tickets.md).
