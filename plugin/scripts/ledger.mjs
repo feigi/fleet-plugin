@@ -1846,26 +1846,23 @@ function runRotate(session) {
 // Returns what the refusal says about the files.
 function undoRotate(archive, wrote, moved) {
   const stuck = [];
-  try {
-    if (archive !== null) {
-      renameSync(archive, file);
-      console.error(`    put back ${archive} -> ${file}`);
-    } else if (wrote) {
-      unlinkSync(file);
-      console.error(`    removed ${file}`);
+  const undo = (act, done, failed) => {
+    try {
+      act();
+      console.error(`    ${done}`);
+    } catch (e) {
+      stuck.push(failed(e.message));
     }
-  } catch (e) {
-    stuck.push(archive === null
-      ? `could not remove the new ledger ${file} (${e.message}) — remove it by hand before running phase 0 again`
-      : `${archive} still holds the ledger (${e.message}) — restore it to ${file} by hand before running phase 0 again`);
+  };
+  if (archive !== null) {
+    undo(() => renameSync(archive, file), `put back ${archive} -> ${file}`,
+      (why) => `${archive} still holds the ledger (${why}) — restore it to ${file} by hand before running phase 0 again`);
+  } else if (wrote) {
+    undo(() => unlinkSync(file), `removed ${file}`,
+      (why) => `could not remove the new ledger ${file} (${why}) — remove it by hand before running phase 0 again`);
   }
   for (const { from, to } of moved) {
-    try {
-      renameSync(to, from);
-      console.error(`    put back ${to} -> ${from}`);
-    } catch (e) {
-      stuck.push(`${to} still holds ${basename(from)} (${e.message})`);
-    }
+    undo(() => renameSync(to, from), `put back ${to} -> ${from}`, (why) => `${to} still holds ${basename(from)} (${why})`);
   }
   return stuck.length === 0
     ? "undid the rotation reported above: the run's files are as it found them"

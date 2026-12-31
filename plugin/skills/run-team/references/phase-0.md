@@ -588,7 +588,9 @@ record could not be written. A `dead` rotation given `--session` undoes
 that move before it refuses — the ledger first, then the receipts and
 `briefs/` — and says so, so a re-run judges the same ledger. A file it
 cannot put back is named with the archive that holds it, and a ledger named
-that way is restored by hand before phase 0 runs again. Run the rotation
+that way is restored by hand before phase 0 runs again. Where there was no
+ledger before, the undo removes the new one instead; one it cannot remove is
+named, and is removed by hand before phase 0 runs again. Run the rotation
 before this run's own first tick, beat or ledger write, each of which writes
 a mark the fallback reads. Older archives, hand-named ones included, are
 left alone.

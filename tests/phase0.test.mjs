@@ -2502,10 +2502,9 @@ test("the real rotation files the previous run's receipt under the ledger archiv
 
 test("a dead rotation that cannot record its controller refuses, and the re-run retires only the finished names", () => {
   const f = fixture();
-  mkdirSync(f.fleet, { recursive: true });
+  f.setReceipt(stale(f, { run: RUN_AT - 5 }));
   // A pid the process table does not list: the previous run's controller is dead.
   writeFileSync(join(f.fleet, "heartbeat.json"), JSON.stringify({ quiet: 0, digest: "", controller: { pid: 2_000_000_001, lstart: "gone", prior: "none", at: RUN_AT } }));
-  f.setReceipt(stale(f, { run: RUN_AT - 5 }));
   f.ledgerRow(5, "impl-5");
   f.ledgerRow(6, "impl-6=PR#7");
   for (const name of ["impl-5", "impl-6"]) writeFileSync(join(f.session, `${name}.jsonl`), "");
@@ -2513,7 +2512,7 @@ test("a dead rotation that cannot record its controller refuses, and the re-run 
   writeFileSync(preload, `const fs = require("node:fs");
 const real = fs.renameSync;
 fs.renameSync = (from, to) => {
-  if (process.argv[2] === "rotate" && /heartbeat\\.json$/.test(String(to))) throw Object.assign(new Error("EIO: injected"), { code: "EIO" });
+  if (/heartbeat\\.json$/.test(String(to))) throw Object.assign(new Error("EIO: injected"), { code: "EIO" });
   return real(from, to);
 };
 require("node:module").syncBuiltinESMExports();

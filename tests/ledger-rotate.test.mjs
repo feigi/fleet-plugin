@@ -1362,20 +1362,28 @@ test("none and ancestor rotates ignore --session, whatever it names", (t) => {
 
 // -- a dead rotate that cannot record its controller --------------------------
 
-// Fails each rename whose `<from name>><to name>` matches FAIL_RENAME.
-function failingRenames(f) {
-  const preload = join(f.dir, "fail-rename.cjs");
+// Fails each rename whose `<from name>><to name>`, and each unlink whose
+// `<name>>`, matches FAIL_MOVE.
+function failingMoves(f) {
+  const preload = join(f.dir, "fail-move.cjs");
   writeFileSync(preload, `const fs = require("node:fs");
 const { basename } = require("node:path");
-const real = fs.renameSync;
-const fail = new RegExp(process.env.FAIL_RENAME);
+const { renameSync, unlinkSync } = fs;
+const fail = new RegExp(process.env.FAIL_MOVE);
+const guard = (from, to) => {
+  if (fail.test(basename(String(from)) + ">" + to)) throw Object.assign(new Error("EIO: injected"), { code: "EIO" });
+};
 fs.renameSync = (from, to) => {
-  if (fail.test(basename(String(from)) + ">" + basename(String(to)))) throw Object.assign(new Error("EIO: injected"), { code: "EIO" });
-  return real(from, to);
+  guard(from, basename(String(to)));
+  return renameSync(from, to);
+};
+fs.unlinkSync = (path) => {
+  guard(path, "");
+  return unlinkSync(path);
 };
 require("node:module").syncBuiltinESMExports();
 `);
-  return (...pattern) => ({ NODE_OPTIONS: `--require ${preload}`, FAIL_RENAME: pattern.join("|") });
+  return (...pattern) => ({ NODE_OPTIONS: `--require ${preload}`, FAIL_MOVE: pattern.join("|") });
 }
 const RECORD_WRITE = ">heartbeat\\.json$";
 
@@ -1388,29 +1396,52 @@ function deadRun(t, { ledger = DEAD_LEDGER, stems = [...UNFINISHED, ...GONE] } =
   writeFileSync(join(f.dir, "closeout.json"), "closeout of the previous run\n");
   mkdirSync(join(f.dir, "briefs"));
   writeFileSync(join(f.dir, "briefs", "impl-3.json"), "brief\n");
-  const env = failingRenames(f);
+  const env = failingMoves(f);
   const files = () => Object.fromEntries(readdirSync(f.dir, { recursive: true, withFileTypes: true })
     .filter((e) => e.isFile())
     .map((e) => join(e.parentPath, e.name))
-    .sort()
     .map((p) => [p.slice(f.dir.length + 1), readFileSync(p, "utf8")]));
   const rotate = (...failures) => f.cli(["rotate", "--session", session], failures.length ? env(...failures) : {});
   return { f, session, files, rotate };
 }
 
 test("a dead rotate that cannot record its controller leaves every file as it found it", (t) => {
-  for (const [label, opts] of [
-    ["names to retire", {}],
-    ["only unfinished members, so no new ledger", { stems: UNFINISHED }],
-    ["no ledger before", { ledger: null }],
+  // `first` is the file the undo deals with ahead of the others.
+  for (const [label, opts, first, ...failures] of [
+    ["names to retire", {}, "ledger.md"],
+    ["only unfinished members, so no new ledger", { stems: UNFINISHED }, "ledger.md"],
+    ["no ledger before", { ledger: null }, "ledger.md"],
+    ["no ledger before and no names, so no new ledger", { ledger: null, stems: [] }, "phase0.json"],
+    ["a receipt that was never archived", {}, "ledger.md", "^phase0\\.json>"],
   ]) {
-    const { files, rotate } = deadRun(t, opts);
+    const { f, files, rotate } = deadRun(t, opts);
     const before = files();
-    const r = rotate(RECORD_WRITE);
+    const r = rotate(RECORD_WRITE, ...failures);
     assert.equal(r.status, 2, `${label}: ${r.stderr}`);
     assert.equal(r.stdout, "", label);
     assert.match(r.stderr, /could not record this run's controller in .*heartbeat\.json — undid the rotation reported above/, label);
+    const undone = r.stderr.match(/^ +(?:put back|removed) .*$/m)?.[0] ?? "";
+    assert.ok(undone.endsWith(` ${join(f.dir, first)}`), `${label}: ${r.stderr}`);
     assert.deepEqual(files(), before, label);
+  }
+});
+
+test("a rotate that cannot record its controller keeps its move unless it is a dead one given --session", (t) => {
+  for (const [label, opts, given] of [
+    ["dead without --session", { ledger: DEAD_LEDGER, ...deadOwner() }, false],
+    ["ancestor with --session", { ledger: LIVE, controller: ANCESTOR }, true],
+    ["none with --session", { ledger: LIVE, mark: STALE }, true],
+  ]) {
+    const f = fixture(t, opts);
+    const session = sessionWith(f, ["impl-1"]);
+    const r = f.cli(["rotate", ...(given ? ["--session", session] : [])], failingMoves(f)(RECORD_WRITE));
+    assert.equal(r.status, 2, `${label}: ${r.stderr}`);
+    const archives = f.archives();
+    assert.equal(archives.length, 1, `${label}: ${r.stderr}`);
+    const archive = join(f.dir, archives[0]);
+    assert.equal(readFileSync(archive, "utf8"), opts.ledger, label);
+    assert.ok(r.stderr.includes(`rotated ${f.file} -> ${archive} but could not record this run's controller in ${join(f.dir, "heartbeat.json")}`), `${label}: ${r.stderr}`);
+    assert.doesNotMatch(r.stderr, /undid the rotation/, label);
   }
 });
 
@@ -1447,6 +1478,13 @@ test("a dead rotate that cannot put a file back still puts the others back and n
   assert.ok(b.stderr.includes(`${join(receiptStuck.f.dir, held)} still holds phase0.json (EIO: injected)`), b.stderr);
   assert.doesNotMatch(b.stderr, /by hand/);
   for (const name of ["closeout.json", "briefs/impl-3.json"]) assert.ok(existsSync(join(receiptStuck.f.dir, name)), name);
+
+  const newLedgerStuck = deadRun(t, { ledger: null });
+  const c = newLedgerStuck.rotate(RECORD_WRITE, "^ledger\\.md>$");
+  assert.equal(c.status, 2, c.stderr);
+  assert.ok(c.stderr.includes(`could not remove the new ledger ${newLedgerStuck.f.file} (EIO: injected) — remove it by hand before running phase 0 again`), c.stderr);
+  assert.doesNotMatch(c.stderr, /undid the rotation/);
+  for (const name of ["phase0.json", "closeout.json", "briefs/impl-3.json"]) assert.ok(existsSync(join(newLedgerStuck.f.dir, name)), name);
 });
 
 test("a second dead rotate after a recorded one retires the unfinished members the first left out", (t) => {
