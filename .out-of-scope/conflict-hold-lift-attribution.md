@@ -15,11 +15,14 @@ We record neither the brief kind nor a base commit on `## Dispatched`, and
 
 ## Why this is out of scope
 
-**Neither has been seen.** The 50 run ledgers committed on 2026-12-31 hold 32
-conflict holds. All 28 `conflict` fix-appliers that followed one pushed a head
-containing `main` as of their start. The one `review` fix-applier that lifted a
-hold was dispatched after it, which `dispatch` now refuses. All of these predate
-holds recorded for a workflow rename, so they say nothing about that case.
+**Neither has been seen.** The 50 run ledgers committed under
+`docs/metrics/runs` as of 2026-12-31 held 32 conflict holds, each lifted by a
+different fix-applier. 31 of those were sent to clear the conflict: 28 on a
+`conflict` brief, and 3 on a hand-written task to bring the branch up to date
+with `main`. All 31 pushed a head containing `main` as of their start. The
+other one, a `review` fix-applier, was dispatched after the hold it lifted,
+which `dispatch` now refuses. All of these predate holds recorded for a workflow
+rename, so they say nothing about that case.
 
 **The brief already states the rebase rule**, and the member has followed it.
 
