@@ -758,13 +758,90 @@ test("commitAndPr switches back to main when the flow throws on its branch", () 
   writeFileSync(join(f.repo, "docs", "metrics", "runs", STAMP, "ledger.md"), "# ledger\n");
   // The first save records the branch it cut; the second, after the push, is on the branch.
   let saves = 0;
-  const save = () => {
-    if (++saves === 2) throw new Error("receipt write failed");
-  };
+  const save = () => { if (++saves === 2) throw new Error("receipt write failed"); };
   const state = { branch: null, pr: null, pin: null, rebase: null };
-  assert.throws(() => commitAndPr({ cwd: f.repo, given: "chore/x", stem: "chore/x-", title: "t", tsvs: [], rebase: false, state, save }), /receipt write failed/);
+  assert.throws(() => commitAndPr({ cwd: f.repo, fleetDir: f.fleet, given: "chore/x", stem: "chore/x-", title: "t", tsvs: [], rebase: false, state, save }), /receipt write failed/);
   assert.equal(saves, 2, "the throw came from the save on the branch");
   assert.equal(git(f.repo, "branch", "--show-current"), "main");
+});
+
+const hook = (f, name, body) => writeExecStub(join(f.repo, ".git", "hooks", name), `#!/bin/sh\n${body}\n`);
+const heldPath = (f, rel) => join(f.fleet, "held-records", rel);
+
+test("finish: commits with a pre-commit hook that always fails, which is never run, record files left staged on main included", () => {
+  const f = fixture();
+  earlierRun(f);
+  const ran = join(f.dir, "hook-ran");
+  hook(f, "pre-commit", `touch "${ran}"; exit 1`);
+  const staged = "docs/metrics/runs/2026-10-31T202750Z/ledger.md";
+  mkdirSync(join(f.repo, staged, ".."), { recursive: true });
+  writeFileSync(join(f.repo, staged), "# left staged\n");
+  git(f.repo, "add", staged);
+  const r = f.run("finish", ["--reason", "wrap up"]);
+  assert.equal(r.status, 0, r.err + r.stdout);
+  assert.equal(existsSync(ran), false, "the pre-commit hook was run");
+  assert.deepEqual(git(f.repo, "show", "--name-only", "--format=", BRANCH).split("\n").sort(), [...GATHERED, staged, ...METRICS].sort());
+  assert.equal(git(f.repo, "status", "--porcelain", "-uall"), "");
+});
+
+test("finish: a commit that fails leaves nothing staged, no record file on main and every metrics row, and a second finish commits all of it", () => {
+  const f = fixture();
+  earlierRun(f);
+  const tracked = "docs/metrics/runs/2026-10-31T202750Z/ledger.md";
+  mkdirSync(join(f.repo, tracked, ".."), { recursive: true });
+  writeFileSync(join(f.repo, tracked), "# committed\n");
+  git(f.repo, "add", tracked);
+  git(f.repo, "commit", "-q", "-m", "a record main holds");
+  git(f.repo, "push", "-q", "origin", "main");
+  writeFileSync(join(f.repo, tracked), "# changed since\n");
+  // --no-verify does not skip this hook.
+  hook(f, "prepare-commit-msg", "echo no commit today >&2; exit 1");
+
+  const r = f.run("finish", ["--reason", "wrap up"]);
+  assert.equal(r.status, 3, r.err + r.stdout);
+  assert.match(r.stdout, /closeout: commit-and-pr: failed\n\s+git commit failed: no commit today/);
+  assert.equal(git(f.repo, "branch", "--show-current"), "main");
+  assert.equal(git(f.repo, "branch", "--list", "chore/*"), "", "a branch holding no commit is not left behind");
+  assert.equal(f.receipt().branch, null);
+  assert.equal(git(f.repo, "status", "--porcelain", "-uall"), METRICS.map((m) => `M ${m}`).join("\n "), "only the metrics tables differ, unstaged");
+  assert.equal(git(f.repo, "diff", "--cached", "--name-only"), "");
+  for (const file of METRICS) assert.match(readFileSync(join(f.repo, file), "utf8"), /a\tb\n$/);
+  for (const rel of [...GATHERED, tracked]) assert.equal(existsSync(heldPath(f, rel)), true, rel);
+
+  rmSync(join(f.repo, ".git", "hooks", "prepare-commit-msg"));
+  const again = f.run("finish", ["--reason", "wrap up"]);
+  assert.equal(again.status, 0, again.err + again.stdout);
+  assert.deepEqual(git(f.repo, "show", "--name-only", "--format=", BRANCH).split("\n").sort(), [...GATHERED, tracked, ...METRICS].sort());
+  assert.equal(git(f.repo, "show", `${BRANCH}:${tracked}`), "# changed since");
+  for (const file of METRICS) assert.match(git(f.repo, "show", `${BRANCH}:${file}`), /a\tb$/);
+});
+
+test("finish: a held record whose scratch source was overwritten is committed beside the record that replaced it, and dropped once origin/main holds it", () => {
+  const f = fixture();
+  earlierRun(f);
+  // The metrics tables stay as committed: each run's tier check reads them.
+  f.control("metrics-refresh", {});
+  hook(f, "prepare-commit-msg", "exit 1");
+  assert.equal(f.run("finish", ["--reason", "wrap up"]).status, 3);
+
+  // A later run reuses the fix-applier name for another review run.
+  const next = "run-Z9y8X7w6";
+  writeFileSync(join(scratchRoot({ cwd: f.repo, home: f.home }), "dispositions-fix-pr-41.json"), `${JSON.stringify({ run: next, entries: [] })}\n`);
+  rmSync(join(f.repo, ".git", "hooks", "prepare-commit-msg"));
+  rmSync(f.receiptPath);
+  const r = f.run("finish", ["--reason", "next run"]);
+  assert.equal(r.status, 0, r.err + r.stdout);
+  const both = [`docs/metrics/reviews/41/${RUN_RUN}/dispositions-fix-pr-41.json`, `docs/metrics/reviews/41/${next}/dispositions-fix-pr-41.json`];
+  const committed = git(f.repo, "show", "--name-only", "--format=", f.receipt().branch).split("\n");
+  for (const rel of both) assert.ok(committed.includes(rel), `${rel} in ${committed.join(" ")}`);
+  assert.equal(existsSync(heldPath(f, both[0])), true, "kept while origin/main does not hold it");
+
+  git(f.repo, "push", "-q", "origin", `${f.receipt().branch}:main`);
+  git(f.repo, "fetch", "-q", "origin");
+  git(f.repo, "merge", "-q", "--ff-only", "origin/main");
+  rmSync(f.receiptPath);
+  f.run("finish", ["--reason", "a third run"]);
+  assert.equal(existsSync(heldPath(f, both[0])), false, "dropped once origin/main holds it");
 });
 
 test("finish: the branch letter suffix increments past a dated name taken locally and one taken only on origin", () => {

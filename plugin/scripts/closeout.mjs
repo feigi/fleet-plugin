@@ -53,18 +53,25 @@
 //                   the step.
 //   commit-and-pr   `git switch -c <branch>` (`--branch`, default
 //                   `chore/run-artifacts-<UTC date>`, suffixed `b`, `c`… while
-//                   that name exists locally or on origin), `git add` the
+//                   that name exists locally or on origin), put back the
+//                   record files an earlier failed commit held, `git add` the
 //                   new and changed files under `docs/metrics/runs/` and
 //                   `docs/metrics/reviews/` that isRunRecord() allows, commit
 //                   exactly those and the `docs/metrics/*.tsv` files `METRICS`
 //                   names (`ticket-features.tsv` only as the history an
-//                   earlier plugin's drain may have grown before the update),
-//                   `git fetch origin`, `git rebase origin/main`, push `-u`
+//                   earlier plugin's drain may have grown before the update)
+//                   with `--no-verify`, so the workspace's commit hooks do not
+//                   run, `git fetch origin`, `git rebase origin/main`, push `-u`
 //                   with a lease, `gh pr
 //                   create --label patch` with a body naming the reason, the
 //                   rows each file gained and lost and the record files
 //                   added, `git switch main`. A file there that isRunRecord()
-//                   does not allow is never staged; the output names it. The
+//                   does not allow is never staged; the output names it. A
+//                   failure before the commit exists leaves nothing staged:
+//                   the record files move to `.fleet/held-records/`
+//                   (run-records.mjs), the metrics files keep their rows in
+//                   the work tree, and a branch this call cut is deleted, so a
+//                   re-run commits all of it on a fresh one. The
 //                   rebase is three-way, so rows `main` gained during the run
 //                   stay; one that conflicts or that git refuses is aborted, the
 //                   branch is pushed as it was, and the PR is opened all the
@@ -73,7 +80,7 @@
 //                   pushed, or absent before the first push, so a re-run
 //                   pushes its rebased branch over the one it pushed before,
 //                   and over nothing else: a branch someone else pushed to
-//                   fails the step. The branch, the pushed head
+//                   fails the step. The branch once it is cut, the pushed head
 //                   (the merge step's pin) and the PR once it exists are kept
 //                   in the receipt: a re-run after a failed push or PR resumes
 //                   on that branch and never opens a second PR.
@@ -173,7 +180,7 @@ import { isCLI } from "./is-cli.mjs";
 import { CLOSEOUT_RECEIPT, RECEIPT, RECEIPT_HELD, memberTokens, rowPr, isOmpSessionDirName } from "./ledger-grammar.mjs";
 import { encodeProjectDir } from "./member-record.mjs";
 import { tickCaps } from "./phase0-receipt.mjs";
-import { RECORD_DIRS, gather, recordChanges, refusedLine } from "./run-records.mjs";
+import { RECORD_DIRS, gather, holdRecords, recordChanges, refusedLine, restoreHeld } from "./run-records.mjs";
 
 const NAME = "closeout";
 const SCRIPTS = dirname(fileURLToPath(import.meta.url));
@@ -360,6 +367,7 @@ function stepMetrics({ cwd }) {
 function stepGather({ fleetDir }) {
   const wt = workTree();
   if (wt.error) return failed(wt.error);
+  const git = (args) => run("git", args, { cwd: wt.cwd });
   let scratch;
   try {
     scratch = scratchRoot({ cwd: wt.cwd });
@@ -368,7 +376,7 @@ function stepGather({ fleetDir }) {
     return failed(`cannot name the scratch root: ${e.message}`);
   }
   try {
-    return ok(gather({ cwd: wt.cwd, fleetDir, scratch }).join("\n"));
+    return ok(gather({ git, cwd: wt.cwd, fleetDir, scratch }).join("\n"));
   } catch (e) {
     return failed(`gather failed: ${e.message}`);
   }
@@ -436,35 +444,42 @@ function rebaseOntoMain(git) {
   return { leftOpen: `rebase refused: ${refused}` };
 }
 
-// Everything the commit flow does while the checkout is on its branch; the
-// caller switches back to main whatever this returns or throws. `tsvs` are
-// the metrics files the commit carries beside the record files: those on
-// disk or in git's index are staged with them (a scrape's file is untracked,
-// and a pathspec never matches an untracked path; a tracked one deleted from
-// disk is staged as its deletion), and one absent from both is left out, as a
-// repository's first run has no corpus until a row is written; `rebase`
-// false skips the fetch and the replay, for a caller whose branch was cut from
-// an `origin/main` it has just fetched and whose work tree may hold changes
-// the commit leaves out.
-function onBranch({ git, cwd, title, tsvs, rebase, state, save }) {
-  const records = recordChanges(git, cwd);
-  if (records.error) return failed(records.error);
-  const refusedLines = records.refused.map(refusedLine);
-  const fail = (line) => failed([...refusedLines, line].join("\n"));
+// A failure line of the commit flow, cut to what a receipt that keeps only the
+// tail of a step's output still holds whole: the command that failed, then the
+// start and the end of what it said.
+const CAUSE_MAX = 4_000;
+const clipped = (s) => (s.length > CAUSE_MAX ? `${s.slice(0, CAUSE_MAX / 4)}\n…\n${s.slice(CAUSE_MAX / 4 - CAUSE_MAX)}` : s);
+
+// Stages and commits on the branch: `{ committed }`, or `{ error }` naming the
+// command that failed before the commit existed. `tsvs` are the metrics files
+// the commit carries beside the record files `allowed`: those on disk or in
+// git's index are staged with them (a scrape's file is untracked, and a
+// pathspec never matches an untracked path; a tracked one deleted from disk is
+// staged as its deletion), and one absent from both is left out, as a
+// repository's first run has no corpus until a row is written. The workspace's
+// commit hooks do not run: the commit carries record and metrics files only,
+// and CI checks the PR.
+function stageAndCommit({ git, cwd, title, tsvs, allowed }) {
   const indexed = tsvs.length > 0 ? git(["ls-files", "--", ...tsvs]) : { status: 0, stdout: "" };
-  if (indexed.status !== 0) return fail(`git ls-files failed: ${detail(indexed)}`);
+  if (indexed.status !== 0) return { error: `git ls-files failed: ${detail(indexed)}` };
   const tracked = new Set(indexed.stdout.split("\n"));
-  const paths = [...tsvs.filter((file) => tracked.has(file) || existsSync(join(cwd, file))), ...records.allowed];
-  if (paths.length > 0) {
-    const add = git(["add", "--", ...paths]);
-    if (add.status !== 0) return fail(`git add failed: ${detail(add)}`);
-    const dirty = git(["status", "--porcelain", "--", ...paths]);
-    if (dirty.status !== 0) return fail(`git status failed: ${detail(dirty)}`);
-    if (dirty.stdout !== "") {
-      const commit = git(["commit", "-m", title, "--", ...paths]);
-      if (commit.status !== 0) return fail(`git commit failed: ${detail(commit)}`);
-    }
-  }
+  const paths = [...tsvs.filter((file) => tracked.has(file) || existsSync(join(cwd, file))), ...allowed];
+  if (paths.length === 0) return { committed: false };
+  const add = git(["add", "--", ...paths]);
+  if (add.status !== 0) return { error: `git add failed: ${detail(add)}` };
+  const dirty = git(["status", "--porcelain", "--", ...paths]);
+  if (dirty.status !== 0) return { error: `git status failed: ${detail(dirty)}` };
+  if (dirty.stdout === "") return { committed: false };
+  const commit = git(["commit", "--no-verify", "-m", title, "--", ...paths]);
+  return commit.status === 0 ? { committed: true } : { error: `git commit failed: ${detail(commit)}` };
+}
+
+// Everything the commit flow does on the branch once the commit exists.
+// `rebase` false skips the fetch and the replay, for a caller whose branch was
+// cut from an `origin/main` it has just fetched and whose work tree may hold
+// changes the commit leaves out.
+function publish({ git, cwd, title, tsvs, rebase, state, save, refusedLines }) {
+  const fail = (line) => failed([...refusedLines, clipped(line)].join("\n"));
   const rebased = rebase ? rebaseOntoMain(git) : { leftOpen: null };
   if (rebased.error) return fail(rebased.error);
   const ahead = git(["rev-list", "--count", "origin/main..HEAD"]);
@@ -503,39 +518,67 @@ function workTree() {
 /**
  * The commit flow the Close-out PR and phase 0's catch-up share, run in the
  * checkout at `cwd`: switch to `state.branch`, or cut one (`given`, else
- * pickBranch() over `stem`) when it is null, stage and commit the allowed
- * record files and `tsvs` under `title`, rebase when `rebase` is true, push
- * with a lease, open the PR, and switch back to main, a throw on the branch
- * included. `state` carries `{branch, pr, pin, rebase}` across calls and
- * `save()` records it. The result is a step's `{status, output}`.
+ * pickBranch() over `stem`) when it is null, put back the record files held in
+ * `fleetDir`, stage and commit the allowed record files and `tsvs` under
+ * `title`, rebase when `rebase` is true, push with a lease, open the PR, and
+ * switch back to main, a throw on the branch included. A failure before the
+ * commit exists moves the record files to the holding area and unstages
+ * what it staged; a branch this call cut, committed nothing to and never
+ * pushed is deleted and `state.branch` cleared. `state` carries
+ * `{branch, pr, pin, rebase}` across
+ * calls and `save()` records it. The result is a step's `{status, output}`.
  */
-export function commitAndPr({ cwd, given = null, stem, title, tsvs, rebase, state, save }) {
+export function commitAndPr({ cwd, fleetDir, given = null, stem, title, tsvs, rebase, state, save }) {
   const git = (args, timeoutMs) => run("git", args, { cwd, timeoutMs });
-  if (state.branch === null) {
+  const uncommitted = (cause, refusedLines = []) => failed([...refusedLines, clipped(cause), ...holdRecords({ git, cwd, fleetDir, tsvs }).map(clipped)].join("\n"));
+  const cut = state.branch === null;
+  if (cut) {
     const picked = pickBranch(git, given, stem);
-    if (picked.error) return failed(picked.error);
+    if (picked.error) return uncommitted(picked.error);
     const made = git(["switch", "-c", picked.name]);
-    if (made.status !== 0) return failed(`git switch -c ${picked.name} failed: ${detail(made)}`);
+    if (made.status !== 0) return uncommitted(`git switch -c ${picked.name} failed: ${detail(made)}`);
     state.branch = picked.name;
     save();
   } else {
     const back = git(["switch", state.branch]);
-    if (back.status !== 0) return failed(`git switch ${state.branch} failed: ${detail(back)}`);
+    if (back.status !== 0) return uncommitted(`git switch ${state.branch} failed: ${detail(back)}`);
   }
   let result = null;
+  let committed = false;
   try {
-    result = onBranch({ git, cwd, title, tsvs, rebase, state, save });
+    let records;
+    try {
+      restoreHeld({ git, cwd, fleetDir });
+      records = recordChanges(git, cwd);
+    } catch (e) {
+      records = { error: `cannot restore the held record files: ${e.message}` };
+    }
+    if (records.error) {
+      result = uncommitted(records.error);
+    } else {
+      const refusedLines = records.refused.map(refusedLine);
+      const staged = stageAndCommit({ git, cwd, title, tsvs, allowed: records.allowed });
+      committed = staged.committed === true;
+      result = staged.error ? uncommitted(staged.error, refusedLines) : publish({ git, cwd, title, tsvs, rebase, state, save, refusedLines });
+    }
   } finally {
     const main = git(["switch", "main"]);
-    if (main.status !== 0 && result !== null) result = failed([result.status === "ok" ? null : result.output, `git switch main failed: ${detail(main)}`].filter(Boolean).join("\n"));
+    if (main.status !== 0) {
+      if (result !== null) result = failed([result.status === "ok" ? null : result.output, clipped(`git switch main failed: ${detail(main)}`)].filter(Boolean).join("\n"));
+    } else if (cut && !committed && state.pin === null) {
+      // The branch this call cut holds nothing of its own.
+      git(["branch", "-D", state.branch]);
+      state.branch = null;
+      save();
+    }
   }
   return result;
 }
 
-function stepCommitAndPR({ reason, branch, receipt, save }) {
+function stepCommitAndPR({ reason, branch, fleetDir, receipt, save }) {
   const wt = workTree();
   if (wt.error) return failed(wt.error);
-  return commitAndPr({ cwd: wt.cwd, given: branch, stem: "chore/run-artifacts-", title: `Closeout: ${reason}`, tsvs: METRICS, rebase: true, state: receipt, save });
+  return commitAndPr({ cwd: wt.cwd, fleetDir, given: branch, stem: "chore/run-artifacts-", title: `Closeout: ${reason}`, tsvs: METRICS, rebase: true, state: receipt, save });
 }
 
 // The receipt `phase0.mjs` resumes would otherwise outlive the run it describes.

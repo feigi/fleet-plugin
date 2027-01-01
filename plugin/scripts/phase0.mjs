@@ -109,15 +109,20 @@
 //                 closeout.mjs's commitAndPr() commits every file main lacks
 //                 alone on `chore/run-records-<UTC date>` (lettered while
 //                 taken), pushes it and opens a PR, then switches back to
-//                 main. A run that closed out leaves its records to this
-//                 run's close-out, which gathers them again, so the catch-up
-//                 opens no second PR carrying the same files. Before the
+//                 main. The commit skips the workspace's commit hooks. A
+//                 failure before it exists leaves no record file on main:
+//                 they are held in `.fleet/held-records/` until
+//                 `origin/main` holds them. A run that closed out leaves its
+//                 records to this run's close-out, which gathers them again,
+//                 so the catch-up opens no second PR carrying the same
+//                 files. Before the
 //                 reclaim, so a close-out that never ran loses nothing: the
 //                 reclaim keeps a merged PR's evidence until main holds it.
 //                 Recorded, and never fails the run but for a checkout it
 //                 could not switch back to main; what it could not commit,
-//                 the close-out gathers again, and its output says how far
-//                 a failed commit got — a branch pushed with no PR included.
+//                 the close-out gathers again, and its output names the
+//                 command that failed and how far the flow got — a branch
+//                 pushed with no PR included.
 //   reclaim       `reclaim-scratch.mjs --root <scratch> --after-rotate --apply`,
 //                 then `reclaim-scratch.mjs --siblings --root <scratch> --apply`
 //                 for the other keys under the scratch parent, which runs
@@ -532,13 +537,13 @@ function rotate(ctx) {
 // refresh's rows, which the commit leaves out, so the branch is cut from the
 // main the fast-forward just brought level and is not rebased.
 function catchUp({ cwd, fleetDir, scratch }) {
+  const git = (args, timeoutMs) => run("git", args, { cwd, timeoutMs });
   let gathered;
   try {
-    gathered = gather({ cwd, fleetDir, scratch });
+    gathered = gather({ git, cwd, fleetDir, scratch });
   } catch (e) {
     return ok(`not gathered: ${e.message} — the close-out gathers them`);
   }
-  const git = (args, timeoutMs) => run("git", args, { cwd, timeoutMs });
   const records = recordChanges(git, cwd);
   if (records.error) return ok([...gathered, `not committed: ${records.error} — the close-out commits them`].join("\n"));
   const refused = records.refused.map(refusedLine);
@@ -549,14 +554,14 @@ function catchUp({ cwd, fleetDir, scratch }) {
     return ok([...gathered, ...refused, "nothing to catch up: every run whose records main lacks closed out, so this run's close-out commits them"].join("\n"));
   }
   const state = { branch: null, pr: null, pin: null, rebase: null };
-  const result = commitAndPr({ cwd, stem: "chore/run-records-", title: "Run records: phase 0 catch-up", tsvs: [], rebase: false, state, save: () => {} });
+  const result = commitAndPr({ cwd, fleetDir, stem: "chore/run-records-", title: "Run records: phase 0 catch-up", tsvs: [], rebase: false, state, save: () => {} });
   if (result.status === "ok") return ok([...gathered, result.output].join("\n"));
   const head = git(["symbolic-ref", "-q", "HEAD"]);
   if (head.status === 0 && head.stdout === "refs/heads/main") {
     // How far the flow got before it failed, from what it recorded on the way.
     const left = state.pin !== null
       ? `pushed ${state.branch} at ${state.pin}, but no PR is open for it`
-      : state.branch !== null ? `not pushed; whatever was committed stays on the local branch ${state.branch}` : "not committed";
+      : state.branch !== null ? `not pushed; the commit stays on the local branch ${state.branch}` : "not committed";
     return ok([...gathered, `${left}: ${result.output} — the close-out commits them`].join("\n"));
   }
   return failed([...gathered, result.output, "the checkout is not back on main — switch it to main before the run goes on"].join("\n"));

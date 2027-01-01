@@ -29,6 +29,12 @@
 // reclaim-scratch.mjs keeps a merged PR's evidence until origin/main holds
 // every one of them.
 //
+// A record file whose commit never happened is not left in the checkout, where
+// it could refuse the next fast-forward, and is not dropped, since its source
+// can be overwritten: holdRecords() moves it to `.fleet/held-records/`, under
+// the path it is committed at, and gather() and the commit flow put it back
+// (restoreHeld()) until `origin/main` holds it.
+//
 // Zero deps: node builtins and sibling scripts only.
 
 import { chmodSync, copyFileSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -38,6 +44,7 @@ export const RUNS_DIR = "docs/metrics/runs";
 export const REVIEWS_DIR = "docs/metrics/reviews";
 export const RECORD_DIRS = Object.freeze([RUNS_DIR, REVIEWS_DIR]);
 export const PLUGIN_VERSION = "plugin-version";
+export const HELD_RECORDS = "held-records";
 
 const STAMP = "[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{6}Z";
 const RUN_ROOT = /^run-[A-Za-z0-9]{8}$/;
@@ -173,37 +180,118 @@ export function reviewEvidence(scratch) {
   return { copies, notes };
 }
 
+// Clears `to` for a write, so a symlink there is replaced rather than written
+// through.
+const place = (to) => {
+  mkdirSync(dirname(to), { recursive: true });
+  rmSync(to, { force: true });
+  return to;
+};
+
+const copyPlain = (from, to) => {
+  copyFileSync(from, place(to));
+  chmodSync(to, 0o644);
+};
+
+// Every record file the holding area holds, by its repository-relative path.
+function heldRecords(fleetDir) {
+  const root = join(fleetDir, HELD_RECORDS);
+  let names;
+  try {
+    names = readdirSync(root, { recursive: true });
+  } catch (e) {
+    if (e.code === "ENOENT") return [];
+    throw e;
+  }
+  return names.filter((name) => isRunRecord(name) && isFile(join(root, name))).sort();
+}
+
 /**
- * Copies every run archive in `fleetDir` and every review evidence file under
- * `scratch` into the checkout at `cwd`, plain mode 0644, replacing what is
- * there: a file already committed comes back byte for byte, so git sees only
- * what is new. What stood at a destination is removed first, so a symlink
- * there is replaced rather than written through. The lines it returns say
- * what was gathered; it throws on a directory it cannot list or a file it
- * cannot copy.
+ * Copies every held record file back into the checkout at `cwd`, which `git`
+ * runs in, and drops from the holding area each one `origin/main` holds with
+ * the same content. Returns how many it put back.
  */
-export function gather({ cwd, fleetDir, scratch }) {
+export function restoreHeld({ git, cwd, fleetDir }) {
+  let restored = 0;
+  for (const path of heldRecords(fleetDir)) {
+    const held = join(fleetDir, HELD_RECORDS, path);
+    const there = git(["rev-parse", "--verify", "--quiet", `origin/main:${path}`]);
+    const here = there.status === 0 ? git(["hash-object", `--path=${path}`, held]) : null;
+    if (here?.status === 0 && here.stdout.trim() === there.stdout.trim()) {
+      rmSync(held);
+    } else {
+      copyPlain(held, join(cwd, path));
+      restored += 1;
+    }
+  }
+  return restored;
+}
+
+/**
+ * Takes a commit that never happened off the checkout at `cwd`, which `git`
+ * runs in: unstages the record files recordChanges() allows and the `tsvs`,
+ * then moves those record files to the holding area, leaving a tracked one as
+ * HEAD has it. The `tsvs` keep what the work tree holds. Every file is copied
+ * before any is removed. Returns the lines saying what was held and what could
+ * not be done; it does not throw.
+ */
+export function holdRecords({ git, cwd, fleetDir, tsvs }) {
+  const said = (r) => [r.stdout, r.stderr].filter(Boolean).join("\n") || r.how;
+  const lines = [];
+  try {
+    const records = recordChanges(git, cwd);
+    if (records.error) return [`not held: ${records.error}`];
+    const paths = records.allowed;
+    // Never with no path: that would reset the whole index.
+    if (paths.length + tsvs.length > 0) {
+      const reset = git(["reset", "-q", "--", ...paths, ...tsvs]);
+      if (reset.status !== 0) lines.push(`not unstaged: git reset failed: ${said(reset)}`);
+    }
+    if (paths.length === 0) return lines;
+    const root = join(fleetDir, HELD_RECORDS);
+    for (const path of paths) copyPlain(join(cwd, path), join(root, path));
+    const tree = git(["ls-tree", "-r", "-z", "--name-only", "HEAD", "--", ...paths]);
+    if (tree.status !== 0) return [...lines, `not removed: git ls-tree HEAD failed: ${said(tree)}`];
+    const tracked = new Set(tree.stdout.split("\0").filter(Boolean));
+    for (const path of paths) if (!tracked.has(path)) rmSync(join(cwd, path), { force: true });
+    if (tracked.size > 0) {
+      const back = git(["restore", "--source=HEAD", "--worktree", "--", ...tracked]);
+      if (back.status !== 0) return [...lines, `not removed: git restore failed: ${said(back)}`];
+    }
+    return [...lines, `held ${paths.length} record file(s) in ${root} until origin/main holds them`];
+  } catch (e) {
+    return [...lines, `not held: ${e.message}`];
+  }
+}
+
+/**
+ * Puts the held record files back into the checkout at `cwd`, which `git` runs
+ * in, then copies every run archive in `fleetDir` and every review evidence
+ * file under `scratch` there, plain mode 0644, replacing what is there: a file
+ * already committed comes back byte for byte, so git sees only what is new. A
+ * source wins over a held copy of the same path, which is updated to match it.
+ * The lines it returns say what was gathered; it throws on a directory it
+ * cannot list or a file it cannot copy.
+ */
+export function gather({ git, cwd, fleetDir, scratch }) {
   const runs = runArchives(fleetDir);
   const reviews = reviewEvidence(scratch);
-  const place = (to) => {
+  const held = restoreHeld({ git, cwd, fleetDir });
+  for (const { from, to } of [...runs.copies, ...reviews.copies]) copyPlain(from, join(cwd, to));
+  for (const { to, text } of runs.writes) {
     const abs = join(cwd, to);
-    mkdirSync(dirname(abs), { recursive: true });
-    rmSync(abs, { force: true });
-    return abs;
-  };
-  for (const { from, to } of [...runs.copies, ...reviews.copies]) {
-    const abs = place(to);
-    copyFileSync(from, abs);
+    writeFileSync(place(abs), text);
     chmodSync(abs, 0o644);
   }
-  for (const { to, text } of runs.writes) {
-    const abs = place(to);
-    writeFileSync(abs, text);
-    chmodSync(abs, 0o644);
+  // A held copy follows its source, so a later restore never puts back older bytes.
+  for (const { to } of [...runs.copies, ...reviews.copies, ...runs.writes]) {
+    const copy = join(fleetDir, HELD_RECORDS, to);
+    if (isFile(copy)) copyPlain(join(cwd, to), copy);
   }
   return [
     `${runs.copies.length + runs.writes.length} run record file(s) from ${fleetDir}`,
     `${reviews.copies.length} review evidence file(s) from ${scratch}`,
+    ...(held > 0 ? [`${held} held record file(s) from ${join(fleetDir, HELD_RECORDS)}`] : []),
     ...runs.notes,
     ...reviews.notes,
   ];
@@ -230,7 +318,7 @@ export const refusedLine = (path) => `not staged, not a run record isRunRecord()
  * `git` runs in: `{allowed, refused}`, each a list of repository-relative
  * paths, or `{error}`. The candidates are what `git ls-files --others
  * --modified --exclude-standard` lists there, and what the index already
- * holds staged there, as a commit that failed after its `git add` leaves it.
+ * holds staged there, as an earlier plugin's failed commit left it.
  * Only a regular file isRunRecord() accepts, with no executable bit, is
  * allowed; anything else — another name, a symlink, an executable, a
  * deletion — is refused, so a commit never carries it.
