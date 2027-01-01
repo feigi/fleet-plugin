@@ -151,9 +151,24 @@ test("the deriver is told what a running service is, that the Test entrypoint an
   assert.match(DERIVER, Pin.phrase("A *running service* is anything a command needs that it does not start as its own child process: a Docker daemon (so any container, compose stack or testcontainers use), a database or other server installed on the host, a host daemon, secrets or credentials in the environment."));
   assert.match(DERIVER, Pin.phrase("Whether that service happens to be up while you derive never changes the answer."));
   assert.match(DERIVER, Pin.phrase("every merge-gating CI step that is not a test step, that the Test entrypoint does not run, and that needs no running service"));
-  assert.match(DERIVER, Pin.phrase("When no merge-gating test step runs without a running service, there is nothing to prove: report `RECIPE NOT PROVEN` with the cause **needs a running service**, never an entrypoint that needs one. That is not the case above of no single invocation covering every qualifying step."));
-  assert.match(DERIVER, Pin.phrase("**needs a running service** (every merge-gating test step needs one)"));
-  assert.match(DERIVER, Pin.phrase("With **needs a running service** no run happened: give each merge-gating test step and the service it needs in place of the reason and the commands."));
+  assert.match(DERIVER, Pin.phrase("When CI has merge-gating test steps and none of them runs without a running service, there is nothing to prove, even if the repository has another suite outside CI: report `RECIPE NOT PROVEN` with the cause **needs a running service**, never an entrypoint that needs one."));
+  assert.match(DERIVER, Pin.phrase("When CI has no merge-gating test step and the repository's own suite needs a running service, report the same. Neither is the case above of no single invocation covering every qualifying step."));
+  assert.match(DERIVER, Pin.phrase("**needs a running service** (every merge-gating test step needs one or, when CI has none, the repository's own suite does)"));
+  assert.match(DERIVER, Pin.phrase("With **needs a running service** no run happened: give each merge-gating test step or, when CI has none, the repository's own suite, and the service it needs, in place of the reason and the commands."));
+});
+
+test("the deriver takes the repository's own suite when CI runs no tests, and names it in --covered as not run by CI", () => {
+  assert.match(DERIVER, Pin.phrase("**When no merge-gating CI step runs tests** — no CI configuration, or CI that runs only non-test steps — the Test entrypoint is the repository's own suite, as its README, build file or tracked runner documents it: service-free, one command of the shape above, and proven like any other."));
+  assert.match(DERIVER, Pin.phrase("If the repository documents several, take the widest single service-free invocation. A build or lint command never stands in for tests."));
+  assert.match(DERIVER, Pin.phrase("that `by: \"test\"` entry is one whose `step` names the repository's own suite as its README, build file or tracked runner documents it, marked as not run by CI, e.g. `{\"step\": \"make test (README; not run by CI)\", \"by\": \"test\"}`."));
+  assert.match(DERIVER, Pin.phrase("`--uncovered` still lists merge-gating CI steps only."));
+});
+
+test("the deriver refuses a repository with no test suite without a prover run, and gives the remedy", () => {
+  assert.match(DERIVER, Pin.phrase("A repository with no test suite at all has no Test entrypoint: do not run `recipe-prove.mjs`, and report `RECIPE NOT PROVEN` with the cause **no test suite**."));
+  assert.match(DERIVER, Pin.phrase("**no test suite** (the repository has none)"));
+  assert.match(DERIVER, Pin.phrase("With **no test suite** no `recipe-prove.mjs` run happens: in place of the reason and the commands, say where you looked and give the remedy: add a service-free test command to the repository."));
+  assert.match(stall(), Pin.phrase("So does a repository with no test suite: the remedy is to add a service-free test command to it."));
 });
 
 // The accept side: what the running-service rule must NOT refuse.

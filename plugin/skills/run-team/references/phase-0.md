@@ -780,8 +780,9 @@ deriver's reason verbatim. A repository the fleet cannot run needs human
 hands, the `ready-for-human` cause: a toolchain this machine lacks, a
 suite that runs no tests the proof can see, or an Install step, Test
 entrypoint or mutation that hangs until the proof's own bound refuses it as
-timed out. It is never a loop: no third derivation, and never a cache
-written by hand.
+timed out. So does a repository with no test suite: the remedy is to add a
+service-free test command to it. It is never a loop: no third derivation, and
+never a cache written by hand.
 
 ## Fold in every Owned PR a prior run left open
 

@@ -321,15 +321,36 @@ test("a proof whose `--covered` is absent or malformed cannot be attempted — e
 });
 
 test("a proof whose `--covered` names no step the Test entrypoint runs cannot be attempted — exit 2, nothing run (#3491)", () => {
+  // Neither an empty ledger nor one naming only Check-step entries is a proof
+  // of any suite (#4558).
   const { dir } = repo(MAVEN_FILES);
   const marker = join(tempDir("recipe-prove-marker-"), "ran");
   const proof = ["--install", `touch ${marker}`, "--test", "mvn -q test", "--check", "true", "--uncovered", "[]"];
-  const r = prove(dir, [...proof, "--covered", "[]"], { bare: true });
-  assert.equal(r.status, 2, r.err);
-  assert.match(r.err, /^recipe-prove: --covered names no step with by "test"/m);
-  assert.equal(existsSync(marker), false, "a refusal at the argument boundary ran a command");
-  assert.equal(worktrees(dir), 1, "a refusal at the argument boundary creates no worktree");
-  assert.equal(existsSync(cachePath(dir)), false);
+  const checkOnly = JSON.stringify([{ step: "lint", by: "check" }]);
+  for (const covered of ["[]", checkOnly]) {
+    const r = prove(dir, [...proof, "--covered", covered], { bare: true });
+    assert.equal(r.status, 2, `${covered}: ${r.err}`);
+    assert.match(r.err, /^recipe-prove: --covered names no step with by "test"/m, covered);
+    assert.match(r.err, /or, when CI runs no tests, the repository's own suite/, covered);
+    assert.doesNotMatch(r.err, /at least one merge-gating CI step/, covered);
+    assert.equal(existsSync(marker), false, "a refusal at the argument boundary ran a command");
+    assert.equal(worktrees(dir), 1, "a refusal at the argument boundary creates no worktree");
+    assert.equal(existsSync(cachePath(dir)), false);
+  }
+});
+
+// The accept side: a repository with a suite and no CI names that suite in
+// `--covered`, and is proven like any other.
+test("a repository with no workflow files is proven with its own suite named as not run by CI (#4558)", () => {
+  assert.equal(Object.keys(GO_FILES).some((f) => f.startsWith(".github/")), false, "the fixture grew a workflow file");
+  const { dir, head } = repo(GO_FILES);
+  const covered = JSON.stringify([{ step: "go test ./... (README; not run by CI)", by: "test" }]);
+  const r = prove(dir, [...GO_PROOF, "--covered", covered]);
+  assert.equal(r.status, 0, r.err);
+  const cache = JSON.parse(readFileSync(cachePath(dir), "utf8"));
+  assert.equal(cache.test, "go test ./...");
+  assert.equal(cache.derivedAt, head);
+  assert.deepEqual(cache.uncovered, []);
 });
 
 test("a proof whose `--covered` names a Check-step step while `--check` is `true` cannot be attempted — exit 2, nothing run (#3491)", () => {

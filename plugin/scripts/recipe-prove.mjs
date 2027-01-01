@@ -31,10 +31,11 @@
 // `--covered` is one JSON array of `{ "step": <string>, "by": "test" | "check" }`,
 // one per merge-gating CI step that the Test entrypoint or the Check step runs:
 // "test" for a step the Test entrypoint runs, "check" for one the Check step
-// runs. At least one entry is "test"; "check" is never used with `--check true`;
-// and no step is in both `--covered` and `--uncovered`. Its shape is checked
-// before any command runs, and it is never written to the cache: nothing here
-// can check which steps a command runs.
+// runs. When CI runs no tests, the "test" entry names the repository's own
+// suite instead. At least one entry is "test"; "check" is never used with
+// `--check true`; and no step is in both `--covered` and `--uncovered`. Its shape
+// is checked before any command runs, and it is never written to the cache:
+// nothing here can check which steps a command runs.
 //
 // Every check runs in a throwaway worktree of `origin/main`, detached and
 // removed afterwards, so neither the caller's checkout nor its uncommitted
@@ -188,7 +189,7 @@ function parseArgs(argv) {
     if (!a[f] || !a[f].trim()) throw cannot(`${f} needs a non-empty command — ${USAGE}`);
   }
   if (!("--uncovered" in a)) throw cannot(`--uncovered is required: the merge-gating CI steps neither the Test entrypoint nor the Check step runs, as one JSON array, \`[]\` for none — ${USAGE}`);
-  if (!("--covered" in a)) throw cannot(`--covered is required: the merge-gating CI steps the Test entrypoint or the Check step runs, one JSON array of { step, by } with by "test" or "check" — ${USAGE}`);
+  if (!("--covered" in a)) throw cannot(`--covered is required: the merge-gating CI steps the Test entrypoint or the Check step runs (the repository's own suite, when CI runs no tests), one JSON array of { step, by } with by "test" or "check" — ${USAGE}`);
   const uncovered = parseUncovered(a["--uncovered"]);
   const listed = new Set(uncovered.map((u) => normStep(u.step)));
   if (("--count-line" in a) !== ("--test-count" in a)) throw cannot("--count-line and --test-count go together");
@@ -279,8 +280,9 @@ function parseOnDemand(json, listed) {
 const filled = (s) => typeof s === "string" && s.trim() !== "";
 const normStep = (s) => s.trim().replace(/\s+/g, " ");
 
-// The ledger of CI steps the Test entrypoint or the Check step runs: a JSON
-// array of { step, by }, `by` exactly "test" or "check". Checked here, before
+// The ledger of what the Test entrypoint and the Check step run — CI steps, and,
+// when CI runs no tests, the repository's own suite: a JSON array of
+// { step, by }, `by` exactly "test" or "check". Checked here, before
 // any command runs, and never written to the cache: nothing can check which
 // steps a command runs, only that the ledger is well-formed and agrees with
 // `uncovered` about what it leaves out.
@@ -292,7 +294,7 @@ function checkCovered(json, listed, check) {
       throw cannot(`--covered entry ${i + 1} is not an object with a non-empty \`step\` and a \`by\` of exactly "test" or "check"`);
     }
   });
-  if (!list.some((c) => c.by === "test")) throw cannot(`--covered names no step with by "test": the Test entrypoint runs at least one merge-gating CI step, or there is nothing to prove`);
+  if (!list.some((c) => c.by === "test")) throw cannot(`--covered names no step with by "test": name each merge-gating CI step the Test entrypoint runs or, when CI runs no tests, the repository's own suite — without one there is nothing to prove`);
   if (check === "true" && list.some((c) => c.by === "check")) throw cannot(`--covered names a step with by "check", but --check is true, so no Check step runs`);
   const both = list.find((c) => listed.has(normStep(c.step)));
   if (both) throw cannot(`the step '${both.step}' is in both --covered and --uncovered: a step that runs is never listed as uncovered`);

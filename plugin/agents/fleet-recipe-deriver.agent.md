@@ -91,6 +91,15 @@ derive never changes the answer.
   repository root. Quote a pattern that a program resolves under its own
   directory option, e.g. `git -C web ls-files -- '*.test.ts'`: the reader
   accepts a quoted pattern unchecked.
+
+  **When no merge-gating CI step runs tests** — no CI configuration, or CI that
+  runs only non-test steps — the Test entrypoint is the repository's own suite,
+  as its README, build file or tracked runner documents it: service-free, one
+  command of the shape above, and proven like any other. If the repository
+  documents several, take the widest single service-free invocation. A build or
+  lint command never stands in for tests. A repository with no test suite at all
+  has no Test entrypoint: do not run `recipe-prove.mjs`, and report `RECIPE NOT
+  PROVEN` with the cause **no test suite**.
 - **Check step** — every merge-gating CI step that is not a test step, that
   the Test entrypoint does not run, and that needs no running service: the format, lint and type checks the
   repository's CI gates on, whatever they are. One invocation, in the same form
@@ -107,25 +116,33 @@ derive never changes the answer.
   step that needs a running service is always listed too, with that reason,
   whether or not the service is up while you derive; so is a test step that
   needs another OS. A non-test step that is red on `origin/main` is listed
-  with the reason `red on origin/main`. When no merge-gating test step runs
-  without a running service, there is nothing to prove: report `RECIPE NOT
-  PROVEN` with the cause **needs a running service**, never an entrypoint
-  that needs one. That is not the case above of no single invocation covering
-  every qualifying step.
+  with the reason `red on origin/main`. When CI has merge-gating test steps and
+  none of them runs without a running service, there is nothing to prove, even
+  if the repository has another suite outside CI: report `RECIPE NOT PROVEN`
+  with the cause **needs a running service**, never an entrypoint that needs
+  one. When CI has no merge-gating test step and the repository's own suite
+  needs a running service, report the same. Neither is the case above of no
+  single invocation covering every qualifying step.
 - **Covered steps** — every merge-gating CI step the Test entrypoint or the
   Check step runs, passed as `--covered`: one JSON array of
   `{"step": "<the CI step>", "by": "test" | "check"}`, one entry per step,
   `by` naming which of the two runs it. At least one entry is `by: "test"`,
-  and `by: "check"` is refused while the Check step is `true`. A step is in
+  and `by: "check"` is refused while the Check step is `true`. When no
+  merge-gating CI step runs tests, that `by: "test"` entry is one whose `step`
+  names the repository's own suite as its README, build file or tracked runner
+  documents it, marked as not run by CI, e.g.
+  `{"step": "make test (README; not run by CI)", "by": "test"}`. A step is in
   `--covered` or in `--uncovered`, never both: the two lists are compared on
   the step name exactly, after trimming and collapsing internal whitespace, so
   write a step the same way in both.
 - **The ledger** — before you propose, classify every test step and every
   non-test step of every merge-gating CI job: run by the Test entrypoint
   (`by: "test"`), run by the Check step (`by: "check"`), or uncovered with a
-  reason. Leave none unclassified. A step the Test entrypoint or the Check step
-  runs never goes in `uncovered`; a merge-gating step that needs a running
-  service, or another OS, always does. Which steps qualify is your judgement:
+  reason. Leave none unclassified. The entry naming the repository's own suite
+  is no CI step: it is in the ledger only when no merge-gating CI step runs
+  tests, and `--uncovered` still lists merge-gating CI steps only. A step the
+  Test entrypoint or the Check step runs never goes in `uncovered`; a
+  merge-gating step that needs a running service, or another OS, always does. Which steps qualify is your judgement:
   no script checks it, so a step left out of both lists (a Docker-gated step
   omitted from `uncovered`, for example) is the one error nothing here catches.
 - **On-demand checks** — every check the repository offers outside its CI
@@ -238,7 +255,11 @@ Your last message is exactly one of:
   **timed out** (a command the proof runs — the Install step, the Check step,
   the Test entrypoint or a mutation — hung until the script's own bound stopped it),
   **unreadable** (you could not tell from the repository how it is built or
-  tested), or **needs a running service** (every merge-gating test step needs
-  one). With **needs a running service** no run happened: give each
-  merge-gating test step and the service it needs in place of the reason and
-  the commands.
+  tested), **no test suite** (the repository has none), or **needs a running
+  service** (every merge-gating test step needs one or, when CI has none, the
+  repository's own suite does). With **no test suite** no `recipe-prove.mjs`
+  run happens: in place of the reason and the commands, say where you looked
+  and give the remedy: add a service-free test command to the repository. With
+  **needs a running service** no run happened: give each merge-gating test step
+  or, when CI has none, the repository's own suite, and the service it needs,
+  in place of the reason and the commands.
