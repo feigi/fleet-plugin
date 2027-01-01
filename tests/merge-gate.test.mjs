@@ -962,6 +962,7 @@ test("gh pr view misparses → 2 pr-unreadable", (t) => {
     ["body missing", JSON.stringify({ labels: PR_VIEW.labels, reviewDecision: "APPROVED", headRefOid: PRE })],
     ["body null", JSON.stringify({ ...PR_VIEW, body: null })],
     ["baseRefName missing", JSON.stringify({ ...PR_VIEW, baseRefName: undefined })],
+    ["baseRefName empty", JSON.stringify({ ...PR_VIEW, baseRefName: "" })],
     ["statusCheckRollup missing", JSON.stringify({ ...PR_VIEW, statusCheckRollup: undefined })],
     ["a rollup entry that is no context", JSON.stringify({ ...PR_VIEW, statusCheckRollup: [{ name: "check" }] })],
   ];
@@ -1346,6 +1347,18 @@ test("a required context the head never reported → 1, the reason naming the fi
   assert.deepEqual(r.json.missingContexts, ["validate release/label (a b)", "legacy/ci"]);
 });
 
+test("a context required only by a later page of rules is required", (t) => {
+  const page = (context) => JSON.parse(rulesReply([context]))[0];
+  const r = gate(t, { rulesOut: JSON.stringify([page("check"), page("second")]), prView: viewWith(checkRun("check")) });
+  assertRow(r, 1, "blocked", "required-status-missing:second");
+});
+
+test("a protected branch that requires no status check requires no context", (t) => {
+  const r = gate(t, { branchOut: JSON.stringify({ name: "main", protection: { enabled: true } }) });
+  assertRow(r, 0, "mergeable", null);
+  assert.deepEqual(r.json.missingContexts, []);
+});
+
 test("a head with nothing reported, which gh prints as null, lacks every required context", (t) => {
   const r = gate(t, { required: ["check"], prView: JSON.stringify({ ...PR_VIEW, statusCheckRollup: null }) });
   assertRow(r, 1, "blocked", "required-status-missing:check");
@@ -1389,6 +1402,7 @@ test("a required set that cannot be read → 2 required-contexts-unreadable, nev
     ["the rules reply is not pages of rules", { rulesOut: JSON.stringify({ message: "Not Found" }) }],
     ["the branch read fails", { branchExit: 1 }],
     ["the branch reply carries no protection", { branchOut: JSON.stringify({ name: "main" }) }],
+    ["a classic context that is no string", { branchOut: branchReply(["check", 7]) }],
     ["the branch reply is not JSON", { branchOut: "<html>502</html>" }],
   ]) {
     const r = gate(t, opts);

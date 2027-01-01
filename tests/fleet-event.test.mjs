@@ -162,15 +162,30 @@ const values = (flag) => args.flatMap((a, i) => (a === flag ? [args[i + 1]] : []
 if (verb === "view") {
   // A comment is a body or {body, createdAt}; a body gets the stamp of its position.
   const comments = item.comments.map((c, i) => (typeof c === "string" ? { body: c, createdAt: new Date(1.8e12 + i * 1000).toISOString() } : c));
+  // \`unread\` is the first and the last view of an item, counted from 1, that fail.
+  if (item.unread) {
+    item.views = (item.views ?? 0) + 1;
+    if (item.views >= item.unread[0] && item.views <= (item.unread[1] ?? Infinity)) {
+      fs.writeFileSync(statePath, JSON.stringify(state));
+      process.stderr.write("HTTP 502: Bad Gateway\\n");
+      process.exit(1);
+    }
+  }
   // A reopened item carrying lateRollup reports it from the second read on.
   if (item.reads !== undefined && ++item.reads >= 2 && item.lateRollup) item.rollup = item.lateRollup;
   process.stdout.write(JSON.stringify({ labels: item.labels.map((name) => ({ name })), comments, state: item.state ?? "OPEN", headRefOid: item.head ?? "a".repeat(40), headRefName: item.branch ?? "", body: item.body ?? "", statusCheckRollup: item.rollup ?? [] }));
 } else if (verb === "reopen") {
-  item.state = "OPEN";
+  if (!item.staysClosed) item.state = "OPEN";
+  if (item.reopenHead) item.head = item.reopenHead;
   item.reads = 0;
   if (item.reopenRollup) item.rollup = item.reopenRollup;
 } else if (verb === "close") {
   item.state = "CLOSED";
+  // A close that reports a failure after it took effect.
+  if (item.closeExit) {
+    process.stderr.write("gh boom\\n");
+    process.exitCode = item.closeExit;
+  }
   for (const body of values("--comment")) item.comments.push(body);
 } else if (verb === "edit") {
   // A sticky item keeps its labels whatever is removed, as a removal GitHub did not apply.
@@ -2334,8 +2349,15 @@ function retriggerFixture({ item = {}, reason = `required-status-missing:${CONTE
 const retrigger = (f) => f.run(["retrigger", "89"], { env: { FLEET_EVENT_RETRIGGER_WAIT: "1" } });
 
 test("retrigger closes and reopens the parked PR, reads it open, says the context appeared, then ticks", () => {
-  for (const [what, item] of [["at once", { reopenRollup: REPORTED }], ["after a wait", { lateRollup: REPORTED }]]) {
-    const f = retriggerFixture({ item });
+  for (const [what, item, dispatched = []] of [
+    ["at once", { reopenRollup: REPORTED }],
+    ["after a wait", { lateRollup: REPORTED }],
+    ["beside a settled merge bot", { reopenRollup: REPORTED }, ["merge-bot-1=done"]],
+    ["with the context queued but never completed", { rollup: REPORTED }],
+    ["after one read that failed", { reopenRollup: REPORTED, unread: [2, 2] }],
+    ["after a close that failed but took effect", { reopenRollup: REPORTED, closeExit: 1 }],
+  ]) {
+    const f = retriggerFixture({ item, dispatched });
     const r = retrigger(f);
     assert.equal(r.status, 0, `${what}: ${r.err}${r.stdout}`);
     assert.deepEqual(writes(r.order), CLOSE_REOPEN, what);
@@ -2346,16 +2368,31 @@ test("retrigger closes and reopens the parked PR, reads it open, says the contex
 });
 
 test("retrigger whose context stays missing says the PR stays parked and still ticks, the ledger unchanged", () => {
-  const f = retriggerFixture();
-  const ledger = f.ledger();
-  const r = retrigger(f);
-  assert.equal(r.status, 0, r.err + r.stdout);
-  assert.match(eventLine(r), new RegExp(`#89 closed and reopened, ${CONTEXT.replace("/", "\\/")} still missing after 1s — the PR stays parked`));
-  assert.equal(r.order.at(-1), TICK);
-  assert.equal(f.ledger(), ledger);
+  for (const [what, item] of [
+    ["nothing reported", {}],
+    ["another context reported", { reopenRollup: [{ ...REPORTED[0], name: "check" }] }],
+    ["the context reported on a head pushed during the wait", { reopenRollup: REPORTED, reopenHead: HEAD }],
+  ]) {
+    const f = retriggerFixture({ item });
+    const ledger = f.ledger();
+    const r = retrigger(f);
+    assert.equal(r.status, 0, `${what}: ${r.err}${r.stdout}`);
+    assert.match(eventLine(r), new RegExp(`#89 closed and reopened, ${CONTEXT.replace("/", "\\/")} still missing after 1s — the PR stays parked`), what);
+    assert.equal(r.order.at(-1), TICK, what);
+    assert.equal(f.ledger(), ledger, what);
+  }
 });
 
-test("retrigger refuses, closing nothing and running no tick, a PR that is not open, not parked on a missing context, beside a live merge bot, or whose head origin's branch does not hold", () => {
+test("retrigger whose last read of the contexts fails prints a NEED saying so, never that the context is missing, and ticks", () => {
+  const f = retriggerFixture({ item: { unread: [3] } });
+  const r = retrigger(f);
+  assert.equal(r.status, 4, r.err + r.stdout);
+  assert.match(r.stdout, /^NEED check PR #89 for release \/ label — it was closed and reopened, and the last read of its contexts failed \(HTTP 502: Bad Gateway\)/m);
+  assert.doesNotMatch(r.stdout, /still missing/);
+  assert.equal(r.order.at(-1), TICK);
+});
+
+test("retrigger refuses, closing nothing and running no tick, a PR that is not open, not parked on a missing context, beside a live merge bot, whose head origin's branch does not hold, or a read it needs fails on", () => {
   const completed = [{ __typename: "CheckRun", name: CONTEXT, status: "COMPLETED", conclusion: "SUCCESS" }];
   for (const [what, opts, why, arrange = () => {}] of [
     ["closed", { item: { state: "CLOSED" } }, /is CLOSED, not open/],
@@ -2365,6 +2402,9 @@ test("retrigger refuses, closing nothing and running no tick, a PR that is not o
     ["the context has completed", { item: { rollup: completed } }, /not parked on a missing required status context/],
     ["parked for main-gain only", { reason: MG }, /not parked on a missing required status context/],
     ["a live merge bot", { dispatched: ["merge-bot-1"] }, /merge-bot-1 is live/],
+    ["a merge-bot token the tick cannot read", { dispatched: ["merge-bot-1=bogus"] }, /merge-bot-1: 'bogus' is not an outcome/],
+    ["a PR gh does not answer for", { item: { unread: [1] } }, /gh pr view did not answer \(HTTP 502: Bad Gateway\)/],
+    ["an origin that cannot be fetched", {}, /git fetch origin failed/, (f) => git(f.repo, "remote", "set-url", "origin", join(f.dir, "gone.git"))],
     ["origin's branch moved off the head", {}, /is not an ancestor of origin\/fix\/89/,
       (f) => git(f.repo, "push", "-q", "-f", "origin", "main:fix/89")],
     ["origin has no such branch", {}, /cannot be read/, (f) => git(f.repo, "push", "-q", "origin", ":fix/89")],
@@ -2388,6 +2428,41 @@ test("retrigger whose reopen fails exits nonzero with a NEED to reopen by hand a
   assert.match(r.stdout, /^NEED reopen PR #89 by hand — it is closed .*gh pr reopen 89$/m);
   assert.deepEqual(writes(r.order), CLOSE_REOPEN);
   assert.ok(!r.order.includes(TICK), "a tick would read the PR as closed unmerged");
+});
+
+test("retrigger whose reopen succeeds on a PR that still reads closed prints the NEED to reopen it and runs no tick", () => {
+  const f = retriggerFixture({ item: { staysClosed: true } });
+  const r = retrigger(f);
+  assert.equal(r.status, 4, r.err + r.stdout);
+  assert.match(r.stdout, /^NEED reopen PR #89 by hand — it is closed and was not reopened \(it reads CLOSED\): gh pr reopen 89$/m);
+  assert.ok(!r.order.includes(TICK));
+});
+
+test("retrigger that never reads the PR again says its state is unread, not that it is closed, and runs no tick", () => {
+  for (const [what, fail, said] of [
+    ["the reopen succeeded", [], "gh pr reopen succeeded"],
+    ["neither write succeeded", ["pr close", "pr reopen"], "gh pr reopen failed: gh boom"],
+  ]) {
+    const f = retriggerFixture({ item: { unread: [2] } });
+    writeFileSync(join(f.stubs, "gh-fail.json"), JSON.stringify(fail));
+    const r = retrigger(f);
+    assert.equal(r.status, 4, `${what}: ${r.err}${r.stdout}`);
+    assert.ok(r.out.includes(`NEED check PR #89 by hand — ${said}, and its state could not be read (HTTP 502: Bad Gateway); if it is closed: gh pr reopen 89`), `${what}: ${r.stdout}`);
+    assert.doesNotMatch(r.stdout, /it is closed and|closed, not reopened/, what);
+    assert.equal(f.gh().pr[89].state ?? "OPEN", "OPEN", what);
+    assert.ok(!r.order.includes(TICK), what);
+  }
+});
+
+test("retrigger whose failed close cannot be read back reopens, never says it closed the PR, prints a NEED and ticks", () => {
+  const f = retriggerFixture({ item: { unread: [2, 2] } });
+  writeFileSync(join(f.stubs, "gh-fail.json"), JSON.stringify(["pr close"]));
+  const r = retrigger(f);
+  assert.equal(r.status, 4, r.err + r.stdout);
+  assert.match(r.stdout, /^NEED retrigger PR #89 — gh pr close failed: gh boom, and whether it took effect could not be read \(HTTP 502: Bad Gateway\)/m);
+  assert.doesNotMatch(r.stdout, /closed and reopened/);
+  assert.deepEqual(writes(r.order), CLOSE_REOPEN);
+  assert.equal(r.order.at(-1), TICK);
 });
 
 test("retrigger whose close fails leaves the PR open, prints a NEED, reopens nothing and ticks", () => {

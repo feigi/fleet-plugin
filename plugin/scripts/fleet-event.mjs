@@ -10,9 +10,9 @@
 // bound — `--in-flight` as given, else the one `.fleet/phase0.json` records,
 // else the tick's own default — and prints one
 // `event: <kind>: <summary>` line with the tick's output verbatim after it.
-// The one exception to the tick is a `retrigger` that left its PR closed. Every
-// kind but `retrigger` is idempotent: a second run finds its writes made and
-// only ticks again.
+// The one exception to the tick is a `retrigger` that did not read its PR open
+// again. Every kind but `retrigger` is idempotent: a second run finds its
+// writes made and only ticks again.
 //
 // `<scratch>` below is the phase-0 receipt's `scratch`, else the root
 // scratch-root.mjs prints; every settle reads its report under
@@ -104,15 +104,19 @@
 //       PR event is what gives an existing head its status. Refused, nothing
 //       changed and no tick, when the PR is not open; when no
 //       `required-status-missing` park stands on its current head and body
-//       (the tick's standingPark()); when a merge bot is live; or when, after
+//       (the tick's standingPark()); when the ledger holds a token the tick
+//       cannot read; when a merge bot is live; or when, after
 //       `git fetch origin`, the PR's head is not an ancestor of
 //       `origin/<its branch>` — GitHub will not reopen such a PR. Else `gh pr
-//       close`, `gh pr reopen`, and a read that the PR is open again, then up
-//       to two minutes for the context to appear on that head; the summary
-//       says whether it did. A context still missing leaves the PR parked. A
-//       close that left the PR open is a NEED. A PR that did not read open
-//       after the reopen is a NEED saying to reopen it by hand, and exits 4
-//       with no tick: a tick would read the PR as closed unmerged.
+//       close`, `gh pr reopen`, and up to two minutes to read the PR open
+//       again with the context on that head; the summary says whether it
+//       appeared. A context still missing leaves the PR parked. A close that
+//       failed is a NEED when the PR reads still open, and when no read says
+//       whether it took effect and the context did not appear; so is a last
+//       read of the contexts that failed. A PR that did not read open after
+//       the reopen is a NEED — to reopen it by hand when it reads closed, to
+//       check it when no read answered — and exits 4 with no tick: a tick
+//       would read a closed PR as closed unmerged.
 //   review-result <pr> <path>
 //       `ledger.mjs review <pr> --result <path> --scratch <scratch>`: the
 //       ledger derives `reviewed=<head>:<survived>/<refuted>/<unverified>:<run>`
@@ -243,8 +247,8 @@
 // refusal of a second conflict hold (2), and the tick still runs so the
 // controller sees the rows.
 // Else the tick's own exit when it is not 0. Else 4 when a NEED line was
-// printed, `begin`'s own exit 4 included, and a `retrigger` that left its PR
-// closed, which runs no tick.
+// printed, `begin`'s own exit 4 included, and a `retrigger` that did not read
+// its PR open again, which runs no tick.
 //
 // Zero deps: node builtins and sibling scripts only.
 
@@ -258,8 +262,8 @@ import { gitEnv } from "./git-env.mjs";
 import { isCLI } from "./is-cli.mjs";
 import { LabelMapUnreadable, readLabelMap } from "./label-map.mjs";
 import { BRIEFS, REVIEW, REVIEWED, REVIEWER, REVIEW_FIX_KINDS, ciToken, dispositionsToken, memberTokens, nextReviewerName, parseDispatchedEntry, parseMember, parseToken, readRetired, rowNums } from "./ledger-grammar.mjs";
-import { NO_TRANSCRIPT_AFTER_DEFAULT, PARKS, awaitedContext, controllerState, foldLedger, latestFinisherAttempts, parkedToken, standingPark } from "./fleet-tick.mjs";
-import { headContexts } from "./status-contexts.mjs";
+import { LedgerError, NO_TRANSCRIPT_AFTER_DEFAULT, PARKS, awaitedContext, controllerState, foldLedger, latestFinisherAttempts, parkedToken, standingPark } from "./fleet-tick.mjs";
+import { completedNames, headContexts } from "./status-contexts.mjs";
 import { phase0Gate, readRunReceipt, tickCaps } from "./phase0-receipt.mjs";
 import { newestHeadRecord } from "./ready-to-merge-head.mjs";
 import { defaultScratch, readReportIn, reportsDir } from "./report-files.mjs";
@@ -378,7 +382,7 @@ class Event {
     // The exit of the first ledger write that refused, null while none has.
     this.refused = null;
     // A re-triggered PR that did not read open again: no tick may run.
-    this.leftClosed = false;
+    this.notReadOpen = false;
   }
 
   note(text) {
@@ -923,17 +927,25 @@ const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 
 
 // Closes and reopens PR `pr`, parked on a required context its head never
 // reported, and says whether the context then appeared. Every refusal is a
-// die() ahead of the first write. A PR left closed sets `ev.leftClosed`, which
-// keeps the tick from running.
+// die() ahead of the first write. A PR that did not read open after the reopen
+// sets `ev.notReadOpen`, which keeps the tick from running.
 function retrigger(ev, pr) {
   const refuse = (why) => die(`retrigger ${pr}: ${why} — nothing changed`);
   const view = parkedPr(pr);
   if (view.why !== undefined) refuse(`gh pr view did not answer (${view.why})`);
   if (view.state !== "OPEN") refuse(`PR #${pr} is ${view.state}, not open`);
-  const { members, byPr } = foldLedger(ev.ledger, new Set([pr]), { lenient: true });
+  // Strict: a skipped merge-bot token would hide a live bot from the check
+  // below, ahead of an outward write.
+  let fold;
+  try {
+    fold = foldLedger(ev.ledger, new Set([pr]));
+  } catch (e) {
+    if (!(e instanceof LedgerError)) throw e;
+    refuse(e.message);
+  }
+  const { members, byPr } = fold;
   const parks = (byPr.get(pr)?.parked ?? []).filter((k) => awaitedContext(k.reason) !== null);
-  const completed = new Set(view.contexts.filter((c) => c.done).map((c) => c.name));
-  const park = standingPark(parks, view.headRefOid, view.body, completed);
+  const park = standingPark(parks, view.headRefOid, view.body, completedNames(view.contexts));
   if (park === undefined) refuse(`PR #${pr} is not parked on a missing required status context`);
   const bot = [...members.values()].find((m) => m.family === "merge-bot" && m.outcome === null);
   if (bot !== undefined) refuse(`${bot.name} is live`);
@@ -949,29 +961,52 @@ function retrigger(ev, pr) {
 
   const context = awaitedContext(park.reason);
   const closed = gh(["pr", "close", String(pr)]);
-  if (closed.status !== 0 && parkedPr(pr).state === "OPEN") {
-    ev.need(`retrigger PR #${pr} — gh pr close failed: ${said(closed)}; the PR is still open and nothing was re-triggered`);
-    ev.note(`#${pr} not re-triggered`);
-    return;
+  // Why a failed close's effect is unknown: the reopen still runs, since the PR
+  // may be closed.
+  let closeUnread;
+  if (closed.status !== 0) {
+    const still = parkedPr(pr);
+    if (still.state === "OPEN") {
+      ev.need(`retrigger PR #${pr} — gh pr close failed: ${said(closed)}; the PR is still open and nothing was re-triggered`);
+      ev.note(`#${pr} not re-triggered`);
+      return;
+    }
+    closeUnread = still.why;
   }
   const reopened = gh(["pr", "reopen", String(pr)]);
+  const deadline = Date.now() + RETRIGGER_WAIT_MS;
   let after = parkedPr(pr);
-  if (after.state !== "OPEN") {
-    const why = reopened.status !== 0 ? `gh pr reopen failed: ${said(reopened)}` : after.why ?? `it reads ${after.state}`;
-    ev.need(`reopen PR #${pr} by hand — it is closed and was not reopened (${why}): gh pr reopen ${pr}`);
-    ev.note(`#${pr} closed, not reopened`);
-    ev.leftClosed = true;
+  let open = after.state === "OPEN";
+  const appeared = () => after.headRefOid === view.headRefOid && after.contexts.some((c) => c.name === context);
+  // A read gh did not answer says nothing about the PR, so it is read again.
+  while ((open ? !appeared() : after.why !== undefined) && Date.now() < deadline) {
+    sleep(Math.min(RETRIGGER_POLL_MS, deadline - Date.now()));
+    after = parkedPr(pr);
+    open ||= after.state === "OPEN";
+  }
+  if (!open) {
+    const failed = reopened.status === 0 ? null : `gh pr reopen failed: ${said(reopened)}`;
+    if (after.why === undefined) {
+      ev.need(`reopen PR #${pr} by hand — it is closed and was not reopened (${failed ?? `it reads ${after.state}`}): gh pr reopen ${pr}`);
+      ev.note(`#${pr} closed, not reopened`);
+    } else {
+      ev.need(`check PR #${pr} by hand — ${failed ?? "gh pr reopen succeeded"}, and its state could not be read (${after.why}); if it is closed: gh pr reopen ${pr}`);
+      ev.note(`#${pr} state unread after the reopen`);
+    }
+    ev.notReadOpen = true;
     return;
   }
-  const appeared = () => after.headRefOid === view.headRefOid && (after.contexts ?? []).some((c) => c.name === context);
-  const deadline = Date.now() + RETRIGGER_WAIT_MS;
-  while (!appeared() && Date.now() < deadline) {
-    sleep(Math.max(0, Math.min(RETRIGGER_POLL_MS, deadline - Date.now())));
-    after = parkedPr(pr);
+  if (appeared()) {
+    ev.note(`#${pr} ${closeUnread === undefined ? "closed and reopened" : "open"}, ${context} appeared`);
+  } else if (closeUnread !== undefined) {
+    ev.need(`retrigger PR #${pr} — gh pr close failed: ${said(closed)}, and whether it took effect could not be read (${closeUnread}); the PR is open and ${context} was not seen: tell the maintainer`);
+    ev.note(`#${pr} open, not known to be re-triggered`);
+  } else if (after.why !== undefined) {
+    ev.need(`check PR #${pr} for ${context} — it was closed and reopened, and the last read of its contexts failed (${after.why}): tell the maintainer`);
+    ev.note(`#${pr} closed and reopened, whether ${context} appeared could not be read`);
+  } else {
+    ev.note(`#${pr} closed and reopened, ${context} still missing after ${RETRIGGER_WAIT_MS / 1000}s — the PR stays parked: tell the maintainer, and re-trigger again only on a new word from them`);
   }
-  ev.note(appeared()
-    ? `#${pr} closed and reopened, ${context} appeared`
-    : `#${pr} closed and reopened, ${context} still missing after ${RETRIGGER_WAIT_MS / 1000}s — the PR stays parked: tell the maintainer, and re-trigger again only on a new word from them`);
 }
 
 // The review result file at `path` goes to `ledger.mjs review <pr> --result`,
@@ -1276,7 +1311,7 @@ function main() {
   else if (kind === "member-died") memberDied(ev, args[0], receipt, F.arg("session"));
 
   writeAll(1, `${[...ev.lines, `event: ${kind}: ${ev.summary.join("; ") || "nothing to record"}`].join("\n")}\n`);
-  if (ev.leftClosed) {
+  if (ev.notReadOpen) {
     process.exitCode = 4;
     return;
   }

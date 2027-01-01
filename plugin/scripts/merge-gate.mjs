@@ -318,7 +318,7 @@ function readPr() {
   // The required-context row's inputs: the branch whose rules it reads, and
   // what the head carries.
   if (typeof v.baseRefName !== "string" || v.baseRefName === "") return null;
-  if (!Object.hasOwn(v, "statusCheckRollup") || headContexts(v.statusCheckRollup) === null) return null;
+  if (headContexts(v.statusCheckRollup) === null) return null;
   return v;
 }
 

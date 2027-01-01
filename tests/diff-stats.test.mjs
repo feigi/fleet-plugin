@@ -492,7 +492,7 @@ test("CLI: the clip keeps the HEAD of gh's stdout, where this path's cause sits"
   );
 });
 
-// ci-state.mjs's sibling `cut` (#1479) makes the opposite choice: its
+// json-shape.mjs's sibling `cut` (#1479) makes the opposite choice: its
 // `s.slice(0, n)` appends the marker unconditionally, so a clipped value
 // there measures 133 characters against its own 120-char cap — a cap the
 // marker can push past is not a cap. This script's stderr is read by

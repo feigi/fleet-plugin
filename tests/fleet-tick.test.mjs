@@ -2665,6 +2665,7 @@ test("CLI: a missing-context park holds the merge-bot row until the context comp
     ["nothing reported", []],
     ["still queued", [run("QUEUED")]],
     ["a pending commit status", [{ __typename: "StatusContext", context: "release / label", state: "PENDING" }]],
+    ["an expected commit status", [{ __typename: "StatusContext", context: "release / label", state: "EXPECTED" }]],
     ["another context", [{ __typename: "CheckRun", name: "check", status: "COMPLETED", conclusion: "SUCCESS" }]],
   ]) {
     const r = tick(rollup);
@@ -2679,6 +2680,28 @@ test("CLI: a missing-context park holds the merge-bot row until the context comp
   const beside = tick([], [...queue, pr(41, ["ready-to-merge"])]);
   assert.match(beside.stdout, DISPATCH, "another mergeable PR queued still dispatches");
   assert.deepEqual(beside.prViews, ["40"], "only the parked PR costs the read");
+  const two = runCli([], {
+    ledger: { ...ledger, rows: [PARK_ROW(40, park), PARK_ROW(41, park)] }, shortlist: shortlistText([]),
+    prs: [...queue, pr(41, ["ready-to-merge"])], rollups: { 40: [], 41: [run("COMPLETED", "SUCCESS")] },
+  });
+  assert.match(two.stdout, /^merge-bot {4}0\/1 → DISPATCH merge-bot {3}\(merge-queue=2 held=0 parked=1\)$/m, "each park is read on its own PR");
+});
+
+test("CLI: a parked PR's gh reply that names no contexts says what was wrong with it, and the park stands", () => {
+  const park = parkedToken(HEAD_B, EMPTY_BODY, "required-status-missing:release / label");
+  for (const [body, why] of [
+    ["<html>502 Bad Gateway</html>", "the reply is not JSON"],
+    ["null", "no status check rollup it can read in the reply"],
+    ['{"statusCheckRollup":[{"name":"check"}]}', "no status check rollup it can read in the reply"],
+  ]) {
+    const r = runCli([], {
+      ledger: { rows: [PARK_ROW(40, park)], dispatched: ["merge-bot-1=done"] }, shortlist: shortlistText([]),
+      prs: [pr(40, ["ready-to-merge"])], env: { PR_VIEW_BODY: body },
+    });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^merge-bot {4}0\/1 → HOLD \(parked #40 /m, body);
+    assert.ok(r.stderr.includes(`gh pr view 40 gave no contexts (${why}) — PR#40 stays parked`), `${body}: ${r.stderr}`);
+  }
 });
 
 test("CLI: a main-gain park holds the merge-bot row until the PR's head or body changes, and the tick writes nothing", (t) => {

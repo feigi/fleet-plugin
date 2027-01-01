@@ -470,11 +470,14 @@ function reviewers(s) {
   return { rows, conflictRows };
 }
 
-// What clears a park of each reason, for the HOLD row naming it.
-const PARK_CLEARS = [
+// The gate reasons that park, each by the prefix ahead of its path or context,
+// and what clears a park of it, for the HOLD row naming it. PARKED and PARKS
+// read the prefixes off here, so a prefix holds no regex metacharacter.
+const PARK_KINDS = [
   ["main-gain-removed:", "a `main-gain-removed` park clears on a PR-body acknowledgement `main-gain-removal: <path> <key> - <why>` or a new head"],
   [STATUS_MISSING, "a `required-status-missing` park clears once that context completes, or on a new head or an edited body"],
 ];
+const PARK_PREFIXES = PARK_KINDS.map(([prefix]) => prefix).join("|");
 
 function mergeBot(s) {
   // Cap is 1 by invariant, not by configuration.
@@ -494,7 +497,7 @@ function mergeBot(s) {
   if (s.mergeQueue - s.mergeHeld - parked.length <= 0) {
     if (parked.length > 0) {
       return row(`HOLD (parked ${parked.map((p) => `#${p.pr} ${p.reason}`).join(", ")})`, {
-        extra: PARK_CLEARS.filter(([prefix]) => parked.some((p) => p.reason.startsWith(prefix))).map(([, clears]) => clears).join("; ")
+        extra: PARK_KINDS.filter(([prefix]) => parked.some((p) => p.reason.startsWith(prefix))).map(([, clears]) => clears).join("; ")
           + (s.mergeHeld > 0 ? `; ${s.mergeHeld} more held` : ""),
       });
     }
@@ -566,10 +569,10 @@ export const CONFLICT_HOLD = /^conflict-hold[:-]#?(\d+)$/;
 // as a PR mention. It parks the PR only while its head and body still match: a
 // new head or an edited body lifts it, with no write, and a missing context's
 // park lifts too once that context completes (standingPark()).
-export const PARKED = /^parked=([0-9a-f]{40}):([0-9a-f]{12}):((?:main-gain-removed|required-status-missing):\S+)$/;
+export const PARKED = new RegExp(`^parked=([0-9a-f]{40}):([0-9a-f]{12}):((?:${PARK_PREFIXES})\\S+)$`);
 // The only gate reasons that park. A path or a context is any non-empty text,
 // a newline included.
-export const PARKS = /^(?:main-gain-removed|required-status-missing):./s;
+export const PARKS = new RegExp(`^(?:${PARK_PREFIXES}).`, "s");
 // The digest a park binds a PR body by: gh's `body` string, as gh prints it.
 // merge-gate.mjs computes the same digest of the body it read into its
 // payload's `bodyDigest`, which is where a park's digest comes from.
@@ -1670,7 +1673,7 @@ import { judgeRecord, ProcUnreadable } from "./proc.mjs";
 import { reportFamily, readReport, reportPath, reportsDir } from "./report-files.mjs";
 import { ownClosingIssues } from "./closing-refs.mjs";
 import { GH_LOGIN_ARGS, isOwnedPr, loginOf, ownershipReadable } from "./owned-pr.mjs";
-import { headContexts, STATUS_MISSING } from "./status-contexts.mjs";
+import { completedNames, headContexts, STATUS_MISSING } from "./status-contexts.mjs";
 
 const NAME = "fleet-tick";
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
@@ -2227,6 +2230,26 @@ export function controllerState(controller, name = NAME) {
   }
 }
 
+// The contexts on PR `pr`'s head (headContexts()), or `{why}` when gh gave none
+// this can read.
+function readContexts(pr) {
+  let out;
+  try {
+    out = execFileSync("gh", ["pr", "view", String(pr), "--json", "statusCheckRollup"],
+      { encoding: "utf8", maxBuffer: MAX_BUFFER, timeout: GH_TIMEOUT_MS, env: gitEnv() });
+  } catch (e) {
+    return { why: execFailure(e) };
+  }
+  let reply;
+  try {
+    reply = JSON.parse(out);
+  } catch {
+    return { why: "the reply is not JSON" };
+  }
+  const contexts = headContexts(reply?.statusCheckRollup);
+  return contexts === null ? { why: "no status check rollup it can read in the reply" } : { contexts };
+}
+
 // The contexts completed on each of `parked`'s PRs whose park waits for one,
 // read for those PRs alone. A read that fails names none for its PR, so that
 // park stands, and says so.
@@ -2234,18 +2257,9 @@ function completedContexts(parked) {
   const completed = new Map();
   for (const { pr, reason } of parked) {
     if (awaitedContext(reason) === null) continue;
-    let why = "no status check rollup in the reply";
-    try {
-      const contexts = headContexts(JSON.parse(execFileSync("gh", ["pr", "view", String(pr), "--json", "statusCheckRollup"],
-        { encoding: "utf8", maxBuffer: MAX_BUFFER, timeout: GH_TIMEOUT_MS, env: gitEnv() })).statusCheckRollup);
-      if (contexts !== null) {
-        completed.set(pr, new Set(contexts.filter((c) => c.done).map((c) => c.name)));
-        continue;
-      }
-    } catch (e) {
-      why = execFailure(e);
-    }
-    console.error(`${NAME}: gh pr view ${pr} gave no contexts (${why}) — PR#${pr} stays parked`);
+    const { contexts, why } = readContexts(pr);
+    if (why === undefined) completed.set(pr, completedNames(contexts));
+    else console.error(`${NAME}: gh pr view ${pr} gave no contexts (${why}) — PR#${pr} stays parked`);
   }
   return completed;
 }

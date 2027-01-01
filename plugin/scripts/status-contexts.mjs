@@ -2,13 +2,11 @@
 // carries. ci-state.mjs, merge-gate.mjs, fleet-tick.mjs and fleet-event.mjs
 // read them through here, so a context is matched one way: by its exact name.
 
-import { saw } from "./json-shape.mjs";
+import { isObject, saw } from "./json-shape.mjs";
 
 // The merge gate's refusal of a head that carries no check run and no commit
 // status for a required context, ahead of the context's name.
 export const STATUS_MISSING = "required-status-missing:";
-
-const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
 // The contexts the base branch's rules require: every active ruleset's
 // `required_status_checks` rule, plus classic branch protection's own list.
@@ -65,3 +63,6 @@ export function headContexts(rollup) {
   }
   return contexts;
 }
+
+// The names of the completed ones among headContexts()'s `contexts`.
+export const completedNames = (contexts) => new Set(contexts.filter((c) => c.done).map((c) => c.name));

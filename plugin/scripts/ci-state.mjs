@@ -16,7 +16,7 @@ import { gitEnv } from "./git-env.mjs";
 import { makeDie, defineFlags, writeAll, ghBudget } from "./arg.mjs";
 import { FleetDirUnresolvable } from "./fleet-dir.mjs";
 import { CiWorkflowsUnreadable, readCiWorkflows } from "./ci-workflows.mjs";
-import { cut, saw } from "./json-shape.mjs";
+import { cut, isObject, saw } from "./json-shape.mjs";
 import { requiredContexts } from "./status-contexts.mjs";
 
 const NAME = "ci-state";
@@ -224,18 +224,6 @@ function runJson(cmd, args, shape, opts) {
   if (problem) die(`${cmd} ${args[0]} ${args[1]} returned JSON but not the expected shape — ${problem}`);
   return parsed;
 }
-
-// Shared by every shape check below. The fields actually read off a row
-// (r.headSha, j.name, ...) are bare property reads, safe on any object even
-// one missing that field — undefined flows into a comparison or a String(),
-// never a throw. Only a `null` throws on that first read — an array, string,
-// number or boolean reads back `undefined` like any other missing field
-// (measured). Refusing all of them is still right: none is a row, and the
-// silent ones are the same failure one notch quieter, a wrong-shape reply
-// read as a field-less one. Object-ness is the refusal, not each field's
-// type — checking e.g. that a job's `conclusion` were a string would wrongly
-// refuse a legitimate in-progress job, whose conclusion is `null`.
-const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
 // `pr` was once validated for truthiness alone, so `--pr abc` survived to
 // every payload site — each built `pr: Number(pr)`, and `JSON.stringify(NaN)`
