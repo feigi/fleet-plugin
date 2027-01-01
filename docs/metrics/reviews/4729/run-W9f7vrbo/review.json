@@ -1,0 +1,86 @@
+{
+  "pr": 4729,
+  "head": "9ea2e8fd67c7ab16fb28c91d8c17e2dc84fefbab",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run; left out by maintainer ruling on #4369, CI still gates it); smoke-omp (needs bun and a globally installed pinned omp 18.4.4 binary); install-and-smoke (needs bun 1.4.0 and a globally installed pinned omp 18.4.4 binary); Validate exactly one release label (needs GitHub credentials and a pull request); Surface auto-label failure for bot PRs (reports the result of another CI job on a bot pull request).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "types",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (this pass did not write them)"
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (I wrote neither; neither path is in this PR's diff)"
+    },
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote neither; this pass only wrote comments/paths.txt in scratch)."
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (same output at the start and end of this pass; I wrote nothing there, neither file is in this PR's diff, and I don't know who modified them)"
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv,  M docs/metrics/tier-outcomes.tsv (I wrote nothing in that checkout; neither file is in this PR; I did not determine who modified them)"
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (not written by me; I ran only `git status --porcelain -uall` there). Covered: ../pr.diff file and hunk headers, which list only added files under docs/metrics/runs and docs/metrics/reviews, with no code file, so there is no catch block, try block or dereference change in the diff. Read the diff's ledger.md and phase0.json, and ran jq parse checks over the diff's .json files (no BADJSON). Compared the ledger's reviewed=run-* rows with the committed directories. Read plugin/scripts/run-records.mjs and parts of reclaim-scratch.mjs from the snapshot. Ran a probe in my measure copy (silent-failure/probe.sh). Also ran `gh pr view`/`gh api` for PRs #4719 and #4729, and ran `ls` on the live scratch root for pr4719 and dispositions-fix-pr-4719*, which is outside the snapshot. #4729 already reads MERGED (2026-12-29T11:25:51Z). The full suite was not rerun. I did not audit the content of the historic review findings inside the committed JSON."
+    }
+  ],
+  "counts": {
+    "survived": 1,
+    "refuted": 0,
+    "unverified": 0,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4729/run-W9f7vrbo/snapshot-9ea2e8fd",
+  "survived": [
+    {
+      "severity": "important",
+      "file": "docs/metrics/runs/2026-12-28T223002Z/ledger.md",
+      "line": 19,
+      "claim": "This records PR lacks the review.json and dispositions files for PR #4719 (run-WbXpMV8P), although its ledger records that review as completed and dispositioned, and neither the PR body nor the gather output path flags the omission.",
+      "evidence": "A loop over the ledger rows against docs/metrics/reviews/<pr>/<run> found 15 present and one `4719 run-WbXpMV8P MISSING`. `gh api repos/feigi/fleet-plugin/contents/docs/metrics/reviews/4719?ref=main` returned 404. The #4729 body says only '30 file(s) added'. `gh pr view 4719` shows state CLOSED with mergedAt null, and the maintainer's comment says its head 890fd407 is on main through dfbe5509 but GitHub never recorded the merge. `ls` of the live scratch root finds no dispositions-fix-pr-4719* file, and no pr4719 entry.\n\nProbe in my measure copy (silent-failure/probe.sh, stub gh answering CLOSED): before the sweep, reviewEvidence listed both 4719 files. `reclaim-scratch.mjs --root <root> --apply` then removed dispositions-fix-pr-4719.json and pr4719 with reason 'PR #4719 is CLOSED'. gather() afterwards printed only '0 review evidence file(s)' with no note.\n\n[INFERENCE] The real files were lost through this same sweep; I did not observe the historic removal. The cause is pre-existing code, not this diff: reclaim-scratch.mjs:580 applies evidenceHold only to MERGED PRs, and the CLOSED rule is documented and tested.",
+      "suggested_fix": "Not fixable by editing this data unless a copy of the evidence survives elsewhere; file a follow-up. In gather(), or in the catch-up step, emit a note for every ledger row whose reviewed=...:run-X has no review.json among the gathered targets. In reclaim-scratch, also hold the evidence of a CLOSED PR whose head is on origin/main, the landed-but-unrecorded-merge case.",
+      "dimension": "silent-failure",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "The claim holds. In a measure copy of 9ea2e8fd, a loop over the ledger's reviewed= rows found 15 rows with both review.json and the dispositions file, and one `4719 run-WbXpMV8P MISSING`. ledger.md:19 records reviewed=…:6/1/22:run-WbXpMV8P, fix-pr-4719=applied and dispositions-ok=fix-pr-4719:run-WbXpMV8P. The only other ledger lines naming #4719 are its dispatch and merge-bot lines, the filed record #4720 and a merge-bot refusal; none says the evidence is missing. The #4729 body from `gh pr view` lists only '3 file(s) added' and '30 file(s) added', and the PR has no comments. `gh api .../docs/metrics/reviews/4719?ref=main` returned 404. #4719 reads CLOSED. `git log --all -- docs/metrics/reviews/4719` in the controller checkout printed nothing, which covers local refs only. The fleet scratch root has no entry matching 4719, and a find to depth 4 found no WbXpMV8P path. A probe of gather() with a ledger naming the #4719 run and an empty scratch printed only the record count and '0 review evidence file(s)', with no note about the omission. I did not re-run the reclaim-scratch sweep, so the finding's account of how the files were lost is unverified here. The finding itself marks that account as inference and says the cause is pre-existing code, not this diff.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote nothing there)",
+          "counter_evidence": ""
+        },
+        {
+          "refuted": false,
+          "reason": "Not refuted: the narrow claim holds, though its practical weight is small.\n\nA loop over the snapshot ledger's dispositions-ok rows against docs/metrics/reviews/<pr>/<run>/review.json gave 15 ok and one `4719 run-WbXpMV8P MISSING`. `gh api .../contents/docs/metrics/reviews/4719?ref=main` returned 404. A GitHub code search for run-WbXpMV8P returned only that ledger. The #4729 body is only file counts.\n\ngather() (plugin/scripts/run-records.mjs) never cross-checks the ledger. Run on this ledger with an empty scratch, it printed only `1 run record file(s)` and `0 review evidence file(s)`, with no note. So the omission is not handled anywhere I looked. The issue searches for '4719 evidence' and 'reclaim evidence CLOSED' showed only #4720, the suggestion record, among the #4719 hits. I did not read every issue body.\n\n#4719 is CLOSED with mergedAt null, although the maintainer comment says its head 890fd407 reached main through dfbe5509. reclaim-scratch.mjs applies evidenceHold only when the state is MERGED. I found no real run-WbXpMV8P directory under ~/.fleet; the only match is a reviewer's probe copy.\n\nWeaker points:\n- The sweep being how the files were lost is inference. I did not observe the historic removal or rerun the finder's sweep probe.\n- The cause is pre-existing code, not this diff.\n- #4729 is already merged (2026-12-29T11:25:51Z), and the PR could not have restored files that no longer exist. What remains is a follow-up about the gather/sweep behaviour, not a change to this diff.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote nothing there)",
+          "counter_evidence": ""
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "refuted": [],
+  "unverified": []
+}

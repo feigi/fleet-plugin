@@ -1,0 +1,536 @@
+{
+  "pr": 4754,
+  "head": "673d70a8b40f078e4c171b7b4f4fb746e9dee0f6",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run; left out by maintainer ruling on #4369, CI still gates it); smoke-omp (needs bun and a globally installed pinned omp 18.4.4 binary); install-and-smoke (needs bun 1.4.0 and a globally installed pinned omp 18.4.4 binary); Validate exactly one release label (needs GitHub credentials and a pull request); Surface auto-label failure for bot PRs (reports the result of another CI job on a bot pull request).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "types",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (not written by this review; this pass only ran git status there)"
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (this pass ran no command that writes to that checkout)"
+    },
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (not written by this agent)"
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (not written by this pass)"
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/ticket-features.tsv, M docs/metrics/tier-outcomes.tsv (this pass wrote neither; all its writes were under run-0ZtAQLSj/simplify/)"
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv,  M docs/metrics/tier-outcomes.tsv (I did not write either; all my commands ran in the snapshot or scratch copies)."
+    }
+  ],
+  "counts": {
+    "survived": 9,
+    "refuted": 1,
+    "unverified": 18,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4754/run-0ZtAQLSj/snapshot-673d70a8",
+  "survived": [
+    {
+      "severity": "important",
+      "file": "plugin/commands/review-and-fix.md",
+      "line": 21,
+      "claim": "When a standalone review runs with the PR branch checked out in the main checkout, the new step 1 refuter prompt gives `fleet-review-verifier` `cd <abs-path> && …` commands that member-write-guard refuses, so its mandated first `mkdir` and its `measure-copy.mjs` command cannot run as written.",
+      "evidence": "Step 1 now names the agent type `fleet-review-verifier`, defines `<abs-path>` as \"your own worktree\" (line 11: standalone, \"the PR branch's checkout\"), and prescribes `cd <abs-path> && mkdir -p <scratch>/pr<N>/<finding>` and `cd <abs-path> && … measure-copy.mjs`.\n\nRan `cd …/correctness/copy && node ../guard.mjs`, which calls the real decide() with agent {kind:sub, name, parentId:Main}, mainRoot=/repo and the prescribed mkdir command:\nfleet-review-verifier | main checkout | member-write-guard: refused bash — it opens with a `cd` into /repo, inside the main checkout /repo. Start the command with `cd <dir> && `, <dir> the snapshot or your scratch directory…\nfleet-review-verifier | linked worktree | allowed\nfleet-review-verifier | scratch | allowed\ntask | main checkout | allowed\n\nA plain `task` agent, the type the fix-applier's `spawns: task` used before this PR, is allowed at the same path. The refusal comes with the named verifier type. A linked worktree is unaffected.",
+      "suggested_fix": "In the step 1 prompt, open both commands with `cd` into the run root the reviewer has already made with `mktemp -d` (`<scratch>/pr<N>/fix-XXXXXXXX`), and keep `<abs-path>` only as the `--worktree` value.",
+      "dimension": "correctness",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Not refuted: the claim holds in its stated scenario. Line 21 of review-and-fix.md names the agent type `fleet-review-verifier`. It tells that agent to run `cd <abs-path> && mkdir -p <scratch>/pr<N>/<finding>` first, then `cd <abs-path> && … measure-copy.mjs --worktree <abs-path>`. Line 11 lets `<abs-path>` be, standalone, the PR branch's checkout, which can be the main checkout. I called the real `decide()` from my copy of the reviewed head with a `fleet-review-verifier` sub-agent whose parent is Main. Both command shapes were refused when `<abs-path>` was the main checkout (\"opens with a `cd` into …, inside the main checkout\"). Both were allowed under `.worktrees/` and in scratch. A `task` agent was allowed everywhere. The extension is registered in plugin/package.json.\n\nLimits: the main checkout in the probe was a fake directory passed as `mainRoot`, and I did not run a live dispatch through the hook. The refusal message tells the agent to reissue the command from the snapshot or scratch directory, so a verifier could probably recover [INFERENCE]; the commands still fail as written. A linked worktree is unaffected. I searched review-and-fix.md for 'standalone' and 'main checkout' and saw no precondition requiring a linked worktree; other docs were not searched.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (I wrote nothing there).",
+          "counter_evidence": "cd <f1-l1>/copy && node ../probe.mjs →\nfleet-review-verifier main mkdir: member-write-guard: refused bash — it opens with a `cd` into …/fakemain, inside the main checkout\nfleet-review-verifier main copy: same refusal\nfleet-review-verifier worktree/scratch mkdir+copy: allowed\ntask main/worktree/scratch mkdir+copy: allowed"
+        },
+        {
+          "refuted": false,
+          "reason": "Reproduced through the guard's real tool_call handler (the default export, with its own main-checkout resolution on a scratch git repo), not only decide(). A sub named fleet-review-verifier running either prescribed command form (`mkdir -p <scratch>/...` or `fleet-run measure-copy.mjs ...`) with `cd <main checkout> && ` is BLOCKED. The same commands are allowed from a linked worktree or the scratch dir, and a `task` sub is allowed at the main checkout. Nothing in review-and-fix.md handles the case. Line 11 and line 21 define the standalone `<abs-path>` as the PR branch's checkout and do not require a linked worktree, and the refuter prompt's `cd <abs-path> && mkdir` contradicts the guard's rule for reviewer agents in that case. Limit on severity: the refusal text tells the agent to `cd` into its scratch dir, and both commands are allowed from there, so a verifier can probably recover by rewriting the prefix (I did not run a live agent). The defect holds only as 'cannot run as written', which is what the claim says. measure-copy.mjs was only tested for the guard's verdict, not executed. I built no measuring copy because no test or mutant was scored.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (not written by me: all my writes are under f1-l2/)",
+          "counter_evidence": "cd .../verify-correctness/f1-l2 && node probe.mjs -> exit 0: fleet-review-verifier main mkdir BLOCKED, main measure-copy BLOCKED; worktree and scratch allowed; task at main allowed. Refusal: \"it opens with a `cd` into .../f1-l2/repo, inside the main checkout ... Start the command with `cd <dir> && `, <dir> the snapshot or your scratch directory\"."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/skills/run-team/references/isolation.md",
+      "line": 289,
+      "claim": "Shipped text still says the fix-applier hands a refuter prompt on, which this PR makes false and which breaks the acceptance criterion that no shipped text says the fix-applier dispatches refuters.",
+      "evidence": "Ran `sed -n 285,291p plugin/skills/run-team/references/isolation.md` in the copy at the reviewed head: \"every refuter prompt `review-core.mjs` dispatches carries the same sentence the three briefs do, from one constant, and so does the refuter prompt the fix-applier hands on.\"\n\nThe PR edits this file in two other hunks (@@ -123 and @@ -146) but not here. The fix-applier definition at this head has no `spawns` and says \"you dispatch nothing against it\". The prompt carrying that `pkill` sentence now lives in review-and-fix.md step 1, for a standalone review.",
+      "suggested_fix": "Change the clause to \"and so does the refuter prompt a standalone `/fleet-ctl:review-and-fix` hands on\".",
+      "dimension": "correctness",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "The claim holds at the reviewed head. isolation.md:289-290 says \"every refuter prompt `review-core.mjs` dispatches carries the same sentence the three briefs do, from one constant, and so does the refuter prompt the fix-applier hands on.\" The fix-applier now hands on none. Its definition has no `spawns` line (grep count 0) and line 53 says \"you dispatch nothing against it\". The PR removes `-spawns: task`. The fix-applier definition contains no `pkill`, so it carries no refuter prompt with that sentence. review-and-fix.md step 1 (line 21) holds the prompt, and step 1 is explicitly skipped when \"Dispatched as a fix-applier\". The standalone session that runs step 1 is not a fix-applier. Issue #4568's Agent Brief acceptance criterion reads: \"The fix-applier definition has no `spawns` and no refuter prompt, and no shipped text says it dispatches refuters.\" isolation.md ships under plugin/ and still says it. The brief also names isolation.md among the files whose fix-applier refuter text must change. Saying the applier hands on a refuter prompt amounts to saying it dispatches one. The PR removed the matching test (\"the refuter prompt the fix-applier hands on carries the pattern-kill ban\") but left this sentence. A search of plugin/ for \"fix-applier (hands|dispatches)\" finds only this line; it would miss other wordings. No test was run or mutated, because this is a prose claim checked by grep, sed and gh.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — \" M docs/metrics/ticket-features.tsv\", \" M docs/metrics/tier-outcomes.tsv\" (not written by this verifier; I ran only read commands there)",
+          "counter_evidence": "grep -c '^spawns' plugin/agents/fleet-fix-applier.agent.md -> 0; grep -rniE 'fix-applier (hands|dispatches)' plugin -> plugin/skills/run-team/references/isolation.md:290:fix-applier hands on."
+        },
+        {
+          "refuted": false,
+          "reason": "The finding holds. In a measure copy of head 673d70a8 (measure-copy receipt exit 0), plugin/skills/run-team/references/isolation.md lines 288-290 still say review-core.mjs refuter prompts carry the pkill sentence, \"and so does the refuter prompt the fix-applier hands on\". The fix-applier definition has no `spawns` line (`grep -n '^spawns'` returned rc=1) and says at line 53 \"you dispatch nothing against it\". In review-and-fix.md, step 1 says \"Dispatched as a fix-applier, skip this step\". The refuter hand-dispatch and its prompt carrying the pkill sentence are inside step 1, so only a standalone review hands that prompt on. Nothing else handles this: neither the fix-applier definition nor its brief has a refuter prompt. This PR's own change to tests/review-pattern-kill-rule.test.mjs moved the site to \"a standalone review hand-dispatches (review-and-fix.md step 1)\". That test passes 4/4 and does not read isolation.md, so nothing catches the stale sentence. The ruling comment on issue #4568 has the acceptance criterion \"The fix-applier definition has no `spawns` and no refuter prompt, and no shipped text says it dispatches refuters.\" isolation.md is shipped under plugin/, and the sentence says the fix-applier passes a refuter prompt on. Search scope: a case-insensitive grep for 'refut' lines also mentioning fix/hand/dispatch/spawn/applier over plugin md, mjs, json and yml, plus 'hands on|hand on' over plugin, docs, tests and README.md. It would miss a claim wrapped across lines or worded without those terms.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote nothing there)",
+          "counter_evidence": ""
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "CONTEXT.md",
+      "line": 434,
+      "claim": "The glossary's Install-time precondition entry still says `fleet-fix-applier` needs `task.maxRecursionDepth` of at least 2 to spawn refuters, which this PR makes false.",
+      "evidence": "Ran `sed -n 432,437p CONTEXT.md` in the copy at the reviewed head: \"`task.maxRecursionDepth` of at least 2, which `fleet-review-runner` and `fleet-fix-applier` need to spawn their specialists and refuters (ADR 0040)\".\n\nCONTEXT.md is not among the diff's files (`grep -n '^diff --git' pr.diff`). The PR corrects the same statement in README.md, phase-0.md, phase0.mjs and tier-roles.mjs, and amends ADR 0040 to say the fix-applier no longer nests. The ticket's Sites list does not name CONTEXT.md.",
+      "suggested_fix": "Say \"which `fleet-review-runner` needs to spawn its specialists and refuters (ADR 0040)\".",
+      "dimension": "correctness",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "The claim holds at the reviewed head. In a measure-copy at pin 673d70a8 (receipt exit 0), CONTEXT.md lines 433-435 still say task.maxRecursionDepth of at least 2 is what `fleet-review-runner` and `fleet-fix-applier` need to spawn their specialists and refuters (ADR 0040).\n\nThat is false after this PR. plugin/agents/fleet-fix-applier.agent.md says a suggestion arrives checked and \"you dispatch nothing against it\". The diff's ADR 0040 amendment says \"the fix-applier no longer nests, since it dispatches no refuter; the gate stands for `fleet-review-runner`\". A grep for `task(`, `agent(` and `task tool` in the fix-applier agent body and briefs/fix-applier.md found nothing (grep exit 1). That pattern, plus a keyword scan for subagent, helper and dispatch wording, would miss a spawn phrased some other way in a file they did not cover.\n\nCONTEXT.md is not among the diff's files, while README.md corrects the same sentence. So the PR leaves the glossary stale. tests/fleet-tick-prose.test.mjs passes 41/41 on the unmodified copy, so that file's tests do not catch the stale wording.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote nothing there)",
+          "counter_evidence": ""
+        },
+        {
+          "refuted": false,
+          "reason": "I could not refute it. In the snapshot, CONTEXT.md:433-435 still says `task.maxRecursionDepth` of at least 2 is what `fleet-review-runner` and `fleet-fix-applier` need to spawn their specialists and refuters. At this head, `grep -H '^spawns' plugin/agents/*.md` shows only fleet-review-runner declares `spawns`. The diff removes `spawns: task` from fleet-fix-applier.agent.md. It also adds to ADR 0040: \"Amended by #4568: the fix-applier no longer nests, since it dispatches no refuter; the gate stands for `fleet-review-runner`\". CONTEXT.md is not in the diff. README.md:31-33 now names only fleet-review-runner, so the correction was made elsewhere but not in the glossary. The unamended Context paragraph of ADR 0040 still describes the old nesting, but that is historical text under an amendment note and does not cover CONTEXT.md. I ran no test suite or mutant, because this is a prose-accuracy claim and the checks were greps and reads over the snapshot only. Those searches cover the reviewed tree's `.md` and `.mjs` files and say nothing about history.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv,  M docs/metrics/tier-outcomes.tsv (I wrote nothing there)",
+          "counter_evidence": "cd <snapshot> && grep -H '^spawns' plugin/agents/*.md → only plugin/agents/fleet-review-runner.agent.md; sed -n 420,445p CONTEXT.md → line 434 still names `fleet-fix-applier` as needing depth 2"
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/review-core.mjs",
+      "line": 1787,
+      "claim": "No test covers a suggestion whose refuter dispatch is rejected on both attempts: the catch fallback can drop `suggestionVerdict` and no review-core test fails.",
+      "evidence": "Mutant `() => ruled([]),` -> `() => ({ ...f, dimension: d.key, ...verdictFor(n, []) }),`. `node --test tests/review-*.test.mjs tests/select-dimensions.test.mjs` -> exit 0, 380/380. Full `node --test tests/*.test.mjs` in copy2 -> exit 1, 9052 pass, 1 fail: a 61 s timeout in `CLI: --apply's reread after a tier verdict keeps the mapped ready-to-merge string`. `node --test tests/fleet-tick.test.mjs` with the mutant -> 450/450. Unmutated shared run -> exit 0, 9054/9054. The existing 'crashed twice' suggestion test uses null returns, and the pair-rejects test uses a non-suggestion. [inference] Under this mutant dispositions-check would read such a suggestion as having no verdict, so an `apply` entry for it would not be flagged as undecided.",
+      "suggested_fix": "Add a runReview case where the suggestion's `verify:` agent throws on both attempts, and assert `suggestionVerdict === \"undecided\"` and `verdict === \"unverified\"`.",
+      "dimension": "tests",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "The claim holds on the reviewed head. With `() => ruled([]),` replaced by `() => ({ ...f, dimension: d.key, ...verdictFor(n, []) }),`, a probe whose verify dispatch always throws on a suggestion changes from suggestionVerdict \"undecided\" to ABSENT (2 calls, refutersDispatched 1 both times), so the mutation is live and the path is reachable. No test notices it. `node --test tests/review-*.test.mjs tests/select-dimensions.test.mjs` passed 380/380. The other test files my import grep matched (fix-applier-result-file-prose, kill-rule-prose, member-write-guard, prompt-renderer, refuter-abstain, shared-refusal, snapshot-repo), plus tier-outcomes, passed 271/271. In tests/review-in-run-retry.test.mjs the suggestion 'crashed twice' case uses null returns, and the rejecting-pair case uses a critical and an important finding. The inference also matches the code: dispositions-check.mjs flags an `apply` entry only when the verdict is \"refuted\" or \"undecided\", so an absent verdict is not flagged. Scope limits: the import grep matches `from ...review-core.mjs`, `import(...review-core` and `runReview(`, so it would miss a test that reaches review-core only through a subprocess or another module. My full-suite run under the mutant did not finish and I cancelled it, so it is not evidence; its partial log held one ✖ line that I did not inspect. I therefore did not re-check the finding's full-suite and fleet-tick figures. The mutant was reverted afterwards.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (I wrote nothing there)",
+          "counter_evidence": "None. Probe: unmutated -> {v:\"undecided\",d:1}; mutant -> {v:\"ABSENT\",d:1}. Under the mutant: 380/380 and 271/271 pass."
+        },
+        {
+          "refuted": false,
+          "reason": "The finding holds. I applied the exact mutant at review-core.mjs:1787 in my measure-copy of the reviewed head (git diff: 1 line). `node --test tests/review-*.test.mjs tests/select-dimensions.test.mjs tests/refuter-abstain.test.mjs tests/dispositions-*.test.mjs` then exits 0 with 475/475 pass, so the mutant survives.\n\nPositive control: a probe test in my scratch copy makes a suggestion's refuter throw on both attempts (2 dispatches, crashed=1). With the mutant, `suggestionVerdict` is undefined and the probe fails (0/1). With the mutant reverted it is \"undecided\" and the probe passes (1/1). The mutant therefore reaches the code path and changes behavior.\n\nNot covered elsewhere: the 'crashed twice' suggestion case in tests/review-in-run-retry.test.mjs uses null returns. The thrown-pair test there uses a critical finding and never asserts `suggestionVerdict`.\n\nThe [inference] matches the code, though I did not run it: dispositions-check.mjs accepts an undefined verdict when refutersDispatched > 0, and its `apply` check flags only \"refuted\" or \"undecided\".\n\nLimit: my full `node --test tests/*.test.mjs` run with the mutant was cut off by my 1800s deadline, so it is not a usable result. Its ✖ lines before the cutoff include whole-file failures with very long durations; I did not analyse them. A narrowed run over every file matching review-core|review-runner|runReview also hit my 1500s deadline and is not counted. The survival result rests on the 475-test run above.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (I wrote nothing there)",
+          "counter_evidence": "mutant: probe -> `DISPATCHES 2 VERDICT undefined crashed 1`, fail 1; reverted: `DISPATCHES 2 VERDICT undecided crashed 1`, pass 1; mutant review/dispositions subset: exit 0, tests 475, pass 475, fail 0"
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/commands/review-and-fix.md",
+      "line": 22,
+      "claim": "No test pins the standalone review's mapping from a refuter's answer to `suggestionVerdict`; inverting it, so a refuted suggestion is recorded `survived` and then applied, leaves the whole suite green.",
+      "evidence": "Mutant: \"`refuted` on `refuted: true`, `survived` on `refuted: false`\" -> \"`survived` on `refuted: true`, `refuted` on `refuted: false`\". Full `node --test tests/*.test.mjs` with the mutant -> exit 0, tests 9054, pass 9054, fail 0, cancelled 0. Unmutated shared run -> exit 0, 9054/9054.",
+      "suggested_fix": "Pin the two mapping clauses and the `undecided` clause of step 1's 'Write each result onto its finding' paragraph with Pin.phrase.",
+      "dimension": "tests",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "I tried to refute this and could not. In my own copy at pin 673d70a8, I swapped the line's text to \"`survived` on `refuted: true`, `refuted` on `refuted: false`\" (one match before; git diff confirmed the change). No test failed. The full suite hit my first 1200s deadline, so that run counts for nothing. I then ran it on the mutant as two complementary file sets: 1204/1204 and 7850/7850 passed, 9054 in total, fail 0, cancelled 0, both exit 0. Set 1 was the files matching review-and-fix|plugin/commands|\"commands\", and set 2 was every other tests/*.test.mjs file.\n\nPositive control: changing step 1's heading text in the same doc made tests/fix-applier-result-file-prose.test.mjs exit 1 (10 pass, 1 fail). After reverting it exited 0 (11/11). So the tests do read the copy's doc, and the mapping simply has no pin.\n\nScope: this covers the test suite only, not the CI steps listed as not run.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I did not write these; all my writes were in my scratch dir)",
+          "counter_evidence": "None. Mutant runs: `env -u FORCE_COLOR node --test <65 doc-referencing files>` → exit 0, tests 1204, pass 1204, fail 0, cancelled 0; `env -u FORCE_COLOR node --test <remaining files>` → exit 0, tests 7850, pass 7850, fail 0, cancelled 0."
+        },
+        {
+          "refuted": false,
+          "reason": "The finding holds. I mutated line 22 of plugin/commands/review-and-fix.md in my own measure-copy to \"`survived` on `refuted: true`, `refuted` on `refuted: false`\"; git diff showed the one-line change. The full `node --test tests/*.test.mjs` run completed with exit 1: tests 9054, pass 9048, fail 6, cancelled 0, under a loaded machine (about 54 min). The six failures are in live-editor sampling, the `--apply` tier-verdict reread, the signal-helper safety net and a git spawn-buffer test. By name they look timing-related and unrelated to this prose [INFERENCE]; I did not rerun them or run an unmutated full baseline. A narrowed run with the mutant in place, over the 61 test files matching `review-and-fix|\"commands\"`, gave exit 0, tests 998, pass 998, fail 0, cancelled 0. So no test reading that command pins the mapping. The search would miss a test that builds the path some other way, but the full run covered those and none of its failures concerns this document.\n\nNot handled elsewhere: `reviewProblem` in dispositions-check.mjs only checks that `suggestionVerdict` is one of the allowed values, or that a refuter was dispatched. It never compares the value with the refuter's answer, so an inverted value passes.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv,  M docs/metrics/tier-outcomes.tsv (not written by me; all my writes stayed in the scratch dir)",
+          "counter_evidence": "With mutant: `node --test <61 files referencing review-and-fix or \"commands\">` → exit 0, tests 998, pass 998, fail 0, cancelled 0. Full `node --test tests/*.test.mjs` → exit 1, 9048/9054, with 6 failures in other areas."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "CONTEXT.md",
+      "line": 434,
+      "claim": "CONTEXT.md still says `fleet-review-runner` and `fleet-fix-applier` need `task.maxRecursionDepth` of at least 2 to spawn their specialists and refuters, but the fix-applier now declares no `spawns` and dispatches no refuter.",
+      "evidence": "`sed -n 428,437p CONTEXT.md` shows \"which `fleet-review-runner` and `fleet-fix-applier` need to spawn their specialists and refuters (ADR 0040)\". `grep -c '^spawns:' plugin/agents/fleet-fix-applier.agent.md` prints 0. The diff's ADR 0040 amendment says \"the fix-applier no longer nests\".",
+      "suggested_fix": "Say that `fleet-review-runner` needs it to spawn its specialists and refuters.",
+      "dimension": "comments",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "The claim holds in the snapshot. CONTEXT.md, at line 433 in the grep (the finding cites 434, same paragraph), still says `task.maxRecursionDepth` of at least 2 is what `fleet-review-runner` and `fleet-fix-applier` need to spawn their specialists and refuters (ADR 0040). plugin/agents/fleet-fix-applier.agent.md has no `spawns:` line (`grep -c` gives 0). Its body says \"you dispatch nothing against it\" about suggestions, and a grep for spawn, refut, dispatch, helper, subagent and `agent(` found no instruction to dispatch a member. fleet-review-runner does declare `spawns:`. The diff's ADR 0040 amendment says \"the fix-applier no longer nests\", and pr.diff has no CONTEXT.md hunk. Scope: the grep covered the snapshot tree, excluding node_modules; a spawn instruction worded without those terms would be missed. No test run or mutation was needed, since this is a documentation claim.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote nothing there)",
+          "counter_evidence": "cd <snapshot> && grep -c '^spawns:' plugin/agents/fleet-fix-applier.agent.md → 0; grep -rn maxRecursionDepth . → CONTEXT.md:433 still names `fleet-fix-applier`"
+        },
+        {
+          "refuted": false,
+          "reason": "The finding holds. In the snapshot, CONTEXT.md:433-436 still says `task.maxRecursionDepth` of at least 2 is what `fleet-review-runner` and `fleet-fix-applier` need to spawn their specialists and refuters. The PR removes `spawns: task` from plugin/agents/fleet-fix-applier.agent.md, and `grep -c '^spawns:'` on that file now prints 0. ADR 0040's new amendment says the fix-applier no longer nests because it dispatches no refuter. The PR does not touch CONTEXT.md (0 `CONTEXT.md b/` headers in pr.diff), so nothing else corrects the sentence. README and the ADR amendment are updated but CONTEXT.md is not. The other mentions I read in tier-roles.mjs, phase0.mjs and phase-0.md say only that the fix-applier is dispatched at depth 1, or name the runner as the one that cannot spawn. Scope: grep for `maxRecursionDepth` over the snapshot, plus spawn, refuter and helper wording in the fix-applier agent body; a claim phrased without those tokens would be missed. This is a documentation claim, so no test or mutation was run and no measuring copy was built.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (not written by me)",
+          "counter_evidence": ""
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "docs/adr/0032-every-issue-files-needs-triage.md",
+      "line": 32,
+      "claim": "ADR 0032, which is Accepted and not amended by this PR, still says a filed issue carries the refuter's verdict as \"the `verdictPath` reason\", a field and file this PR removes.",
+      "evidence": "`grep -n verdictPath docs/adr/0032-*.md` gives line 32: \"verdict (the `verdictPath` reason, or the review's votes)\". `grep -rF verdictPath plugin README.md | wc -l` gives 0. The diff amends ADR 0022, 0031 and 0040 but not 0032.",
+      "suggested_fix": "Add an 'Amended by #4568' line: the evidence is the review's votes and their reasons.",
+      "dimension": "comments",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "The claim holds against the snapshot. docs/adr/0032-every-issue-files-needs-triage.md:32 still reads that a filed issue carries \"the refuter's verdict (the `verdictPath` reason, or the review's votes)\". The record is Accepted, and the diff has no `diff --git` entry for it; the ADRs it does touch are 0022, 0031 and 0040. `git grep -nF verdictPath -- plugin README.md` gives 0 lines. Within docs/adr the token appears only at 0022:34, 0022:37, 0022:86 (the amendment saying \"`verdictPath` and the verdict file are removed\") and 0032:32. No line of 0022, 0031 or 0040 mentions 0032 in connection with this change: the only 0032 mentions found are older ones in 0022, at lines 55 and 62, so 0022's amendment does not redirect readers of 0032. The repo amends ADRs in place, as 0032's own \"Amended by #4583\" status shows, so this is not a frozen historical record. This is a documentation-staleness finding with no runtime effect. I ran greps only; no test or mutant applies, and no measuring copy was made. Not searched: paraphrases of the verdict-file reference elsewhere that do not use the token `verdictPath`.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (I wrote nothing there)",
+          "counter_evidence": ""
+        },
+        {
+          "refuted": false,
+          "reason": "Confirmed in the snapshot. `grep -n verdictPath docs/adr/0032-*.md` hits line 32, in the Decision's Body bullet: \"the refuter's verdict (the `verdictPath` reason, or the review's votes)\". `grep -rF verdictPath plugin README.md | wc -l` gives 0. 0032 contains no `4568` amendment note, and pr.diff contains no `docs/adr/0032` path. Handled-elsewhere check: ADR 0022's new #4568 amendment says `verdictPath` and the verdict file are removed and reverses Decision 7 and part of #2878, but does not mention ADR 0032. The PR amends 0022, 0031 and 0040 only among the ADRs, so amending an Accepted ADR is the convention here. The live prompt (review-and-fix.md) is already updated, so the impact is documentation only. The \"or the review's votes\" alternative still holds, so only the `verdictPath` half is stale. That matches what the claim says. I ran only greps; no test applies, so I made no measurement copy. My search for `verdictPath` also found it in historical records under docs/metrics, which don't affect the claim.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (not written by me)",
+          "counter_evidence": "cd <snapshot> && grep -n verdictPath docs/adr/0032-*.md → line 32; grep -rF verdictPath plugin README.md | wc -l → 0; grep -c 4568 docs/adr/0032-*.md → 0; grep -c docs/adr/0032 ../pr.diff → 0"
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "tests/dispatch-block-golden-prose.test.mjs",
+      "line": 51,
+      "claim": "The header says the fix-applier body quotes a refuter prompt inside itself and that un-nesting it changes what the fix-applier hands a refuter, but the diff removes that quoted prompt and the fix-applier now hands a refuter nothing.",
+      "evidence": "`grep -c '^[[:space:]]*>' plugin/agents/fleet-fix-applier.agent.md tests/fixtures/briefs/bodies/fleet-fix-applier.md` prints 0 for both.",
+      "suggested_fix": "Drop the fix-applier/refuter example, and keep only the general rule that `>` depth is counted, if any golden text still needs it.",
+      "dimension": "comments",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "The claim is true of the code as merged. The header of tests/dispatch-block-golden-prose.test.mjs (about lines 49-51) still says the fix-applier body quotes a refuter prompt inside itself and that un-nesting it changes what the fix-applier hands a refuter. The diff removes the `> Try to REFUTE this finding...` quoted block, and plugin/agents/fleet-fix-applier.agent.md:53 now says \"you dispatch nothing against it\". No agent body, body fixture, brief fixture or run-team brief has a `>` row (grep -c '^[[:space:]]*>', all files 0). In my measure-copy of the reviewed head, making norm() depth-blind (`depth: 0`) left tests/dispatch-block-golden-prose.test.mjs green: tests 49, pass 49, fail 0, cancelled 0, same as the unmutated run. So no current text depends on the nesting the header cites. Limits: the grep matches only line-leading `>` quotes in those globs, so it would miss a prompt quoted in a code fence or in prose. The separate wording grep on the fix-applier body found no refuter dispatch, only the line 53 prohibition. The depth-blind run is evidence about the current texts, not a mutant kill. Only this one test file was run, not the full suite.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (I wrote nothing there)",
+          "counter_evidence": ""
+        },
+        {
+          "refuted": false,
+          "reason": "The finding holds. Snapshot lines 51-52 of tests/dispatch-block-golden-prose.test.mjs still say, in the present tense, that the fix-applier body quotes a refuter prompt and that un-nesting it changes what the fix-applier hands a refuter. Both the agent body and its fixture have 0 `>` lines. pr.diff removes 100 quoted lines from each (the 'Try to REFUTE this finding...' prompt) and does not touch the test file, so nothing in the PR updates the comment. A grep for dispatch or hand-a-refuter wording in both files found no remaining refuter hand-off. The other `refuter` mentions I saw describe verdicts from review-dispatched refuters. Lens 2: `rg -l '^\\s*>' tests/fixtures/briefs plugin --hidden` returned nothing (exit 1), so no other body or fixture in those trees carries the nesting the comment describes. A search of tests/ for the comment's phrases found only this header. Scope: the snapshot's current text and this PR's diff, not history. The `>` pattern would miss a prompt quoted without blockquote markers, such as in a fenced block, and the wording grep would miss differently phrased hand-off instructions. No mutation or suite run was needed for a comment-accuracy claim.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote nothing there)",
+          "counter_evidence": "grep -c '^[[:space:]]*>' <agent body> <fixture> → 0, 0. The awk count over pr.diff shows 100 `-…>` lines removed from each of the two files and no `+…>` lines."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "tests/merge-commit-probe-prose.test.mjs",
+      "line": 44,
+      "claim": "The comment says the note sits inside the fix-applier's blockquoted prompt, and justifies `.stripGutter(\">\")` and the reflow control by blockquote wrapping, but the rendered fix-applier prompt has no blockquote line.",
+      "evidence": "Ran `memberPrompt(\"fix-applier\",\"review\")` through node and counted lines matching /^\\s*>/: 'gt lines 0'. `grep -n 'blockquote' tests/merge-commit-probe-prose.test.mjs` hits lines 44, 55, 59 and 64.",
+      "suggested_fix": "Delete the blockquote rationale and the now-inert `.stripGutter(\">\")`.",
+      "dimension": "comments",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "The claim holds. In the snapshot I rendered memberPrompt(\"fix-applier\",\"review\"), the exact input `note()` uses. It has 412 lines and none matches /^\\s*>/. The note starting \"The CI facts in `review-and-fix.md` apply to you\" is plain unquoted prose. The comment in tests/merge-commit-probe-prose.test.mjs:43-64 says the note \"sits inside the fix-applier's blockquoted prompt\", and it justifies `.stripGutter(\">\")` and the reflow control by `>`-only fence lines and blockquote wrapping. Both are false for the text the test reads. The diff hunk for this file changes only the paragraph anchor string, so the comment may predate the PR, but it is still wrong in the merged tree. I ran the render only, with no suite or mutation, since the claim is about comment text.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (I wrote nothing there; my only command against it was git status).",
+          "counter_evidence": "cd <snapshot> && node --input-type=module -e '...memberPrompt(\"fix-applier\",\"review\")...' → \"lines 412 gt 0\""
+        },
+        {
+          "refuted": false,
+          "reason": "The finding holds. In a fresh measure-copy of the reviewed head (receipt exit 0, tree 24e3a269), `memberPrompt(\"fix-applier\",\"review\")` rendered 412 lines, 0 of them matching /^\\s*>/. The note is there at line index 83 as plain text, and `grep -c '^>' plugin/agents/fleet-fix-applier.agent.md` printed 0. With `.stripGutter(\">\")` removed from tests/merge-commit-probe-prose.test.mjs, the file still passed (tests 1, pass 1, fail 0), the same as the unmutated baseline, so the strip does nothing on this input. The comment still says the note sits inside the fix-applier's blockquoted prompt, and it justifies the strip and the reflow control by that. The PR changed this file's anchor to the new wording but left the comment as it was. Nothing else handles it. Scope: the render check covers only the fix-applier `review` kind, which is the one the test renders. I did not check history for when the blockquote was removed.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (I wrote nothing there; my only writes were in my scratch copy)",
+          "counter_evidence": "node -e render: total 412 gt 0. `node --test tests/merge-commit-probe-prose.test.mjs` → exit 0, tests 1, pass 1, both before and after removing stripGutter."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "refuted": [
+    {
+      "severity": "important",
+      "file": "plugin/scripts/dispositions-check.mjs",
+      "line": 334,
+      "claim": "A suggestion with `refutersDispatched: 1` but no `suggestionVerdict` passes reviewProblem and can be applied with no violation, even when its only vote says `refuted: true` or abstained.",
+      "evidence": "Ran `node ../probe.mjs` in the copy, which calls reviewProblem and checkDispositions with disposition `apply`. With `suggestionVerdict: \"refuted\"`, scope in gives a row 4 violation and scope out a row 6a violation. With the field omitted and vote `refuted: true`, `reviewProblem: null`, `violations=[]` for both scopes. With the field omitted and an abstaining vote, also `violations=[]`. The check reads a missing field as a crashed non-suggestion (`verdict === undefined`), which may be applied. The review's Verify phase always writes the field, so the exposed path is the standalone one, where review-and-fix.md has the agent hand-write it onto each finding.",
+      "suggested_fix": "In reviewProblem, refuse an `unverified` finding with `severity === \"suggestion\"` and no `suggestionVerdict`. A dispatched refuter alone should satisfy the check only for non-suggestions.",
+      "dimension": "silent-failure",
+      "verdict": "refuted",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Reproduced at the pinned head in a fresh measure-copy (receipt exit 0). I wrote a probe calling reviewProblem and checkDispositions on an `unverified` finding with severity `suggestion`, `refutersDispatched: 1` and disposition `apply`, in both scopes. Without `suggestionVerdict`, both a `refuted: true` vote and an abstaining vote gave `reviewProblem=null` and `violations=[]`. Positive control: adding `suggestionVerdict: \"refuted\"` gave the row 4 violation in scope and row 6a out of scope. The code matches: line 336 rejects a missing verdict only when refutersDispatched is not above 0, and the apply branch flags only `refuted` or `undecided`. Neither reads `votes` or `severity`. Limit on impact: the review's Verify phase writes the field (review-core.mjs:1653-1654), and review-and-fix.md tells the standalone agent to write it, so the gap opens only if a hand-written result leaves it out. The existing test around line 830 shows `{refutersDispatched: 1}` alone is accepted on purpose, because a crashed non-suggestion looks like that. I did not run the test suite, since the claim is about behaviour a direct probe settles.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote nothing there; all my writes were in my scratch dir)",
+          "counter_evidence": "cd .../verify-silent-failure/f1-l1 && node probe.mjs → exit 0: control-field-refuted in/out → row 4 / row 6a violation; no-field-vote-refuted in/out → reviewProblem=null, violations=[]; no-field-abstain in/out → reviewProblem=null, violations=[]"
+        },
+        {
+          "refuted": true,
+          "reason": "The mechanics reproduce on a fresh measure-copy of 673d70a8. With refutersDispatched:1 and no suggestionVerdict, reviewProblem returns null and apply gives violations=[] in both scopes, whether the vote is refuted, abstaining or absent. tests/dispositions-check.test.mjs passes 61/61.\n\nThe evidence shows less than a defect in this check:\n- The same probe shows a crashed `important` finding (refutersDispatched:2, no field) applied with violations=[]. The check does not enforce 'a crashed or abstained finding defers' for any finding, so this is not a suggestion-specific hole. The test at line 830 deliberately accepts {refutersDispatched:1}, because that is the shape of a crashed refuter.\n- The script's changed code never reads `votes`. The review's recorded `suggestionVerdict` is the only verdict carrier.\n- To reach the case, a standalone agent must disobey review-and-fix.md:22. That line says to write `suggestionVerdict` `refuted`, `survived` or `undecided` beside votes and the counts, including `undecided` for a refuter that abstained or never returned. The automated Verify phase always writes it, as the finding itself concedes.\n- Even with the field omitted, the file's jq triage (review-and-fix.md:68-69) lists such a finding as crashed or abstained and says to defer it.\n\nThe remaining gap is optional hardening against a malformed hand-written file.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (I wrote nothing there)",
+          "counter_evidence": "cd <scratch>/f1-l2 && node probe.mjs → {\"severity\":\"important\",\"refutersDispatched\":2,\"votes\":[]} in: reviewProblem null, violations [] (same result as the claimed suggestion case). cd <scratch>/f1-l2/copy && node --test tests/dispositions-check.test.mjs → tests 61, pass 61, fail 0."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "plugin/commands/review-and-fix.md",
+      "line": 21,
+      "claim": "The standalone refuter prompt keeps a no-abstain instruction beside its new abstain rule, so a refuter whose copy fails to build may return a plain `refuted: true` and have its suggestion filed as refuted instead of `undecided`.",
+      "evidence": "Read from the text; no agent was run on the prompt. It says of measure-copy.mjs \"Any non-zero exit is no usable run: inconclusive, never a kill, and `refuted` stays true\", without telling the refuter to set `inconclusive`. That sentence is carried over from the old prompt, which said \"This refuter has no abstain\". Later the new prompt says \"Abstain when your own check could produce neither a valid red nor a valid green: set `inconclusive` to true\".\n\nIt also opens with a bare \"Default to refuted=true if uncertain\", while review-core.mjs's prompt adds that \"a run that could not decide is not that uncertainty, and the abstain rule below covers it\", and its copyRule has no \"refuted stays true\" clause.\n\nLine 22 then maps `refuted: true` to `refuted` and an abstention to `undecided`, though an abstention may carry `refuted: true` too. In the matrix probe an in-scope behavior suggestion files to the closed record when `refuted` and to an open needs-triage issue when `undecided`, so the mix-up would close an unchecked finding.",
+      "suggested_fix": "Replace \"and `refuted` stays true\" with an instruction to abstain (`inconclusive: true`), carry over review-core's carve-out on the uncertainty default, and have line 22 test for an abstention before reading `refuted`.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/dispositions-check.mjs",
+      "line": 336,
+      "claim": "The new reviewProblem rule refuses review files written before this PR (suggestions with 0 refuters), so PRs reviewed before the merge cannot be judged or auto-ruled, and tier-outcomes' recovery advice then does not fit the cause.",
+      "evidence": "Ran reviewProblem over every review.json under /Users/chris/.fleet/scratch/fleet-plugin-28971265/pr*/run-*/: 11 of 12 were refused, e.g. `pr4728/run-9k0UCD3L: has an unverified[0] with neither suggestionVerdict nor a dispatched refuter`. The probe's `pre-PR suggestion (0 refuters)` case gives the same refusal. From reading tier-outcomes.mjs, not run: scratchRuling returns that text as `missing`, and nextStep then says for a MERGED PR that the evidence \"is not there to read\", and for an open PR to re-run the dispositions check or retry the fix-applier. Neither can change a refused review file.",
+      "suggested_fix": "Drain or re-review in-flight PRs at rollout, or have the refusal say the review file predates suggestion refutation and needs a new review.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/review-core.mjs",
+      "line": 1738,
+      "claim": "No test checks which lens a refuter is given: a sole refuter can get the pair lens, and every refuter in a pair can get the sole-refuter lens, without a related failure.",
+      "evidence": "Mutants `n === 1` -> `n === -1` and `n === 1` -> `n >= 1`. The review-* and select-dimensions file run passed 380/380 for each. Full-suite runs (copy3, copy4) failed only the two `CLI: --apply's reread after a tier verdict` tests, at about 61 s; in copy3 `node --test tests/fleet-tick.test.mjs` with the mutant then passed 450/450. Unmutated shared run -> 9054/9054. `grep -rn 'only refuter\\|Lens' tests/*.mjs` found no match.",
+      "suggested_fix": "In the runReview host fixture, assert that a suggestion's single verify prompt contains `you are this finding's only refuter`, and that a critical finding's two prompts carry `Lens 1:` and `Lens 2:` without it.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/agents/fleet-fix-applier.agent.md",
+      "line": 60,
+      "claim": "The out-of-scope suggestion rules in the fix-applier body are guarded only by the golden fixture, which fails on any body change and so does not specifically check them.",
+      "evidence": "Over the 145-file prose/golden/review-core subset, changing `**Out of scope → defer and file, never apply**` to `**Out of scope → apply**`, or `the suggestion-band record, never an open issue.` to `an open issue labelled needs-triage`, failed only `fleet-fix-applier's body matches its golden fixture` and `a re-wrapped body or brief does not red`. No behaviour-named prose test failed. The same subset passed 2151/2151 unmutated.",
+      "suggested_fix": "In review-path-default.test.mjs, add Pin.phrase assertions for the out-of-scope never-apply rule and for `refuted` going to the suggestion-band record.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/fix-applier-correction-rules-prose.test.mjs",
+      "line": 34,
+      "claim": "The comment says the golden fixture for the fix-applier prompt includes its nested refuter prompt, which no longer exists.",
+      "evidence": "`sed -n 30,37p` shows \"its nested refuter prompt included\". The same rendered-prompt probe finds 0 blockquote lines, and the diff removes the quoted 'Try to REFUTE' block from the body.",
+      "suggested_fix": "Remove the parenthetical.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/injection-control-prose.test.mjs",
+      "line": 75,
+      "claim": "The comment justifies the local gutter stripper with 'the refuter brief sits in a NESTED `> > ` blockquote', and no plugin file has a nested blockquote now.",
+      "evidence": "`grep -rlE '^[[:space:]]*> >' plugin` matches nothing (rc=1). review-and-fix.md and the fix-applier body each have 0 lines starting with `>`.",
+      "suggested_fix": "Remove the rationale and the inert stripper. tests/refuter-scratch-prose.test.mjs:37 carries the same blockquote premise.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/review-path-default.test.mjs",
+      "line": 526,
+      "claim": "The comment says the fix-applier prompt's gutter must be stripped or every pinned span reds on its wrap points, but the prompt has no `>` gutter.",
+      "evidence": "`sed -n 525,535p` shows the comment. The rendered fix-applier prompt probe prints 'gt lines 0'.",
+      "suggested_fix": "Delete the comment and the `.stripGutter(\">\")` call.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/dispositions-check.mjs",
+      "line": 107,
+      "claim": "The rewritten header says an in-scope `survived` suggestion is on row 5 and `undecided` on row 3, but a `claimKind: shape` one goes to row 7.",
+      "evidence": "`sed -n 299,310p plugin/scripts/dispositions-check.mjs`: `if (shape) return 7;` comes before the verdict rows. Only a `refuted` verdict in scope outranks it. A later header line ('row 7 every other row') only partly covers this.",
+      "suggested_fix": "Add 'unless its claim is about shape (row 7)'.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "claim": "commit 673d70a8b40f078e4c171b7b4f4fb746e9dee0f6: the body says the `verdictPath` grep over docs/adr finds ADR 0022, but it also finds ADR 0032.",
+      "evidence": "`grep -rF verdictPath docs/adr -l` lists 0022-fix-applier-dispositions-get-a-code-carrier.md and 0032-every-issue-files-needs-triage.md.",
+      "suggested_fix": "State it correctly in the PR body; the commit body cannot be rewritten.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/dispositions-check.mjs",
+      "line": 334,
+      "claim": "reviewProblem accepts a `severity: \"suggestion\"` unverified finding that has refutersDispatched above zero and no suggestionVerdict, and checkDispositions then accepts `apply` for it, so the rules 'every suggestion carries the field' and 'no field means defer' are documented but not enforced.",
+      "evidence": "`node ../probe.mjs`: `suggestionNoField -> null` and `apply suggestionNoField []`; `apply crashedImportant []` (out of scope, refutersDispatched 2) also passes. review-core always writes the field, so only a hand-written review file (review-and-fix.md step 1) can reach this. Applying a crashed finding was already unchecked before this PR.",
+      "suggested_fix": "Have reviewProblem reject a suggestion-severity unverified finding with no suggestionVerdict, and have checkDispositions flag `apply` on an unverified finding with no suggestionVerdict.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/dispositions-check.mjs",
+      "line": 336,
+      "claim": "The new `!(refutersDispatched > 0)` check coerces types, so `\"1\"` and `true` count as a dispatched refuter.",
+      "evidence": "`node ../probe.mjs`: `dispatchedString -> null`, `dispatchedTrue -> null`.",
+      "suggested_fix": "`!(Number.isInteger(refutersDispatched) && refutersDispatched > 0)`",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/dispositions-check.mjs",
+      "line": 337,
+      "claim": "reviewProblem validates suggestionVerdict only against the enum, so `survived` or `refuted` with no refuter dispatched is accepted, although review-core produces only `undecided` in that case.",
+      "evidence": "`node ../probe.mjs`: `survivedNeverDispatched -> null` (refutersDispatched 0), `refutedNoDispatch -> null` (field absent).",
+      "suggested_fix": "Require an integer refutersDispatched above zero when suggestionVerdict is `survived` or `refuted`.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/dispositions-check.mjs",
+      "line": 335,
+      "claim": "A review.json written before this change, whose suggestions have refutersDispatched 0 and no suggestionVerdict, is now rejected as malformed, including by tier-outcomes' scratchRuling for an older first review not yet ruled.",
+      "evidence": "`node ../probe.mjs`: `oldShapeSuggestion -> has an unverified[0] with neither suggestionVerdict nor a dispatched refuter`. tier-outcomes.mjs:752-753 turns that into `{missing}`. The diff removes `suggestion: 0` as the old default in review-core.mjs, and the updated tests pin the rejection, so it looks intentional.",
+      "suggested_fix": "If in-flight reviews matter at upgrade time, accept the legacy shape in the Ruling path only; otherwise no change.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/dispositions-check.mjs",
+      "line": 300,
+      "claim": "filingRow's first line tests inScope twice, once in the guard `(inScope || !shape)` and again in the ternary `inScope ? 4 : \"6a\"`, where three flat guards in precedence order (4, then 7, then 6a) return the same row for every input.",
+      "evidence": "Ran `node ../row.mjs` in the copy: it lifts filingRow from the source, builds the flat variant, and compares both over every bucket x inScope x verdict (undefined/survived/refuted/undecided) x shape x reason (undefined/false-rationale/remedy-worse). Output: `{ combos: 144, diffs: 0, rows: '7,1,2,4,8,6a,3,5,6b,null' }`. The six-file probe run with this applied: tests 177, pass 177, fail 0, exit 0, same as the unmodified copy.",
+      "suggested_fix": "if (verdict === \"refuted\" && inScope) return 4;\n  if (shape) return 7;\n  if (verdict === \"refuted\") return \"6a\";\nThe order then shows the precedence, and the comment sentence \"A refuted suggestion outranks shape in scope only\" can be dropped or kept as is.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/refuter-scratch-prose.test.mjs",
+      "line": 39,
+      "claim": "The blockquote-gutter stripping in refuter-scratch-prose (stripQuoteGutter, line 39), injection-control-prose (stripQuoteGutter, line 80) and reporter-output-rule-prose (the split/map/join steps of norm, line 58) no longer strips anything, because this PR deleted the fix-applier's quoted refuter prompt, the only `>`-quoted text they were applied to.",
+      "evidence": "Ran `node ../gutter.mjs` in the copy, counting lines matching /^\\s*>/ in the texts involved: review-and-fix refuter slice 0 (it is 1 line), fix-applier member prompt review 0 of 412 lines, conflict 0, dispositions-retry 0, red-check 0, review-core slice 0 of 75. Then removed both stripQuoteGutter helpers and reduced norm to its backtick unescape: the six-file probe run stayed at tests 177, pass 177, fail 0, exit 0. The comment above injection-control-prose line 80 still says the refuter brief sits in a nested `> > ` blockquote.",
+      "suggested_fix": "Delete both stripQuoteGutter helpers with their comments and use the slices directly (`REVIEW_AND_FIX.between(...).text`, `FIX_APPLIER()`, `Pin.of(...).between(...).text`). Reduce norm to `const norm = (text) => text.replace(/\\\\`/g, \"`\");`. The pins already join words with `\\s+`, so they still tolerate line wraps. Trade-off: if one of these texts is blockquoted again, the stripping would have to come back.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/refuter-scratch-prose.test.mjs",
+      "line": 55,
+      "claim": "Two `for (const [name, getPrompt] of [[\"review-and-fix.md\", reviewAndFixPrompt]])` loops (lines 55 and 131) now iterate over a single hard-coded pair, so the loop, the destructuring and the `${name}` titles are indirection with one possible value.",
+      "evidence": "In the copy, unwrapped both loops, replaced `getPrompt()` with `reviewAndFixPrompt()` and `${name}` with the literal `review-and-fix.md`. The six-file probe run reported the same counts before and after: tests 177, pass 177, fail 0, cancelled 0, exit 0. Test titles render to the same strings.",
+      "suggested_fix": "Remove both loops and declare the five tests at top level with literal titles, calling `reviewAndFixPrompt()` directly.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/dispositions-check.test.mjs",
+      "line": 708,
+      "claim": "The test \"a refuted or undecided suggestion applied is a mismatch in either scope\" re-derives scope with `index === 1 ? \"in\" : \"out\"` at lines 708 and 719, although SUGGESTIONS, declared just above it, already pairs each index with its scope and the second loop iterates SUGGESTIONS while discarding that value.",
+      "evidence": "In the copy, changed the second loop to `for (const [index, scope] of SUGGESTIONS)`, added the scope to each row of the first loop's table, and passed `scope` in both places. The six-file probe run, which includes this file: tests 177, pass 177, fail 0, exit 0, same as the unmodified copy.",
+      "suggested_fix": "Second loop: `for (const [index, scope] of SUGGESTIONS)` with `{ scope, disposition: \"apply\" }`. First loop: carry scope in the row, e.g. `[1, \"in\", \"refuted\", 4, record]`, and destructure `[index, scope, verdict, row, home]`.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/support/dispositions-fixture.mjs",
+      "line": 230,
+      "claim": "The comment above coreRun still documents a `verdicts` option (\"the refuter verdicts by path\") that this PR removed from its parameters.",
+      "evidence": "Ran `grep -n 'verdicts' tests/support/dispositions-fixture.mjs`: the only hit is line 230, the comment itself. The coreRun signature printed below it lists head, reviewHead, survived, unverified, record, diffFiles, issues, charges, roles and answers. No test run is needed, since the fix changes only a comment.",
+      "suggested_fix": "End the comment at the tracker clause: \"`issues` the tracker by number — an issue it does not hold is an open `ready-for-agent` one.\"",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

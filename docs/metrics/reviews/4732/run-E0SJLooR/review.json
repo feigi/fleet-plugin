@@ -1,0 +1,266 @@
+{
+  "pr": 4732,
+  "head": "55e24448e3c0151c4479e605b3cbffc0b299f11a",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run; left out by maintainer ruling on #4369, CI still gates it); smoke-omp (needs bun and a globally installed pinned omp 18.4.4 binary); install-and-smoke (needs bun 1.4.0 and a globally installed pinned omp 18.4.4 binary); Validate exactly one release label (needs GitHub credentials and a pull request); Surface auto-label failure for bot PRs (reports the result of another CI job on a bot pull request).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "types",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (this pass never wrote them)"
+    },
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv` and ` M docs/metrics/tier-outcomes.tsv` (not written by this pass; only reads and a `mkdir` of the comments scratch dir were run here). Read ../pr-messages.md, the non-test hunks of ../pr.diff, and the comment and test-name lines of the test hunks, against the snapshot at 55e24448. Ran `git grep` over the snapshot for: fleetHead|fleetRetry|fleet head|#4249|#4706; no-op (plugin, docs, tests/support; part of that output was elided by the tool and not read); brief=|queued=|agent=<|session=<|## Dispatched; checkReaders; and dispatch-read phrasing. Checked the tree hash (`git rev-parse HEAD^{tree}` = 8003cb5c..., matching the PR body) and ../test-run.log for the fix-pr-M=no-op and head= tests (all pass). No fleetHead or fleetRetry hit under plugin/ or tests/. Not checked: the PR body's claim that the same grep matches at d4bb4ca7 (no history in the snapshot). No measuring copy was built, since no probe or mutation was run. No other false claim found in the commit message or PR body."
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (this pass wrote nothing there)"
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/ticket-features.tsv, M docs/metrics/tier-outcomes.tsv (same two lines on both audits during this pass; I ran no command that writes there, and I do not know who made the changes)"
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv` and ` M docs/metrics/tier-outcomes.tsv` (same output on two checks during this pass; I wrote nothing there and do not know who made the changes)"
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (I ran nothing that writes there)."
+    }
+  ],
+  "counts": {
+    "survived": 2,
+    "refuted": 0,
+    "unverified": 12,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4732/run-E0SJLooR/snapshot-55e24448",
+  "survived": [
+    {
+      "severity": "important",
+      "file": "tests/ledger-settle-report.test.mjs",
+      "line": 931,
+      "claim": "No test fails if `settle --from-report` accepts a fix-applier `no-op` whose report.head names the moved branch head, so the rule that a no-op is judged against the dispatched head and not the report is unpinned.",
+      "evidence": "Mutant at plugin/scripts/ledger.mjs:3270: `head === dispatchedAt` changed to `(head === dispatchedAt || head === report.head)`. Full `node --test tests/*.test.mjs` in copy2 with the mutant: exit 0, tests 8987, pass 8987, fail 0, cancelled 0. Baseline on the unmutated tree (the review's shared run): exit 0, 8987 pass. The push-after-dispatch test leaves report.head at the old f.head, so it never offers the moved SHA.",
+      "suggested_fix": "In 'fix-pr-M=no-op: a push landing after the dispatch is exit 3 …', or as a sibling case, write the no-op report with head set to the newly pushed SHA (fixReport(f, { member, outcome: 'no-op', head: moved })) and assert exit 3.",
+      "dimension": "tests",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "The claim holds. In my own measure-copy of the reviewed head, ledger.mjs:3270 changed to `(head === dispatchedAt || head === report.head)` and the full suite stayed green: `node --test tests/*.test.mjs` exit 0, tests 8987, pass 8987, fail 0, cancelled 0, skipped 0. The mutant is not equivalent. I added a throwaway probe test in the copy: a no-op report whose head is the moved branch SHA settled (status 0) with the mutant and was refused (status 3) without it. This shows the report schema accepts that input and that the dispatched-head rule is what refuses it. The existing test at :931 leaves report.head at f.head, so it never offers the moved SHA. I did not rerun the full suite on the unmutated tree; the baseline I ran there is the narrowed probe only.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (I wrote nothing there)",
+          "counter_evidence": "Full suite with mutant: `env -u FORCE_COLOR node --test tests/*.test.mjs` → exit 0, tests 8987, pass 8987, fail 0, cancelled 0.\nred (probe added by me, mutant): `node --test --test-name-pattern=PROBE tests/*.test.mjs` → exit 1, fail 1 incl 'PROBE no-op report naming the moved head' (status 0, expected 3); baseline (mutant reverted): same command → exit 0, tests 299, fail 0, cancelled 0, 'PROBE no-op report naming the moved head' pass."
+        },
+        {
+          "refuted": false,
+          "reason": "Not refuted: the mutant survives the whole suite and changes behaviour.\n\n1. I ran the mutant at plugin/scripts/ledger.mjs:3270, `(head === dispatchedAt || head === report.head)`, in my own copy of the reviewed head. `env -u FORCE_COLOR node --test tests/*.test.mjs` exited 0 with 8987 tests, 8987 pass, 0 fail, 0 cancelled. No test elsewhere in the suite pins the rule.\n\n2. The mutant is not equivalent. I added a probe test: a no-op report whose head is the head pushed after dispatch must be refused with exit 3.\nred (probe, full run with mutant): `node --test tests/*.test.mjs --test-name-pattern=...` → exit 1, tests 8988, fail 1, only 'PROBE no-op naming the moved head'; baseline: the same command with ledger.mjs reverted → exit 0, 8988 pass, probe pass.\nThe appended name pattern did not narrow the run, so both probe runs were full-suite runs and I read the named test's result from their output.\n\n3. The existing push-after-dispatch test stays green under the mutant because its report head is the default f.head, as the finding says. The report schema lines I grepped show only the outcome enum for no-op, and the passing probe on the clean tree shows the production code does refuse this case today. So this is a test coverage gap, not a live bug.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (I wrote nothing there; all my edits were in the scratch copy)."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 2091,
+      "claim": "The `checkReaders` header says its GitHub and git reads are \"shared by settle --from-report and the finisher gate\", but the PR adds a third caller, the fix-applier dispatch's `headSnapshot`, and moves `remoteHead` into `checkReaders` for it.",
+      "evidence": "`grep -nE 'The reads a check makes|and the finisher gate|checkReaders\\(' plugin/scripts/ledger.mjs` shows the header at 2091-2092 and callers at 2295 and 2349 (finisher gate), 3125 (settle --from-report) and 2423 (`headSnapshot`: `checkReaders(`dispatch ${member.name}`)`).",
+      "suggested_fix": "Say the reads are shared by settle --from-report, the finisher gate and a fix-applier dispatch's head snapshot.",
+      "dimension": "comments",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "The claim is true at the reviewed head. ledger.mjs:2091-2092 still says \"shared by settle --from-report and the finisher gate\". The PR adds `headSnapshot` (lines 2422-2423), which calls `checkReaders(`dispatch ${member.name}`)` from line 731 when a fix-pr member is dispatched. The diff also moves `remoteHead` into `checkReaders` and returns it for that caller.\n\nRuntime check: in my own copy I added a probe to `checkReaders` that records each caller. A narrowed run of the ledger-dispatch and ledger-settle-report tests exited 0 with 59/59 passing. It recorded `headSnapshot where=dispatch fix-pr-N` (31 calls, counting the -b and -c suffixes), alongside `closingRefusals`, `labelRefusal` and `runSettleFromReport`. So the header omits a live third caller. The only defence is that the dispatch snapshot feeds the later `settle --from-report` check, but the read itself happens at dispatch time. This is a comment-accuracy issue only, with no behaviour impact.\n\nScope: I grepped `checkReaders` in ledger.mjs at the head only and checked no history. An earlier attempt at the full suite plus those files hit my 1200s deadline and is not used as evidence.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (I did not write these; all my writes were under my scratch directory)",
+          "counter_evidence": "cd .../f1-l1/copy && node --test --test-name-pattern='fix-pr|no-op|finisher' tests/ledger-dispatch.test.mjs tests/ledger-settle-report.test.mjs -> exit 0, tests 59, pass 59; probe log includes `headSnapshot where=dispatch fix-pr-N`"
+        },
+        {
+          "refuted": false,
+          "reason": "The claim holds. At the snapshot, lines 2091-2092 say the reads are \"shared by settle --from-report and the finisher gate\". An awk pass over ledger.mjs maps the `checkReaders(` calls to closingRefusals (2295) and labelRefusal (2349), both finisher gate; runSettleFromReport (3125); and headSnapshot (2423), the fix-applier dispatch. The diff adds headSnapshot and moves remoteHead into checkReaders, and leaves the header unchanged. headSnapshot's own comment says settle --from-report consumes its result, but not that checkReaders is shared with dispatch, so nothing elsewhere corrects the list. Runtime check: I added a caller log to checkReaders in my own measuring copy (receipt exit 0) and ran `node --test tests/*.test.mjs`. It logged headSnapshot 247 times, closingRefusals 199, labelRefusal 178 and runSettleFromReport 177. That run hit my 1800s deadline, so it is not a test verdict; the log only shows that these callers are reached. Scope: `checkReaders` was searched in plugin/*.mjs and *.md, and only ledger.mjs had it; history was not searched. The impact is a slightly stale comment, not a behaviour defect.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (already present at my first audit, before I built or ran anything; I wrote nothing there)",
+          "counter_evidence": "callers.log counts: 247 headSnapshot, 199 closingRefusals, 178 labelRefusal, 177 runSettleFromReport"
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 731,
+      "claim": "In the name-filtered run of the settle-report and dispatch tests, no test fails when the fix-applier's gh and git head reads are moved to after `acquireLock()`, although the ticket requires both reads to run before the ledger lock is taken.",
+      "evidence": "In correctness/mut I swapped the `const DISPATCHED_AT = ...` line with the `if (WRITE_COMMANDS.has(cmd) && !LATE_LOCK) await acquireLock();` line, then ran `node --test --test-name-pattern='fix-applier|fix-pr-M=no-op|head= |the lock|queue' tests/ledger-settle-report.test.mjs tests/ledger-dispatch.test.mjs`. Control: tests 37, pass 37, fail 0. Mutant: tests 37, pass 37, fail 0. The shipped code is correct: in my probe, a `ledger.mjs row 9 x` run while the dispatch's gh stub slept 5 s exited 0 in 1571 ms with the dispatch still running. The full suite was not run against this mutant. A title grep for `lock` in tests/ledger*.test.mjs, launch-guard.test.mjs and row-pr.test.mjs shows no test titled for dispatch reading ahead of the lock; I did not read the bodies of the general lock tests in tests/ledger.test.mjs.",
+      "suggested_fix": "Add one test in tests/ledger-dispatch.test.mjs whose gh stub, when asked `pr view <n> --json headRefName`, records whether the ledger's lock file exists, and assert that it does not.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 3237,
+      "claim": "A `no-op` report for a fix-applier that was never dispatched is now refused as '## Dispatched records no head= ... settle it by hand', which names the wrong fault and gives a remedy that itself refuses.",
+      "evidence": "Probe P1 (copy, `node --test tests/zz-probe.test.mjs`): `settle fix-pr-6 --from-report` on a ledger with no fix-pr-6 entry gave exit 2, '## Dispatched records no head= for fix-pr-6 ... settle it by hand'. The advised `settle fix-pr-6 no-op` then gave exit 2, 'no live fix-pr-6 in the ledger — `dispatch` it first'. P1c on the diff-reversed copy, with a matching reviewed=, printed the correct 'no live fix-pr-6 ... dispatch it first'; the head copy printed the no head= text for the same input. P1b: with a wrong report branch as well, only the no head= message appears and the failed branch check is not mentioned. Exit is non-zero and nothing is written.",
+      "suggested_fix": "Die with the 'no head=' text only when `## Dispatched` actually holds an entry for `member`. Otherwise report that the member was never dispatched, as settleMember does.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 3270,
+      "claim": "A commit pushed by a fix-applier later settled `failed` is now accepted by its replacement's `no-op` with exit 0 and all checks ok, with no warning that origin's head is past the reviewed head.",
+      "evidence": "Probe P2: reviewed= at the old head; fix-pr-6 dispatched, pushes a commit, is settled `failed`; fix-pr-6-b is dispatched and reports no-op. Head copy: exit 0, check 'origin refs/heads/feat is 26e87a43..., the head fix-pr-6-b was dispatched at' ok, token settled. Diff-reversed copy, same scenario: exit 3, 'failed: origin refs/heads/feat is b2d33bfa10a2, the head PR #6's latest reviewed= names'. The spec amendment (#4706) rules that a push before the dispatch no longer refuses the no-op, so this is intended; this records what the change stops detecting. [INFERENCE, not run] A finisher dispatched next would pin the current head, so its past-pin halt would not catch the commit.",
+      "suggested_fix": "If the maintainer wants it visible, keep exit 0 but add a stderr WARNING or receipt field when the dispatch-time head differs from the PR's latest reviewed= or landed applied: head.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/fleet-tick.mjs",
+      "line": 903,
+      "claim": "No test fails if the fold stops lowercasing the `reviewed=` head; the PR removed the test 'the fleetHead is lowercase, as the reviewed head is', which fed an uppercase reviewed= token.",
+      "evidence": "Mutant: `const head = m[1].toLowerCase();` changed to `const head = m[1];`. Full `node --test tests/*.test.mjs` in copy2 with the mutant: exit 0, tests 8987, pass 8987, fail 0, cancelled 0. Baseline (shared run): exit 0, 8987 pass. That the removed test would have caught it is read from the diff, not run at base. pastPinDue (fleet-tick.mjs:974-975) lowercases the PR head and relies on reviewedHead already being lowercase.",
+      "suggested_fix": "Add a deriveRun case with `reviewed=ABC1234:…` asserting reviewed[0].head === 'abc1234'.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/ledger-dispatch.test.mjs",
+      "line": 278,
+      "claim": "The comment \"No other member's dispatch reads the queue: a gh that fails every call stops none of them\" is false in its second half, because a failing gh now also stops a fix-applier's dispatch, as it already stopped a finisher's.",
+      "evidence": "`grep -n` and `sed -n 274,290p` show the test dispatches only `impl-412` under the failing stub (line 281). `headSnapshot` at ledger.mjs:2422-2425 reads `gh pr view` for every fix-pr dispatch and dies when it fails. In the same file, the diff adds the test \"dispatch of a fix-applier whose head cannot be read is exit 2 naming the read, and writes nothing\".",
+      "suggested_fix": "Narrow it to: \"No other member's dispatch reads the queue: an implementer's goes through with a gh that fails every call.\"",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 2425,
+      "claim": "headSnapshot records whatever first column git ls-remote prints without holding it to the reader's `head=[0-9a-f]{40}` shape, so a 64-hex object id (a SHA-256 repository) would be written as an entry parseDispatchedEntry cannot read.",
+      "evidence": "`node ../probe.mjs` in the copy: dispatchedEntry(\"fix-pr-5\",\"0123abcd\",null,null,null,\"a\"*64) emits `fix-pr-5 brief=0123abcd head=aaaa…(64)`, and parseDispatchedEntry returns it whole with head=null and parseToken(token)===null; uppercase 40-hex does the same. Not run end to end through `dispatch` against a SHA-256 origin; that dispatch and settle would then be refused by refuseMalformedDispatched is inferred from the code. GitHub-hosted repos are SHA-1, so reachability is low.",
+      "suggested_fix": "In headSnapshot, refuse (nothing written) unless /^[0-9a-f]{40}$/ matches, sharing one SHA pattern constant with DISPATCHED_ENTRY.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger-grammar.mjs",
+      "line": 206,
+      "claim": "dispatchedEntry takes six positional parameters, ending `session, head` while the serialized order and parseDispatchedEntry's result are `head, session`, and it does not enforce the fix-pr-only or format rules on head that the parser enforces.",
+      "evidence": "`node ../probe.mjs`: passing a SHA in the session slot emits `session=<sha>`, and head on impl-5 emits `impl-5 … head=<sha>`; both parse back as unreadable (tokenParses=false). The sole production caller found by grep (ledger.mjs:573, save()) passes the order correctly, so no current defect.",
+      "suggested_fix": "Take an options object `{brief, queued, agent, head, session}`, matching the shape parseDispatchedEntry returns.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 3231,
+      "claim": "In runSettleFromReport, `let dispatchedAt = null` followed by a reassignment inside the `no-op` branch can be a single `const dispatchedAt = data.heads[member]`, because the null placeholder is never read: the only later use is the `else` (no-op) arm of the origin check.",
+      "evidence": "In the copy I replaced the `let` with `const dispatchedAt = data.heads[member];` and deleted the inner assignment, leaving refuseMalformedDispatched() and the `=== undefined` die in place. `node --check plugin/scripts/ledger.mjs` passed. `node --test --test-name-pattern='no-op|a failed report' tests/ledger-settle-report.test.mjs` gave tests 10, pass 10, fail 0, including 'an entry with no head=, or a malformed one, cannot be judged - exit 2'.",
+      "suggested_fix": "const dispatchedAt = data.heads[member];\nif (report.outcome === \"no-op\") {\n  // A malformed `head=` leaves its entry unread: name it, rather than calling it an entry without one.\n  refuseMalformedDispatched();\n  if (dispatchedAt === undefined) { die(...same message...); }\n}",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger-grammar.mjs",
+      "line": 206,
+      "claim": "dispatchedEntry now takes six positional parameters, with `head` last although the entry writes `head=` before `session=`, so callers pad with nulls (`dispatchedEntry(token, \"0123abcd\", null, null, null, head)`); one object parameter with the field names parseDispatchedEntry returns would remove the padding and the order mismatch.",
+      "evidence": "`grep -rn 'dispatchedEntry(' plugin tests` shows one production caller (ledger.mjs:573) and the rest in tests/ledger-grammar.test.mjs. In the copy I changed the signature to `({ token, brief, queued = null, agent = null, head = null, session = null })` and updated ledger.mjs:573. For the probe only, the grammar tests called it through a small positional adapter, so the real change must also convert those test calls. Narrowed runs: ledger-grammar.test.mjs 9/9 pass, ledger-dispatch.test.mjs ('head origin|definition it prints') 2/2 pass, ledger-rotate.test.mjs ('head= with its entry|session=') 2/2 pass.",
+      "suggested_fix": "export function dispatchedEntry({ token, brief, queued = null, agent = null, head = null, session = null }) { ...body unchanged... }\n\nCaller in save(): dispatchedEntry({ token: t, brief: d.briefs[name] ?? null, queued: d.queued[name], agent: d.agents[name], head: d.heads[name], session: d.sessions[name] }). Convert the calls in tests/ledger-grammar.test.mjs to the same form.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/support/queue-gh.mjs",
+      "line": 109,
+      "claim": "The `input = \"\"` parameter of seedOrigin's local `git` helper is never passed by any of its calls, so it can be a literal in the options object.",
+      "evidence": "All four calls in seedOrigin (mktree, commit-tree, update-ref, remote add) pass only the args array. In the copy I changed it to `(args) => execFileSync(..., { encoding: \"utf8\", env, input: \"\" })`. `node --test --test-name-pattern='head origin|whose head cannot be read' tests/ledger-dispatch.test.mjs`, whose fixture calls seedOrigin, gave tests 2, pass 2, fail 0.",
+      "suggested_fix": "const git = (args) => execFileSync(\"git\", [\"-C\", repo, ...args], { encoding: \"utf8\", env, input: \"\" }).trim();",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/recipe-check.test.mjs",
+      "line": 1009,
+      "claim": "`f.prHead(\"feat\")` in pushedElsewhere is now redundant, because the `f.dispatch(\"6\", \"fix-pr-6\")` on the line before it already calls prHead(\"feat\") for any fix-pr member.",
+      "evidence": "The PR added `prHead(\"feat\")` to the fixture's dispatch() for members starting with 'fix-pr-'. In the copy I deleted line 1009 and ran `node --test --test-name-pattern='fix-applier' tests/recipe-check.test.mjs`: tests 9, pass 9, fail 0.",
+      "suggested_fix": "Delete the `f.prHead(\"feat\");` line in pushedElsewhere.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/ledger-settle-report.test.mjs",
+      "line": 139,
+      "claim": "The `fixer` fixture helper writes PR 6's `feat` answer, dispatches, then deletes the answer, and 13 call sites immediately write the same answer back with `onFeat(f)`; leaving the answer in place removes the delete and those 13 calls.",
+      "evidence": "In the copy I removed the `rmSync(join(ghDir, \"6.json\"))` from fixer, dropped the 13 `onFeat(f)` lines that directly follow a `f.fixer(...)` call, and added one explicit rmSync to the test that needs gh to have no answer ('could not look: a gh pr view that fails, or answers without a string headRefName'). The whole file then gave tests 97, pass 97, fail 0.",
+      "suggested_fix": "const fixer = (member) => { pr(6, { headRefName: \"feat\" }); ok(\"dispatch\", \"6\", member); };\n\nDrop the `onFeat(f)` directly after each `f.fixer(...)`, add `rmSync(join(f.root, \"gh\", \"6.json\"));` after `f.fixer(\"fix-pr-6\")` in the 'could not look: a gh pr view that fails' test, and update fixer's comment, which says gh has no answer for PR 6 afterwards.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

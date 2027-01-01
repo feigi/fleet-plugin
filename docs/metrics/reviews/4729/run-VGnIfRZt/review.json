@@ -1,0 +1,99 @@
+{
+  "pr": 4729,
+  "head": "9ea2e8fd67c7ab16fb28c91d8c17e2dc84fefbab",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run; left out by maintainer ruling on #4369, CI still gates it); smoke-omp (needs bun and a globally installed pinned omp 18.4.4 binary); install-and-smoke (needs bun 1.4.0 and a globally installed pinned omp 18.4.4 binary); Validate exactly one release label (needs GitHub credentials and a pull request); Surface auto-label failure for bot PRs (reports the result of another CI job on a bot pull request).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "types",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (this pass wrote neither)"
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (this pass wrote nothing there; the source of these changes is unknown)"
+    },
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (this pass wrote nothing there)"
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (I wrote nothing there; I did not determine who modified them)"
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (I wrote nothing there; these files are not in the PR's diff, and I can't tell who changed them)."
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (I wrote nothing in that checkout; neither file is in this PR; I did not establish who modified them)"
+    }
+  ],
+  "counts": {
+    "survived": 0,
+    "refuted": 0,
+    "unverified": 3,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4729/run-VGnIfRZt/snapshot-9ea2e8fd",
+  "survived": [],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "docs/metrics/runs/2026-12-28T223002Z/ledger.md",
+      "claim": "The committed ledger cites review run-WbXpMV8P of PR #4719 (6 survived, 1 refuted, 22 unverified), but neither this PR nor the tree holds that run's review.json or dispositions file.",
+      "evidence": "`node ../correctness/led.mjs` printed `4719 run-WbXpMV8P no evidence`; the other 15 reviewed rows printed `match`. `ls docs/metrics/reviews/4719` and `ls <scratch>/pr4719` both gave `No such file or directory`, and `grep -rl run-WbXpMV8P docs` found only this ledger. `gh pr view 4719` returned state CLOSED, mergedAt null. The header of plugin/scripts/reclaim-scratch.mjs says evidence is held until origin/main has it only for a MERGED PR, and that a CLOSED PR's entries keep the ordinary rule. That fits the scratch having been reclaimed before this catch-up gathered it, but I did not trace the actual deletion. The generator reproduces this PR's 33 files exactly, so the gap is not a defect in this diff.",
+      "suggested_fix": "No change needed in this PR, since the source files are gone from the scratch root. If evidence from closed, unmerged PRs should be kept for metrics, extend the evidence hold in reclaim-scratch.mjs to CLOSED PRs in a separate ticket.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "docs/metrics/runs/2026-12-28T223002Z/ledger.md",
+      "line": 19,
+      "claim": "The ledger records `reviewed=…:run-WbXpMV8P` for PR #4719, but this PR and the snapshot carry no docs/metrics/reviews/4719/ evidence, and neither the ledger row nor the PR body says it was left out.",
+      "evidence": "A loop over the ledger's `reviewed=` tokens printed `MISSING reviewed=e9450b39…:6/1/22:run-WbXpMV8P`, and `ls docs/metrics/reviews/4719` reported no such directory. `gh pr view 4719` shows state CLOSED, mergedAt null. The fleet scratch listing has no pr4719/ or dispositions-fix-pr-4719.json. The reclaim-scratch.mjs header says entries of a CLOSED PR are removed without waiting for origin/main to hold them, so the likely cause is that reclaim deleted the evidence before this gather ([INFERENCE]: I did not observe the deletion). That is documented behaviour outside this diff.",
+      "suggested_fix": "Nothing is required in this PR. If closed-PR review evidence should be kept, that change belongs in reclaim-scratch.mjs.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "docs/metrics/runs/2026-12-28T223002Z/ledger.md",
+      "claim": "The added ledger records dispositions for PR #4719 under run-WbXpMV8P, but neither the diff nor the reviewed tree has a docs/metrics/reviews/4719/ record, unlike the other 15 review runs the diff adds.",
+      "evidence": "`ls docs/metrics/reviews/4719/*` in the snapshot printed 'No such file or directory'. The `^diff --git` list of pr.diff holds 4661 through 4716 and 4722 but no 4719. The ledger row for #4680 carries `dispositions-ok=fix-pr-4719:run-WbXpMV8P`. I did not determine why the record is absent. The PR body's '30 file(s) added' is still accurate.",
+      "suggested_fix": "Check whether the run-WbXpMV8P evidence should have been carried by this catch-up, and add it if so.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

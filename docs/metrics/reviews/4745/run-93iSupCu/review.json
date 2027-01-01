@@ -1,0 +1,242 @@
+{
+  "pr": 4745,
+  "head": "bb37cdc883e7004d2cbcf6a6f407e58e75fd2cee",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run; left out by maintainer ruling on #4369, CI still gates it); smoke-omp (needs bun and a globally installed pinned omp 18.4.4 binary); install-and-smoke (needs bun 1.4.0 and a globally installed pinned omp 18.4.4 binary); Validate exactly one release label (needs GitHub credentials and a pull request); Surface auto-label failure for bot PRs (reports the result of another CI job on a bot pull request).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "types",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (I wrote neither)"
+    },
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv,  M docs/metrics/tier-outcomes.tsv (I wrote nothing there; left as found)"
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/ticket-features.tsv, M docs/metrics/tier-outcomes.tsv (neither written by this pass; left untouched)"
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv,  M docs/metrics/tier-outcomes.tsv (not written by this pass). Read: pr.diff (all 654 lines, including every catch and try hunk); snapshot plugin/scripts/member-write-guard.mjs (whole); targeted parts of review-core.mjs, fleet-dir.mjs (scratchRoot, scratchRootRefusal) and derive-testcmd.sh (how onDemand takes its repo argument). Read omp 18.19.0 source (executor.ts, tools/index.ts, extensions/loader.ts); the installed omp binary is 19.8.16 and its own source was not read. Ran in my measure-copy (silent-failure/copy, pin bb37cdc8): omp 18.19.0 importExtensionModule on the guard, intact and with conflict markers appended to evict-tree.mjs (then restored; copy left clean); the guard handler under a broken gitfile cwd; decide() re-issue probe; parseAgentFields on all 7 restricted agent definitions, each parsing to read,grep,glob,bash,edit,write. No new statement or dereference was moved inside an existing try, and no catch block's caught set changed; the diff's catch edits only swap the remedy string. `wait` is auto-added by omp 18.19.0 when `bash` is listed (read in executor.ts, not run), so the tools list does not strand a backgrounded Install. The full test suite was not re-run. A 'Memory check' instruction appeared inside one bash tool result and was ignored."
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/ticket-features.tsv; M docs/metrics/tier-outcomes.tsv (I did not write either file; all my writes were under simplify/)"
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (this pass wrote neither)"
+    }
+  ],
+  "counts": {
+    "survived": 0,
+    "refuted": 0,
+    "unverified": 14,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4745/run-93iSupCu/snapshot-bb37cdc8",
+  "survived": [],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/member-write-guard.mjs",
+      "line": 217,
+      "claim": "runReview's scratch check still accepts a scratch root at a gitignored path inside the main checkout, but the guard now refuses every specialist and refuter `cd` into the snapshot cut there, so such a review would leave its reviewers without a usable `bash`.",
+      "evidence": "`cd …/correctness && node probe2.mjs` used a git fixture with `ign/` ignored and scratch at `<main>/ign/scratch`. Output: `scratchRootRefusal: null`, `fleet-review-snapshot allowed`, `fleet-review-tests REFUSED`, `fleet-review-verifier REFUSED`. The refused command was `cd <main>/ign/scratch/pr9/run-a/snapshot-x && true`. Not executed: a full runReview with such a scratch. Kept at suggestion because the ticket's rule 2 mandates the refusal, the PR body discloses it under 'Newly refused', and the default root `~/.fleet/scratch/<repo-key>` is outside an ordinary checkout.",
+      "suggested_fix": "Optional: have runReview refuse a scratch root inside the main checkout and outside `.worktrees/` up front, so the caller gets one clear error instead of a review whose specialists cannot run anything.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/member-write-guard.mjs",
+      "line": 103,
+      "claim": "The write guard now imports review-core.mjs and with it arg.mjs, evict-tree.mjs, evict-mark.mjs and fleet-dir.mjs, so a load fault in any of those modules stops the guard extension from loading, where omp's loader reports an error and yields no factory rather than a guard that refuses calls.",
+      "evidence": "In my copy, appended `<<<<<<< conflict` to plugin/scripts/evict-tree.mjs and ran `bun load.ts copy/plugin/scripts/member-write-guard.mjs copy`, which calls omp 18.19.0 importExtensionModule. Output: {\"error\":\"Failed to load extension: Failed to parse extension source for dependency rewriting: .../evict-tree.mjs: Unexpected token (185:0)\"} with a null factory. The unmodified copy loads with error:null. [INFERENCE] the session then continues with members unguarded; I did not run a live omp session.",
+      "suggested_fix": "Move the specialist and refuter agent-type names into a small leaf module (as CELL_DEF lives in ledger-grammar.mjs) that both review-core.mjs and the guard import, so the guard does not depend on the whole review engine loading.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/member-write-guard.mjs",
+      "line": 219,
+      "claim": "When git cannot resolve the main checkout, a reviewer's `bash` refusal tells it to re-issue with an absolute path inside its scratch directory, but no path it picks can clear that failure because it comes from the session cwd.",
+      "evidence": "Ran decide() with mainRoot = new Error('git rev-parse --git-common-dir exited 128') for a fleet-review-correctness agent with `cd /tmp && true` and then `cd /Users/chris/.fleet/scratch && true`. Both returned the same refusal ending 'Re-issue it with an absolute path inside your scratch directory.' The handler under a broken-gitfile cwd produced the same text. This PR newly applies the bash refusal to reviewers (before, their bash ran when git failed) and also removes their `eval`. [INFERENCE] a reviewer in that state can run nothing and may retry, or return an empty findings list.",
+      "suggested_fix": "For the unresolvable-main-checkout case on `bash`, pass a remedy that says no re-issue clears it and to report the refusal as a failed or unrun review, as REPAIR does for the Install root.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/member-write-guard.mjs",
+      "line": 304,
+      "claim": "No test fails if a review specialist or refuter is told to re-issue under a `.worktrees/` worktree by the Install-root scan refusal, the unresolvable-target refusal or the gitignore-check-failure refusal.",
+      "evidence": "In the copy, replaced `${remedy}` with `${REISSUE}` at those three sites only (`unresolved`, the `t.scan` Install-root return, the `isIgnored` catch), then ran `node --test tests/*.test.mjs` → exit 0, tests 9024, pass 9024, fail 0, cancelled 0. Unmutated tree (the review's shared run): exit 0, 9024 pass. For comparison, the same swap on the Install-root inside-path site or the not-gitignored site reds member-write-guard.test.mjs.",
+      "suggested_fix": "In the reviewer test, add an ast_edit that scans over an Install root, a target whose `canonical` throws and an `isIgnored` that rejects, and assert each reason matches /inside your scratch directory/ and not /worktree/.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/review-agent-report-only.test.mjs",
+      "claim": "The test named \"review-and-fix.md's read-only rule is unconditional, not scoped to general-purpose hand-dispatch only\" stays green when the bullet is narrowed to general-purpose agents only.",
+      "evidence": "In plugin/commands/review-and-fix.md, replaced `named or general-purpose, has write tools` with `general-purpose only, has write tools`; `node --test tests/review-agent-report-only.test.mjs` → exit 0, tests 7, pass 7. This is a single-file run, not the full entrypoint.",
+      "suggested_fix": "Also assert /named or general-purpose/ on the bullet.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/member-write-guard.test.mjs",
+      "claim": "The restricted-tool-list test fails on a harmless reordering of the `tools:` names, because it compares the raw string.",
+      "evidence": "Changed fleet-review-types.agent.md to `tools: bash, read, grep, glob, edit, write`; `node --test tests/member-write-guard.test.mjs` → exit 1, fail 1 (\"every review specialist and the refuter declare the restricted tool list…\"). The unmutated file run passed 30/30.",
+      "suggested_fix": "Split on commas, trim and sort before comparing.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/member-write-guard.mjs",
+      "line": 61,
+      "claim": "The header says a review specialist's or refuter's `bash` refusals name the snapshot as well as the scratch directory, but the `bash` refusal issued when git cannot resolve the main checkout names only the scratch directory.",
+      "evidence": "Ran `node ../probe.mjs` in my copy: decide() with toolName bash, agent name fleet-review-comments and mainRoot new Error(\"git failed\") printed `member-write-guard: refused bash — could not resolve the main checkout from /repo (git failed), ... Re-issue it with an absolute path inside your scratch directory.` No snapshot is named. In decideBash, `unusable(..., reissue(agent))` returns before the `where` string that names the snapshot is used.",
+      "suggested_fix": "Narrow the sentence, for example: \"so its refusals name its scratch directory, and the `cd` refusals for `bash` name the snapshot too.\"",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/review-agent-report-only.test.mjs",
+      "line": 9,
+      "claim": "The rewritten comment says the #1361 rule \"was scoped to a false premise\" but no longer says what that premise was, so a reader of the comment alone cannot tell what was wrong.",
+      "evidence": "The diff hunk for this file removes the text after the dash that stated the premise (\"NONE of the six `fleet-review-*` specialist definitions restricts tool access\") and goes straight on to \"A specialist's `tools:` list still carries ...\". The only remaining hint is the doesNotMatch assertion on \"is a report-only specialist by design\" further down the file.",
+      "suggested_fix": "Say it: \"was scoped to a false premise, that `fleet-review-*` specialists are report-only by design.\"",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/member-write-guard.mjs",
+      "line": 110,
+      "claim": "The guard's reviewer set is built only from the default dimensions and the verifier, while resolveDimensions accepts a custom dimension with any string agentType, so a reviewer dispatched under another type is not kept out of the main checkout.",
+      "evidence": "Ran `node ../probe.mjs`: resolveDimensions accepted {key:'x',prompt:'p',agentType:'task'}; decide() for bash `cd /repo && true` with mainRoot=/repo and parentId review-pr-9 printed `task allowed` and `fleet-review-types refused`. In practice the exposure is narrow: fleet-review-runner.agent.md `spawns:` lists only the nine fleet-review-* types, so `task` should be denied at spawn (not run). That leaves fleet-review-snapshot or fleet-review-test-run used as a dimension's agentType, which is contrived.",
+      "suggested_fix": "If custom dimensions should be held to the reviewer rule, have resolveDimensions reject any agentType outside DEFAULT_DIMENSIONS' agent types. Otherwise leave it as is.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/member-write-guard.mjs",
+      "line": 110,
+      "claim": "The list `[...DEFAULT_DIMENSIONS.map((d) => d.agentType), VERIFIER_AGENT_TYPE]` is now spelled out in four places (REVIEWERS here, SPAWNED_AGENT_TYPES in review-core.mjs:271, COVERED in tests/member-write-guard.test.mjs:98, and the loop at tests/review-core-cwd-isolation.test.mjs:242) and can be one exported constant.",
+      "evidence": "`grep -rn 'VERIFIER_AGENT_TYPE\\|DEFAULT_DIMENSIONS.map' plugin tests docs --include=*.mjs` shows the four sites. I applied the fix in my copy (`node ../apply.mjs list`): 4 files changed, 7 insertions, 12 deletions. `node ../probe.mjs $PWD` gave the baseline sha 60b5e52d over 41472 cases, and SPAWNED_AGENT_TYPES printed the same 9 names in the same order. `node --test` on member-write-guard, review-core-cwd-isolation, review-runner-spawns, review-agent-report-only and select-dimensions: tests 108, pass 108, fail 0, exit 0.",
+      "suggested_fix": "In review-core.mjs: `export const REVIEWER_AGENT_TYPES = [...DEFAULT_DIMENSIONS.map((d) => d.agentType), VERIFIER_AGENT_TYPE];` and `export const SPAWNED_AGENT_TYPES = [SNAPSHOT_AGENT_TYPE, TEST_RUN_AGENT_TYPE, ...REVIEWER_AGENT_TYPES];`. In the guard: `const REVIEWERS = new Set(REVIEWER_AGENT_TYPES);`. Import the constant in the two tests in place of their own copies.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/member-write-guard.mjs",
+      "line": 117,
+      "claim": "REISSUE and REVIEWER_REISSUE are each read only by `reissue()` and share the same opening words, so the three declarations can be one function.",
+      "evidence": "`grep -rn REISSUE plugin tests` finds only lines 117-119 of this file. I applied the fix in my copy (`node ../apply.mjs reissue`): 1 insertion, 3 deletions. The probe gave the baseline sha 60b5e52d over 41472 cases, so every refusal text in the grid is unchanged; the positive control shows the sha moves when that wording changes. The same five test files: tests 108, pass 108, fail 0, exit 0.",
+      "suggested_fix": "const reissue = (agent) => `Re-issue it with an absolute path ${REVIEWERS.has(agent.name) ? \"inside your scratch directory\" : \"under your worktree `.worktrees/<n>-<slug>/`\"}.`; (the inner backticks sit in a double-quoted string inside the interpolation, so they need no escaping)",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/member-write-guard.mjs",
+      "line": 221,
+      "claim": "`where` in decideBash is now a nested ternary over three cases on one long line and reads more clearly as an if/else chain.",
+      "evidence": "I applied the fix in my copy (`node ../apply.mjs where`): 3 insertions, 1 deletion. The probe gave the baseline sha 60b5e52d over 41472 cases, which include bash calls by reviewers, implementers, fix-appliers and other members. The same five test files: tests 108, pass 108, fail 0, exit 0.",
+      "suggested_fix": "let where = \"the directory it is to run in\";\nif (reviewer) where = \"the snapshot or your scratch directory\";\nelse if (checkoutClosed) where = \"your worktree `.worktrees/<n>-<slug>/`, or your scratch directory\";",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/review-core.mjs",
+      "line": 1625,
+      "claim": "The new three-line \"A stray write you find in that checkout\" paragraph is pasted identically into the specialist prompt (1625-1627) and the refuter prompt (1740-1742), and can be one constant as PATTERN_KILL_RULE already is for the same two prompts.",
+      "evidence": "`grep -n 'A stray write' -A3 plugin/scripts/review-core.mjs` shows the two identical blocks. I applied the fix in my copy (`node ../apply.mjs stray`) and rendered both prompts with fixed arguments (`node ../render.mjs $PWD`): specialist 3179 chars sha cb018bfa and refuter 5674 chars sha 0ecb4c09, the same before and after. Cost: tests that render these prompts from source bind names by a scope list, so with the source change alone the related test files gave tests 1190, pass 1179, fail 11, with `ReferenceError: STRAY_WRITE_RULE is not defined`. After adding the name to the scope lists in injection-control-prose, review-core-cwd-isolation, review-core-refuter-scratch and review-core-specialist-scratch (and passing the real value in review-core-cwd-isolation only), those four files gave tests 46, pass 46, fail 0.",
+      "suggested_fix": "Add `export const STRAY_WRITE_RULE = `A stray write you find in that checkout, … line.`;` beside PATTERN_KILL_RULE, put `${STRAY_WRITE_RULE}` in both prompts, and add the name and its value to the scope lists and arguments of the four test files named in the evidence.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/review-core-cwd-isolation.test.mjs",
+      "line": 224,
+      "claim": "`const dir = name === \"specialist\" ? … : \"above.\"` branches on the loop's own label, although the enclosing `for` already takes a per-prompt tuple that can carry the value.",
+      "evidence": "I applied the fix in my copy (`node ../apply.mjs dir`): 3 insertions, 4 deletions. The same five test files, including this one: tests 108, pass 108, fail 0, exit 0.",
+      "suggested_fix": "for (const [name, prompt, definition, dir] of [\n  [\"specialist\", specialist, \"fleet-review-correctness\", \"/scr/run-1/correctness/.\"],\n  [\"refuter\", refuter, VERIFIER_AGENT_TYPE, \"above.\"],\n]) { … } and delete the `const dir` line.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "head": "6cff9a9eb75a45b9596917b530bb164c9c3a97bf",
+  "run": "run-bKbCgfLr",
+  "entries": [
+    {
+      "bucket": "survived",
+      "index": 0,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "charge": "none",
+      "chargeReason": "defect-outside-acceptance"
+    },
+    {
+      "bucket": "survived",
+      "index": 1,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "charge": "false-claim"
+    },
+    {
+      "bucket": "unverified",
+      "index": 0,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4751/fix-q4Gl1Zk2/u0/verdict.json"
+    },
+    {
+      "bucket": "unverified",
+      "index": 1,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "reason": "refuted by its refuter",
+      "issue": 4753,
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4751/fix-q4Gl1Zk2/u1/verdict.json"
+    }
+  ]
+}
