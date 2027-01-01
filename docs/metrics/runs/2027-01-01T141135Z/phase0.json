@@ -1,0 +1,121 @@
+{
+  "run": 1798497002004,
+  "session": "/Users/chris/.omp/agent/sessions/-dev-fleet-plugin/2026-12-28T22-29-35-996Z_01a2bec5-fc7c-7754-9384-23a5b77eff1b",
+  "scratch": "/Users/chris/.fleet/scratch/fleet-plugin-28971265",
+  "inFlight": 5,
+  "spendDir": null,
+  "baselineCell": "task-high",
+  "merge": true,
+  "pluginVersion": "3.171.13",
+  "handover": {
+    "pid": 18613,
+    "lstart": "Mon Dec 28 22:29:35 2026"
+  },
+  "steps": {
+    "alarm": {
+      "status": "ok",
+      "at": "2026-12-28T22:57:46.050Z",
+      "output": "controller alarm armed: pid 18613, /Users/chris/dev/fleet-plugin/.fleet"
+    },
+    "branch": {
+      "status": "ok",
+      "at": "2026-12-28T22:29:48.293Z",
+      "output": "HEAD is refs/heads/main"
+    },
+    "fast-forward": {
+      "status": "ok",
+      "at": "2026-12-28T22:29:50.697Z",
+      "output": "fast-forwarded 3 commits to origin/main"
+    },
+    "pin": {
+      "status": "ok",
+      "at": "2026-12-28T22:29:50.901Z",
+      "output": "instruments pinned: npm-install /Users/chris/.omp/plugins/node_modules/@feigi/fleet-ctl (version 3.171.13)"
+    },
+    "baseline": {
+      "status": "ok",
+      "at": "2026-12-28T22:29:51.077Z",
+      "output": "main-checkout baseline recorded"
+    },
+    "labels": {
+      "status": "ok",
+      "at": "2026-12-28T22:29:51.587Z",
+      "output": "label-map.mjs ensure: {\"needs-triage\":\"needs-triage\",\"needs-info\":\"needs-info\",\"ready-for-agent\":\"ready-for-agent\",\"ready-for-human\":\"ready-for-human\",\"wontfix\":\"wontfix\",\"in-progress\":\"in-progress\",\"onhold\":\"onhold\",\"ready-to-merge\":\"ready-to-merge\"}"
+    },
+    "ci-workflows": {
+      "status": "ok",
+      "at": "2026-12-28T22:29:53.824Z",
+      "output": "ci-workflows.mjs ensure: {\"selected\":[\".github/workflows/ci.yml\"],\"origin\":\"maintainer\"}"
+    },
+    "preflight": {
+      "status": "ok",
+      "at": "2026-12-28T22:29:53.934Z",
+      "output": "preflight.mjs passed (PREFLIGHT SKIPPED: this check set already passed (/Users/chris/dev/fleet-plugin/.fleet/preflight.json; delete it to check again))"
+    },
+    "ruleset": {
+      "status": "ok",
+      "at": "2026-12-28T22:29:55.042Z",
+      "output": "the live gate matches the ruleset spec"
+    },
+    "tier-roles": {
+      "status": "ok",
+      "at": "2026-12-28T22:29:55.510Z",
+      "output": "every tier route resolves (in-flight bound 5)\ntier-roles: every definition routes to a resolvable model at a level it runs, no shadowing override"
+    },
+    "recursion-depth": {
+      "status": "ok",
+      "at": "2026-12-28T22:57:46.789Z",
+      "output": "task.maxRecursionDepth is 2 (at least 2 needed)"
+    },
+    "metrics": {
+      "status": "ok",
+      "at": "2026-12-28T22:30:01.838Z",
+      "output": "metrics-refresh.mjs ran\nmetrics-refresh: member-outcomes: already 23 columns\nmetrics-refresh: cost report: 659 merged PRs; .fleet/cost-report.json computed 2026-12-28T22:30:01.818Z"
+    },
+    "cockpit": {
+      "status": "ok",
+      "at": "2026-12-28T22:30:01.839Z",
+      "output": "launched board.mjs serve, pid 22529"
+    },
+    "rotate": {
+      "status": "ok",
+      "at": "2026-12-28T22:30:02.007Z",
+      "output": "ledger rotated, run 1798497002004\narchived /Users/chris/dev/fleet-plugin/.fleet/phase0.json -> /Users/chris/dev/fleet-plugin/.fleet/phase0.2026-12-28T223002Z.json\narchived /Users/chris/dev/fleet-plugin/.fleet/briefs -> /Users/chris/dev/fleet-plugin/.fleet/briefs.2026-12-28T223002Z\nrotated /Users/chris/dev/fleet-plugin/.fleet/ledger.md -> /Users/chris/dev/fleet-plugin/.fleet/ledger.2026-12-28T223002Z.md"
+    },
+    "catch-up": {
+      "status": "ok",
+      "at": "2026-12-28T22:30:11.814Z",
+      "output": "122 run record file(s) from /Users/chris/dev/fleet-plugin/.fleet\n30 review evidence file(s) from /Users/chris/.fleet/scratch/fleet-plugin-28971265\npushed 9ea2e8fd67c7ab16fb28c91d8c17e2dc84fefbab\nPR https://github.com/feigi/fleet-plugin/pull/4729 opened on chore/run-records-20261228"
+    },
+    "reclaim": {
+      "status": "ok",
+      "at": "2026-12-28T22:30:23.466Z",
+      "output": "scratch reclaimed\nsibling keys: kept /Users/chris/.fleet/scratch/copy-63e107d2 (no checkout file: checkout-path is missing)\nsibling keys: kept /Users/chris/.fleet/scratch/copy-cf1d2207 (no checkout file: checkout-path is missing)\nsibling keys: kept /Users/chris/.fleet/scratch/copy-f8bd892a (no checkout file: checkout-path is missing)\nsibling keys: kept /Users/chris/.fleet/scratch/sc-71b109a1 (no checkout file: checkout-path is missing)\nsibling keys: kept /Users/chris/.fleet/scratch/sc-knowledge-service-ae41aa2b (no checkout file: checkout-path is missing)\nsibling keys: kept /Users/chris/.fleet/scratch/sc-portal-ui-a50e3e91 (no checkout file: checkout-path is missing)\nsibling keys: kept /Users/chris/.fleet/scratch/snapshot-8d0c4a13-13e4b05f (no checkout file: checkout-path is missing)"
+    },
+    "evict": {
+      "status": "ok",
+      "at": "2026-12-28T22:30:24.153Z",
+      "output": "idle claim trees evicted"
+    },
+    "recipe": {
+      "status": "ok",
+      "at": "2026-12-28T22:57:47.732Z",
+      "output": "withheld: the Recipe's command lines can carry environment assignments"
+    },
+    "fold-in": {
+      "status": "ok",
+      "at": "2026-12-28T22:57:48.941Z",
+      "output": "2 PR(s) queued, 0 already on a carried row\nqueued PR#4728 for review (closes #4705)\nqueued PR#4729 for review (closes no issue)"
+    },
+    "stranded": {
+      "status": "ok",
+      "at": "2026-12-28T22:57:53.359Z",
+      "output": "prior dead: 0 claim(s), 0 live token(s) carried"
+    },
+    "shortlist": {
+      "status": "ok",
+      "at": "2026-12-28T22:57:57.033Z",
+      "output": "shortlist built"
+    }
+  }
+}

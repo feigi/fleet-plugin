@@ -1,0 +1,505 @@
+{
+  "pr": 4749,
+  "head": "a02c11f877b8817fbb5fc0b7155581a2a254c287",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run; left out by maintainer ruling on #4369, CI still gates it); smoke-omp (needs bun and a globally installed pinned omp 18.4.4 binary); install-and-smoke (needs bun 1.4.0 and a globally installed pinned omp 18.4.4 binary); Validate exactly one release label (needs GitHub credentials and a pull request); Surface auto-label failure for bot PRs (reports the result of another CI job on a bot pull request).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "types",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (not written by this pass)"
+    },
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote neither)"
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (not written by this pass: every write was under run-MVbVPqse/silent-failure/)."
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/ticket-features.tsv; M docs/metrics/tier-outcomes.tsv (none of my commands wrote there; origin unknown to me)"
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (31 insertions; mtimes Dec 24 00:59 and Dec 30 16:46, both before pr.diff was written at Dec 30 17:08; this pass wrote neither)"
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (not written by me; all my writes were under the tests/ scratch dir)"
+    }
+  ],
+  "counts": {
+    "survived": 10,
+    "refuted": 0,
+    "unverified": 16,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4749/run-MVbVPqse/snapshot-a02c11f8",
+  "survived": [
+    {
+      "severity": "important",
+      "file": "plugin/skills/run-team/references/ci-watcher.md",
+      "line": 26,
+      "claim": "The watcher's new host lookup sends `gh repo view` stderr to /dev/null, so its `WATCHER DEGRADED: cannot resolve the checkout's GitHub host` line gives no reason, and an auth failure, a network failure and an unrecognised remote all read the same.",
+      "evidence": "Extracted the sh block with awk, replaced the tail `sleep 120` with an exit after 3 ticks, and ran it with a stub gh whose `repo view` writes `HTTP 401: Bad credentials (https://api.github.com/graphql)` to stderr and exits 1. The whole output was `WATCHER DEGRADED: cannot resolve the checkout's GitHub host — CI polling paused, silence is NOT green`. Nothing from gh appeared. The same block's per-PR ci-state degraded line does carry `why`.",
+      "suggested_fix": "Capture the lookup's last stderr line, as the ci-state call already does, and append it to the DEGRADED line with `${why:+ — $why}`, latching on the line so that a changed cause speaks again.",
+      "dimension": "silent-failure",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "The claim holds for the merged code. At plugin/skills/run-team/references/ci-watcher.md:26 the lookup is `gh repo view ... 2>/dev/null) || url=`, and the line at :31 is a fixed string with no reason. I extracted the sh block from a measure-copy of a02c11f8 (receipt exit 0), replaced the `sleep 120` line with an exit after 3 ticks, and ran it under `sh` with a stub gh, once each for an HTTP 401, a network error and an unrecognised remote. All three runs produced only the identical line `WATCHER DEGRADED: cannot resolve the checkout's GitHub host — CI polling paused, silence is NOT green`, with stdout and stderr both captured. Positive control: the stub logged 3 `repo view` calls per run, and calling it directly printed the three distinct messages. So each injection reached the child and its text was discarded.\n\nContext that limits severity but does not refute the claim: the block's older global lines (rate_limit, pr list) also discard stderr and give no reason. The per-PR ci-state line carries `why`, and plugin/scripts/gh-host.mjs reports the gh reason for the same lookup failure. I read only the host section of the watcher doc (from line 200) and saw no stated reason for dropping it. I did not test under zsh or bash, and I ran no test suite, since the claim names no test.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (not written by me; everything I wrote is under my scratch dir)",
+          "counter_evidence": "None. Output for MODE=auth, net and remote: `WATCHER DEGRADED: cannot resolve the checkout's GitHub host — CI polling paused, silence is NOT green`, exit 0; stub log `3 repo view --json url -q .url` in each run."
+        },
+        {
+          "refuted": false,
+          "reason": "Could not refute; the claim holds as stated. I ran the sh block extracted from my measuring copy (receipt exit 0, pin a02c11f8) with a stub gh. An HTTP 401, a connection error and an unrecognised-remote failure from `repo view` each produced only `WATCHER DEGRADED: cannot resolve the checkout's GitHub host — CI polling paused, silence is NOT green`, byte-identical across the three, with no gh text. The stub log confirms `repo view` was reached in each mode. Nothing else in the block surfaces the reason: with the host unresolved, `rate_limit`, `pr list` and `ci-state` are never called, so the per-PR `why` path cannot cover it. `gh-host.mjs` does attach a reason for the scripts, but the watcher does not use it.\n\nLens 2 caveat on severity: this follows the block's existing convention. The other global latch lines also discard stderr. My control, `pr list` failing with HTTP 502, printed only `cannot list open PRs — CI polling paused, silence is NOT green`, and `rate_limit` also uses 2>/dev/null. The doc promises a reason only for the per-PR latch. So this is a low-severity diagnosability gap, not a regression against a stated contract.\n\nRun limits: my sed did not replace the tail `sleep 120` because of the run of spaces before its comment, so each mode was ended by `timeout 30` (exit 124). That bounds an endless loop and is not a test red. The first tick's line was printed in every mode, but once-only latching was not checked. No test suite was run.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote nothing there)",
+          "counter_evidence": "cd <scratch>/f1-l2 && env MODE={auth,net,remote} PATH=$PWD/bin:$PATH timeout 30 sh block.sh -> each: 'WATCHER DEGRADED: cannot resolve the checkout's GitHub host — CI polling paused, silence is NOT green'; MODE=listfail -> 'WATCHER DEGRADED: cannot list open PRs — CI polling paused, silence is NOT green' (the sibling line also gives no reason)."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/fleet-tick.mjs",
+      "line": 1786,
+      "claim": "No test fails if fleet-tick's login read stops naming the checkout's host, or stops dying when the host lookup fails, so this #4725 fix can be reverted unnoticed.",
+      "evidence": "Mutant A: `if (host === undefined) die(` -> `if (false) die(`. Mutant B: line 1789 `env: gitEnv({ GH_HOST: host })` -> `env: gitEnv()`. Each alone: `node --test tests/fleet-tick.test.mjs` -> exit 0, tests 449, fail 0. Both plus the other survivors: `node --test tests/*.test.mjs` -> 9052 pass, 0 fail.",
+      "suggested_fix": "Mirror phase0's host test in fleet-tick.test.mjs: run with a foreign GH_HOST and assert the `gh api user` call saw the checkout's host. Add a failing `repo view` case asserting the die message and no api call.",
+      "dimension": "tests",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "I could not refute it: both mutants at fleet-tick.mjs:1786 and :1789 survive every test I ran, and a probe shows each one changes behaviour.\n\nApplied together, in my own copy, `node --test tests/fleet-tick.test.mjs` gave tests 449, pass 447, fail 2. The two failures are the `--apply's reread after a tier verdict` tests, killed by their own 60s bound under load average above 100. Those two passed 2/2 in a narrowed run (`--test-name-pattern='reread after a tier verdict'`) on the unmutated tree, with mutant A and with mutant B, so they are not kills.\n\nApplied one at a time, each mutant ran fleet-tick, fleet-event, gh-spawn-bound, ambient-git-vars-mjs-prose, gh-host and phase0 together: tests 885, pass 883, fail 2 in both runs, the same two timeouts.\n\nPositive control (a temporary probe test in a scratch copy, stub logging GH_HOST and able to fail `repo view`):\n- Unmutated: `gh api user` got GH_HOST=ghe.example, and a failed host lookup exited 2 naming `cannot resolve the checkout's GitHub host`.\n- Mutant A: the failed lookup exited 0.\n- Mutant B: GH_HOST was unset on the login read.\n\nThe fleet-tick.test.mjs stub always answers `repo view` successfully and never checks GH_HOST on `api user`. phase0.test.mjs:2779 pins GH_HOST only for phase0.mjs's own login read, not fleet-tick's.\n\nScope: I did not complete the full `tests/*.test.mjs` run (too slow under this load; I cancelled my first attempt). That other test files cannot observe fleet-tick's runLogin is an inference from grep, which would miss a stub that builds its `repo view` or GH_HOST handling indirectly.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (I wrote nothing there).",
+          "counter_evidence": "None against the claim. Control output: unmutated `PROBE ok=0 host=ghe.example repofail=2`; mutant A `host=ghe.example repofail=0`; mutant B `host=unset repofail=2`."
+        },
+        {
+          "refuted": false,
+          "reason": "Not refuted. Both mutants survive, and I found no test elsewhere that covers them.\n\nMutant B (line 1789 `gitEnv({ GH_HOST: host })` -> `gitEnv()`): the first full run under load gave 9050 pass, 2 fail. Both failures were 60000ms spawn timeouts in the 'reread after a tier verdict' tests. A second full run with the same mutant (the name pattern filtered nothing) gave exit 0, 9052 pass, 0 fail, with both of those tests passing.\n\nMutant A (`if (host === undefined) die(` -> `if (false) die(`): a completed full run gave 9051 pass, 1 fail. The one failure was `live-editor: the two samples are read --sample-seconds apart` in tests/finisher-audit.test.mjs, which is timing-based and outside fleet-tick. Every fleet-tick test passed. An earlier mutant A run hit my 3000s deadline and is discarded. I did not rerun finisher-audit on its own.\n\nPositive control: changing the same guard to `if (true) die(` turned both targeted fleet-tick tests red with `gh api user -q .login failed: undefined`, so runLogin is reached by the tests.\n\nElsewhere: tests/gh-host.test.mjs, as shown in the diff, exercises ghHost and ghAliasedRead, not fleet-tick's runLogin. The `GH_HOST|hostname` grep of tests/fleet-tick.test.mjs matched no assertion, and the full-suite runs cover any source-level guard. I did not run the two mutants combined, or a full revert that also removes the ghHost import and call.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (I wrote nothing there; all edits were in my scratch copies)",
+          "counter_evidence": "mutB: node --test tests/*.test.mjs --test-name-pattern='reread after a tier verdict' -> exit 0, tests 9052, pass 9052, fail 0. mutA: node --test tests/*.test.mjs -> exit 1, pass 9051, fail 1 (finisher-audit live-editor only)."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/phase0.mjs",
+      "line": 672,
+      "claim": "No test fails if phase0's fold-in goes on to `gh api user` with no GH_HOST after the host lookup failed, which would ask the default host for the login.",
+      "evidence": "Mutant `if (host === undefined) return ` -> `if (false) return `: `node --test tests/phase0.test.mjs` -> exit 0, tests 188, fail 0. It also survives the full run with all survivors applied (9052/9052). The success-path host is covered: removing `env: { GH_HOST: host }` fails 'the login read asks the checkout's own host'.",
+      "suggested_fix": "Add a case where the stubbed `repo view` fails and assert the fold-in step refuses with 'cannot resolve the checkout's GitHub host' and records no api call.",
+      "dimension": "tests",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "The claim holds on the pinned tree. With `if (host === undefined) return ...` at phase0.mjs:672 changed to `if (false) return ...`, `node --test tests/phase0.test.mjs` exits 0 (tests 188, pass 188, fail 0). phase0-receipt, submodule-main-checkout and shared-refusal together also exit 0 (49/49). The GH_STUB in tests/phase0.test.mjs answers `repo view` successfully before any failure switch, so no case there can fail the host lookup.\n\nPositive control: I used a temporary probe file, a copy of phase0.test.mjs whose stub can fail `repo view`. Under the mutant the login read ran with GH_HOST unset (gh.hosts=\"unset\\n\") and fold-in reported ok. Unmutated, fold-in reported failed and made no `api user` call. So the mutant is reachable and not equivalent. red (probe only, not an existing test): `node --test --test-name-pattern=PROBE tests/zz-probe.test.mjs` → exit 1, fail 1 incl 'PROBE host lookup fails'; baseline: same command → exit 0, PROBE pass.\n\nScope limit: my full `node --test tests/*.test.mjs` run on the mutant hit the 3600s deadline, so it is not evidence either way. Of the other test files that mention phase0.mjs, I did not run ambient-git-vars-mjs-prose, board-gather, closeout, fleet-tick, run-team-drivers-prose or run-team-shape-prose.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (I wrote nothing there)."
+        },
+        {
+          "refuted": false,
+          "reason": "Not refuted. I applied `if (host === undefined) return ...` -> `if (false) return ...` at phase0.mjs:672. `env -u FORCE_COLOR node --test tests/phase0.test.mjs` exited 0 with tests 188, pass 188, fail 0, cancelled 0, so the mutant survives.\n\nPositive control: a temporary probe test made the `gh` stub fail `repo view` while GH_HOST=elsewhere.example. On the mutant it exited 0 and the login read recorded GH_HOST as `unset`, which is the default host. On the restored source it exited 3 and made no login read. So the mutant does what the claim describes, and the code handles no-host only at this line: `run` -> gitEnv({GH_HOST: undefined}) drops the variable.\n\nOther coverage: phase0.test.mjs's gh stub always answers `repo view` successfully. I grepped tests/*.test.mjs for `phase0` and `fold-in|foldIn`, then looked at the phase0.mjs references in board-gather, closeout, fleet-tick, shared-refusal and submodule-main-checkout. None of the matching lines runs the fold-in; submodule-main-checkout only imports pinnedVersion. A test reaching it without naming either token would be missed.\n\nLimit: my full-suite run on the mutant (`node --test tests/*.test.mjs`) hit the 3600s deadline. It is not a completed run, and I draw nothing from it, including its file-level failures. The full-suite survival figure is the finder's, not mine. The probe and mutant were reverted, and `git status` in my copy was clean.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (I wrote nothing there).",
+          "counter_evidence": ""
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/board-gather.mjs",
+      "line": 223,
+      "claim": "No test fails if the board's merged read runs `gh api graphql` against the default host when the host lookup fails.",
+      "evidence": "Mutant deletes `if (host === undefined) return failed(why);`: `node --test tests/board-gather.test.mjs` -> exit 0, tests 85, fail 0. It also survives the full run (9052/9052).",
+      "suggested_fix": "Make the board-gather gh stub fail `repo view` and assert that no `api` call is logged and that the merged-read failure line carries the why.",
+      "dimension": "tests",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "The claim holds. I replaced board-gather.mjs:223 (`if (host === undefined) return failed(why);`) with a comment in my own copy and found no test that fails because of it. Positive control: a temporary probe test that makes `gh repo view` fail, with GH_HOST unset, shows the mutant runs 1 merged read with GH_HOST unset (the default host) and returns merged [930]. The unmutated code makes 0 reads and returns merged []. The mutation therefore reaches the child. The existing gatherMerged stub always answers `repo view` successfully.\n\nRuns on the mutant: (1) Test files matching `board-gather|board.mjs|board-server|boardServer`: exit 1, tests 2193, fail 3, cancelled 0. The failures were two `serve --open` CLI tests and one `--apply` reread test. All three pass in a narrowed run on the mutant (exit 0, 4/4) and on the baseline (exit 0, 4/4), so they did not come from the mutant; load is the likely cause [INFERENCE]. (2) Test files matching `readdirSync|ls-files|gh-host|ghHost|GH_HOST`, excluding board-gather, board.test, board-server and board-cli: exit 0, tests 4238, pass 4238, fail 0.\n\nLimits: the full `node --test tests/*.test.mjs` on the mutant hit my 3600s deadline, so it gives no result, and I did not reproduce the finding's 9052/9052. The two subsets miss any test file that reaches board-gather without matching either pattern, for example through an indirect import.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (I wrote nothing there).",
+          "counter_evidence": "Probe, `node --test --test-name-pattern=PROBE tests/board-gather.test.mjs` in the scratch copy. Mutant: {\"host\":\"unset\",\"reads\":1,\"merged\":[930]}. Baseline: {\"host\":null,\"reads\":0,\"merged\":[]}."
+        },
+        {
+          "refuted": false,
+          "reason": "The finding holds. In my own copy at the pin, I replaced line 223 `if (host === undefined) return failed(why);` with a comment. The board, cockpit, compute, gh-spawn-bound, gh-host and git-env test files then gave exit 0, tests 584, pass 584, fail 0, cancelled 0. These include all of tests/board-gather.test.mjs.\n\nPositive control: a probe copy of the #1840 harness with `gh repo view` forced to exit 1. On the mutant it printed host=\"unset\", reads=1, merged=[930], so `gh api graphql` ran with no GH_HOST, which means the default host. With the line restored it printed reads=0 and the message 'merged read (1 PR) failed (cannot resolve the checkout's GitHub host ...)'. So the mutant changes behaviour, and nothing else in the script handles it: gitEnv deletes the ambient GH_HOST, and an undefined override is dropped from the child's environment.\n\nLimits: my full `node --test tests/*.test.mjs` run on the mutant hit the 3600s deadline, so I have no full-suite result. The partial log had failures, several of them whole test files that ran for 20 to 52 minutes; I did not diagnose them or run them on the unmutated tree. None of the failing names shown was a board test. A grep of plugin/scripts for import, spawn or join references to board-gather, board-server or board.mjs from non-board scripts found none. That pattern would miss indirect or dynamically built paths.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (I wrote nothing there).",
+          "counter_evidence": "Survival: env -u FORCE_COLOR node --test tests/board*.test.mjs tests/cockpit*.test.mjs tests/compute*.test.mjs tests/gh-spawn-bound.test.mjs tests/gh-host.test.mjs tests/git-env.test.mjs (mutant) → exit 0, tests 584, pass 584, fail 0, cancelled 0"
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/board-common.mjs",
+      "line": 77,
+      "claim": "The newly added GH_HOST/GH_REPO scrub can be removed from the gh calls in board-common's execRead, candidates, diff-stats, and fleet-tick's open-PR and claimed-count reads without any test failing.",
+      "evidence": "One mutant per site: drop `env: opts.env ?? gitEnv()` (board-common.mjs:77), and `env: gitEnv()` at candidates.mjs:470, diff-stats.mjs:183, fleet-tick.mjs:1801 and fleet-tick.mjs:2168. File-scoped runs all exit 0 with fail 0: board* files 191 tests, candidates 102, diff-stats 31, fleet-tick 449, fleet-tick 449. `node --test tests/ambient-git-vars-mjs-prose.test.mjs` also passes 33/33 for each. All applied together, `node --test tests/*.test.mjs` -> 9052 pass, 0 fail.",
+      "suggested_fix": "For each site, or at least execRead, run with an ambient GH_REPO/GH_HOST and assert the gh stub saw neither. Alternatively, extend the census to require an env: gitEnv on every gh spawn.",
+      "dimension": "tests",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "I could not refute it: the claim holds for every test file I ran to completion. In my measuring copy (receipt exit 0, pin a02c11f8) I applied all five mutants together: dropped `env` at board-common.mjs:77, candidates.mjs:470, diff-stats.mjs:183, fleet-tick.mjs:1801 and fleet-tick.mjs:2168. The diff confirms all five are lines this PR added.\n\nPositive control: a stub gh run through diff-stats `--pr 1` with ambient GH_REPO=someone/else GH_HOST=x.example echoed both values from the mutated copy and blanks from the snapshot, so the mutation reaches the child.\n\nRuns with mutants applied, all exit 0, cancelled 0:\n- `node --test tests/{ambient-git-vars*,board*,candidates*,diff-stats*,gh-*}.test.mjs` (18 files): 517/517 pass.\n- `node --test tests/fleet-tick.test.mjs`: 449/449 pass.\n- The 54 other test files that name candidates.mjs, diff-stats.mjs, fleet-tick.mjs or the board*.mjs scripts: 2895/2895 pass.\n\nLimits: my own full `node --test tests/*.test.mjs` run hit the 3600 s deadline under load. It is not a usable run, and I draw no red or green from it, so I did not reproduce the claimed 9052-pass total. Test files that neither match those globs nor name those scripts were not run to completion; my name-based grep would miss a test that reaches them indirectly. These are direct file runs rather than the full Test entrypoint. My shell had GH_HOST=github.com set ambiently.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (I wrote nothing there)."
+        },
+        {
+          "refuted": false,
+          "reason": "The claim holds: I could not make any test fail with the five scrubs removed.\n\nMy copy of the reviewed head had all five sites mutated at once (board-common.mjs:77, candidates.mjs:470, diff-stats.mjs:183, fleet-tick.mjs:1801 and :2168). The narrowed run took the 71 test files whose text matches board-(common|gather|server), candidates.mjs, diff-stats or fleet-tick: exit 0, tests 3596, pass 3596, fail 0, cancelled 0, skipped 0.\n\nPositive control, for two of the sites: with ambient GH_REPO=x/y and GH_HOST=h.example, a stub gh saw both unset for `pr view` (diff-stats) and `pr list` (board-common execRead) on the original scripts, and both set on the mutated ones. My probe logged no call from candidates.mjs, and I did not probe the two fleet-tick sites. For those three the removal is visible in the diff, but I have no runtime control.\n\nIt is not handled elsewhere for these calls: the mutated execRead default passes `env: undefined`, so the child inherits the ambient environment, as the control shows.\n\nFull suite: my `node --test tests/*.test.mjs` hit the 3600s deadline, so it is not a valid run and I do not rely on it for the claim's 9052-pass figure. It had printed two `not ok` lines before the cut: board-server's 'post-bind scan' test and closeout's 'pending CI returns within the call's bound' test. Both pass when rerun narrowed with the mutants still applied (2/2, exit 0), and both files are also in the 71-file set. These look like load or timing failures [inference].\n\nSearch scope: the 71 files were picked by text match, so a test that reaches these scripts only indirectly, without naming them, would be missed. The claimant reports a full-suite pass that covers that case; I did not reproduce it.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (I did not write to that checkout)",
+          "counter_evidence": "env -u FORCE_COLOR node --test --test-reporter=tap <71 files> (all five mutants applied) -> exit 0, tests 3596, pass 3596, fail 0"
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/labelled-head.mjs",
+      "line": 181,
+      "claim": "No test fails if the host is resolved from the process cwd instead of the `--repo` checkout.",
+      "evidence": "Mutant `ghHost({ cwd: repo ?? process.cwd(), ` -> `ghHost({ `: `node --test tests/labelled-head.test.mjs` -> exit 0, tests 24, fail 0. It also survives the full run (9052/9052).",
+      "suggested_fix": "Run with `--repo <other checkout>` whose stubbed `repo view` url has a different host from the one the process cwd would give, and assert the api call's GH_HOST.",
+      "dimension": "tests",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Confirmed. In my measure-copy of a02c11f8 I changed line 181 from `ghHost({ cwd: repo ?? process.cwd(), ` to `ghHost({ `. All 5 test files that mention labelled-head still pass: tests 95, pass 95, fail 0, cancelled 0, exit 0.\n\nPositive control: with a stubbed gh, run from a directory other than `--repo`, the mutant runs `gh repo view` in the cwd (`probe/elsewhere`). The original runs it in the `--repo` checkout (`probe/target`). So the mutation is reached and changes behaviour. The test stub exits on `repo view` before it writes `cwd.log`, which is why the cwd assertion in 'gh runs in --repo' cannot see it.\n\nLimit: I did not reproduce the claimed green full run (9052/9052). My mutant run of `node --test tests/*.test.mjs` was cancelled after about 51 minutes without finishing. It had shown failures before that, including whole-file failures, in files that are not among those mentioning labelled-head. I did not diagnose them or run a baseline, so I count them neither as a kill nor as green. The search for other tests was a literal grep for `labelled-head` over tests/*.test.mjs, so it would miss a test that reaches the script only indirectly.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (I wrote nothing there)",
+          "counter_evidence": "cd verify-tests/f5-l1/copy && node --test $(grep -ln labelled-head tests/*.test.mjs), with the mutant applied → exit 0, tests 95, pass 95, fail 0"
+        },
+        {
+          "refuted": false,
+          "reason": "The finding holds. I removed `cwd: repo ?? process.cwd(), ` from labelled-head.mjs:181 in my own measure-copy. Nine test files then ran 289 tests with 289 pass, 0 fail, 0 cancelled: labelled-head, gh-host, gh-spawn-bound, shared-refusal, head-moved-after-label-prose, label-map, label-map-member-prose and both ambient-git-vars prose files.\n\nThe mutant is not equivalent. In a control run from a directory other than `--repo`, `gh repo view` ran in `ctl/other` under the mutant and in `ctl/repo` with the line restored. So the mutation reaches the child and changes behaviour.\n\nIt is not covered elsewhere. In tests/labelled-head.test.mjs the gh stub's `repo view` branch exits before `pwd >> cwd.log`, so the test `gh runs in --repo` never records the host lookup's cwd. A grep of tests/ for `ghHost` found calls only in gh-host.test.mjs, which tests the helper and not this call site.\n\nLimit: my full-suite run of the mutant hit the 3600 s deadline without a summary, so I have not confirmed the 9052/9052 figure. My conclusion rests on the nine files above. A test elsewhere that does not name labelled-head would be outside that set.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (I wrote nothing there).",
+          "counter_evidence": "mutant: node --test <9 files> -> exit 0, tests 289, pass 289, fail 0, cancelled 0. Control `node ../ctl.mjs`: the host lookup cwd was .../ctl/other under the mutant and .../ctl/repo on the original."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "tests/ambient-git-vars-mjs-prose.test.mjs",
+      "line": 264,
+      "claim": "The phase0.mjs census comment still says the fold-in's `gh pr list` \"also blanks GH_REPO\", but this diff removed that `env: { GH_REPO: \"\" }` override, and gitEnv() now deletes the variable for every child.",
+      "evidence": "`grep -nE 'blanks GH_REPO|also blanks' tests/ambient-git-vars-mjs-prose.test.mjs` hits lines 264 (continuing 'GH_REPO' on 265) and 287. The pr.diff hunk in phase0.mjs foldIn() changes `{ cwd, env: { GH_REPO: \"\" }, timeoutMs }` to `{ cwd, timeoutMs }`.",
+      "suggested_fix": "Drop \"which also blanks GH_REPO\"; gitEnv() in run() already drops it.",
+      "dimension": "comments",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "The claim holds; this is stale comment wording only, with no behaviour defect. tests/ambient-git-vars-mjs-prose.test.mjs:262-265 still says `the gh pr list of the fold-in, which also blanks GH_REPO`. In the snapshot, plugin/scripts/phase0.mjs foldIn() (lines 655-657) passes only `{ cwd, timeoutMs }`. run() (line 337) spawns with `env: gitEnv(env)`, and gitEnv() deletes GH_REPO for every child. So the fold-in call does nothing extra and does not blank the variable; it is removed. A probe under GH_REPO=x/y showed the parent had x/y, plain gitEnv() had no GH_REPO key, and the `{GH_REPO:\"\"}` override yields \"\". The positive control shows the injection reached the process. The pr.diff hunk (lines 695-696) removes `env: { GH_REPO: \"\" }` from the foldIn call. The PR edited this test file and changed the label-map entry's 'also blanks' to 'also drops', but left this one. The comment's end result, that an ambient GH_REPO cannot reach the fold-in, is still true. Line 287 has the same wording for `gh pr create`, whose override the diff also removes (pr.diff lines 138-139). I ran no tests or mutants, since the claim is about comment text.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I did not write these; all my commands ran in the snapshot, read-only).",
+          "counter_evidence": ""
+        },
+        {
+          "refuted": false,
+          "reason": "The finding holds, though it is only a minor comment-staleness issue. In the snapshot, tests/ambient-git-vars-mjs-prose.test.mjs:263-265 (the census entry for \"phase0.mjs\") still says the fold-in's `gh pr list` \"also blanks GH_REPO\". The diff removed `env: { GH_REPO: \"\" }` from foldIn(), which now passes only `{ cwd, timeoutMs }`. A grep for `GH_REPO: \"\"` under plugin/scripts found no match, so no such override remains in any script there, including via a wrapper spelled that way. run() applies gitEnv(env), which deletes GH_REPO for every child, git and step children included. A probe with parent GH_REPO=evil/repo showed the gitEnv() child env has no GH_REPO key at all, so it is removed rather than blanked. The \"also\" wrongly points to a fold-in-specific override. The same diff reworded sibling entries from \"blanks\" to \"drops\" (label-map, reclaim-scratch) but missed this one. Line 287 (closeout.mjs) has the same wording. The census test file passes 33/33 with the stale comment, so no test catches it. I did not run fold-in end to end: my fake-gh attempt used the wrong CLI argument form (exit 2), so only its positive control ran and it counts for nothing. The grep covered the snapshot tree and would miss rewordings other than 'blanks GH_REPO' or 'also blanks', or a phrase wrapped differently.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (not written by this check)",
+          "counter_evidence": "env GH_REPO=evil/repo node -e <import gitEnv> → parent evil/repo | child has GH_REPO: false. node --test tests/ambient-git-vars-mjs-prose.test.mjs → pass 33, fail 0."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "tests/ambient-git-vars-mjs-prose.test.mjs",
+      "line": 287,
+      "claim": "The closeout.mjs census comment still says `gh pr create` \"also blanks GH_REPO\", but this diff removed that override.",
+      "evidence": "The same grep hits line 287 ('create`, which also blanks GH_REPO'). The pr.diff hunk in closeout.mjs onBranch() removes `env: { GH_REPO: \"\" }` from the `gh pr create` call.",
+      "suggested_fix": "Delete the \"which also blanks GH_REPO\" clause.",
+      "dimension": "comments",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "The claim holds. tests/ambient-git-vars-mjs-prose.test.mjs:287, in the comment on the \"closeout.mjs\": 1 entry, still says `gh pr create` \"also blanks GH_REPO\". The diff removed `env: { GH_REPO: \"\" }` from that call (now plugin/scripts/closeout.mjs:490). `run()` passes `gitEnv(env)`, which deletes GH_REPO for every child, so `gh pr create` has no override of its own and GH_REPO is unset rather than blank. I checked this in a measure-copy of a02c11f8 by changing the gh stub to print `${GH_REPO-UNSET}` and running the ambient-env test in tests/closeout.test.mjs with `--test-name-pattern`. All logged gh calls, including `pr create`, showed GH_REPO=[UNSET]. The one failure in that run comes from my stub edit (the test expects `[]`), which I then reverted; it is not a finding. It is a stale comment only, with no runtime defect. Scope: I checked this comment, the closeout.mjs diff hunks and gitEnv, not other comments in the repo.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (I wrote nothing there)",
+          "counter_evidence": "env -u FORCE_COLOR node --test --test-name-pattern='ambient GIT_DIR or GH_REPO' tests/closeout.test.mjs (stub printing ${GH_REPO-UNSET}) → `pr create --head chore/run-artifacts-20261230 ... GH_REPO=[UNSET]`"
+        },
+        {
+          "refuted": false,
+          "reason": "I could not refute the finding. At the reviewed head, `gh pr create` has no GH_REPO override: `run()` receives env=null from that call, and `gitEnv()` deletes GH_REPO from every child. The child therefore has no GH_REPO key at all; it is not blanked. I measured this with temporary logging in my copy while running the narrowed closeout test with ambient GH_REPO=someone/else: `pr create override=null childHasKey=false`. `pr view` and `pr merge` logged the same. The test passed (tests 1, pass 1, fail 0, cancelled 0). I then restored closeout.mjs, and the copy's status is clean.\n\nSo the comment at tests/ambient-git-vars-mjs-prose.test.mjs:287 ('the `gh pr create`, which also blanks GH_REPO') singles out a per-call override that no longer exists. The diff rewrote the same kind of wording ('also blanks' to 'also drops') elsewhere in this file but not here.\n\nElsewhere handling only limits the severity: the protection still holds through `gitEnv()`, so this is stale comment wording with no behaviour bug. The closeout test's assertion message 'every gh call ran with GH_REPO blank' does not contradict this; its stub records `GH_REPO=[]`, which I infer cannot tell an unset variable from an empty one.\n\nSearch scope: I checked the snapshot's closeout.mjs, git-env.mjs and this prose test. I did not check line 264's similar phrase about another script.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (I wrote nothing there; all my writes were in my scratch dir).",
+          "counter_evidence": "cd .../f2-l2/copy && env -u FORCE_COLOR node --test --test-name-pattern='ambient GIT_DIR or GH_REPO' tests/closeout.test.mjs (with temporary logging in run()) → tests 1, pass 1; log: 'pr create override=null childHasKey=false ambient=someone/else'"
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "tests/tier-outcomes.test.mjs",
+      "line": 972,
+      "claim": "The comment says `gh` \"sees [GH_REPO] blanked\", but the test directly below now asserts it is unset (`GH_REPO=[unset]`) and its title says \"dropped\".",
+      "evidence": "`grep -n 'sees it blanked' -B3 tests/tier-outcomes.test.mjs` prints '971:// An ambient GH_REPO ... 972:// read of closing references asks about: `gh` sees it blanked.' The diff changes the title to 'dropped', the stub to `${GH_REPO-unset}` and the expected lines to `[unset]`, leaving this comment untouched.",
+      "suggested_fix": "Change \"sees it blanked\" to \"does not see it\".",
+      "dimension": "comments",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "The claim holds. In the snapshot, tests/tier-outcomes.test.mjs:971-972 still says '`gh` sees it blanked.' The test directly below is titled '... ambient GH_REPO dropped', stubs `${GH_REPO-unset}` and asserts `GH_REPO=[unset]`. ghPrView passes env: gitEnv(), and plugin/scripts/git-env.mjs:45 does `delete env.GH_REPO`, so gh sees the variable unset, not blank. I checked this in a measured copy: mutating ghPrView back to actually blanking it ({ ...gitEnv(), GH_REPO: \"\" }) makes that test fail on `[]` versus `[unset]`, so the behaviour the comment describes is one the test now rejects. red: node --test --test-name-pattern='append and check --live read closing references' tests/*.test.mjs (mutant) → exit 1, fail 1 incl 'append and check --live read closing references with an ambient GH_REPO dropped'; baseline: same command, unmutated → exit 0, 300 tests, 0 cancelled, that test pass. The diff leaves the comment lines untouched, while the script's matching comment was updated from 'blanked' to 'drops'. It is a minor comment-only defect.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv,  M docs/metrics/tier-outcomes.tsv (I did not write there; my only mutation was in the scratch copy)",
+          "counter_evidence": ""
+        },
+        {
+          "refuted": false,
+          "reason": "The finding holds; it is a minor stale comment. In the snapshot, tests/tier-outcomes.test.mjs:971-972 still says \"`gh` sees it blanked\". The test directly below is titled \"... ambient GH_REPO dropped\", its stub prints `${GH_REPO-unset}` (which tells empty from unset) and it expects `[unset]`. plugin/scripts/git-env.mjs:45 does `delete env.GH_REPO`, so gh sees no variable at all. In my copy at the pinned head, the narrowed single-file run passed (tests 1, pass 1). After changing that delete to `env.GH_REPO = \"\"`, which is what the comment describes, the same test failed with actual `GH_REPO=[]` against expected `[unset]`. So the comment describes the behaviour the test now rejects, and nothing nearby corrects it. I ran that one test file directly, not the full `<testCmd>`, so I do not claim a scored kill. A first full-suite attempt hit the 300s deadline and counts for nothing. The mutation was reverted and the copy was clean afterwards.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote nothing there)",
+          "counter_evidence": "cd .../f3-l2/copy && node --test --test-name-pattern='closing references with an ambient GH_REPO' tests/tier-outcomes.test.mjs -> exit 0, pass 1. With git-env.mjs `env.GH_REPO = \"\"` -> exit 1, fail 1: actual 'GH_REPO=[]', expected 'GH_REPO=[unset]'."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "docs/requirements.md",
+      "line": 29,
+      "claim": "\"each `gh api` call is given the host `gh repo view` resolves for the checkout\" is false for reap.sh, whose `gh api graphql` takes `--hostname` parsed from `remote.origin.url`.",
+      "evidence": "`sed -n 760,792p plugin/scripts/reap.sh` shows pr_identity() setting pr_host from `git config --get remote.origin.url`; grep shows line 869 `set -- api graphql --hostname \"$pr_host\"`. The PR body itself lists reap.sh's gh calls as left alone. With several remotes or `gh repo set-default`, the two hosts can differ.",
+      "suggested_fix": "Add the exception, e.g. \"(`ci-state.mjs` as `--hostname`; `reap.sh` uses origin's host)\".",
+      "dimension": "comments",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "The finding holds: the sentence at docs/requirements.md:29 is wrong for reap.sh. I ran the reviewed head's reap.sh in a measure-copy (pin a02c11f8, exit 0) against a fixture with origin=https://origin.invalid/o/n.git and upstream=https://up.invalid/u/n.git, both logged in through a fake GH_CONFIG_DIR. Real `gh repo view` for that checkout sent its request to up.invalid. reap.sh called `gh api graphql --hostname origin.invalid`, captured by a PATH stub. So reap.sh's `gh api` call does not get the host `gh repo view` resolves, and the two hosts differ when there are several remotes. The doc sentence covers \"every fleet script's `gh` call\" and \"each `gh api` call\" with no exception for reap.sh. An insteadOf rewrite was used only to let reap.sh's fetch reach a local bare repo; the `gh repo view` run happened before it was set. I did not test the `gh repo set-default` variant.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote nothing in that checkout)",
+          "counter_evidence": "bash run.sh (in f4-l1/): `GH_DEBUG=api gh repo view --json url` -> `* Request to https://up.invalid/api/graphql`; `bash copy/plugin/scripts/reap.sh` with stub gh -> argv `api graphql --hostname origin.invalid -f query=...`"
+        },
+        {
+          "refuted": false,
+          "reason": "The finding holds. I built the measure copy at pin a02c11f8 (receipt exit 0, tree 27da9f3f) and ran its plugin/scripts/reap.sh in a scratch repo with a stub gh. In that repo remote.origin.url was on origin-host.example, a second remote `upstream` had gh-resolved=base, the stub's `repo view` answered upstream-host.example, and the ambient GH_HOST was ambient.example. The only gh invocation logged was `GH_HOST=unset api graphql --hostname origin-host.example ...`. reap.sh never ran `gh repo view`, so its `gh api` call does not get the host that command resolves. The override is dropped (line 83), but the host comes from pr_identity()'s parse of origin (lines 767-791, used at line 869). docs/requirements.md:29 says \"every fleet script\" and \"each `gh api` call\" with no exception for reap.sh, and the PR body lists reap.sh's gh calls as left alone. Nothing elsewhere in that bullet covers it. Limits: the hosts coincide in an ordinary single-remote checkout, and the upstream `repo view` answer was stubbed, so I did not measure real gh's pick among several remotes. The falsity does not depend on that, because reap.sh never asks gh.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (I wrote nothing there)",
+          "counter_evidence": "sh copy/plugin/scripts/reap.sh (dry run, stub gh, in verify-comments/f4-l2/fx/w) → rc=0; gh.log: `GH_HOST=unset api graphql --hostname origin-host.example -f query=...`; no `repo view` line."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/gh-host.mjs",
+      "line": 48,
+      "claim": "When the host lookup fails, one preflight process runs `gh repo view` twice (once per `gh api` row), although the ticket's acceptance criterion says a process resolves the host at most once however many `gh api` calls it makes.",
+      "evidence": "Ran `PATH=<stub gh>:$PATH GH_HOST=foreign GH_REPO=x/y node probe.mjs` in the correctness scratch dir. It calls runPreflight() from the measured copy with the allow-merge-commit and ruleset rows and a stub gh that logs each call. With the host unresolvable the log held two lines, both `repo view --json url host=unset repo=unset`, and no api call. With the host resolvable it held one `repo view` and two `api` calls under host=ghe.example. Three concurrent ghHostAsync() calls for one cwd also logged three `repo view` lines, but I found only one ghHostAsync call site, in board-gather.mjs readStates(). The PR body discloses that a failed lookup is not kept, so the board server can retry. The result is still correct: both rows fail with the reason. The cost is a repeated lookup, each with its own timeout (60s by default in preflight).",
+      "suggested_fix": "Either have runPreflight() resolve the host once and pass the result, including a failure, to both rows, or have the maintainer accept that the at-most-once criterion covers successful lookups only. Keep the retry for the board server.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/gh-host.mjs",
+      "line": 23,
+      "claim": "A failed host lookup reports only gh's last stderr line, so for bad credentials the reason drops `HTTP 401: Bad credentials` and keeps only the login hint.",
+      "evidence": "`env -u GITHUB_TOKEN GH_CONFIG_DIR=<empty> GH_TOKEN=bogus gh repo view --json url` printed `HTTP 401: Bad credentials (https://api.github.com/graphql)` then `Try authenticating with:  gh auth login -h github.com`, exit 1. ghHost, ghHostAsync and ghAliasedRead from the copy, run the same way, all returned `...gh repo view --json url: exit 1: Try authenticating with:  gh auth login -h github.com`.",
+      "suggested_fix": "For the host lookup, join all non-empty stderr lines (or keep the first and last) instead of only the last.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/gh-host.mjs",
+      "line": 55,
+      "claim": "A host lookup killed by its time bound is not reported as timed out: the board says `killed by SIGTERM` and the sync path says a bare `ETIMEDOUT`, which also misses fleet-tick's `r.unreachable === \"ETIMEDOUT\"` mapping to `timed out after Ns` (fleet-tick.mjs:2037).",
+      "evidence": "With a stub gh that sleeps and timeoutMs=700: ghHost gave `...gh repo view --json url: ETIMEDOUT`, ghHostAsync gave `...: killed by SIGTERM`, and ghAliasedRead gave the composed `cannot resolve ... ETIMEDOUT` string, which is not equal to \"ETIMEDOUT\". A probe of gather() with BOARD_GH_TIMEOUT=1 and a hanging `repo view` logged `board: gh api graphql merged read (1 PR) failed (cannot resolve the checkout's GitHub host: gh repo view --json url: killed by SIGTERM) with no usable answer`. The comments at board-gather.mjs:229 and fleet-tick.mjs:2016 say a read killed by the bound is named as timed out, with the bound.",
+      "suggested_fix": "Have gh-host's answerOf word a timeout itself (`timed out after ${timeoutMs/1000}s`) for both r.error.code === \"ETIMEDOUT\" and the async path's err.killed.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/gh-host.mjs",
+      "line": 55,
+      "claim": "ghHostAsync's cache read and its exit-status and signal mapping are untested.",
+      "evidence": "Separate mutants removing the `hosts.get` early return, setting `status: 0`, and setting `signal: null` each pass `node --test tests/gh-host.test.mjs tests/board-gather.test.mjs` (91 tests, fail 0). All three also survive the full run (9052/9052).",
+      "suggested_fix": "In gh-host.test.mjs, call ghHostAsync twice and assert one `repo view`, and assert the why for a failing and for a hung lookup.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/skills/run-team/references/ci-watcher.md",
+      "claim": "The watcher block's behaviour test does not catch removal of the `https://?*/*` url guard, or a host re-lookup on every tick.",
+      "evidence": "`node --test tests/watcher-degraded-block.test.mjs` -> exit 0, tests 52, fail 0 for each mutant. This was a file-scoped run only; the full suite was not run against these two, and the run-team-shape prose pin would be expected to red on any edit to the block.",
+      "suggested_fix": "Add a HOSTSEQ answer that is not an https url and assert DEGRADED with no api call. Count `repo view` calls across resolved ticks.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "claim": "commit a02c11f877b8817fbb5fc0b7155581a2a254c287: \"gh api calls run with GH_HOST set to the host of `gh repo view --json url`\" is overbroad, because ci-state.mjs passes `--hostname` with GH_HOST dropped and reap.sh passes origin's host as `--hostname`.",
+      "evidence": "`grep -n '\"api\"' plugin/scripts/*.mjs` shows ci-state.mjs lines 491, 825, 842 and 1082 using `--hostname`, and its spawn() at line 157 uses `env: gitEnv()`. reap.sh line 869 uses `--hostname \"$pr_host\"`. The PR body states both exceptions; the commit message states neither.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/closeout.test.mjs",
+      "line": 1376,
+      "claim": "The assertion message \"every gh call ran with GH_REPO blank\" describes the old blanking, while closeout now drops GH_REPO, and the stub's `${GH_REPO-}` cannot tell blank from unset.",
+      "evidence": "grep shows the stub at line 148 printing `GH_REPO=[%s]` from `\"\\${GH_REPO-}\"` and the message at line 1376. The diff removes every `GH_REPO: \"\"` override in closeout.mjs.",
+      "suggested_fix": "Print `${GH_REPO-unset}`, expect `[unset]`, and say \"dropped\".",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/gh-host.mjs",
+      "line": 48,
+      "claim": "ghHost's host cache is keyed by cwd only although ghHost accepts an env argument, so a second call for the same directory with a different env returns the first env's host.",
+      "evidence": "Ran ../probe/p.mjs in types/copy with a fake gh printing https://$H/o/r, calling ghHost twice with env H=one.example and then H=two.example. Output: { host: 'one.example' } { host: 'one.example' }. The only production caller I found passing env is preflight.mjs:89, with one env per run, so I found no live failure.",
+      "suggested_fix": "State in the ghHost doc that the answer is per directory regardless of env, or drop the env parameter from the cached path.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/gh-host.mjs",
+      "line": 48,
+      "claim": "ghHost and ghHostAsync do not enforce the bound their doc describes: omitting timeoutMs runs the gh lookup with no timeout.",
+      "evidence": "In types/copy, with a fake gh that does sleep 4, called ghHost({env}) with no timeoutMs. Output: { host: 'h.example' } 4009 ms, so the call waited for the child. All callers found by grep pass timeoutMs today.",
+      "suggested_fix": "Give timeoutMs a default, as git-env.mjs does with DEFAULT_GIT_TIMEOUT_MS.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/pull.mjs",
+      "line": 405,
+      "claim": "The `env` option of pull.mjs's `spawn()` is dead: this PR removed GH_ENV, its only source, and no remaining caller passes `env`.",
+      "evidence": "`grep -nE '\\b(spawn|this\\.exec|this\\.script|this\\.git|exec)\\(' pull.mjs` and `grep -n 'env\\b' pull.mjs`: `env` appears only in the import, the signature (405) and `gitEnv(env)` (406); callers pass only cwd, timeoutMs or raw. With the parameter removed in the copy, pull.test.mjs and gh-spawn-bound.test.mjs pass (combined run 823/823).",
+      "suggested_fix": "`function spawn(cmd, args, { cwd, timeoutMs, raw = false } = {})` with `env: gitEnv()`.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/closeout.mjs",
+      "line": 202,
+      "claim": "The `env` option of closeout.mjs's `run()` is dead: this PR removed the `env: { GH_REPO: \"\" }` arguments and no remaining caller passes `env`.",
+      "evidence": "`grep -n '\\benv\\b' closeout.mjs` finds only the signature (202) and `gitEnv(env)` (203), besides the import and process.env reads. `grep -nE '\\b(run|node|sh|git)\\(' closeout.mjs` shows every call passing only cwd and/or timeoutMs. With it removed in the copy, closeout.test.mjs passes (combined run 823/823). phase0.mjs's own `run()` still needs its `env`, for GH_HOST at line 673.",
+      "suggested_fix": "`function run(cmd, args, { cwd, timeoutMs } = {})` with `env: gitEnv()`.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/gh-host.mjs",
+      "line": 31,
+      "claim": "The `r.signal` test in `answerOf()` is redundant, because a signalled child always has a null status and `r.status !== 0` already catches it.",
+      "evidence": "Ran a node probe: spawnSync of a self-SIGTERMed child gives `status null, signal SIGTERM, error undefined`; execFile of one gives `err.code null, signal SIGTERM`; an execFile timeout gives `err.code null, SIGTERM, killed true`. ghHostAsync maps err.code to status, so it is null there too. `how(r)` still names the signal. With the test removed in the copy, gh-host and gh-aliased-read tests pass (combined run 823/823). `r.error` should stay: a child can trap the timeout signal and exit 0 (reasoned, not run).",
+      "suggested_fix": "`if (r.error || r.status !== 0) return unresolved(how(r));`, the form used in reclaim-scratch.mjs and stranded.mjs.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/preflight.mjs",
+      "line": 91,
+      "claim": "`gitEnv({ GH_HOST: host }, env)` in `probe()` scrubs an env that `runPreflight()` already scrubbed, so a plain spread gives the same child env.",
+      "evidence": "Line 133 sets `const childEnv = gitEnv({}, env)` and passes it to `probe(c, workspace, childEnv, timeoutMs)`, so GIT_DIR, GIT_WORK_TREE, GH_HOST and GH_REPO are already gone. With the spread in the copy, preflight.test.mjs passes, including its GH_HOST test (combined run 823/823).",
+      "suggested_fix": "`childEnv = { ...env, GH_HOST: host };`",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/board-common.mjs",
+      "line": 77,
+      "claim": "`{ ...READ_OPTS, ...opts, env: opts.env ?? gitEnv() }` handles `opts.env` twice, where spread order alone expresses the default.",
+      "evidence": "`grep -n 'execRead(' *.mjs` finds four callers (board-gather 94, 224, 295; board-server 35); the only `env` seen passed is `gitEnv({ GH_HOST: host })` at 224-225. The two forms differ only for an explicit undefined or null env. With the reorder in the copy, tests/board*.test.mjs pass (combined run 823/823). Trade-off: gitEnv() is then also evaluated when opts names an env.",
+      "suggested_fix": "`{ ...READ_OPTS, env: gitEnv(), ...opts }`",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/stranded.mjs",
+      "line": 105,
+      "claim": "stranded.mjs's local `how(r)` has the same body as the `how` this PR exports from gh-host.mjs and can be an import.",
+      "evidence": "Read both bodies: same error, signal, and exit-plus-last-stderr-line logic. With the local function deleted and `import { how } from \"./gh-host.mjs\"` added in the copy, stranded.test.mjs passes (combined run 823/823). The duplicate predates this PR. evict-mark.mjs:28 exports a third copy with the same body; I did not test merging that one.",
+      "suggested_fix": "Delete the local function and add `import { how } from \"./gh-host.mjs\";`.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 2480,
+      "claim": "`const env = gitEnv();` in `queueSnapshot()` is a single-use local left from the removed copy-then-delete lines and can be inlined.",
+      "evidence": "`grep -n '\\benv\\b' ledger.mjs`: the variable set at 2480 is read only at 2481. With it inlined in the copy, ledger.test.mjs and ambient-git-vars-mjs-prose.test.mjs (which counts gitEnv( call sites) pass (combined run 823/823).",
+      "suggested_fix": "Drop the line and pass `env: gitEnv()` in the spawnSync options.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

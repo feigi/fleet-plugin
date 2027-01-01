@@ -1,0 +1,111 @@
+{
+  "pr": 4751,
+  "head": "6cff9a9eb75a45b9596917b530bb164c9c3a97bf",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nWhich merge-gating CI steps neither the Recipe's Test entrypoint nor its Check step runs could not be read (it reported \"{\\\"uncovered\\\":\\\"[{\\\\\\\"step\\\\\\\":\\\\\\\"Verify branch is rebased on base\\\\\\\",\\\\\\\"reason\\\\\\\":\\\\\\\"needs pull-request context and full git history, not the worktree\\\\\\\"},{\\\\\\\"step\\\\\\\":\\\\\\\"Validate renovate.json\\\\\\\",\\\\\\\"reason\\\\\\\":\\\\\\\"fetches renovate from the npm registry via npx on every run; left out by maintainer ruling on #4369, CI still gates it\\\\\\\"},{\\\\\\\"step\\\\\\\":\\\\\\\"smoke-omp\\\\\\\",\\\\\\\"reason\\\\\\\":\\\\\\\"needs bun and a globally installed pinned omp 18.4.4 binary\\\\\\\"},{\\\\\\\"step\\\\\\\":\\\\\\\"install-and-smoke\\\\\\\",\\\\\\\"reason\\\\\\\":\\\\\\\"needs bun 1.4.0 and a globally installed pinned omp 18.4.4 binary\\\\\\\"},{\\\\\\\"step\\\\\\\":\\\\\\\"Validate exactly one release label\\\\\\\",\\\\\\\"reason\\\\\\\":\\\\\\\"needs GitHub credentials and a pull request\\\\\\\"},{\\\\\\\"step\\\\\\\":\\\\\\\"Surface auto-label failure for bot PRs\\\\\\\",\\\\\\\"reason\\\\\\\":\\\\\\\"reports the result of another CI job on a bot pull request\\\\\\\"}]\\\"}\", not a list of steps), so a passing run here is not known to cover them.",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "comments"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/ticket-features.tsv; M docs/metrics/tier-outcomes.tsv (I wrote nothing there; origin unknown to me)"
+    },
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (not written by this pass)"
+    }
+  ],
+  "counts": {
+    "survived": 2,
+    "refuted": 0,
+    "unverified": 2,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4751/run-bKbCgfLr/snapshot-6cff9a9e",
+  "survived": [
+    {
+      "severity": "important",
+      "file": ".out-of-scope/conflict-hold-lift-attribution.md",
+      "line": 19,
+      "claim": "The evidence paragraph says the ledgers hold 32 conflict holds but accounts for only 29 of their lifters (28 `conflict`, 1 `review`), and does not say that the other 3 have no brief on file, so their kind is unknown.",
+      "evidence": "Ran `node ../holds.mjs` in my copy. It matches the tick's CONFLICT_HOLD regex over docs/metrics/runs/*/ledger.md and takes the first later settled fix-pr token for the same PR. Output: `{ ledgers: 50, holds: 32, first: { applied: 32 } }`. So all 32 holds were followed by a landed fix-applier, and the record describes 28 + 1 = 29.\n\nThe closing comments on both issues disclose the rest. #4741: 'For 3, no brief is on file, so the kind is unknown.' #4742: '3 have no brief on file. Their heads contain `main` as of their last commit.'\n\nThe gap matters because the paragraph opens with 'Neither has been seen', and the first reopen condition is a hold lifted by a fix-applier 'whose brief kind was not `conflict`'. For 3 of 32 lifts that cannot be ruled out. `All 28 ... that followed one` also reads as if it covered every hold but the `review` one.",
+      "suggested_fix": "After the sentence on the 28, add: \"Three more have no brief on file, so their kind is unknown; their heads contain `main` as of their last commit.\"",
+      "dimension": "correctness",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Not refuted: the omission is real in the merged file. Lines 19-23 of .out-of-scope/conflict-hold-lift-attribution.md say the 50 ledgers hold 32 conflict holds, then describe only 28 `conflict` lifters and 1 `review` lifter. Nothing in the 54-line file mentions the other 3.\n\nMy own count over the snapshot ledgers found 32 holds with 32 distinct first later fix-pr tokens. So no two holds share a lifter that would reduce 32 to 29. The closing comments on #4741 and #4742 (read with `gh issue view -R feigi/fleet-plugin`) both say that 3 have no brief on file, and #4741 adds that their kind is unknown.\n\nAs a result, the reopen condition 'whose brief kind was not `conflict`' cannot be ruled out from the recorded evidence for those 3 lifts. 'Neither has been seen' is stated without that limit. This is a documentation completeness gap, not a false number.\n\nLimits: I did not independently establish that the 3 briefs are missing or which lifters they are; that rests on the issue comments. I ran read-only counting scripts against the snapshot. I made no measure-copy and ran no tests, because this is a doc-only claim with nothing to mutate.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — `M docs/metrics/ticket-features.tsv`, `M docs/metrics/tier-outcomes.tsv` (not written by me; my only write was c.mjs in my scratch dir).",
+          "counter_evidence": "cd <snapshot> && node ../verify-correctness/f1-l1/c.mjs → `holds 32 distinct lifters 32` (exit 0). The record accounts for 28 + 1 = 29 of them."
+        },
+        {
+          "refuted": false,
+          "reason": "I could not refute it. My own recount in a measure-copy at pin 6cff9a9e (`node ../holds.mjs`, exit 0) reads 50 ledgers and 32 conflict holds, each followed by a later `fix-pr-*=applied` token. The record at line 19 accounts for 28 `conflict` plus 1 `review`, which is 29. A grep of the record for 3/three/no brief/unknown finds nothing about the other 3; its only hit is the '32' on line 18. The #4741 closing comment says 'For 3, no brief is on file, so the kind is unknown'. #4742 says '3 have no brief on file. Their heads contain `main` as of their last commit.' So the disclosure exists only in the issue comments. The record cites those issues by number but does not repeat it, while it opens with 'Neither has been seen' and makes a non-`conflict` brief kind a reopen condition. The sentences it does contain are not false, so this is a minor completeness gap in the durable record. Limits: I did not check the briefs or the pushed heads myself, so the 28/3/1 split rests on the issue comments. The recount covers the ledgers in the reviewed tree only, on row lines, matching the tick's CONFLICT_HOLD spelling.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (I wrote nothing there)",
+          "counter_evidence": "cd .../f1-l2/copy && node ../holds.mjs → exit 0, {L:50,n:32}; 32 rows '=> fix-pr-*=applied', 0 'no-op'"
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": ".out-of-scope/conflict-hold-lift-attribution.md",
+      "line": 19,
+      "claim": "\"All 28 `conflict` fix-appliers that followed one\" undercounts: 31 of the 32 holds were followed by a conflict fix-applier and 1 by a review fix-applier, so 28 + 1 leaves 3 of the 32 unaccounted for.",
+      "evidence": "A script over the 50 ledgers gave 32 holds, each followed by a distinct fix-pr member. Classifying each member's transcript gave 28 rendered conflict briefs, 1 review brief (fix-pr-4320) and 3 others: fix-pr-3056-b, fix-pr-3262-b and fix-pr-3263-b. Their session_init tasks are hand-written conflict work: \"now conflicts with origin/main ... git rebase origin/main\", \"Bring the branch current with `origin/main`\", and \"Conflict fix-applier for PR #3263 (CONFLICTING with main; conflict-hold)\". `gh api compare` shows 3056-b and 3262-b ahead with behind=0. 3263-b is behind only commits from PR #3287, which merged at 06:07, after its 05:56 start. So the conclusion holds for all 31.",
+      "suggested_fix": "Write \"All 31 `conflict` fix-appliers that followed one\", or say that 28 counts only those given a rendered `kind: conflict` brief and account for the 3 hand-briefed ones.",
+      "dimension": "comments",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "I could not refute it. A script over the 50 `docs/metrics/runs/*/ledger.md` files in the snapshot found 32 grammar-valid conflict holds, each followed by a distinct fix-pr member. My raw match gave 33. The extra one is `conflict-hold:#3263-b`, which fails `CONFLICT_HOLD` in fleet-tick.mjs; its follower is fix-pr-3263-c, also a hand-written conflict task.\n\nClassifying the 32 followers from their transcripts under ~/.omp/agent/sessions gave 28 rendered conflict briefs, 1 review brief (fix-pr-4320) and 3 hand-written tasks: fix-pr-3056-b, fix-pr-3262-b and fix-pr-3263-b. All three are conflict work: \"now conflicts with origin/main\", a worktree named pr3262-conflict, and \"Conflict fix-applier for PR #3263 (CONFLICTING with main; conflict-hold)\". So \"All 28 `conflict` fix-appliers that followed one\" plus the one `review` applier leaves 3 of the 32 holds unaccounted for. The only reading that rescues 28 is that `conflict` means a rendered brief kind and excludes these pre-render tasks, and the document does not say so.\n\nNot checked: I did not re-run the `gh api compare` head-containment evidence for the 3 hand-written appliers. The finding's side claim that the conclusion holds for all 31 is therefore unverified.\n\nSearch limits: the hold match covers only `conflict-hold:#N` tokens in those 50 ledgers. It would miss the `conflict-hold-#N` spelling and free-text mentions of a hold.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (I wrote nothing there)",
+          "counter_evidence": "None. The Python classification of the 32 followers printed Counter({'conflict': 28, 'hand:...': 3, 'review': 1})."
+        },
+        {
+          "refuted": false,
+          "reason": "The count defect holds, although the finding's own figures are slightly off.\n\nWhat I ran, over all 50 `docs/metrics/runs/*/ledger.md` files in the snapshot:\n- There are 33 `conflict-hold:#N` tokens, not the 32 that the doc and the finding state.\n- Each token is followed by a distinct `fix-pr-*` applier with an `applied:` value.\n\nI then read each applier's session transcript under ~/.omp/agent/sessions:\n- 29 were dispatched with a brief file or prompt. 28 of these are conflict-hold briefs, and 1 (fix-pr-4320) is the review brief.\n- The other 4 are hand-written conflict work: fix-pr-3056-b, 3262-b, 3263-b and 3263-c. The finding missed 3263-c.\n\nSo 32 conflict appliers followed a hold, not 28. The doc's 28 + 1 covers only 29 of the holds. It matches only the appliers with a rendered conflict brief and silently leaves out the 4 hand-dispatched ones. A reading where `conflict` means the rendered brief kind would make 28 literally exact. It would still leave those 4 lifted holds unaccounted for, and they would be lifts with no `conflict` brief kind. The doc does not mention them anywhere.\n\nLimits of this check:\n- I searched only the ledgers in the snapshot and the local transcripts.\n- I did not re-check whether each pushed head contained `main`. The finding's statement that the conclusion holds for all of them is unverified here.\n- I ran no tests or mutants, since this is a doc-only count claim, so I made no measuring copy.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (I wrote nothing there).",
+          "counter_evidence": "`rg -o ' conflict-hold:#\\d+' docs/metrics/runs | wc -l` → 33. The per-hold script (c.py in my scratch dir) → 33 holds, each with a following fix-pr applier; fix-pr-3056-b, 3262-b, 3263-b and 3263-c have inline hand-written tasks."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": ".out-of-scope/conflict-hold-lift-attribution.md",
+      "line": 18,
+      "claim": "\"The 50 run ledgers committed on 2026-12-31\" can be read as 50 ledgers all committed that day, when it means the ledgers in the repository as of that date.",
+      "evidence": "`node ../holds.mjs` found 50 ledger.md files under docs/metrics/runs, and the run directories holding conflict holds are stamped from 2026-10-11 to 2026-12-13. The count is right; only the wording is ambiguous. I did not check the commit dates, because the snapshot has one synthetic commit.",
+      "suggested_fix": "\"The 50 run ledgers under `docs/metrics/runs` as of 2026-12-31 hold 32 conflict holds.\"",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "claim": "PR body: it describes the ruling only as not checking which fix-applier may lift a conflict hold (#4741), but the added file also declines the rebase check of #4742.",
+      "evidence": "pr.diff: \"We record neither the brief kind nor a base commit on `## Dispatched`, and `settle` checks neither\", with #4742 under Prior requests. pr-messages.md body: \"not to check which fix-applier may lift a conflict hold\".",
+      "suggested_fix": "Add \"or that a conflict fix-applier rebased\" to the body's sentence.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

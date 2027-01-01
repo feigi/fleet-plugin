@@ -1,0 +1,266 @@
+{
+  "pr": 4752,
+  "head": "8a303b08a0a7fbe24103679b4955fe4f6b46e656",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run; left out by maintainer ruling on #4369, CI still gates it); smoke-omp (needs bun and a globally installed pinned omp 18.4.4 binary); install-and-smoke (needs bun 1.4.0 and a globally installed pinned omp 18.4.4 binary); Validate exactly one release label (needs GitHub credentials and a pull request); Surface auto-label failure for bot PRs (reports the result of another CI job on a bot pull request).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "types",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (I wrote neither file)"
+    },
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv |  M docs/metrics/tier-outcomes.tsv (not written by this dispatch)"
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv,  M docs/metrics/tier-outcomes.tsv (this pass issued no write to that checkout)."
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/ticket-features.tsv; M docs/metrics/tier-outcomes.tsv (not touched by this pass; origin not determined)"
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/ticket-features.tsv, M docs/metrics/tier-outcomes.tsv (not written by this pass; every write here went to correctness/)"
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I did not write to that checkout)."
+    }
+  ],
+  "counts": {
+    "survived": 2,
+    "refuted": 0,
+    "unverified": 12,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4752/run-n0BO98q8/snapshot-8a303b08",
+  "survived": [
+    {
+      "severity": "important",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 1829,
+      "claim": "No test fails when either half of the new undo guard `prior === \"dead\" && session !== null` is removed, so nothing pins that an `ancestor` rotation, or a `dead` rotation without `--session`, keeps its move when the controller record cannot be written.",
+      "evidence": "Mutant `if (prior === \"dead\")`: N → exit 0, 11/11 pass; F (10 rotate-related files) → exit 0, tests 976, fail 0, cancelled 0. Mutant `if (session !== null)`: the same, N and F both green. Unmutated F → exit 0, 976 pass. Separately, replacing the non-undo refusal text ('but … the next run judges whatever record…') with 'x' also left N green (exit 0, 11 pass), and `grep -n \"could not record\" tests/*.mjs` shows the only rotate assertion is the undo one (ledger-rotate.test.mjs:1412).",
+      "suggested_fix": "Add cases to tests/ledger-rotate.test.mjs using failingRenames(f)(RECORD_WRITE): a `dead` rotate without --session and an `ancestor` rotate with --session. Assert exit 2, the archive still present, stderr matching /rotated .* but could not record/ and not /undid the rotation/.",
+      "dimension": "tests",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "The claim holds: both mutants of the guard at plugin/scripts/ledger.mjs:1829 survive. I ran every tests/*.test.mjs file that mentions 'rotate' (16 files, a superset of the claim's set). Unmutated: exit 0, 1331 tests, 1331 pass, 0 cancelled. `if (session !== null)`: exit 0, 1331/1331. `if (prior === \"dead\")`: the combined run hit my own 1500s timeout on phase0.test.mjs only, with the other files at 1142 pass and 0 fail; phase0.test.mjs run alone under the same mutant was exit 0, 189/189. Neither result is a failing test.\n\nLimits: I have no completed full-suite run of either mutant. The unmutated full suite had 4 failures in CLI reread, signal-helper and spawn-buffer tests (9066/9070 pass), and my first full-suite mutant attempt ran out of time. That attempt also used a sed that changed a second line, so I discarded it. Files without 'rotate' in them were not run under the mutants. My grep would miss a test that reaches rotate only through a helper that never names it. I did not check the side claim about replacing the non-undo refusal text. `grep -n 'could not record' tests/*.mjs` does show ledger-rotate.test.mjs:1412 as the only rotate assertion on that message.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (I wrote nothing there)",
+          "counter_evidence": "FILES=$(grep -l rotate tests/*.test.mjs); baseline: node --test $FILES → exit 0, tests 1331, pass 1331, cancelled 0. Mutant `if (session !== null)`: same command → exit 0, 1331 pass, fail 0. Mutant `if (prior === \"dead\")`: same command → exit 124 (my timeout on phase0.test.mjs), 1142 pass, fail 0; node --test tests/phase0.test.mjs → exit 0, 189 pass, fail 0."
+        },
+        {
+          "refuted": false,
+          "reason": "Not refuted: neither half of the guard is pinned by any test I ran. I built the copy with measure-copy (exit 0) and changed line 1829 only; git diff showed each mutant applied.\n\n1. `if (prior === \"dead\")`: the full suite (`node --test tests/*.test.mjs`) completed with tests 9070, pass 9066, fail 4, cancelled 0. All 4 failures are elsewhere (two `--apply` reread CLI tests and a git-spawn-buffer test at about 60s each, plus a signal-helper marker-deadline test). None is a rotate or phase0 test. I did not re-run those 4 on the unmutated tree; they look load-related [INFERENCE].\n\n2. `if (session !== null)`: all 16 test files that mention `rotate`, including phase0 and ledger-rotate, gave exit 0, tests 1331, pass 1331, fail 0, cancelled 0. The full-suite run for this mutant hit my job's 3600s deadline and is not used. Its partial log showed only a file-level `tests/phase0.test.mjs` failure at the kill, and that file passed in the 16-file run.\n\nPositive control: `if (false)` on the same line made 3 tests in ledger-rotate.test.mjs fail (71/74), so the line is exercised. The unmutated file then passed 74/74, exit 0.\n\nNot handled elsewhere: a grep of tests/*.mjs for `could not record|judges whatever` finds only the undo assertion at ledger-rotate.test.mjs:1412 as a rotate check; the other two hits are about evict and dedupe. So the non-undo refusal text has no assertion under those two phrasings. That grep would miss an assertion matching a different substring, and I did not mutate the refusal text myself.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote nothing there; all my writes were under my scratch dir)."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 1857,
+      "claim": "The new failure branch for removing the freshly written ledger (no previous ledger, `unlinkSync` fails) is untested, and a mutant that drops it reports nothing stuck without failing any dead-rotate test.",
+      "evidence": "Mutant `if (archive !== null) stuck.push(...)` in the first catch: N → exit 0, tests 11, fail 0. Mutant replacing the 'could not remove the new ledger … by hand' message with 'x': N → exit 0, 11 pass. Baseline N → exit 0, 11 pass. Run against N only, not the full suite. The tests inject only renameSync failures.",
+      "suggested_fix": "Make the preload also fail unlinkSync for ledger.md. With `ledger: null`, assert stderr contains 'could not remove the new ledger' and does not contain 'undid the rotation'.",
+      "dimension": "tests",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Confirmed; I could not refute it. In my own copy at the pinned head, I changed the first catch in undoRotate to `if (archive !== null) stuck.push(...)` and ran the full `node --test tests/*.test.mjs`: exit 1, tests 9070, pass 9066, fail 4, cancelled 0. None of the 4 failures is a dead-rotate test (two CLI --apply reread tests, a signal-helper safety net and a spawn-buffer git test, with durations of about 61s or 13s, which looks like load timeouts [inference]). tests/ledger-rotate.test.mjs run alone with the mutant: all 74 original tests passed; the only failure in that run was my first, broken probe (EEXIST).\n\nPositive control: a fixed probe injecting an unlinkSync EIO on ledger.md, with no previous ledger and a failing heartbeat record, shows the branch is reached. Unmutated, it prints 'could not undo all of the rotation reported above: could not remove the new ledger ... (EIO: injected unlink) — remove it by hand'. The mutant instead prints 'undid the rotation reported above: the run's files are as it found them', while ledger.md still exists. So the mutant reports nothing stuck.\n\nI did not run the message-to-'x' mutant. A grep of tests/*.mjs for 'remove the new ledger' matched nothing; it would miss an assertion using a different fragment or a regex. The existing tests inject only renameSync failures on this path.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote nothing there)",
+          "counter_evidence": "None. Control: `node --test --test-name-pattern PROBE tests/ledger-rotate.test.mjs` (probe appended in the scratch copy, then reverted) exited 0 both mutated and unmutated; the printed stderr differs as described above."
+        },
+        {
+          "refuted": false,
+          "reason": "The claim holds. I applied the mutant at ledger.mjs:1858, the `stuck.push` under the catch at 1857: `if (archive !== null) stuck.push(...)`. `node --test tests/ledger-rotate.test.mjs tests/phase0.test.mjs` then gave exit 0, tests 263, pass 263, fail 0, cancelled 0, so the mutant survives. It was live: with no previous ledger and injected heartbeat-rename and ledger-unlink failures, the mutant prints \"undid the rotation reported above: the run's files are as it found them\". The unmutated code prints \"could not remove the new ledger … remove it by hand\". The branch is therefore reachable and behaves correctly today, and only the test is missing.\n\nNot handled elsewhere: a grep of tests/ for `remove the new ledger`, `could not undo`, `undid the rotation` and `unlinkSync` found no test that injects a ledger unlink failure or asserts this message. The grep would miss a failure induced some other way, such as through directory permissions, or an assertion built from string fragments. The message-to-'x' mutant was not run separately.\n\nI did not run the full suite on the mutant. One full `node --test tests/*.test.mjs` run completed on the unmutated product code, because my first sed hit the wrong line (only a temporary probe test was applied before it, and that had been reverted). It gave exit 1, tests 9070, fail 4. The failures were two `--apply` reread tests, a signal-helper safety-net test and a git spawn-buffer test, none of them rotate tests.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (I wrote nothing there)",
+          "counter_evidence": ""
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 1829,
+      "claim": "No test in tests/ledger-rotate.test.mjs fails when the undo also runs for `none` and `ancestor` rotations or for a `dead` one without `--session`, all of which the PR says are unchanged.",
+      "evidence": "cd correctness/copy && node ../mutate-full.mjs (each mutant runs `node --test tests/ledger-rotate.test.mjs`): `baseline exit 0 tests 74 pass 74 fail 0`; `undo on every verdict exit 0 tests 74 pass 74 fail 0` (condition replaced by `true`); `undo without --session too exit 0 tests 74 pass 74 fail 0` (`session !== null` dropped). Both also passed the 11 name-matched tests that include phase0.test.mjs. The shipped condition is correct; only the coverage is missing.",
+      "suggested_fix": "Add a case that fails the record write on a `none`, an `ancestor` and a sessionless `dead` rotate, asserting exit 2, the archive still in place and the old `rotated … but could not record` text.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 1847,
+      "claim": "The acceptance criterion that the ledger is put back first is met by the code but not pinned: moving the receipts loop ahead of the ledger restore leaves the tests green.",
+      "evidence": "cd correctness/copy && node ../mutate-full.mjs: `receipts before ledger exit 0 tests 74 pass 74 fail 0`, and the same mutant under mutate.mjs with the 11 name-matched tests: `exit 0 tests 11 pass 11 fail 0`. On the unmutated code probe.mjs prints `put back …/ledger.<stamp>.md` before the phase0, closeout and briefs lines.",
+      "suggested_fix": "In the \"leaves every file as it found it\" test, assert that the ledger's `put back` line comes before the receipts' lines on stderr.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 1847,
+      "claim": "The branch where the newly written ledger cannot be removed (no ledger existed before) has no test, so its advice to remove the file by hand can be dropped unnoticed.",
+      "evidence": "cd correctness/copy && node ../mutate-full.mjs: `drop the hand-removal advice exit 0 tests 74 pass 74 fail 0`. The branch works when driven: probe.mjs case C (unlinkSync on ledger.md throws) exits 2 with `could not remove the new ledger <dir>/ledger.md (EIO: injected) — remove it by hand before running phase 0 again`, and both receipts and briefs/ are put back.",
+      "suggested_fix": "Extend the \"cannot put a file back\" test with a `ledger: null` case whose unlink fails.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 1857,
+      "claim": "When both the record write and the ledger restore fail, only the refusal text protects the unfinished members: re-running rotate without restoring the ledger by hand exits 0 and retires them.",
+      "evidence": "Probe 1 (preload failing the renames matching `>heartbeat\\.json$` and `^ledger\\.\\d.*\\.md>ledger\\.md$`): run A exited 2 with '<archive> still holds the ledger (EIO: injected) - restore it to <ledger.md> by hand before running phase 0 again', and the live ledger.md held 9 Retired names. Run B, same fixture with no injected failure and no restore, exited 0 with 'retired 13 name(s)', adding impl-3, impl-5, impl-7 and fix-pr-40, the unfinished ones. Run B's output does not mention the earlier stuck archive. This needs two failures plus an ignored instruction, and the first failure is loud.",
+      "suggested_fix": "Optional: accept it as a documented residual, or have the stuck-ledger branch leave something a later rotate refuses on.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 1830,
+      "claim": "No test covers a `dead` rotate with no previous ledger and nothing retired whose record write fails, so the `wrote` argument of undoRotate is not discriminated.",
+      "evidence": "Mutant `} else if (wrote) {` → `} else {`: N → exit 0, 11 pass. Mutant `undoRotate(archive, true, moved)`: N → exit 0, 11 pass. Baseline N → exit 0. [INFERENCE] Under these mutants that case would unlink a nonexistent file and report a false 'could not remove the new ledger'; I did not probe it.",
+      "suggested_fix": "Add a `{ ledger: null, stems: UNFINISHED }` row to the loop in 'leaves every file as it found it'.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 1798,
+      "claim": "No test combines a failed receipt archive with a failed record write, so recording a receipt in `moved` only after its rename succeeds is unpinned.",
+      "evidence": "Mutant moving `moved.push` above `renameSync(from, to)`: N → exit 0, tests 11, fail 0. Baseline N → exit 0, 11 pass. Run against N only.",
+      "suggested_fix": "rotate(RECORD_WRITE, \"^phase0\\\\.json>phase0\\\\.\") and assert stderr says 'undid the rotation' and phase0.json is unchanged.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/skills/run-team/references/phase-0.md",
+      "line": 588,
+      "claim": "The runbook's \"A file it cannot put back is named with the archive that holds it\" does not cover the no-previous-ledger case, where a new ledger that cannot be removed has no archive and must be removed, not restored, by hand before phase 0 runs again.",
+      "evidence": "Read only, this branch was not executed: `sed -n 1620,1875p plugin/scripts/ledger.mjs` shows undoRotate(), for archive === null, pushing \"could not remove the new ledger ${file} (...) — remove it by hand before running phase 0 again\"; phase-0.md 586-590 names only the archive-held file and the hand restore.",
+      "suggested_fix": "Add: \"a new ledger it cannot remove is named too, and is removed by hand before phase 0 runs again.\"",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 1860,
+      "claim": "When undoRotate() cannot restore the ledger, only the refusal text stops a re-run from retiring the unfinished members, so a rotate re-run without the manual restore succeeds and leaves no UNRECORDED line for them.",
+      "evidence": "Probe in types/copy: rotate with the heartbeat write and the ledger.<stamp>.md>ledger.md rename both failing (exit 2), moved the archive aside to avoid a same-second name collision, then rotate again without restoring. Output: `PROBE 0 [\"finisher-pr-40\",\"fix-pr-40\",\"impl-1\",\"impl-2\",\"impl-3\",\"impl-5\",\"impl-6\",\"impl-7\",\"impl-8\",\"impl-99\",\"merge-bot-1\",\"review-pr-40\",\"review-pr-41\"] []` (exit status, retired names, unrecorded names). This needs two independent write failures, and both the message and phase-0.md tell the operator to restore by hand.",
+      "suggested_fix": "Accept as a documented limit. If it should be enforced, the stuck case needs durable state that the next rotate reads and refuses on.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 1847,
+      "claim": "undoRotate() repeats the same try / act / log / push-to-stuck shape twice, and its first catch re-tests `archive === null` to work out which branch of the try threw; one local helper removes both.",
+      "evidence": "Applied the form below in simplify/copy. Ran `node diff-undo.mjs ../snapshot-8a303b08/plugin/scripts/ledger.mjs copy/plugin/scripts/ledger.mjs`, which runs both versions against stubbed fs calls for every combination of archive null or set, wrote true or false, moved empty or full, and each subset of 5 failing paths. Output: `identical return, fs calls and stderr in 256 cases; lines 27 -> 24`. This includes the failed-unlink branch. `node --test tests/ledger-rotate.test.mjs`: 74 pass, 0 fail. The gain is mainly one failure path and each message beside its own action; the line saving is small.",
+      "suggested_fix": "const undo = (act, done, failed) => {\n  try {\n    act();\n    console.error(`    ${done}`);\n  } catch (e) {\n    stuck.push(failed(e.message));\n  }\n};\nif (archive !== null) {\n  undo(() => renameSync(archive, file), `put back ${archive} -> ${file}`,\n    (why) => `${archive} still holds the ledger (${why}) — restore it to ${file} by hand before running phase 0 again`);\n} else if (wrote) {\n  undo(() => unlinkSync(file), `removed ${file}`,\n    (why) => `could not remove the new ledger ${file} (${why}) — remove it by hand before running phase 0 again`);\n}\nfor (const { from, to } of moved) {\n  undo(() => renameSync(to, from), `put back ${to} -> ${from}`, (why) => `${to} still holds ${basename(from)} (${why})`);\n}",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/ledger-rotate.test.mjs",
+      "line": 1395,
+      "claim": "The `.sort()` in deadRun's `files()` has no effect on any assertion, because its result is an object compared only with assert/strict deepEqual, which ignores key order.",
+      "evidence": "Removed the `.sort()` line in simplify/copy and ran `node --test tests/ledger-rotate.test.mjs`: 74 pass, 0 fail, including `a dead rotate that cannot record its controller leaves every file as it found it`, the only test that calls files().",
+      "suggested_fix": "Delete the `.sort()` line. The two `.map` calls can then also be merged into one.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/phase0.test.mjs",
+      "line": 2505,
+      "claim": "The `mkdirSync(f.fleet, { recursive: true })` in the new dead-rotation test is unnecessary if `f.setReceipt(...)` is called first, since setReceipt already creates that directory.",
+      "evidence": "tests/phase0.test.mjs:274-277 shows setReceipt running `mkdirSync(fleet, { recursive: true })`. In simplify/copy, removed the mkdirSync and moved the setReceipt call above the heartbeat.json write. `node --test --test-name-pattern='dead rotation that cannot record|real rotation files' tests/phase0.test.mjs`: 2 pass, 0 fail.",
+      "suggested_fix": "const f = fixture();\nf.setReceipt(stale(f, { run: RUN_AT - 5 }));\n// A pid the process table does not list: the previous run's controller is dead.\nwriteFileSync(join(f.fleet, \"heartbeat.json\"), ...);\nf.ledgerRow(5, \"impl-5\");",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/phase0.test.mjs",
+      "line": 2516,
+      "claim": "The `process.argv[2] === \"rotate\" &&` condition in the injected rename fault is redundant in this test, because `ledger.mjs rotate` is the only process under the preload that renames onto heartbeat.json.",
+      "evidence": "In simplify/copy, dropped the condition and logged process.argv for every rename whose target matches /heartbeat\\.json$/. The test passed (pass 1, fail 0) and the log held exactly one line: [\".../plugin/scripts/ledger.mjs\",\"rotate\",\"--session\",\".../session\"]. The condition could be kept deliberately, to stop the fault reaching a heartbeat writer added to phase 0 later.",
+      "suggested_fix": "if (/heartbeat\\\\.json$/.test(String(to))) throw Object.assign(new Error(\"EIO: injected\"), { code: \"EIO\" });",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

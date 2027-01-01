@@ -1,0 +1,284 @@
+{
+  "pr": 4738,
+  "head": "8a24dec36de0b7591598142170611c376a6e92dd",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run; left out by maintainer ruling on #4369, CI still gates it); smoke-omp (needs bun and a globally installed pinned omp 18.4.4 binary); install-and-smoke (needs bun 1.4.0 and a globally installed pinned omp 18.4.4 binary); Validate exactly one release label (needs GitHub credentials and a pull request); Surface auto-label failure for bot PRs (reports the result of another CI job on a bot pull request).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "types",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote only under the types/ scratch dir, so I cannot account for these)"
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/ticket-features.tsv; M docs/metrics/tier-outcomes.tsv (same output on an early and a final check; I wrote nothing there and do not know which process changed them)"
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (this pass wrote nothing there). Read ../pr.diff lines 1-470 (all non-test source and docs hunks, plus the first test hunks); plugin/scripts/ledger.mjs runRotate and the rotate arg parser; ledger-grammar.mjs retiredOnTranscripts, ledgerSection, memberTokens, transcriptStems; phase0.mjs rotate(); fleet-tick.mjs listTranscripts; launch-guard.mjs transcript read. Ran node probe.mjs and probe2.mjs against my measured copy (silent-failure/copy, pin 8a24dec36de0): missing, unlistable and non-directory --session, unreadable ledger, header-less ledger, two successive dead rotates, and writeState failure then retry. Unlistable session, session-is-a-file and unreadable ledger all refuse with exit 2, an accurate message and, for the first and the unreadable ledger, an unchanged ledger. The new try around readdirSync wraps only readdirSync and transcriptStems. The new ctx.receipt.session dereference in phase0 rotate() is a non-null string set at receipt construction. Full test command not re-run; test-run.log's 2 failures (--apply reread tests) were not examined under this lens."
+    },
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (this pass wrote neither)"
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/ticket-features.tsv; M docs/metrics/tier-outcomes.tsv (I wrote neither; I do not know which process did)"
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote neither; all my writes were under .../pr4738/run-cxW8gu1p/tests/)"
+    }
+  ],
+  "counts": {
+    "survived": 3,
+    "refuted": 1,
+    "unverified": 10,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4738/run-cxW8gu1p/snapshot-8a24dec3",
+  "survived": [
+    {
+      "severity": "important",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 1735,
+      "claim": "A dead rotate that follows another dead rotate, including a retry after the first one failed to record the controller, silently retires the unfinished member the first one left out, so its UNRECORDED line disappears and its name can no longer be dispatched.",
+      "evidence": "cd .../silent-failure && node probe2.mjs (ledger holds bare impl-3; session has impl-3.jsonl). The first rotate ran under `ulimit -f 1` with a heartbeat over 512 bytes: exit 2, 'could not record this run's controller', but the new ledger was already written with ## Retired = impl-4, impl-90, merge-bot-1. Retry with the cap lifted: exit 0, retired [impl-3, impl-4, impl-90, merge-bot-1], stderr only 'retired 4 name(s) from the transcripts', 'UNRECORDED after retry: []'. Two successive dead rotates give the same: UNRECORDED ['impl-3'] after the first, [] after the second. probe.mjs: `dispatch 3 impl-3` then exits 2 'already dispatched this session (retired by rotate)'. Cause: the first rotate's new ledger drops the bare token, which is the only evidence the next one reads. That phase0 re-runs rotate after this refusal is read from the code, not run.",
+      "suggested_fix": "Keep the evidence that a left-out name is unfinished across a dead rotate (persist it in the new ledger in a form retiredOnTranscripts reads), so a later dead rotate or a retry still excludes it. Add a test that rotates twice with a dead controller.",
+      "dimension": "silent-failure",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Reproduced the two-rotate case with my own probe (p.mjs in my scratch dir) against a measure-copy of the pinned head. The first dead rotate with --session wrote a ledger holding only `## Retired = impl-4`, and UNRECORDED was ['impl-3']. After a second controller death, the second dead rotate (exit 0, stderr only 'retired 2 name(s) from the transcripts') wrote Retired = impl-3, impl-4, and UNRECORDED was []. `dispatch 3 impl-3` then exited 2 with 'already dispatched this session (retired by rotate)'. The cause matches the claim: the first new ledger drops the bare impl-3 token, and retiredOnTranscripts reads only the current ledger's rows and Dispatched lines.\n\nLimits: I did not rerun the `ulimit -f 1` retry variant. From the code (the writeState failure after save(), around ledger.mjs:1807), the new ledger is already on disk when rotate dies, and a retry reads that ledger. I also did not run that phase0 re-runs rotate after that refusal. Reaching the two-rotate case needs a second controller death before anything records impl-3 in the ledger.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote nothing there).",
+          "counter_evidence": "cd .../verify-silent-failure/f1-l1 && node p.mjs → rotate #1 exit 0, Retired: impl-4, UNRECORDED ['impl-3']; rotate #2 exit 0, Retired: impl-3, impl-4, UNRECORDED []; dispatch 3 impl-3 exit 2 'retired by rotate'."
+        },
+        {
+          "refuted": false,
+          "reason": "Not refuted: I reproduced it on my own copy of the pinned head with my own probe (verify-silent-failure/f1-l2/probe.mjs). The ledger held bare `impl-3` and killed `impl-4`, and both had transcripts.\n\n1. Two dead rotates, each after a controller death: the first retired [impl-4] and left UNRECORDED [impl-3]. The second exited 0, retired [impl-3, impl-4] and left UNRECORDED []. `dispatch 3 impl-3` then exited 2 with 'already dispatched this session (retired by rotate) - a replacement takes a name of its own (impl-3-b)'.\n\n2. Failed controller record, then retry: the capped run exited 2 with 'could not record this run's controller', after the new ledger was written with retired [impl-4]. The retry exited 0 with retired [impl-3, impl-4] and UNRECORDED []. My first two attempts at this case did not fail the write (the padding was too small for `ulimit -f 1`, so it exited 0). They are not counted; 2000 bytes of padding made the injection fire.\n\nCause, matching the code at ledger.mjs about 1728-1736: the first rotate's new ledger holds only `## Retired`, so the next dead rotate finds no bare `impl-3` and retires every transcript stem.\n\nNot handled elsewhere in what I read:\n- phase-0.md says an unfinished member is left out 'so the tick keeps printing UNRECORDED', which this breaks.\n- SKILL.md:405 tells the controller to record an UNRECORDED stem with `dispatch` or confirm it is a stranger's. That narrows the window to deaths before the controller acts on the line, but does not close it.\n- A resumed run uses `ledger.mjs adopt` rather than rotate. So the two-death path needs a new non-resume run after the second death, which is narrower than 'any restart'.\n\nI did not run the claim that phase0 re-runs rotate after the refusal. No test-suite red or kill is claimed; this is a behaviour probe only.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (not written by me; all my writes were in my scratch dir)",
+          "counter_evidence": ""
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "tests/ledger-rotate.test.mjs",
+      "line": 257,
+      "claim": "No case in the stray-argument test passes two arguments with a wrong flag name, so removing `flag !== \"--session\"` from rotate's guard (plugin/scripts/ledger.mjs:941) leaves tests/ledger-rotate.test.mjs green while `rotate --dry-run x` moves the ledger.",
+      "evidence": "Mutant `|| flag !== \"--session\" ||` -> `||`: `node --test tests/ledger-rotate.test.mjs` → exit 0, 69 tests, 69 pass. `node --test --test-name-pattern='stray argument' tests/ledger-rotate.test.mjs` → 'rotate refuses a stray argument' passes, 1/1. On the same mutant, `node plugin/scripts/ledger.mjs --file ../demo/ledger.md rotate --dry-run x` → exit 0, 'rotated ../demo/ledger.md -> ../demo/ledger.2026-12-30T120833Z.md'. Unmutated baseline: ledger-rotate file exit 0, 69/69. A grep of tests/*.mjs for other rotate invocations found no case with a wrong flag name. The full testCmd was not run on this mutant.",
+      "suggested_fix": "Add [\"--dry-run\", \"x\"] (or a misspelt [\"--sesion\", \"x\"]) to the `extra` list in that test.",
+      "dimension": "tests",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "The claim holds on the pinned tree. Line 941 carries the `flag !== \"--session\"` clause. The stray-argument case list (tests/ledger-rotate.test.mjs:257) has no two-argument case with a wrong flag name: its only two-argument cases are [\"--session\",\"\"] and [\"--session\",\"--dry-run\"]. With the clause removed, the ledger-rotate file passed 69/69 and the named test passed. The full `node --test tests/*.test.mjs` also passed 9005/9005 on the mutant, so no other test catches it. On the mutant, `rotate --dry-run x` exited 0 and moved the demo ledger. Unmutated, the same call exited 2 with the usage message, which proves the mutation reached the run. Unmutated baselines: file 69/69, narrowed stray-argument run 1/1, full suite 9005/9005. This is a surviving mutant, not a kill. CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (I wrote nothing there).",
+          "counter_evidence": "mutant: `node --test tests/ledger-rotate.test.mjs` → exit 0, 69 pass, 0 fail; `node --test tests/*.test.mjs` → exit 0, 9005 pass, 0 fail; `rotate --dry-run x` → exit 0, rotated. Unmutated: `rotate --dry-run x` → exit 2, usage."
+        },
+        {
+          "refuted": false,
+          "reason": "Not refuted: the finding reproduces. I removed `|| flag !== \"--session\"` from the guard at plugin/scripts/ledger.mjs:941 in my own measured copy. The full testCmd, `node --test tests/*.test.mjs`, then exited 0 with tests 9005, pass 9005, fail 0, cancelled 0. So no test in any file catches the mutant, which is stronger than the file-only run the finding cited. The mutant took effect: `rotate --dry-run x` on a throwaway ledger exited 0 and moved it to an archive. Unmutated, the same command exits 2 with the usage message, and the 'rotate refuses a stray argument' test passes 1/1. The test's argument list has no two-element case with a wrong flag name and a non-flag-like value, so this is a real coverage gap. The product code itself is correct.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote nothing there)",
+          "counter_evidence": "mutant: node --test tests/*.test.mjs → exit 0, tests 9005, pass 9005, fail 0; mutant CLI `rotate --dry-run x` → rc=0, rotated:true; unmutated CLI → rc=2 usage; unmutated `node --test --test-name-pattern='stray argument' tests/ledger-rotate.test.mjs` → exit 0, 1/1 pass"
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "docs/components/scratch-reclaim.md",
+      "line": 157,
+      "claim": "The untouched component doc still says `ledger.mjs rotate` leaves no ledger when it carried nothing, but a `dead` rotate that carries no rows or entries now writes a ledger when it retires names.",
+      "evidence": "`grep -n 'leaves no ledger' -A2 docs/components/scratch-reclaim.md` prints lines 157-159: 'rotate leaves no ledger when it carried nothing, so `--after-rotate` ... reads absence'. In runRotate, `carrying` includes `carry.retired.length > 0` and then calls save(). `node --test tests/ledger-rotate.test.mjs ...` passed (142/142), including the new dead-rotate test that asserts nothing carried while `## Retired` is written to the new ledger. The PR made this same correction in reclaim-scratch.mjs and phase-0.md but not here.",
+      "suggested_fix": "Use the new wording: 'leaves no ledger when it had nothing to carry or retire'.",
+      "dimension": "comments",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "The claim holds in the reviewed head; I could not refute it. docs/components/scratch-reclaim.md:157-158 still reads \"`ledger.mjs rotate` leaves no ledger when it carried nothing\", and the PR diff does not touch that file. In runRotate, `carrying` is true when `carry.retired.length > 0`, and a `dead` rotate with `--session` then calls save(). In a fresh copy at the pin I ran the 5 tests matching `dead rotate`, and all passed. One of them shows a `dead` rotate with no ledger file returning NOTHING_CARRIED plus retired [impl-4, merge-bot-2], after which the new ledger reads back with those names. Another does the same with a ledger present: no rows or entries are carried, and `## Retired` is written. The PR itself reworded this statement in reclaim-scratch.mjs and phase-0.md to \"nothing to carry or retire\". The only counter-reading is that retiring names counts as \"carrying\", as the internal `carrying` variable does. That does not hold up against the PR's own wording and its test title \"carries nothing else\". The impact is limited to wording: an absent ledger after rotate still means no live token, so `--after-rotate` behaves correctly. No mutation or kill is claimed. Search scope: I grepped docs, skills, scripts and tests in the snapshot for `leaves no ledger|no ledger`, which would miss other phrasings of the same statement.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote nothing there)",
+          "counter_evidence": "cd .../verify-comments/f1-l1/copy && env -u FORCE_COLOR node --test --test-name-pattern='dead rotate' tests/ledger-rotate.test.mjs → tests 5, pass 5, fail 0, cancelled 0, including 'a dead rotate with --session retires the session's names when there is no ledger file'"
+        },
+        {
+          "refuted": false,
+          "reason": "The finding holds, as a minor doc-only inaccuracy.\n\n1. docs/components/scratch-reclaim.md:157-159 still says `ledger.mjs rotate` leaves no ledger when it carried nothing. The PR diff does not touch that file.\n2. In runRotate, `carrying` includes `carry.retired.length > 0`, and save() runs when it is true. On a `dead` rotate with --session, those names come from the session transcripts, not from the old ledger.\n3. I ran the dead-rotate tests in a measure-copy of the reviewed head (tree e0566a72, install exit 0), and 5/5 passed. 'retires the session's names when there is no ledger file' asserts rotated:false and nothing carried, then reads `## Retired` back from the newly written ledger. So a rotate that carried nothing does leave a ledger. 'retires every member and reviewer name ... carries nothing else' shows the same when an old ledger exists.\n4. The PR's own wording elsewhere is 'nothing to carry or retire' (reclaim-scratch.mjs:109 comment and phase-0.md), so this sentence missed that correction. I grepped docs/, plugin/ and README.md for 'carried nothing', 'leaves no ledger' and 'no ledger behind'; no other text in this doc handles it. That grep would miss differently worded statements.\n\nThe limit on impact: the doc's operational conclusion still holds. --after-rotate reads absence as no live token, and a ledger holding only retired names has no live token either. Only the statement about when the file is absent is stale.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (I wrote nothing there)",
+          "counter_evidence": "env -u FORCE_COLOR node --test --test-name-pattern='a dead rotate' tests/ledger-rotate.test.mjs (in my copy) → tests 5, pass 5, fail 0, cancelled 0"
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "refuted": [
+    {
+      "severity": "important",
+      "file": "plugin/scripts/ledger-grammar.mjs",
+      "line": 992,
+      "claim": "The added nextMergeBot docstring gives only two ways to reach a ledger with no bot after a rotate (`none`, or a `dead` rotate that finds no bot transcript), but a `dead` rotate that finds an unfinished bot's transcript also restarts n at 1.",
+      "evidence": "Probe in my copy: `retiredOnTranscripts(['merge-bot-1'], [], ['merge-bot-1'])` then `nextMergeBot([], r)` printed `unfinished bot with transcript: retired= [] next= merge-bot-1`. The transcript is found but deliberately not retired. A `dead` rotate without `--session` (the flag is optional; `session !== null` guards the listing) retires nothing as well.",
+      "suggested_fix": "'...or a `dead` one that retires no bot: none has a transcript in the session directory it was given, or the one that does is unfinished.'",
+      "dimension": "comments",
+      "verdict": "refuted",
+      "votes": [
+        {
+          "refuted": true,
+          "reason": "The claim drops the qualifier from the docstring. The merged text reads 'a `dead` one that finds no bot's transcript to retire', not 'finds no bot transcript'. An unfinished bot's transcript is not one to retire, because `retiredOnTranscripts` excludes it (ledger-grammar.mjs, `!bare.has(name) || settled.has(name)`). So a dead rotate that sees only that transcript does find no bot's transcript to retire, and the docstring covers the restart. A probe run in my copy at pin 8a24dec36 confirms the behaviour matches: an unfinished bot gives retired=[] and next=merge-bot-1, while a transcript the ledger does not mention is retired and gives next=merge-bot-2. A dead rotate without --session retires nothing, so it also finds nothing to retire and is not contradicted. The docstring could say 'unfinished' outright, but what it says is true. No tests or mutants were run; the question is about the docstring's wording, checked by the probe.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (I did not write to these; everything I wrote went to the scratch dir)",
+          "counter_evidence": "node -e probe of retiredOnTranscripts(['merge-bot-1'], [], d) then nextMergeBot([], r): unfinished [] merge-bot-1; settled [] merge-bot-1; unknown-to-ledger [\"merge-bot-1\"] merge-bot-2. Exit 0. Docstring as merged: 'after a `none` rotate, which retires nothing, or a `dead` one that finds no bot's transcript to retire, as in a new session.'"
+        },
+        {
+          "refuted": true,
+          "reason": "The docstring does not leave this case out. The added text (ledger-grammar.mjs, nextMergeBot) says n restarts after \"a `dead` one that finds no bot's transcript to retire\". The qualifier is \"to retire\". An unfinished bot's transcript is excluded by retiredOnTranscripts, so it is not a transcript to retire, and the dead rotate in the probe falls under the stated condition. I ran the probe on the snapshot: retiredOnTranscripts(['merge-bot-1'], [], ['merge-bot-1']) returned [] and nextMergeBot([], []) returned merge-bot-1, exit 0. That is a rotate with no bot transcript to retire, which is what the sentence says. As a positive control, the same stem with a settled token 'merge-bot-1=done' returned ['merge-bot-1']. A dead rotate without --session lists nothing (ledger.mjs runRotate, `session !== null`), so it also finds no transcript to retire and fits the same wording. The claim reads the sentence as \"finds no bot transcript\" and drops \"to retire\". The evidence shows only the behaviour, not a gap in the docstring. No test or mutation was run, since this is a wording claim.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote nothing there)",
+          "counter_evidence": "cd <snapshot> && node --input-type=module -e '...retiredOnTranscripts([\"merge-bot-1\"],[],[\"merge-bot-1\"]); nextMergeBot([],x)...' → [] merge-bot-1; settled control → [ 'merge-bot-1' ]; exit 0"
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "tests/fleet-tick.test.mjs",
+      "line": 3528,
+      "claim": "The shared full run's two failures, \"CLI: --apply's reread after a tier verdict asks the same bounded count again\" (line 3528) and \"CLI: --apply's reread after a tier verdict keeps the mapped ready-to-merge string\" (line 3542), did not reproduce in a narrowed run, so neither is a valid red against this PR.",
+      "evidence": "Shared run: `node --test tests/*.test.mjs` -> exit 1, fail 2, both with `Error: timed out after 60000ms, killed with SIGTERM: ... fleet-tick.mjs --in-flight 2 --apply` (60868 ms and 61072 ms). Narrowed run in my copy: `node --test --test-name-pattern \"reread after a tier verdict\" tests/fleet-tick.test.mjs` -> tests 2, pass 2, fail 0; the two tests took 11266 ms and 12882 ms. The PR's fleet-tick.mjs hunks change comments only. `uptime` later in this review showed load averages of 87/83/82. [INFERENCE] The 60 s child deadline was exceeded because of machine load; I did not measure load during the shared run.",
+      "suggested_fix": "No change needed in this PR. If it recurs, look at the 60 s spawnBounded deadline for these two tests, which take 11-13 s even when run alone on this machine.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "docs/components/scratch-reclaim.md",
+      "line": 157,
+      "claim": "The sentence \"`ledger.mjs rotate` leaves no ledger when it carried nothing\" is no longer true, because a `dead` rotate that carries nothing but retires names now writes a ledger.",
+      "evidence": "Probe p.mjs, case \"no ledger\": `ledger.mjs rotate --session ./session` -> exit 0, `carried` all empty, `retired:[\"impl-4\"]`, and `.fleet/ledger.md` was written holding only `## Retired`. `sed -n 145,175p docs/components/scratch-reclaim.md` shows the old wording. The PR corrected the same statement in plugin/scripts/reclaim-scratch.mjs and phase-0.md, but the diff does not touch this file, and the brief's list of text made false does not name it. The same grep and reads found two more places the change makes stale: docs/adr/0029-scratch-is-reclaimed-on-github-terminal-state-and-age.md:55 (\"leaves **no** `.fleet/ledger.md` after a `dead`/`none` verdict\") and docs/research/external-assumptions/harness-node.md:93 (gives a `dead` rotate as a case where no bot was retired).",
+      "suggested_fix": "In scratch-reclaim.md write \"leaves no ledger when it had nothing to carry or retire\", matching the wording used in phase-0.md. Whether to amend ADR 0029 and the research table is the maintainer's call.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 1733,
+      "claim": "`rotate --session <nonexistent path>` on a dead verdict exits 0, retires nothing, removes the ledger and prints nothing saying the directory was missing, so a mistyped path looks the same as a new session.",
+      "evidence": "node probe.mjs case B (--session .../sesion-typo, ledger with names): exit 0, retired [], stderr only 'rotated ledger.md -> ledger.<stamp>.md', 'ledger after: <no ledger>'. phase0 validates its session before calling, so this affects direct CLI calls only. fleet-tick.mjs listTranscripts, by contrast, reports a typed --session that is not there.",
+      "suggested_fix": "Keep ENOENT non-fatal, but print a stderr line such as 'session directory <dir> does not exist — no names retired'.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 1736,
+      "claim": "A readable but garbled old ledger with no section headers is taken to have no unfinished members, so a dead rotate retires every transcript name with exit 0 and no warning.",
+      "evidence": "node probe.mjs case F (ledger '<<<<<<< HEAD\\ngarbage\\n', session with impl-3, impl-4, impl-90, merge-bot-1): exit 0, all four written to ## Retired, no skipped or warning line. ledgerSection() returns [] for an absent header by design.",
+      "suggested_fix": "When the old ledger is non-empty and holds no ## Rows or ## Dispatched header, refuse or warn that unfinished members could not be told apart.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "claim": "commit 8a24dec36de0b7591598142170611c376a6e92dd: 'Text the change made false is corrected' does not hold for docs/components/scratch-reclaim.md, which still has the old `--after-rotate` rationale.",
+      "evidence": "`grep -n 'leaves no ledger' -A2 docs/components/scratch-reclaim.md` shows the old 'when it carried nothing' wording at lines 157-159, and the file is not among the diff's `diff --git` headers.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "claim": "PR body: 'Sizing: heavy — more than 3 implementation files (`ledger.mjs`, `ledger-grammar.mjs`, `phase0.mjs`)' names exactly three, and the other three scripts in the diff change only comments.",
+      "evidence": "Read pr.diff: the fleet-state.mjs, fleet-tick.mjs and reclaim-scratch.mjs hunks are comment-only; code changes are in ledger.mjs, ledger-grammar.mjs and phase0.mjs.",
+      "suggested_fix": "Say '3 implementation files', or name what else made it heavy (the new flag).",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 566,
+      "claim": "The comment says `## Retired` holds the names of members this session has run that the new ledger does not carry, but a `dead` rotate leaves unfinished members both uncarried and unretired.",
+      "evidence": "`grep -n 'already run and the new' -B1 -A2 plugin/scripts/ledger.mjs` shows lines 566-568. retiredOnTranscripts filters out names held bare with no outcome, and the `dead` branch carries no rows or dispatched entries.",
+      "suggested_fix": "Add 'bar, after a `dead` rotate, an unfinished one'. The trailing 'a ledger without it is a session's first run' was already inaccurate and could be dropped.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "docs/specs/2026-10-13-structured-member-reports.md",
+      "line": 83,
+      "claim": "This dated spec says `merge-bot-1` is reused after a `dead` rotate, which is no longer so in the same session once that bot's name is retired; docs/specs/2026-10-13-one-command-per-wake.md makes a related 'restarts at 1' statement that stays literally true.",
+      "evidence": "The grep for merge-bot numbering shows 'restarts with every run that carries nothing forward (`merge-bot-1` again after a `dead` or `none` rotate)'. The diff's launch-guard test numbers `merge-bot-3` after a `dead` rotate and passed in my copy. It is a historical spec, so leaving it is defensible.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger-grammar.mjs",
+      "line": 992,
+      "claim": "The nextMergeBot doc says a dead rotate restarts numbering at 1 only when it finds no bot transcript to retire, but when the only bot is unfinished its transcript is found and not retired, so `ledger.mjs dispatch merge-bot` records merge-bot-1 again and only launch-guard stops the reused name.",
+      "evidence": "Probe in types/copy: `node --test --test-name-pattern=PROBE tests/launch-guard.test.mjs`. Steps: dispatch merge-bot, launch merge-bot-1 (writes its transcript), no settle, dead controller, `rotate --session`. Output was exit 0 with `\"retired\":[]`. The following `dispatch merge-bot` succeeded, then the launch of merge-bot-1 was blocked: `merge-bot-1: already launched in this session (.../session/merge-bot-1.jsonl) ... If it is still live, stop it and settle it first: ledger.mjs settle merge-bot-1 <outcome>. Then dispatch the replacement merge-bot-2`.",
+      "suggested_fix": "Either correct the comment to say numbering can restart when the only bots are unfinished and launch-guard catches the reuse, or make the numbering enforce it by passing nextMergeBot the unfinished transcript names, so that dispatch never records a name that already has a transcript.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger-grammar.mjs",
+      "line": 901,
+      "claim": "retiredOnTranscripts() can drop its three nested loops, the ternary that picks which Set to add to, and the double-negative filter `(!bare.has(name) || settled.has(name))` by computing the `unfinished` set its own doc comment defines.",
+      "evidence": "Applied the suggested form in simplify/copy only (git diff --stat: 4 insertions, 8 deletions). `node fuzz.mjs` compared the snapshot's function with the simplified one on random stems, rows and dispatched lines, including bare, settled, empty-outcome and out-of-vocabulary tokens: `200000 cases equal; 15964 withheld some retirable stem and kept another`. `node --test tests/ledger-rotate.test.mjs tests/launch-guard.test.mjs` in the copy with the change: tests 82, pass 82, fail 0.",
+      "suggested_fix": "Keep the signature and replace the body with:\n  const tokens = [...rows, ...dispatched].flatMap(memberTokens);\n  const settled = new Set(tokens.filter((t) => t.outcome !== null).map((t) => t.name));\n  const unfinished = new Set(tokens.map((t) => t.name).filter((name) => !settled.has(name)));\n  return stems.filter((name) => isRetirable(name) && !unfinished.has(name));",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

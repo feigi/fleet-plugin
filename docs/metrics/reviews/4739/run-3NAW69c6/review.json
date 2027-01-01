@@ -1,0 +1,428 @@
+{
+  "pr": 4739,
+  "head": "5f49187fea8f05c99195777988daa466953ab62c",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run; left out by maintainer ruling on #4369, CI still gates it); smoke-omp (needs bun and a globally installed pinned omp 18.4.4 binary); install-and-smoke (needs bun 1.4.0 and a globally installed pinned omp 18.4.4 binary); Validate exactly one release label (needs GitHub credentials and a pull request); Surface auto-label failure for bot PRs (reports the result of another CI job on a bot pull request).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "types",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (this pass wrote nothing there)."
+    },
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (this pass wrote neither)."
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv,  M docs/metrics/tier-outcomes.tsv (I did not write either file)."
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/ticket-features.tsv; M docs/metrics/tier-outcomes.tsv (same two paths before my probes and after them; I wrote nothing there)"
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I did not write either file; I cannot say who did)"
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv,  M docs/metrics/tier-outcomes.tsv (this pass did not write them)"
+    }
+  ],
+  "counts": {
+    "survived": 5,
+    "refuted": 1,
+    "unverified": 17,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4739/run-3NAW69c6/snapshot-5f49187f",
+  "survived": [
+    {
+      "severity": "important",
+      "file": "plugin/skills/run-team/references/ci-watcher.md",
+      "line": 92,
+      "claim": "On a rate-limited reading, the payload's `reasons` names the quota refusal, but the watcher line and `fleet-event.mjs ci` take the stderr tail instead, which never mentions the rate limit.",
+      "evidence": "Stub gh returned `API rate limit exceeded (HTTP 403)`. ci-state's stdout was `{\"verdict\":\"rate-limited\",\"reasons\":[\"gh repo view was refused by the GitHub API rate limit — ...\"]}`, while the last stderr line was `ci-state: gh failed: exit 1 — no GitHub repository resolves from this cwd's git remotes, ...`. The same cause on a later read gave last line `ci-state: gh failed: exit 1`.",
+      "suggested_fix": "When the payload's verdict is `rate-limited`, use `.reasons[0]` as the reason, both in the watcher block (jq on $st) and in fleet-event.mjs's degraded().",
+      "dimension": "silent-failure",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Reproduced in a measure-copy of 5f49187f with a stub gh refusing with `API rate limit exceeded (HTTP 403)`. On a `repo view` refusal and on an `api graphql` refusal, ci-state exited 2 and stdout carried `verdict:\"rate-limited\"` with a `reasons` entry naming the rate limit. The last non-empty stderr line did not mention it: it was `ci-state: gh failed: exit 1 — no GitHub repository resolves from this cwd's git remotes, ...` for the first and `ci-state: gh failed: exit 1` for the second. The watcher's awk picked that line, and `fleet-event.mjs ci 1` printed `WATCHER DEGRADED: no usable ci-state reading for #1 — silence is NOT green — <that same line>`. The awk was run verbatim on the captured stderr; the whole ci-watcher.md loop was not run. gh's own `API rate limit exceeded` line does reach stderr, but above the tail. Reading the code, the single `emitRateLimited` call site in `run()` (line 175) is always followed by `die(\"gh failed: ...\")`, so no rate-limited path ends stderr on the quota message. The fleet-event runs exited 2 only because the stub does not handle the later `gh pr list` tick, after the degraded line had printed. No test or mutation claim is made.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (not written by this verifier; all writes stayed in the scratch dir)",
+          "counter_evidence": "None. Stub run, FAIL_ON='repo view': stdout {\"pr\":1,\"verdict\":\"rate-limited\",\"reasons\":[\"gh repo view was refused by the GitHub API rate limit — ...\"]}; watcher and fleet-event reason: `ci-state: gh failed: exit 1 — no GitHub repository resolves from this cwd's git remotes, ...`. FAIL_ON='api graphql': reasons name `gh api graphql ... rate limit`; watcher and fleet-event reason: `ci-state: gh failed: exit 1`."
+        },
+        {
+          "refuted": false,
+          "reason": "Reproduced in a measure-copy of the reviewed head (receipt exit 0) with a stub gh.\n\n(1) With `gh repo view` rate-limited, ci-state exits 2. Its stdout is verdict \"rate-limited\" and names the quota refusal. The last non-empty stderr line is `ci-state: gh failed: exit 1 — no GitHub repository resolves from this cwd's git remotes, ...`.\n\n(2) With repo view succeeding and `gh api graphql` rate-limited, the payload again names the quota, but the last line is only `ci-state: gh failed: exit 1`.\n\n(3) I fed both captured stdout/stderr pairs to `fleet-event.mjs ci 88` through its test fixture's ci-state stub. It printed `WATCHER DEGRADED: ... — ci-state: gh failed: exit 1[ — no GitHub repository resolves ...]`, with no mention of the rate limit. The watcher block's awk, run on the stderr from (1), extracts the same tail. I did not run the whole watcher loop.\n\nCause: emitRateLimited() writes the payload and returns, and run() then falls through to die(), so die's line comes after gh's own rate-limit message.\n\nPositive control: a 404 stub instead of the rate-limit stub gives empty stdout but the identical stderr tail for repo view. The tail therefore cannot tell a quota refusal from a missing repository.\n\nHandled elsewhere? Only partly. The watcher's earlier `gh api rate_limit` gate reads the core bucket (plus the unreported Actions bucket), so it does not cover GraphQL or secondary limits, and `fleet-event.mjs ci` has no gate in the code I read. The full stderr, including gh's message, is in the watcher's temp file, but the line shown to the controller omits it. This is not lost information relative to before the PR, whose line carried no reason at all; the appended reason is what now misleads on the repo view path. No mutant or red test is claimed.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote nothing there)",
+          "counter_evidence": "None. Stub gh `API rate limit exceeded (HTTP 403)` → ci-state exit 2, stdout verdict rate-limited; `fleet-event.mjs ci 88` fed that output printed `WATCHER DEGRADED: ... — ci-state: gh failed: exit 1 — no GitHub repository resolves from this cwd's git remotes, ...`."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/fleet-event.mjs",
+      "line": 935,
+      "claim": "When ci-state is killed (signal or child timeout), `fleet-event.mjs ci` reports ci-state's last verbose command echo as the reason and drops `r.how`, which holds the actual cause.",
+      "evidence": "Ran `fleet-event.mjs ci 42` with a stub gh that does `kill -9 $PPID` on the graphql read. It printed `WATCHER DEGRADED: no usable ci-state reading for #42 — silence is NOT green — $ gh api graphql --hostname github.com -F owner={owner} ... -f query=fragment wf on GitObject { __typen…` (cut by my `cut -c1-260`). SIGKILL appears nowhere in that line. ci() calls ci-state without --quiet, so vlog's `$ gh ...` echoes are the stderr tail whenever no die() ran.",
+      "suggested_fix": "In ci(), when r.status === null, use `r.how` as the reason. Otherwise accept only lines ci-state authored (`ci-state:` prefix), or pass --quiet.",
+      "dimension": "silent-failure",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Not refuted: the behaviour reproduces at the pinned head. In a fresh measure-copy I put the real ci-state.mjs back into the test fixture, which normally stubs it, and ran `fleet-event.mjs ci 88` with a gh stub doing `kill -9 $PPID`. It printed `WATCHER DEGRADED: no usable ci-state reading for #88 — silence is NOT green — $ gh repo view --json nameWithOwner,url`, with empty stderr, and neither SIGKILL nor 'killed' appeared. Positive control: a plain `exit 1` gh stub in the same harness printed ci-state's die() cause, so the stub does reach the child. In the code, ci() (plugin/scripts/fleet-event.mjs ~:951) passes only r.stderr to degraded(), and r.how (`killed by SIGKILL`) is never read on that path. The kill hit the first gh call rather than the graphql read the finding used, through the same path. Switching to said(r) would not fix it, because said() prefers non-empty stderr over r.how. The child-timeout half (CHILD_TIMEOUT_MS = 300 s) was not run; it follows the same code path by reading only. Severity context: the line is still a DEGRADED / not-green line, so only the cause text is misleading. The last-stderr-line rule is documented in the comment above degraded() and mirrors the shell watcher in ci-watcher.md, which also takes the last line of stderr.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote nothing there)",
+          "counter_evidence": "In .../verify-silent-failure/f3-l1/copy, with an appended probe test: `env -u FORCE_COLOR node --test --test-name-pattern='zz probe' tests/fleet-event.test.mjs` → exit 0, tests 1, pass 1.\nPROBE sigkill: \"... silence is NOT green — $ gh repo view --json nameWithOwner,url\", ERR \"\".\nPROBE plainfail: \"... silence is NOT green — ci-state: gh failed: exit 1 — no GitHub repository resolves from this cwd's git remotes, ...\"."
+        },
+        {
+          "refuted": false,
+          "reason": "I could not refute the mechanism. End to end, in my own copy, the real `fleet-event.mjs ci 88` ran against a ci-state stub that wrote a `$ gh api graphql ECHO` line to stderr and then either SIGKILLed itself or hung past the child timeout (I shortened CHILD_TIMEOUT_MS in the copy). Both runs printed `WATCHER DEGRADED: … silence is NOT green — $ gh api graphql ECHO`, and neither stdout nor stderr mentioned SIGKILL or ETIMEDOUT. Separately, the real ci-state.mjs with a gh stub doing `kill -9 $PPID` died by SIGKILL with `$ gh repo view …` as its whole stderr. A gh that exits 1 instead gave a proper `ci-state: gh failed: …` last line, so the loss is confined to cases where ci-state never reaches die(). `ci()` passes only `r.stderr` to `degraded()`, and nothing else there surfaces `r.how`.\n\nLimits on severity: the outcome stays safe (DEGRADED is printed, nothing is written to the ledger) and the echo names the call that was in flight. The CI watcher shell block in references/ci-watcher.md also takes only the last stderr line, so the new code mirrors its existing line. This is a small diagnostic gap, not a wrong verdict. The timeout case needs ci-state as a whole to exceed 300s. The PR's test for this line covers only a normal stderr reason.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (I wrote nothing there).",
+          "counter_evidence": "cd …/f3-l2/copy && env -u FORCE_COLOR node --test --test-name-pattern='PROBE' tests/fleet-event.test.mjs (temporary probe, since reverted) → exit 0, tests 1; both sigkill and timeout printed `WATCHER DEGRADED: no usable ci-state reading for #88 — silence is NOT green — $ gh api graphql ECHO`"
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/fleet-event.mjs",
+      "line": 935,
+      "claim": "Taking the last non-empty stderr line as the reason yields a meaningless fragment for multi-line diagnostics, in both fleet-event's degraded() and the watcher's awk.",
+      "evidence": "(a) A lone copy of ci-state.mjs run without its imports crashed with ERR_MODULE_NOT_FOUND, and `awk 'NF { last = $0 } END { print last }'` over its stderr printed `Node.js v26.13.0`, the tail of every uncaught Node error. (b) With a stub gh returning an HTML 502 page and exit 0, ci-state died `ci-state: gh repo view returned no JSON — <html>\\n...`, and the extracted reason was `<center><h1>502 Bad Gateway</h1></center>`, losing both the script and the query. For the crash case, any two different crashes latch to the same line.",
+      "suggested_fix": "Prefer the last line matching `^(ci-state|fleet-run):`, falling back to the `^\\w*Error` line for an uncaught crash. Also have ci-state collapse newlines in interpolated raw output before die().",
+      "dimension": "silent-failure",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Reproduced in a measure-copy of 5f49187f (node v26.13.0). Both ci-watcher.md's awk and the findLast expression degraded() uses at fleet-event.mjs:935 (run as an equivalent node one-liner, not through fleet-event itself) give a useless fragment. (a) A lone ci-state.mjs copy exits 1 and both extract `Node.js v26.13.0`. An unrelated uncaught TypeError also ends with `Node.js v26.13.0`, so different crashes latch to the same line. (b) A stub gh printing a 6-line HTML 502 at exit 0 makes ci-state exit 2 with `gh repo view returned no JSON — <html>...`. The extracted reason was `</html>`: my stub body is short enough not to hit the 120-char cut, so the fragment differs from the finding's `<center>...` line but loses the same script and query. Scope and limits: these cases are narrow. A gh that exits non-zero ends in ci-state's one-line `ci-state: gh failed: exit 1 — ...` die, which reads well. So the defect applies to uncaught crashes and to die messages that embed multi-line values, not to every failure. The crash case here came from an artificial lone copy.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote nothing there)",
+          "counter_evidence": "html: awk and findLast -> `</html>`; crash: awk and findLast -> `Node.js v26.13.0`; nonzero gh: last line `ci-state: gh failed: exit 1 — no GitHub repository resolves ...`"
+        },
+        {
+          "refuted": false,
+          "reason": "Reproduced by running, and nothing else handles it. fleet-event's degraded(), evaluated from the snapshot source, and the watcher's awk (ci-watcher.md:92) both keep only the last non-empty stderr line. (1) A lone ci-state.mjs copy crashed with exit 1 and the reason was `Node.js v26.13.0`. A second, unrelated uncaught TypeError produced the identical degraded line, so the latch cannot tell the two apart. (2) With a stub gh printing an HTML 502 page at exit 0, the snapshot ci-state died at exit 2 with a multi-line `returned no JSON` message, and the extracted reason was `</html>` (my stub's last line), losing the script and query. cut() truncates at 120 characters but does not collapse newlines.\n\nLimits on the claim: it applies only when the diagnostic itself is multi-line or Node crashes uncaught. A gh non-zero exit with its own stderr still ends on ci-state's one-line `gh failed: exit 1 ...` message. The lone-copy crash is artificial, and I found no realistic uncaught-crash path in ci-state (I did not search exhaustively). The degraded line still names the PR and says silence is not green, and the pre-PR watcher line carried no reason at all (pr.diff), so this limits the new reason suffix and is not a regression.\n\nNo test or mutant was run and no measure copy was made; the probes ran the snapshot scripts and scratch fixtures directly.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (not written by this check).",
+          "counter_evidence": "e1 (lone copy): `WATCHER DEGRADED: ... #1 — silence is NOT green — Node.js v26.13.0`\ne2 (HTML 502, exit 0): `... — </html>`\ne3 (gh exit 1): `... — ci-state: gh failed: exit 1 — no GitHub repository resolves from this cwd's git remotes, ...`\ne4 (different crash): `... — Node.js v26.13.0`"
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "tests/watcher-degraded-block.test.mjs",
+      "line": 225,
+      "claim": "Comments and assertion messages in this file still describe a `blind` space-separated list and a blind-latch removal loop, which this diff deleted from the watcher block in favour of per-PR `blind_<pr>` variables.",
+      "evidence": "`grep -n 'blind-latch\\|blind list\\|\\$blind ' tests/watcher-degraded-block.test.mjs` and the sed ranges show: lines 225-231 cite `case \" $blind \" in *\" $pr \"*`, and 'Three latch mutations die here' (wiping `blind` wholesale, `blind=\"$pr\"` instead of appending, dropping the spaces); lines 463-464 say 'the same trap applies to the blind-latch removal loop'; line 480 says 'the PR never left the blind list'. In the snapshot's ci-watcher.md the seed line is `budget_out= hidden_out= list_out= cap_out= seen=` with no `blind`, and the latch is `eval \"said=\\${blind_$pr-}\"`. None of the three named mutations or the removal loop exists any more.",
+      "suggested_fix": "Rewrite the 221-231 comment around the per-PR `blind_<pr>` variable, naming mutations that can still be made (for example a shared scalar latch, or not clearing blind_<pr> on recovery). Delete the removal-loop sentence at 463-464 and change 'blind list' to 'latch' at 480.",
+      "dimension": "comments",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "The claim holds in the reviewed tree. tests/watcher-degraded-block.test.mjs still has these stale references: lines 225-233 quote `case \" $blind \" in *\" $pr \"*` and name three mutations (wiping `blind` wholesale, `blind=\"$pr\"` instead of appending, dropping the spaces); lines 463-464 cite a 'blind-latch removal loop'; line 480's assertion message says 'the PR never left the blind list'. ci-watcher.md in the snapshot has no `$blind`, `blind=\"` or `blind=` list. The latch is now `eval \"said=\\${blind_$pr-}\"` / `eval \"blind_$pr=\"`, with no removal loop. pr.diff shows this PR removed `blind=` from the seed line, the `case \" $blind \"` arms and the `keep=; for b in ... blind` loop, so the three named mutations can no longer be applied. In my measure-copy at pin 5f49187f, `env -u FORCE_COLOR node --test tests/watcher-degraded-block.test.mjs` exited 0 with 51 tests, 51 pass, 0 cancelled, including the three tests these comments sit in. The stale text therefore goes unnoticed by the tests. The impact is on comments and messages only, not behaviour. Search scope: every line containing 'blind' in that test file, plus a grep for `$blind` and `blind=` in ci-watcher.md. That would not catch stale descriptions of the old list that avoid the word 'blind'.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (I wrote nothing there)",
+          "counter_evidence": ""
+        },
+        {
+          "refuted": false,
+          "reason": "The finding holds. tests/watcher-degraded-block.test.mjs at the reviewed head still has `case \" $blind \" in *\" $pr \"*` (line 225), 'wiping `blind` wholesale' and 'overwriting `blind=\"$pr\"`' (lines 229-230), 'the blind-latch removal loop' (line 463), and the assertion message 'the PR never left the blind list' (line 480). A grep of the head's ci-watcher.md for `$blind`, `${blind`, or a `blind=` assignment finds nothing (exit 1). The only latch there is the per-PR `eval` of `blind_$pr` (lines 90, 96 and 102). So the named variable, its append and wipe mutations, the space anchoring and the removal loop are gone. The diff's hunks to this test file only add an `err:*` stub arm and new tests, so the stale text is not fixed elsewhere in this file. Line 480 alone could be read loosely as 'the set of blind PRs', but lines 225-231 and 463 name code that no longer exists. The defect is stale comments only, not behaviour. Search scope: that test file and ci-watcher.md at head; other files and history were not searched. No mutation or suite run was needed for a claim about comment text, and no measure copy was made.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (not written by this verifier)",
+          "counter_evidence": ""
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/skills/run-team/references/ci-watcher.md",
+      "line": 135,
+      "claim": "'Two reasons are yours to clear. Every other one is an unread PR and nothing more' is false: a missing, unparseable or invalid CI selector refusal also names `ci-workflows.mjs ensure`, which the controller can run.",
+      "evidence": "Temporary probe in comments/copy called the ci-state.test run() helper with selectorRaw '{not json' and ''. Both exited 2 with the last stderr line `ci-state: the CI selector at …/.fleet/ci-workflows.json does not parse (…): run `ci-workflows.mjs ensure`, the CI selector step — with workflow files at the base commit and no --workflow-file, …`. ci-workflows.mjs:165 and :192 give the same ensure remedy for an absent file (`no CI selector at …`) and an invalid one. That line is now what WATCHER DEGRADED carries, for every PR, and the runbook tells the controller to treat it as nothing to act on.",
+      "suggested_fix": "Widen the first bullet to any reason that names `ci-workflows.mjs ensure` (selector drift, missing or unreadable selector), or drop the closed count and the 'Every other one' sentence.",
+      "dimension": "comments",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "The claim holds in the merged code. I ran a probe through tests/ci-state.test.mjs's run() helper, with .github/workflows/ci.yml at the base and no --workflow-file, in a measure-copy of head 5f49187f. An unparseable ('{not json'), empty (''), invalid ('{}') or absent selector each exited 2. Each last stderr line named `run `ci-workflows.mjs ensure`, the CI selector step`. ci-watcher.md:93 puts that line into WATCHER DEGRADED. ci-watcher.md:135 onward lists only two clearable reasons (candidates differ, needs a rebase) and says every other one is an unread PR and nothing more. None of the four selector refusals matches either of the two, although the controller can run `ensure` as it does for the drift reason. ci-and-staleness.md names `ensure` for a missing selector, but that does not remove the contradiction in the watcher runbook. Limits: I did not run `ensure` against these broken files to confirm it repairs each one (ci-workflows.mjs's header says an unparseable cache counts as none). How often a selector goes missing or corrupt mid-run was not measured. No mutation or kill is claimed.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote nothing there)",
+          "counter_evidence": "Probe output (node --test --test-name-pattern=ZZPROBE, exit 0, tests 1, pass 1): '{not json' -> 2 'does not parse (...): run `ci-workflows.mjs ensure`'; '' -> 2 same; '{}' -> 2 'is invalid — `derivedAt` is not a time: run `ci-workflows.mjs ensure`'; absent -> 2 'no CI selector at ...: run `ci-workflows.mjs ensure`'."
+        },
+        {
+          "refuted": false,
+          "reason": "The finding holds. I ran a probe in a measure-copy of the reviewed head: a junk, empty, absent or invalid selector each made ci-state exit 2, and in all four the last stderr line said to run `ci-workflows.mjs ensure`. That last line is what WATCHER DEGRADED carries. ci-watcher.md:135-136 lists only two clearable reasons (candidate drift and rebase-needed) and calls every other one an unread PR and nothing more. `ensure` is the controller's own step, so the sentence is false for these refusals.\n\nNot handled elsewhere in what I read. SKILL.md defers to ci-watcher.md. ci-and-staleness.md:62-64 only says that a missing selector is exit 2 naming ensure, and gives the controller no instruction. finisher.md:148 is for the finisher. I searched plugin/ for `ci-workflows.mjs ensure`, `CI selector` and `WATCHER DEGRADED`, excluding test files; wording that describes the remedy without those strings would be missed.\n\nReach is narrow. Phase 0 runs ensure at run start and stops on failure, so it takes a selector that is deleted or corrupted mid-run, or (from phase-0.md, not run) workflows first added after a run that started with none. That affects severity, not truth.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (I wrote nothing there; my only write was to my scratch copy)",
+          "counter_evidence": "In the scratch copy, with a PROBE test appended to tests/ci-state.test.mjs: `env -u FORCE_COLOR node --test --test-name-pattern='PROBE' tests/ci-state.test.mjs` → exit 0, tests 1, pass 1. Output:\n- junk: status 2, `…ci-workflows.json does not parse (…): run `ci-workflows.mjs ensure`, the CI selector step — …`\n- empty: status 2, same remedy (Unexpected end of JSON input)\n- absent: status 2, `no CI selector at …: run `ci-workflows.mjs ensure` …`\n- invalid: status 2, `… is invalid — `derivedAt` is not a time: run `ci-workflows.mjs ensure` …`"
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "refuted": [
+    {
+      "severity": "important",
+      "file": "plugin/skills/run-team/references/ci-watcher.md",
+      "line": 92,
+      "claim": "For any failed gh read after `gh repo view`, the new watcher reason is just `ci-state: gh failed: exit 1`, so the real cause (401, 404, rate limit, DNS) is dropped and a changed cause never prints again, contrary to the doc's 'a changed cause speaks again'.",
+      "evidence": "Ran the extracted block under /bin/sh with the real ci-state.mjs and a stub gh failing with 401, then 404, then rate limit, then DNS on ticks 1-4. The only output across all four ticks was `WATCHER DEGRADED: no usable ci-state reading for #42 — silence is NOT green — ci-state: gh failed: exit 1`. Separately, when `gh repo view` itself fails (401, 404, DNS or rate limit), ci-state's last stderr line is `ci-state: gh failed: exit 1 — no GitHub repository resolves from this cwd's git remotes, so neither the PR nor its workflows can be read`. That is the reason the watcher would carry, and it blames the git remotes for an auth, network or quota fault. The die() wording predates this PR, but this PR promotes it to 'the reason'.",
+      "suggested_fix": "Make ci-state's die line carry the cause: capture the child's stderr in run() and append its last meaningful line, and name the query as emitRateLimited already does (`cmd args[0] args[1]`). Fix the `why` text on the repo-view read so it does not assert a remote problem for every failure.",
+      "dimension": "silent-failure",
+      "verdict": "refuted",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Reproduced on a fresh copy of the reviewed head (measure-copy receipt exit 0). I ran the ci-watcher.md sh block under /bin/sh with the real ci-state.mjs, stubbing gh, fleet-run and sleep. MODE=later: `gh repo view` succeeds and the next read, `gh api graphql`, fails with 401, 404, 403 rate limit and DNS on ticks 1-4. Only one line was printed across all four ticks: `WATCHER DEGRADED: no usable ci-state reading for #42 — silence is NOT green — ci-state: gh failed: exit 1`. Each tick's stderr file held the distinct cause on an earlier line, so the injection reached the child, and the awk last-line pick discards it. The latch then suppresses every changed cause. MODE=view: when `gh repo view` itself fails in any of the four ways, the single printed line ends `no GitHub repository resolves from this cwd's git remotes...`, so auth, quota and network faults are blamed on the remotes. The code agrees: run() (ci-state.mjs:157-178) ends in die(`gh failed: exit N`), and the only `why:` is on the repo view read (line 383). Limits: I exercised only the first post-view read (graphql); later run() reads are covered by reading the code, not running it. 'Any failed read' does not include tryRun probes, which are non-fatal. The quota case also emits a rate-limited payload on stdout, but the watcher line uses stderr only. The doc does say the reason is the last stderr line, so the defect is that this line does not identify the cause, contrary to 'a changed cause speaks again'.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote only to my scratch dir)",
+          "counter_evidence": "cd <scratch>/f1-l1 && env MODE=later HOME=$D/home PATH=$D/bin:$PATH /bin/sh block.sh → exit 0, one DEGRADED line `... ci-state: gh failed: exit 1` across 401/404/rate-limit/DNS ticks. MODE=view → exit 0, one line with the 'git remotes' wording across the same four causes."
+        },
+        {
+          "refuted": true,
+          "reason": "The mechanism reproduces, but the finding's consequence is overstated and the behaviour is what the doc specifies.\n\n(1) With real ci-state and a stub gh, gh's stderr ('HTTP 401: Bad credentials') is written to the same stderr, one line above the die line. The watcher takes the last non-empty line, so gh's detail is indeed not on the WATCHER line. ci-watcher.md defines the reason as exactly 'the last non-empty line ci-state wrote to stderr', and blind_<pr> holds that line. 'A changed cause speaks again' means a changed reason line. The doc also says every reason other than cache drift and needs-rebase is 'an unread PR and nothing more', so telling 401 from 404 or DNS changes no controller action.\n\n(2) The finding's evidence is weaker than its claim. Its stub failed only inside ci-state while the watcher's own gh reads stayed healthy. I ran the extracted block with every gh call failing (401 on tick 1, then 404, rate limit and DNS). The only line was the global `WATCHER DEGRADED: core REST budget=ERR — CI polling paused, silence is NOT green`, and no per-PR ci-state line appeared. So a persistent auth, network or quota outage is caught by the global latches before ci-state runs, and the 'git remotes' wording is not what the watcher carries for it. That wording needs `gh repo view` to fail while `rate_limit`, `pr list` and `api -i` succeed in the same tick.\n\n(3) 'For any failed gh read' is also too broad: the die line varies with the failure (ETIMEDOUT, signal, other exit codes, `why` suffix; read from run()/failureOf, not exercised here). Before this PR the watcher sent ci-state's stderr to /dev/null and printed no reason at all (pr.diff), so nothing is dropped that used to be shown. The die() wording predates the PR.\n\nResidual, at most a nit: in a per-PR-only gh failure the line does read 'gh failed: exit 1' (plus the remotes suffix for repo view), as reproduced in the pronly run. No mutation or test kill is claimed.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (I wrote nothing there; all my writes are in my scratch dir)",
+          "counter_evidence": "/bin/sh block.sh (extracted from the measure-copy, stub gh, all calls failing) -> `WATCHER DEGRADED: core REST budget=ERR — CI polling paused, silence is NOT green` (sole line over 4 ticks: 401/404/rate limit/DNS; exit 143 from the stub sleep's intentional kill).\nSame block, only ci-state's reads failing -> `WATCHER DEGRADED: no usable ci-state reading for #42 — silence is NOT green — ci-state: gh failed: exit 1 — no GitHub repository resolves from this cwd's git remotes, so neither the PR nor its workflows can be read`.\nnode plugin/scripts/ci-state.mjs --pr 42 -> stderr `$ gh repo view ...` / `HTTP 401: Bad credentials` / `ci-state: gh failed: exit 1 — ...`, exit 2."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "tests/fleet-tick.test.mjs",
+      "line": 3542,
+      "claim": "The shared run's one failing test, \"CLI: --apply's reread after a tier verdict keeps the mapped ready-to-merge string\", hit its 60 s child-process timeout and did not fail when rerun alone, so it is not a valid red against this PR.",
+      "evidence": "Shared run: `node --test tests/*.test.mjs` -> exit 1, fail 1, \"Error: timed out after 60000ms, killed with SIGTERM: ... fleet-tick.mjs --in-flight 2 --apply\" (test took 60931 ms).\nNarrowed run in correctness/copy: `node --test --test-name-pattern=\"reread after a tier verdict keeps the mapped\" tests/fleet-tick.test.mjs` -> tests 1, pass 1, fail 0; the named test passed in 56652 ms, about 3 s under the limit, with user time 23.5 s and sys 9.4 s.\nOther review agents were running on the machine, so I cannot separate the slowness from load. The PR changes only a header comment in fleet-tick.mjs.",
+      "suggested_fix": "No change needed in this PR. Rerun it on an idle machine; if it still takes close to 60 s, look at the test's margin separately.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/skills/run-team/references/ci-watcher.md",
+      "line": 92,
+      "claim": "When `gh` exits 0 with a multi-line non-JSON body that differs per request, the watcher prints a new WATCHER DEGRADED line for that PR on every tick, where the base block printed one, and the line shows a fragment of the body instead of ci-state's cause.",
+      "evidence": "ci-state.mjs:211 puts up to 120 characters of the raw body, newlines included, into its die message, so the last stderr line is the body's last line. The latch compares that text.\nProbe: I extracted the block from the head file and from the same file with this PR's hunk reversed, capped it at 3 ticks, and ran it with /bin/bash and the real ci-state.mjs. The stub `gh` answered the budget, list and header reads normally and gave every other read `<!DOCTYPE html>\\n<html>\\n<body>ray $$</body>` at exit 0.\nbase: 1 line, `WATCHER DEGRADED: no usable ci-state reading for #42 — silence is NOT green`.\nhead: 3 lines in 3 ticks, `... — <body>ray 52606</body>`, `... — <body>ray 52908</body>`, `... — <body>ray 53477</body>`.\nRated a suggestion because it needs the budget and list reads to succeed while ci-state's reads return such a body, and because the ticket itself specifies 'last non-empty stderr line'. ci-state's own comment calls the HTML error page 'the measured case'.",
+      "suggested_fix": "Collapse whitespace in the raw body quoted by the 'returned no JSON' die in ci-state.mjs, so the message is one line starting with `ci-state: gh ... returned no JSON`. That restores the cause in the line; a request id inside the first 120 characters would still vary, so leaving the body out of the message is the complete fix.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/skills/run-team/references/ci-watcher.md",
+      "line": 27,
+      "claim": "Under zsh and dash, the new `trap 'rm -f \"$errf\"' EXIT` does not run when the watcher is stopped with SIGTERM, so its temp file is left behind.",
+      "evidence": "Probe in correctness/trap: a script with the same mktemp and EXIT trap around a `sleep 1` loop, sent `kill -TERM` after 1.5 s under each shell. Files left: sh 0, bash 0, zsh 1 (zsh.U0iO), dash 1 (dash.OSVW). The cost is one small file per stopped watcher.",
+      "suggested_fix": "Add `trap 'exit 143' TERM` and `trap 'exit 130' INT` beside the EXIT trap, or accept the leak.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/skills/run-team/SKILL.md",
+      "line": 143,
+      "claim": "Three texts still name only the tick's `CONFLICT` line as the controller's reason to record a conflict hold: the wake table in SKILL.md, run-merge-bot.md:66 and the CONFLICT_HOLD comment at fleet-tick.mjs:546.",
+      "evidence": "`grep -n \"off the tick's\\|CONFLICT. line\" -r plugin docs/components CONTEXT.md` on the snapshot shows: SKILL.md:143 `| `CONFLICT` line | `fleet-event.mjs conflict <pr>` |`; run-merge-bot.md:66 'whether the hold came from this pass, an earlier one, or the controller off the tick's `CONFLICT` line'; fleet-tick.mjs:546 'or by the controller off this tick's `CONFLICT` line'. The PR updated the same statement in CONTEXT.md, ledger.md, member-lifecycle.md, tick-rows.md and the headers of fleet-event.mjs and fleet-tick.mjs. SKILL.md's WATCHER DEGRADED rule does point to ci-watcher.md, which gives the command, so the instruction is reachable. Found by reading; no behaviour was run.",
+      "suggested_fix": "Add the CI watcher's 'needs a rebase' line to the wake table row, and to the two other sentences.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/skills/run-team/references/ci-watcher.md",
+      "line": 21,
+      "claim": "If `errf=$(mktemp)` fails, `2>\"$errf\"` is a redirect error, so ci-state never runs and every PR reads degraded with no reason; `|| :` swallows the status.",
+      "evidence": "Ran the extracted block with a stub mktemp that exits 1. Stdout was only `WATCHER DEGRADED: no usable ci-state reading for #42 — silence is NOT green` over 4 ticks. Stderr showed `line 71: : No such file or directory` four times, so ci-state was never executed. Before this PR the redirect was 2>/dev/null and could not fail.",
+      "suggested_fix": "Use `errf=$(mktemp) || errf=/dev/null`.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/ledger-dispatch.test.mjs",
+      "line": 875,
+      "claim": "The new conflict-hold refusal test does not check that a refused dispatch leaves the member's earlier report in place, so calling clearReport before the refusal goes unnoticed.",
+      "evidence": "Mutant: `clearReport(scratch, member.name);` inserted before `if (fixOnHold && kind !== \"conflict\")`. `node --test tests/ledger-dispatch.test.mjs` → exit 0, tests 167, fail 0; the unmutated file is also 167/0. File-level run, not a full-suite run.",
+      "suggested_fix": "Seed a report file for fix-pr-21 before the refused dispatches and assert it still exists afterwards.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/watcher-degraded-block.test.mjs",
+      "claim": "No behaviour test fails when ci-state's stderr file is appended to instead of truncated, which would let an unusable reading with empty stderr carry an earlier PR's reason.",
+      "evidence": "Mutant in ci-watcher.md: `2>\"$errf\"` → `2>>\"$errf\"`. `node --test tests/watcher-degraded-block.test.mjs` → exit 0, tests 51, fail 0; the unmutated file is also 51/0. In the stacked full-suite run the only failure was the shape-prose text pin on the block, not a behaviour test.",
+      "suggested_fix": "Add a two-PR case where the first writes a reason to stderr and the second is unusable with nothing on stderr, and assert the second line has no ` — reason` suffix.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/fleet-event.test.mjs",
+      "line": 1612,
+      "claim": "The degraded-line test ends stderr with empty lines only, so a filter that no longer skips whitespace-only trailing lines survives.",
+      "evidence": "Mutant in fleet-event.mjs: `.findLast((l) => l.trim() !== \"\")` → `.findLast((l) => l !== \"\")`. `node --test tests/fleet-event.test.mjs` → exit 0, tests 180, fail 0; the unmutated file is also 180/0. No test failed for it in the stacked full-suite run either.",
+      "suggested_fix": "End the fixture stderr with a whitespace-only line, e.g. `...rebase\\n   \\n`.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ci-state.mjs",
+      "line": 600,
+      "claim": "The new comment says a base commit with workflow files but none of the selected ones means each selected file was renamed or replaced, but it also happens when the selected file was newly added and the base commit holds only unselected workflows.",
+      "evidence": "Code at ci-state.mjs:648-652 refuses whenever `selectedNames ∩ baseYamls` is empty, whatever the history. A repo with only lint.yml (unselected) that later adds and selects ci.yml reaches it with nothing renamed or replaced. The same wording appears in ci-and-staleness.md, docs/components/ci-state.md and docs/requirements.md. This was derived from the code; that exact history was not run.",
+      "suggested_fix": "Say 'each added, renamed or replaced on the base branch since the PR's base commit', or drop the cause clause.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 48,
+      "claim": "'Only that kind rebases' overstates it, because the other fix-applier kinds can also rebase.",
+      "evidence": "Read plugin/skills/run-team/briefs/fix-applier.md lines 111-150 (shared by review, dispositions-retry, conflict and red-check): a stale-base check or hook failure says 'rebase onto `origin/main` and re-run'. What is true is that only the conflict kind always rebases, which is how ADR 0026's amendment puts it.",
+      "suggested_fix": "Change to 'and only that kind always rebases'.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/fleet-tick.mjs",
+      "line": 1124,
+      "claim": "'Two conflict fix-appliers landed on it, ever, and it conflicts again' can now be wrong, because rebase-only holds (nothing conflicted) also count toward the treadmill.",
+      "evidence": "Read fleet-tick.mjs:860-868: any landed fix-applier that closes an open hold is added to conflictLanded, and treadmill is `conflictLanded.size >= 2`. After this PR a hold can come from a needs-rebase line, so two such rebases followed by the PR's first real conflict give ESCALATE conflict. tick-rows.md:66 and SKILL.md:394 say 'reads CONFLICTING again … a rebase treadmill'. Not run.",
+      "suggested_fix": "Reword to 'two hold-clearing fix-appliers landed, and it now conflicts', or decide whether rebase-only holds should count.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/skills/run-team/references/ci-watcher.md",
+      "line": 153,
+      "claim": "'A PR carrying `ready-to-merge` gets no hold for this reason: the merge bot rebases it before it reads CI' does not hold in a run with merging off, where no merge bot runs.",
+      "evidence": "`grep -n 'IDLE (merging off)' plugin/skills/run-team/SKILL.md` gives line 399: 'nothing to do on that row: the maintainer merges.' With merging off, nothing rebases such a PR. Not run.",
+      "suggested_fix": "Qualify it: 'with merging on; with merging off it is the maintainer's to rebase'.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 2683,
+      "claim": "The rule that only a `conflict`-kind fix-applier lifts a conflict hold is checked at dispatch but not stored in the ledger, so the tick infers which fix-applier cleared the hold from token order, and a `row` rewrite that moves a live review fix-applier's token after the hold lets its settle clear the hold without a rebase.",
+      "evidence": "Probe in types/copy: dispatch a review-kind fix-pr-21, change the row, then `settle fix-pr-21 applied:def5678`. Case A, hold appended by `token 21 conflict-hold:#21`: the output was `fixDue [21] held [21]`, which is correct. Case B, a `row` rewrite that drops the live token and adds the hold: settle re-appended it as `... · conflict-hold:#21 · fix-pr-21=applied:def5678`, and the output was `fixDue [21] held []`. Case B needs a rewrite that drops a live token, so it is an unlikely path.",
+      "suggested_fix": "Record the brief kind on the `## Dispatched` entry, as `head=` is recorded, and have the fold clear `conflictOpen` only for a member recorded as `conflict`.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/skills/run-team/briefs/fix-applier.md",
+      "line": 92,
+      "claim": "The new rule that a conflict fix-applier reports `no-op` only when the branch already contains origin/main is stated in the brief but not checked when the report is settled, so a `no-op` on a branch that was never rebased can lift a hold recorded for a needed rebase.",
+      "evidence": "Read, not executed: `sed -n 3236,3280p plugin/scripts/ledger.mjs` shows that a `no-op` is judged on the branch name and on origin's head being unchanged since dispatch (`data.heads[member]`). `grep -n 'is-ancestor' plugin/scripts/ledger.mjs plugin/scripts/fleet-event.mjs` printed nothing.",
+      "suggested_fix": "For a `no-op` that clears a conflict hold, also require `git merge-base --is-ancestor origin/<base> origin/<branch>` at settle time.",
+      "dimension": "types",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 2616,
+      "claim": "`fixOnHold` is looked up in a second fold's `conflictHeld` list, although `st`, the PR state already fetched a few lines above, holds the same fact as `st.conflictOpen`.",
+      "evidence": "`grep -n 'conflictOpen\\|prFold\\|byPr\\b' plugin/scripts/*.mjs` plus reads: fleet-tick.mjs:1103 defines `conflictHeld = (st) => st !== undefined && st.conflictOpen`, and :1269 builds the list by filtering `byPr` with it. ledger.mjs `prFold` calls `foldLedger({rows, dispatched: data.dispatched}, new Set())`. `tickFold` calls `deriveRun` with the same rows and dispatched and `[]` PRs, which reaches the same `foldLedger` call with an empty set. I applied the suggested form in my copy and ran `node --test tests/ledger-dispatch.test.mjs`: tests 167, pass 167, fail 0. That file includes the new uncleared-hold test.",
+      "suggested_fix": "Replace the `fold` local and the `conflictHeld.includes` lookup with:\n    fixOnHold = st !== undefined && st.conflictOpen;\n    const failed = tickFold(\"fix-applier failure count\").fixFailed.find((f) => f.pr === member.number);\nThe `tickFold` call stays, so its ledger refusal is unchanged.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/watcher-degraded-block.test.mjs",
+      "line": 797,
+      "claim": "The two new per-shell tests repeat `for (const shell of [\"sh\", \"bash\", \"zsh\"]) { if (!hasShell(shell)) continue;` although the module-level `shells` constant at line 689 is already that filtered list.",
+      "evidence": "Line 689 reads `const shells = [\"sh\", \"bash\", \"zsh\"].filter(hasShell);`, and the payload-with-no-runs test just above the new ones loops over `shells`. I replaced both new loops (lines 797 and 808) in my copy and ran `node --test tests/watcher-degraded-block.test.mjs`: tests 51, pass 51, fail 0.",
+      "suggested_fix": "Use `for (const shell of shells) {` in both tests and drop the two `if (!hasShell(shell)) continue;` lines.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/ci-state.test.mjs",
+      "line": 2467,
+      "claim": "The `none` case left at the end of the \"a selected file the PR's base commit lacks\" test now asserts only exit status 2, on the same refusal the new \"every selected file renamed\" test checks by status, stdout and message.",
+      "evidence": "The diff removes the `none.stderr` match, leaving `assert.equal(none.status, 2, …)` at line 2468. In my copy I changed the `files.length === 0` guard before that `die` to `if (false)` and ran `node --test --test-name-pattern='a selected file the PR|every selected file renamed' tests/ci-state.test.mjs`. Both tests failed, at line 2468 (`none`) and line 2474 (`stale`). Without the mutation both passed. So the new test alone catches loss of this guard. The one input difference is that `none` selects two files and `stale` selects one. I did not run the file with `none` deleted.",
+      "suggested_fix": "Delete the `const none = run(…)` line and its `assert.equal(none.status, 2, …)`. If the two-file selection is worth keeping, restore a message match on `none.stderr` instead, so the case checks something the new test does not.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

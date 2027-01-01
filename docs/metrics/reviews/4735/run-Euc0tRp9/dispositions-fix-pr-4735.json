@@ -1,0 +1,75 @@
+{
+  "head": "3cbc2db038c6f5cf24435bd256ba447e452c1258",
+  "run": "run-Euc0tRp9",
+  "entries": [
+    {
+      "bucket": "survived",
+      "index": 0,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "remedyFiles": [
+        ".out-of-scope/rotation-carried-brief-sidecar.md"
+      ],
+      "charge": "none",
+      "chargeReason": "claim-about-untouched-code"
+    },
+    {
+      "bucket": "unverified",
+      "index": 0,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4735/fix-p4k3qTzY/unverified-0/verdict.json",
+      "remedyFiles": [
+        ".out-of-scope/rotation-carried-brief-sidecar.md"
+      ]
+    },
+    {
+      "bucket": "unverified",
+      "index": 1,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4735/fix-p4k3qTzY/unverified-1/verdict.json",
+      "remedyFiles": [
+        ".out-of-scope/rotation-carried-brief-sidecar.md"
+      ]
+    },
+    {
+      "bucket": "unverified",
+      "index": 2,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4735/fix-p4k3qTzY/unverified-2/verdict.json",
+      "remedyFiles": [
+        ".out-of-scope/rotation-carried-brief-sidecar.md"
+      ]
+    },
+    {
+      "bucket": "unverified",
+      "index": 3,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "defer",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4735/fix-p4k3qTzY/unverified-3/verdict.json",
+      "remedyFiles": [
+        ".out-of-scope/rotation-carried-brief-sidecar.md"
+      ],
+      "reason": "refuted by its refuter: the phrase names the two readers the record's bullets name",
+      "issue": 4736
+    },
+    {
+      "bucket": "unverified",
+      "index": 4,
+      "scope": "in",
+      "claimKind": "behavior",
+      "disposition": "apply",
+      "verdictPath": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4735/fix-p4k3qTzY/unverified-4/verdict.json",
+      "remedyFiles": [
+        ".out-of-scope/rotation-carried-brief-sidecar.md"
+      ]
+    }
+  ]
+}

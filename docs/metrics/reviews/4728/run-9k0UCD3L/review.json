@@ -1,0 +1,308 @@
+{
+  "pr": 4728,
+  "head": "663abfcb08c37d77381f2e507519aa468a2632d2",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run; left out by maintainer ruling on #4369, CI still gates it); smoke-omp (needs bun and a globally installed pinned omp 18.4.4 binary); install-and-smoke (needs bun 1.4.0 and a globally installed pinned omp 18.4.4 binary); Validate exactly one release label (needs GitHub credentials and a pull request); Surface auto-label failure for bot PRs (reports the result of another CI job on a bot pull request).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "silent-failure",
+    "tests",
+    "comments",
+    "types",
+    "simplify"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "types",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote neither)"
+    },
+    {
+      "dimension": "silent-failure",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (not written by this pass: its probes wrote only under silent-failure/)"
+    },
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv,  M docs/metrics/tier-outcomes.tsv (not touched by this pass, which only ran `git status` there)."
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/ticket-features.tsv; M docs/metrics/tier-outcomes.tsv (25 inserted lines by diff --stat; not written by this pass, origin not established)"
+    },
+    {
+      "dimension": "simplify",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — M docs/metrics/ticket-features.tsv; M docs/metrics/tier-outcomes.tsv (I did not write either file; origin not established)"
+    },
+    {
+      "dimension": "tests",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (this pass did not write either file)"
+    }
+  ],
+  "counts": {
+    "survived": 3,
+    "refuted": 3,
+    "unverified": 8,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4728/run-9k0UCD3L/snapshot-663abfcb",
+  "survived": [
+    {
+      "severity": "important",
+      "file": "tests/tier-check.test.mjs",
+      "line": 1110,
+      "claim": "The test \"no session_init, member settled any other way: exit 2, nothing written\" still passes when the settled-member refusal at tier-check.mjs:577 is removed, so a `bailed` member can get the live-member advice to kill it and run `ledger.mjs settle <m> killed` without any test failing.",
+      "evidence": "Mutant: `if (outcome) throw new Error(`settled ${outcome} but` changed to `if (false) throw ...`. `node --test --test-reporter=tap tests/tier-check.test.mjs` → exit 0, 85/85. With the other two survivors applied as well, `node --test tests/*.test.mjs` → exit 0, 9005 pass, 0 fail. The unmutated tree is green. The assertion /has no session_init line/ matches both the settled message (line 577) and the live message (line 578).",
+      "suggested_fix": "Assert the settled-specific text, e.g. /settled bailed but .* has no session_init line/, and assert that stderr does not match /ledger\\.mjs settle/.",
+      "dimension": "tests",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Confirmed. In my copy of 663abfcb, with only line 577 changed to `if (false) throw`, the full Test entrypoint passed: exit 0, 9005 tests, 9005 pass, 0 fail, 0 cancelled, and the named test was ok (#8425). So the refusal is untested even without the other two survivors. A positive control shows the mutant reaches the child. Narrowed to the named test (1 test, temporary stderr print), the mutant gives a `bailed` member the live-member message: 'has no session_init line yet ... kill it and run `ledger.mjs settle impl-7 killed`'. Unmutated, it prints 'settled bailed but ... has no session_init line — ...'. The test passes both ways because `/has no session_init line/` matches both messages. I searched only that test and the full `tests/*.test.mjs` suite; CI-only steps were not run.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote nothing there)",
+          "counter_evidence": "mutant: `node --test tests/*.test.mjs` (line 577 `if (false)`) → exit 0, tests 9005, fail 0. Control: `node --test --test-reporter=tap --test-name-pattern='member settled any other way' tests/tier-check.test.mjs` → pass both mutated and unmutated, with different stderr."
+        },
+        {
+          "refuted": false,
+          "reason": "The finding reproduces. In a measure copy at 663abfcb, I changed tier-check.mjs:577 to `if (false)`. The full `node --test tests/*.test.mjs` run exited 0 with 9005 tests, 9005 pass, 0 fail, 0 cancelled and 0 skipped, and the named test passed, so no test in that entrypoint covers the refusal.\n\nA probe printing stderr inside the named test shows the mutation takes effect. With the mutant, a `bailed` member gets the live-member message: 'has no session_init line yet ... if the member is confirmed dead, kill it and run `ledger.mjs settle impl-7 killed`'. With line 577 restored, it gets 'settled bailed but ... has no session_init line ...'. The assertion /has no session_init line/ matches both, and exit 2 and the unchanged ledger bytes hold in both.\n\nNarrower point: `settle` would presumably refuse to re-settle an already-settled member (tier-check.mjs:425-426 comment says so; I did not run it). The harm is therefore misleading advice, not ledger corruption. That does not change the claimed coverage gap.\n\nThe mutant and probe were reverted in the copy. I did not run the other two survivor mutants the evidence mentions.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (I wrote nothing there).",
+          "counter_evidence": "survivor: `node --test --test-reporter=tap tests/*.test.mjs` with line 577 mutated → exit 0, tests 9005, pass 9005, fail 0; 'ok 8425 - no session_init, member settled any other way: exit 2, nothing written'."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/skills/run-team/references/member-lifecycle.md",
+      "line": 168,
+      "claim": "The untouched section 'The tier check judges the dispatch-time tier' still says the check reads the installed definition at check time, so a late check judges a member against a tier it was never dispatched under, but an implementer's tier now comes from the recorded definition's Cell name and no definition file is read.",
+      "evidence": "`grep -rn \"installed definition\" . --include=*.md` hits member-lifecycle.md:168: 'The check reads the installed definition and the live `modelRoles` at check time'. `sed -n 130,640p plugin/scripts/tier-check.mjs` shows main() uses `frontmatter = cellFrontmatter(definition)` for impl entries; the only `readFileSync` of a definition is the non-implementer `raw.agentFile` branch. `modelRoles` is still read live.",
+      "suggested_fix": "Say the check reads the live `modelRoles` at check time (an implementer's declared tier comes from its recorded Cell name; only a non-implementer's `agentFile` is read then), so a late check can judge against routing the member was not dispatched under.",
+      "dimension": "comments",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "The claim holds. member-lifecycle.md:168 still says 'The check reads the installed definition and the live `modelRoles` at check time'. For an implementer, main() now takes the tier from cellFrontmatter(recorded definition name) and opens no definition file. The documented Pull batch holds only implementers (`{member}`, tick-rows.md:148), and impl entries carrying agentFile are refused.\n\nRun in my own copy (narrowed tier-check implementer tests): with all 15 fleet-implementer definitions' `model:` rewritten to @nosuch:low, 16/16 pass, so the installed definition's content does not affect the verdict. Positive control: with the same rewrite plus a mutant that restores reading the definition file, 12 of 16 fail. Restored tree: 16/16 pass.\n\nTwo limits on the finding. `modelRoles` is still read live, so the 'late check' consequence still applies to role retargeting; only the 'installed definition' half is stale. The non-implementer `agentFile` branch does still read a file at check time, but no run-team step I found (grep of plugin/skills for agentFile/tier-check) sends such an entry.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (I wrote nothing there)",
+          "counter_evidence": "node --test --test-name-pattern='^implementer (pass|mismatch)|^implementer: ' tests/tier-check.test.mjs: definitions rewritten → exit 0, 16/16 pass; rewritten plus a definition-reading mutant → exit 1, 12 fail; restored → exit 0, 16/16 pass"
+        },
+        {
+          "refuted": false,
+          "reason": "The finding holds. member-lifecycle.md:168 is outside the PR's hunks and still says the check reads the installed definition at check time. In tier-check.mjs, implementer entries now take their tier from cellFrontmatter(definition), which parses the name. The only remaining definition-file read is the non-implementer `raw.agentFile` branch. In the copy, the test `implementer: a Cell's tier is its name's, so a run at that tier passes from a directory with no agents/ and one off it mismatches` ran under `env -u FORCE_COLOR node --test --test-name-pattern=\"a Cell's tier is its name's\" tests/tier-check.test.mjs`: tests 1, pass 1, fail 0, cancelled 0, exit 0.\n\nLens 2: nothing else in the section, SKILL.md or tick-rows.md corrects the sentence. The run-team tier check is described for implementers, so the CLI's agentFile branch does not rescue it. One limit: the sentence's consequence, that a late check can judge against a different tier than at dispatch, is still possible because `modelRoles` is read live. Only the 'reads the installed definition' half is stale, so a fix should keep the modelRoles warning and drop or replace the definition clause. My search covered *.md and *.mjs under plugin, docs, CONTEXT.md and agents, for the phrases 'installed definition', 'The tier check', 'dispatch-time tier' and 'agentFile'. A differently worded correction elsewhere would be missed.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (I did not write to either; all my writes were in the scratch dir)."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/tier-check.mjs",
+      "line": 277,
+      "claim": "The unchanged comment on the third verdict limits it to a `killed` or `released` implementer whose `<session>/<member>.jsonl` does not exist, but the diff also records it when the transcript exists, under `session` or `--transcript`, and has no `session_init` line.",
+      "evidence": "`grep -n 'The third verdict' -A5 plugin/scripts/tier-check.mjs` prints lines 277-282: 'whose `<session>/<member>.jsonl` does not exist under a session directory that does'. The new branch in main(), `if (impl && !foldOmpTranscript(transcriptText).sessionInit)`, returns `unverifiable: true` for NO_TRANSCRIPT_OUTCOMES when the file was read. The comment above recordUnverifiable (line 438, 'whose transcript does not exist') has the same narrow wording.",
+      "suggested_fix": "Add 'or whose transcript has no `session_init` line' to both comments.",
+      "dimension": "comments",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "The claim holds in the merged code. The comment at tier-check.mjs:277-282 is not touched by the diff. It still defines the third verdict as a `killed` or `released` implementer whose `<session>/<member>.jsonl` does not exist. The new branch in main() (`impl && !foldOmpTranscript(...).sessionInit`) also records tier-unverifiable when that file does exist but has no `session_init` line. In a measuring copy, probes on a killed member with an existing file exited 3 and recorded the token, both via `session` and via `transcript`. The comment above recordUnverifiable (\"whose transcript does not exist\") is narrow in the same way. The file header (lines 98-105) does document the new case and calls such a transcript \"a missing one\", so this is a stale local comment, not a behaviour defect. The existing test 'no session_init, member settled killed or released' also passed (300 tests reported, 0 fail). The probes were temporary test additions in my copy, restored afterwards, and `git status` in the copy was clean.\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (I wrote nothing there)",
+          "counter_evidence": "env -u FORCE_COLOR node --test --test-name-pattern='PROBE session' tests/tier-check.test.mjs → exists=true status=3 \"impl-7: settled killed with no session_init line in impl-7.jsonl under --session session — nothing to check; recorded tier-unverifiable=impl-7:no-transcript\". The --transcript probe gave: true 3 \"... no session_init line in --transcript .../session/impl-7.jsonl — nothing to check; recorded tier-unverifiable=impl-7:no-transcript\"."
+        },
+        {
+          "refuted": false,
+          "reason": "The finding holds, as a minor comment-accuracy issue. The comment at tier-check.mjs:277-282 is not in any diff hunk. It defines the third verdict as a `killed` or `released` implementer whose `<session>/<member>.jsonl` does not exist. The new branch in main() (`impl && !foldOmpTranscript(transcriptText).sessionInit`) also records it when the file exists but has no `session_init` line.\n\nI checked this by running it, in a measure-copy of head 663abfcb (receipt exit 0, untracked []). The shipped tests matching 'no session_init' passed 4/4; one of them covers `session` with the file present, `killed` or `released`, giving exit 3 and `tier-unverifiable`. A temporary probe for the `--transcript` case with a `killed` member and an existing non-empty file also gave exit 3 and wrote `tier-unverifiable=impl-7:no-transcript`. I then reverted the probe and the copy was clean.\n\nPartly handled elsewhere: the file header says a transcript with no `session_init` line counts as a missing one, and the comment in main() says the same. The local comment at 277 does not say that; it names file non-existence. It also never uses the word 'only', so 'limits it' is a reading of a definitional sentence. I did not separately verify the finding's side note about the comment above recordUnverifiable, beyond seeing from grep that it sits at about line 438-443. My searches covered tier-check.mjs, the diff's hunks and tier-check.test.mjs, not other files' prose.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ` M docs/metrics/ticket-features.tsv`, ` M docs/metrics/tier-outcomes.tsv` (I wrote nothing there; all my writes were in my scratch copy).",
+          "counter_evidence": "cd <copy> && env -u FORCE_COLOR node --test --test-name-pattern='PROBE' tests/tier-check.test.mjs → 'impl-7: settled killed with no session_init line in --transcript session/impl-7.jsonl — nothing to check; recorded tier-unverifiable=impl-7:no-transcript', status 3, tests 1 pass 1. This supports the finding."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "refuted": [
+    {
+      "severity": "important",
+      "file": "plugin/scripts/tier-check.mjs",
+      "line": 438,
+      "claim": "Three texts the #4705 ruling lists under 'Text this makes false' still describe `tier-unverifiable=` as only for a member with no transcript, though the code now also records it when the transcript exists without a `session_init` line: the comments on recordUnverifiable (tier-check.mjs:438) and NO_TRANSCRIPT_OUTCOMES (tier-check.mjs:356), and the HOLD bullet in tick-rows.md (about lines 137-139).",
+      "evidence": "Ran `node probe2.mjs` in my copy at HEAD, with an existing impl-7.jsonl holding only title and session lines and the member settled killed: `bare killed: exit 3 changed=true ... #7 impl-7=killed · tier=task-medium · tier-unverifiable=impl-7:no-transcript`. Then ran `grep -n` and `sed -n` on the HEAD files. tier-check.mjs:438 reads 'A settled implementer whose transcript does not exist can never be judged'. tier-check.mjs:356 reads 'The settle outcomes a dispatch that failed before writing a transcript can carry'. tick-rows.md reads '`tier-unverifiable=` for a member settled `killed` or `released` with no transcript, clears it'. The ruling names both comments and 'the hold bullet's \"with no transcript\" (`:138`)'. The diff changes only the batch-file paragraph of tick-rows.md, and neither comment. This is text only: the runtime behaviour matched the ruling in every probe.",
+      "suggested_fix": "Add the second case to each text, e.g. 'whose transcript does not exist or holds no `session_init` line' at tier-check.mjs:438, 'failed before writing a transcript or its `session_init` line' at :356, and 'with no transcript, or one with no `session_init` line,' in the tick-rows.md HOLD bullet.",
+      "dimension": "correctness",
+      "verdict": "refuted",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "The claim holds at HEAD, as a minor text-only finding. In my copy at 663abfcb, `node --test --test-name-pattern='session_init' tests/tier-check.test.mjs` exited 0 with 7/7 passing. That includes 'no session_init, member settled killed or released: tier-unverifiable once, exit 3, the unchecked hold clears'. So tier-unverifiable is now recorded when a transcript exists without a session_init line.\n\nThe three texts are unchanged and speak only of a missing transcript:\n- tier-check.mjs:356: 'The settle outcomes a dispatch that failed before writing a transcript can carry', followed by reasoning about a missing <member>.jsonl.\n- tier-check.mjs:438: 'A settled implementer whose transcript does not exist can never be judged'.\n- tick-rows.md:136-139: '`tier-unverifiable=` for a member settled `killed` or `released` with no transcript, clears it'.\n\nThe #4705 body, under 'Text this makes false', names the NO_TRANSCRIPT_OUTCOMES and recordUnverifiable comments and the hold bullet's 'with no transcript'. The PR's diff changes none of the three.\n\nMitigation that lowers severity: the tier-check.mjs header and the batch-file paragraph of tick-rows.md now define a transcript with no session_init as a missing one. Under that definition the texts are incomplete rather than flatly wrong. The word 'only' in the recordUnverifiable comment limits the settle outcomes, not the transcript condition.\n\nSearch scope: I grepped 'whose transcript does not exist' and 'before writing a transcript' in tier-check.mjs, and read the tick-rows.md lines directly. I did not check other files for similar wording.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (I wrote nothing there)."
+        },
+        {
+          "refuted": true,
+          "reason": "The cited wording is still there, but the change it asks for is already covered and the texts are not false.\n\n1) tick-rows.md: the same `HOLD (...)` bullet that says \"with no transcript\" (about line 138) goes on, in the batch-file paragraph the PR edited, to say: \"A transcript with no `session_init` line counts as a missing one: for a live member the check exits 2 ... after which the same check records `tier-unverifiable=`.\" That defines the term within the bullet and states the exact behaviour the finding says is missing.\n\n2) tier-check.mjs: the header says \"A transcript with no `session_init` line is a missing one\", and goes on to describe `tier-unverifiable=` with exit 3 for it. The comment at the branch (about line 570) repeats \"A transcript with no `session_init` line is a missing one\". Under that stated definition, the recordUnverifiable comment (\"transcript does not exist\") and the NO_TRANSCRIPT_OUTCOMES comment (\"failed before writing a transcript\") remain accurate. \"Only for a member settled one of NO_TRANSCRIPT_OUTCOMES\" is also still true. Neither comment says the file-absent case is the only way to reach the token.\n\nThe ruling did list these three under 'Text this makes false', and the two comments were not edited. What is left is an optional wording touch-up, not a false or misleading text.\n\nChecked in my own measure-copy at pin 663abfcb (receipt exit 0, install exit 0): `node --test --test-name-pattern='session_init' tests/tier-check.test.mjs` gave tests 7, pass 7, fail 0. That includes \"no session_init, member settled killed or released: tier-unverifiable once, exit 3\", so the runtime behaviour matches the texts that describe it. No mutation applies to a comment-only claim. Text search scope: transcript|tier-unverifiable in plugin/*.md and tier-check.mjs, plus tier-unverifiable repo-wide excluding tests/. Wording that uses neither term would be missed.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — \" M docs/metrics/ticket-features.tsv\", \" M docs/metrics/tier-outcomes.tsv\" (I wrote nothing there)"
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/tier-check.mjs",
+      "line": 574,
+      "claim": "For a member settled killed or released, a transcript that does hold a dispatch record but whose session_init line is corrupted mid-file is treated as never written, so the check records tier-unverifiable (exit 3) and clears the hold, discarding the parser's malformedNonLastLines signal that data was lost.",
+      "evidence": "Ran `node ../probe.mjs` in the copy. The transcript was header, truncated session_init (agent=task, haiku), assistant turn, with impl-7 settled killed. Output: exit=3, `settled killed with no session_init line in impl-7.jsonl ... nothing to check`, row gets `tier-unverifiable=impl-7:no-transcript`. The same transcript with the line intact gave exit=1 and `tier-mismatch=impl-7:fleet-implementer-slow-high`. An empty file, and a header plus assistant turn with no session_init, also gave exit=3. From reading only, not run at base: the previous code would have folded agent=null and reported a mismatch.",
+      "suggested_fix": "Treat a transcript as never dispatched only when there is no evidence otherwise. If foldOmpTranscript reports malformedNonLastLines > 0, or turns > 0 without a session_init, refuse (exit 2) and name the corrupt or unexpected transcript instead of taking the unverifiable path.",
+      "dimension": "silent-failure",
+      "verdict": "refuted",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Confirmed by running the CLI in my own measuring copy (receipt exit 0, pin 663abfcb, tree 3ea9952b). I appended a PROBE test to the copy's tests/tier-check.test.mjs: implWorld with agent=task, one added haiku assistant turn, impl-7 dispatched and then settled killed. With the session_init line intact: exit 1, 'dispatched task, expected fleet-implementer-slow-high', and the row gets tier-mismatch. With the same line truncated to 40 chars mid-file (the positive control is the differing output): exit 3, 'settled killed with no session_init line in impl-7.jsonl ... nothing to check; recorded tier-unverifiable=impl-7:no-transcript', and the row gets tier-unverifiable. The code matches this. foldOmpTranscript counts the bad line in malformedNonLastLines and leaves sessionInit false (member-record.mjs:374-411), and tier-check.mjs's `!...sessionInit` branch never reads that counter. The only readers of it I found by grepping plugin/scripts are board-gather.mjs and member-outcomes.mjs. I ran the probe for killed only; released shares the NO_TRANSCRIPT_OUTCOMES set.\n\nSeverity context: the header and the tests say a transcript without session_init is deliberately treated as missing. Corruption of exactly that line is not covered by any test I found by grepping test names for session_init, corrupt or malform, and it needs mid-file damage to the dispatch record, so it is a narrow edge case. I did not check the claim's aside about what the base code would have done.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote nothing there; my writes were confined to my scratch copy and test temp dirs)",
+          "counter_evidence": "env -u FORCE_COLOR node --test --test-name-pattern='PROBE' tests/tier-check.test.mjs → exit 0, tests 1, pass 1: 'intact ... exit 1 impl-7: dispatched task, expected fleet-implementer-slow-high'; 'corrupt ... exit 3 ... recorded tier-unverifiable=impl-7:no-transcript'"
+        },
+        {
+          "refuted": true,
+          "reason": "The behaviour reproduces, but it does not show a defect worth fixing. In a fresh measuring copy (receipt exit 0, pin 663abfcb) I inserted a torn session_init line mid-file as a probe test. With impl-7 settled killed, the check exited 3 and wrote `tier-unverifiable=impl-7:no-transcript`. With impl-7 live, it exited 2 and wrote nothing to the row. The four existing `no session_init` tests and the probe all passed (tests 5, fail 0, cancelled 0).\n\nThe verdict is the honest one. The agent named at dispatch is only on the line that failed to parse, so for a dead member no tier can be judged. The other outcomes are a `tier-mismatch` reading 'no agent on record', which would accuse on no evidence, or an exit-2 hold that a corrupt file of a dead member could never clear. The header of tier-check.mjs documents that a transcript with no `session_init` line is treated as missing.\n\nWhat remains is diagnostic only: tier-check does not mention `malformedNonLastLines`, so the message says 'no session_init line' and omits that a line was damaged. board-gather.mjs warns about damaged implementer transcripts (around line 804), but I did not check whether it would run for this member. The claim also needs a mid-file corruption of the dispatch-time line specifically, and no evidence was given that this happens. I did not run the base revision.\n\nSearch scope: I grepped plugin/scripts/*.mjs in the snapshot for malformedNonLastLines, tier-unverifiable and session_init, and tests/tier-check.test.mjs and the diff for malformed, corrupt and truncat. A handler that uses other wording would have been missed.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote nothing there; all my writes were in my scratch copy)",
+          "counter_evidence": "cd <scratch>/copy && env -u FORCE_COLOR node --test --test-name-pattern='PROBE|no session_init' tests/tier-check.test.mjs -> exit 0, tests 5, pass 5. PROBE killed: status 3, 'settled killed with no session_init line ... recorded tier-unverifiable=impl-7:no-transcript'. PROBE live: status 2, 'has no session_init line yet ... cannot be read', row unchanged."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "important",
+      "file": "plugin/scripts/tier-check.mjs",
+      "line": 578,
+      "claim": "For a live member whose transcript has a corrupted session_init line followed by an assistant turn, the refusal says the line is not there 'yet' and tells the controller to kill the member and settle it killed, mislabeling corruption as a pending write.",
+      "evidence": "Same probe with the member not settled: exit=2, `impl-7.jsonl under --session session has no session_init line yet ... if the member is confirmed dead, kill it and run ledger.mjs settle impl-7 killed, then run this check again`. Following that advice gives the exit=3 unverifiable result of the previous finding.",
+      "suggested_fix": "When the fold shows malformed non-last lines or assistant turns, say the transcript is corrupt or is not this member's dispatch, and do not suggest settling it killed.",
+      "dimension": "silent-failure",
+      "verdict": "refuted",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "Reproduced at the reviewed head, in a measure-copy of 663abfcb. I truncated the session_init line of impl-7.jsonl to 40 characters, kept the assistant turn after it, and ran the check. Live member: exit 2. Same transcript with the member settled killed: exit 3. This matches the finding. foldOmpTranscript drops an unparseable non-last line and only increments malformedNonLastLines. tier-check.mjs:575-578 looks only at sessionInit, so a corrupted line is reported as \"has no session_init line yet\", as if the write were still pending.\n\nCaveats that limit severity:\n- The claim overstates the advice. The message says \"if the member is confirmed dead, kill it and run `ledger.mjs settle impl-7 killed`\". It does not tell the controller to kill a live member.\n- Treating a transcript with no session_init as missing is deliberate and documented (tick-rows.md, header comment). Those texts cover absence and do not mention corruption.\n- The corruption was injected by hand. I did not establish how omp would produce such a line.\n\nScope: one probe covering both the live and killed cases, appended to a throwaway copy of tests/tier-check.test.mjs, run with --test-name-pattern=PROBE and removed afterwards. I did not run the full suite.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv,  M docs/metrics/tier-outcomes.tsv (I wrote nothing there).",
+          "counter_evidence": "env -u FORCE_COLOR node --test --test-name-pattern=PROBE tests/zz-probe.test.mjs → exit 0 (tests 1, pass 1; the probe only prints). Live member: status 2, stderr \"tier-check: impl-7: impl-7.jsonl under --session session has n…\" (truncated in the output; full wording read from tier-check.mjs:578). Settled killed: status 3, \"impl-7: settled killed with no session_init line in impl-7.j…\"."
+        },
+        {
+          "refuted": true,
+          "reason": "The behaviour reproduces, but it proves less than the claim says. In my own copy, I truncated the session_init line by 20 characters and left the assistant turn after it. A live member got exit 2 with the quoted 'has no session_init line yet' text. After `settle impl-7 killed` it got exit 3, `tier-unverifiable=impl-7:no-transcript`.\n\n1. The advice is not an instruction to kill a live member. It reads 'if the member is confirmed dead, kill it and run ledger.mjs settle impl-7 killed'. A live member gets exit 2 with nothing written, so the hold stays (fail-closed).\n2. For a member that really is dead, settling it killed is correct whatever damaged the line. The definition it was dispatched as cannot be read, so `unverifiable` is true of it.\n3. What remains is the word 'yet', and the matching code comment that such a line is either not yet written or never will be. That word is inaccurate for a damaged line, since `foldOmpTranscript` counts `malformedNonLastLines` and tier-check ignores the count. The defect is diagnostic wording only.\n4. The case needs the dispatch-time line to be damaged while later lines stay intact. I produced it by editing the file and found no evidence that omp does this [INFERENCE: very unlikely in practice]. I did not search omp's writer.\n\nSearch scope: `malformedNonLastLines` in plugin/scripts of the snapshot. board-gather warns on it and member-outcomes returns unknown; tier-check has no handling of it. A damage check written under another name would not have matched.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote nothing there)",
+          "counter_evidence": "cd <scratch>/copy && env -u FORCE_COLOR node --test --test-name-pattern=PROBE tests/zz-probe.test.mjs → exit 0, tests 1, pass 1. Live member: status 2, 'impl-7.jsonl under --session session has no session_init line yet, ... if the member is confirmed dead, kill it and run `ledger.mjs settle impl-7 killed`'. Settled killed: status 3, 'recorded tier-unverifiable=impl-7:no-transcript'."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/tier-check.mjs",
+      "line": 578,
+      "claim": "A member that was never dispatched (memberOutcome undefined) with no session_init gets the same 'kill it and settle killed' advice instead of being told it is missing from the ## Dispatched list.",
+      "evidence": "Probe 'undispatched no init' (ledger row present, no dispatch): exit=2 with the 'no session_init line yet ... ledger.mjs settle impl-7 killed' message. That `settle` would then refuse or misbehave for it was not run.",
+      "suggested_fix": "Branch on outcome === undefined and reuse recordImplementer's 'not on the ledger - ledger.mjs dispatch records a member' message.",
+      "dimension": "silent-failure",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/tier-check.mjs",
+      "line": 575,
+      "claim": "No test fails if the missing-session_init gate drops its `impl &&` condition, so nothing protects non-implementer entries from being refused or recorded as tier-unverifiable when their transcript has no session_init line.",
+      "evidence": "Mutant: `if (impl && !foldOmpTranscript(...).sessionInit)` changed to `if (!foldOmpTranscript(...).sessionInit)`. tier-check.test.mjs → exit 0, 85/85. The full `node --test tests/*.test.mjs` with the survivors combined → exit 0, 9005/9005.",
+      "suggested_fix": "Add a case with a non-implementer entry and a transcript that has model/thinking lines but no session_init, and assert it is still judged (exit 0 or 1).",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "tests/tier-check.test.mjs",
+      "claim": "No test distinguishes resolving `session`, `transcript` and `agentFile` paths from the working directory (the new contract) from resolving them from the --batch file's directory.",
+      "evidence": "Mutant: `join(process.cwd(), p)` changed to `join(dirname(arg(\"batch\") ?? \".\"), p)`. tier-check.test.mjs → exit 0, 85/85. The full suite with the survivors combined → exit 0, 9005/9005. By contrast, resolving from the plugin root does fail the tests.",
+      "suggested_fix": "In one CLI case, put batch.json in a subdirectory and keep relative session/transcript paths anchored at the cwd.",
+      "dimension": "tests",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/ledger.mjs",
+      "line": 94,
+      "claim": "The new comment 'tier-check.mjs reads no definition file' is false as written, because tier-check still reads the definition file a non-implementer entry names in `agentFile`; ADR 0005's new 'no longer opens a definition file' has the same overstatement.",
+      "evidence": "`sed -n 130,640p plugin/scripts/tier-check.mjs` shows `frontmatter = parseFrontmatter(readFileSync(resolvePath(raw.agentFile), \"utf8\"))` for non-impl entries, and the header says a non-implementer's declared tier is 'the definition's own frontmatter'. ADR status line: 'tier-check reads an implementer's declared tier off its definition's Cell name and no longer opens a definition file or takes `--repo`'.",
+      "suggested_fix": "Write 'reads no implementer definition file' in ledger.mjs and 'no longer opens an implementer's definition file' in the ADR.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/tier-check.mjs",
+      "line": 420,
+      "claim": "The `r.tier &&` guard in recordImplementer and the `=== true` in evaluateImplementer (line 259) are dead, because this PR made `tier` always an evaluateMember result whose `ok` is a boolean.",
+      "evidence": "Read: evaluateImplementer now assigns `tier = evaluateMember(...)` unconditionally, and compare() builds `ok` from `!==`, modelsEqual and `===`, all boolean. The PR already dropped the matching null branch in implementerFailures, which now reads `!r.tier.ok` unguarded just before line 420. Grep of plugin/ and tests/ *.mjs found evaluateImplementer called only at line 591. Applied both edits in simplify/copy with the other suggestions: `node --test tests/tier-check.test.mjs` gave tests 85, pass 85, fail 0, the same as the unmodified copy.",
+      "suggested_fix": "Line 420: `if (!r.tier.ok) console.error(formatOmpExpectation(r.tier));`. Line 259: `ok: agent === definition && tier.ok`.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/tier-check.mjs",
+      "line": 250,
+      "claim": "cellFrontmatter builds an `@role:level` string from the Cell and then regex-parses that string to recover the role and level the Cell already supplied.",
+      "evidence": "CELL is `/^(slow|task|smol)-(minimal|low|medium|high|xhigh|max)$/`, so a non-null cell always has exactly one `-`. A probe importing both versions ran assert.deepEqual over 28 names (roles slow/task/smol/x by six valid levels plus z, so null results were included) and printed `cells equal 28`. With all suggestions applied, tests/tier-check.test.mjs passed 85/85.",
+      "suggested_fix": "`const [role, level] = cell.split(\"-\"); return { model: `@${role}:${level}`, role, level };` and drop `parseModelRoute` from the tier-roles.mjs import.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/tier-check.mjs",
+      "line": 326,
+      "claim": "With `--repo` gone, resolvePath is a one-argument wrapper that hand-writes `path.resolve`, which this file already imports.",
+      "evidence": "A probe compared the old expression with `resolve(p)`: identical for `a.jsonl`, `./s`, `../s/x` and `/abs/x`. They differ only in spelling for `a/b/` and `/abs/x/` (resolve drops the trailing slash) and `/a/../b` (resolve normalizes it). So a file path given with a trailing slash, or an absolute path with `..` across a symlink, could behave differently; no test covers those inputs. I tested `return resolve(p)` inside resolvePath, not the inlined call sites: tests/tier-check.test.mjs passed 85/85.",
+      "suggested_fix": "Delete resolvePath, call `resolve(...)` at its four call sites (lines 337, 351, 528, 558), and remove `isAbsolute` from the node:path import. Keep the comment that paths resolve from the working directory. If the trailing-slash and `..` spellings must stay exact, leave this as is.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": "plugin/scripts/tier-check.mjs",
+      "line": 575,
+      "claim": "The new no-session_init block repeats the missing-transcript block's memberOutcome lookup and six-field unverifiable result, and its `lacks` variable holds the transcript's name while the returned `lacks` field holds what is missing.",
+      "evidence": "Lines 551 and 576 return the same object literal apart from the `lacks` text, each after its own `memberOutcome(ledgerData, raw.member)`. ledgerData is not changed between them, and memberOutcome only reads it. In simplify/copy I looked the outcome up once, shared a small result builder and renamed the variable to `source`, leaving every message text unchanged: tests/tier-check.test.mjs passed 85/85, including the killed, released, bailed and live no-session_init cases.",
+      "suggested_fix": "Before `if (session)`: `const outcome = impl ? memberOutcome(ledgerData, raw.member) : undefined; const unverifiable = (lacks) => ({ impl: true, unverifiable: true, member: raw.member, ticket, outcome, lacks }); let source;`. Then `return unverifiable(`no ${raw.member}.jsonl under ${where}`)` and `return unverifiable(`no session_init line in ${source}`)`, with `source` replacing the local `lacks` throughout.",
+      "dimension": "simplify",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}

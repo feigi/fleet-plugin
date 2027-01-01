@@ -1,0 +1,128 @@
+{
+  "pr": 4735,
+  "head": "3cbc2db038c6f5cf24435bd256ba447e452c1258",
+  "resume": null,
+  "testEnvironment": "Test environment: the snapshot is a git repository whose single commit holds\nthe reviewed tree — its tree hash was compared against the commit under review\nwhen the snapshot was cut. A suite run here collects and runs what a checkout at\nthat commit does, so a failing or skipped test is a fact about the tree, not\nabout this copy of it. Its history is that one synthetic commit: 'git log',\n'git diff' and every ancestry question answer about the snapshot and never about\nthe PR.\nThe Recipe's Test entrypoint and Check step do not run these merge-gating CI steps, and nothing in this review ran them: Verify branch is rebased on base (needs pull-request context and full git history, not the worktree); Validate renovate.json (fetches renovate from the npm registry via npx on every run; left out by maintainer ruling on #4369, CI still gates it); smoke-omp (needs bun and a globally installed pinned omp 18.4.4 binary); install-and-smoke (needs bun 1.4.0 and a globally installed pinned omp 18.4.4 binary); Validate exactly one release label (needs GitHub credentials and a pull request); Surface auto-label failure for bot PRs (reports the result of another CI job on a bot pull request).",
+  "suiteVerdict": {
+    "usable": true,
+    "reason": null
+  },
+  "dimensionsRun": [
+    "correctness",
+    "comments"
+  ],
+  "dimensionsUnrun": [],
+  "cwdAudit": [
+    {
+      "dimension": "comments",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (this pass wrote neither)"
+    },
+    {
+      "dimension": "correctness",
+      "state": "dirty",
+      "line": "CWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv' and ' M docs/metrics/tier-outcomes.tsv' (I ran no write in that checkout; I cannot say who made these changes)"
+    }
+  ],
+  "counts": {
+    "survived": 1,
+    "refuted": 0,
+    "unverified": 5,
+    "crashed": 0
+  },
+  "snapshot": "/Users/chris/.fleet/scratch/fleet-plugin-28971265/pr4735/run-Euc0tRp9/snapshot-3cbc2db0",
+  "survived": [
+    {
+      "severity": "important",
+      "file": ".out-of-scope/rotation-carried-brief-sidecar.md",
+      "line": 48,
+      "claim": "When an earlier fix-applier on the same review already drew a mismatch, the phantom for a carried red-check fix-applier is written as `dispositions-escalate=`, not `dispositions-mismatch=`, so the reopen trigger on lines 48-49 does not match it and lines 14-15 and 34-36 describe the wrong outcome and recovery.",
+      "evidence": "Ran `node --test tests/zz-probe.test.mjs` in my copy, case 'phantom after an earlier mismatch already answered by a retry'. Sequence: fix-pr-40 mismatch, fix-pr-40-b (dispositions-retry) ok, fix-pr-40-c (red-check) live, real ancestor `ledger.mjs rotate` ('carried 1 row(s) and 3 ## Dispatched entries'), settle fix-pr-40-c no-op, `ledger.mjs dispositions fix-pr-40-c`.\nOutput: exit 1, `\"verdict\":\"escalate\",\"token\":\"dispositions-escalate=fix-pr-40-c:run-Rv40Aa01\"`; stderr `fix-pr-40-c: escalate — an earlier fix-applier's record on review run-Rv40Aa01 already failed this check; no further fix-applier answers PR #40, a human does`. `fixDue []`, so the tick offers no DISPATCH fix-pr. Finisher: exit 2, `dispositions escalate ... a second mismatch clears only with a new review of the PR`.\nreferences/dispositions-escalation.md gives the same rule. Limit: when I dispatched a further dispositions-retry by hand against that instruction, its ok verdict did let the finisher dispatch, so the script gate can be cleared, but the tick never offers that step and the runbook sends the PR to a human and a new review.",
+      "suggested_fix": "Line 48-49: 'gets a `dispositions-mismatch=` or `dispositions-escalate=`'. In the first consequence, add that after an earlier mismatch on the same review the phantom is a `dispositions-escalate=`: the tick prints no `DISPATCH fix-pr`, and the runbook hands the PR to a human until a new review. Limit the recovery sentence on lines 34-36 to the mismatch case.",
+      "dimension": "correctness",
+      "verdict": "survived",
+      "votes": [
+        {
+          "refuted": false,
+          "reason": "The claim holds; I ran it on my own copy of the reviewed head. Sequence: fix-pr-40 mismatch, fix-pr-40-b ok, then fix-pr-40-c with no sidecar. The verb wrote `dispositions-escalate=fix-pr-40-c:run-Rv40Aa01`, not `dispositions-mismatch=`, and the finisher was refused with exit 2 ('a second mismatch clears only with a new review of the PR'). Positive control: the same sequence without the earlier mismatch wrote `dispositions-mismatch=fix-pr-40-c`. So lines 14-15 (mismatch, then DISPATCH fix-pr) and the reopen trigger on lines 48-49, which names only `dispositions-mismatch=`, miss this case. It is narrow: it needs an earlier mismatch on the same review, an `ancestor` rotation and a controller running the verb by mistake.\n\nLimits: I did not run `ledger.mjs rotate`; I simulated the carried member by removing fix-pr-40-c's brief sidecar. I did not run the tick's fixDue for the escalate case, and I did not try the hand-dispatched retry that could clear the gate. That retry goes against the runbook's 'a human does'.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin — ' M docs/metrics/ticket-features.tsv', ' M docs/metrics/tier-outcomes.tsv' (I wrote nothing there)",
+          "counter_evidence": "`env -u FORCE_COLOR node --test tests/zz-probe.test.mjs` in my copy → tests 2, pass 2 (probe prints, asserts only the setup). prior=true: verb exit 1, token dispositions-escalate=fix-pr-40-c:run-Rv40Aa01, finisher exit 2. prior=false: verb exit 1, token dispositions-mismatch=fix-pr-40-c:run-Rv40Aa01, finisher exit 2."
+        },
+        {
+          "refuted": false,
+          "reason": "Reproduced in my own measure-copy (receipt exit 0). Sequence: fix-pr-40 mismatch, fix-pr-40-b ok, fix-pr-40-c settled with no sidecar, then `dispositions fix-pr-40-c`. It exits 1 and writes `dispositions-escalate=fix-pr-40-c:run-Rv40Aa01`, not a mismatch. fixDue is [], so the tick offers no fix-applier. The finisher exits 2, saying a second mismatch clears only with a new review. Positive control: with no earlier mismatch, the same steps write `dispositions-mismatch=fix-pr-40-b`, fixDue is [40] and the finisher is refused as a mismatch. The cause is `failedBefore` in dispositions-check.mjs: any earlier mismatch or escalate on that review run counts, even after an ok retry.\n\nSo the doc's lines 14-15 and 34-36, and the literal reopen trigger at lines 48-49 ('gets a `dispositions-mismatch=`'), miss this branch. SKILL.md and references/dispositions-escalation.md describe the escalate generally, but neither corrects the out-of-scope record's trigger. The impact is narrow and low severity: it needs an earlier mismatch on the same review, an `ancestor` rotation and a controller running the verb on a red-check member. 'It holds a PR; it does not let one through' stays true.\n\nLimits: I simulated the rotation by removing `briefs/` rather than running `ledger.mjs rotate`. I did not test the claim's side note that a hand-dispatched retry can still clear the gate.\n\nCWD-AUDIT: dirty /Users/chris/dev/fleet-plugin —  M docs/metrics/ticket-features.tsv;  M docs/metrics/tier-outcomes.tsv (I wrote nothing there).",
+          "counter_evidence": "cd <scratch>/copy && env -u FORCE_COLOR node --test tests/zz-probe.test.mjs → exit 0, tests 2, pass 2. earlier=true: `1 escalate dispositions-escalate=fix-pr-40-c:run-Rv40Aa01`, fixDue [], finisher 2. earlier=false: `1 mismatch dispositions-mismatch=fix-pr-40-b:run-Rv40Aa01`, fixDue [40], finisher 2."
+        }
+      ],
+      "refutersDispatched": 2,
+      "refutersInconclusive": 0
+    }
+  ],
+  "refuted": [],
+  "unverified": [
+    {
+      "severity": "suggestion",
+      "file": ".out-of-scope/rotation-carried-brief-sidecar.md",
+      "line": 14,
+      "claim": "The tick does not print `DISPATCH fix-pr` for a phantom on a carried settled fix-applier when a later fix-applier on the PR has also settled, although the finisher is still refused.",
+      "evidence": "Same probe run, cases 'red-check settled at rotation' and 'conflict settled at rotation': fix-pr-40-b settled, fix-pr-40-c live at rotation and settled after it, then the verb on fix-pr-40-b. Output: `dispositions-mismatch=fix-pr-40-b:run-Rv40Aa01`, `fixDue []`, finisher exit 2 `dispositions mismatch — fix-pr-40-b's disposition record fails the check`. The live cases, with no later fix-applier, printed `fixDue [ 40 ]`. tickprobe.mjs gave the same split: 'phantom on last' has fixDue [40], 'phantom, later c' has none.",
+      "suggested_fix": "Say the tick prints `DISPATCH fix-pr` 'unless a later fix-applier has settled', or state only that the finisher is refused.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": ".out-of-scope/rotation-carried-brief-sidecar.md",
+      "line": 7,
+      "claim": "Line 7 says nothing beside the ledger records the brief's kind, but line 20 says it can be read in `briefs.<stamp>/<member>.json`, and that directory sits beside the ledger.",
+      "evidence": "In the probe run, listing the ledger's own directory after rotation printed `briefs.2026-12-30T011443Z: fix-pr-40-b.json,fix-pr-40-b.md,fix-pr-40-c.json,...`, next to ledger.md.",
+      "suggested_fix": "'so neither sidecar reader can tell what kind of brief it had'.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": ".out-of-scope/rotation-carried-brief-sidecar.md",
+      "line": 39,
+      "claim": "'rotation, which must always succeed' is overstated, because `ledger.mjs rotate` refuses in several cases.",
+      "evidence": "test-run.log:4617 passes 'a rotate that carries nothing archives briefs/ too, and refuses before anything moves when its archive name is taken'. `grep -c 'refusing to rotate' plugin/scripts/ledger.mjs` prints 7. What the code does hold to is that a failed receipt or briefs rename is a warning, not a refusal (the comment and loop after the ledger is archived in runRotate).",
+      "suggested_fix": "'adds a step that can fail after the ledger has already moved, where rotation may only warn'.",
+      "dimension": "correctness",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": ".out-of-scope/rotation-carried-brief-sidecar.md",
+      "line": 38,
+      "claim": "\"both sidecar readers\" can mislead, because only two sites read a sidecar's `kind` (the ledger.mjs dispositions guard and fleet-event.mjs fix-report), while ledger.mjs also reads sidecars in renderedBrief() and sidecarScratch().",
+      "evidence": "`rg -n 'sidecarScratch|renderedBrief|briefsDir\\(\\)' plugin/scripts/*.mjs` shows reads at ledger.mjs:2359 (sidecarScratch), 2666 (renderedBrief) and 3551 (kind guard); `rg -n 'sidecar' plugin/scripts/fleet-event.mjs` shows the read at 663-666.",
+      "suggested_fix": "Write \"both readers of a sidecar's `kind`\".",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    },
+    {
+      "severity": "suggestion",
+      "file": ".out-of-scope/rotation-carried-brief-sidecar.md",
+      "line": 7,
+      "claim": "\"nothing beside the ledger says what kind of brief it had\" conflicts with the later statement that the kind is readable in briefs.<stamp>/<member>.json, since that archive directory sits beside the ledger.",
+      "evidence": "`sed -n 1700,1730p plugin/scripts/ledger.mjs` shows the archive target is join(dirname(file), archiveName(stamp)), the ledger's own directory.",
+      "suggested_fix": "Write \"so no sidecar in `briefs/` says what kind of brief it had\", or drop the clause.",
+      "dimension": "comments",
+      "verdict": "unverified",
+      "votes": [],
+      "refutersDispatched": 0,
+      "refutersInconclusive": 0
+    }
+  ]
+}
