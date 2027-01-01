@@ -16,7 +16,9 @@
 // Zero deps: `node --test tests/review-core-install-step.test.mjs`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { copyRule, installFinding, installReason, runReview, sharedRunNote } from "../plugin/scripts/review-core.mjs";
 import { ARGS, SNAP, finding, parallel, pipeline, review, scriptedHost, vote } from "./support/review-host-fixture.mjs";
@@ -176,4 +178,127 @@ test("the shipped markdown that sends an agent into its own copy says how to mak
     "fleet-review-tests.agent.md no longer says how to make its own copy of the snapshot",
   );
   assert.doesNotMatch(md("commands/review-and-fix.md"), /symlink in what it produced/, "review-and-fix.md suggests symlinking installed output into a copy again");
+});
+
+// --- what the Install step left, checked around the shared run (#4584) -----
+
+const LOG = `${"x".repeat(3000)}the end of the install log\n`;
+const DEAD_RUN = { exitCode: 127, error: "sh: runner: command not found" };
+
+// A run root on disk as the snapshot block leaves it: the snapshot, the install
+// log and the ignored-path list. `installed` is what is really there; `list` is
+// the list file's text, `null` for no file.
+function onDisk(t, { installed = ["deps/"], list = JSON.stringify({ paths: installed }), log = LOG, exit = 0 } = {}) {
+  const scratch = mkdtempSync(join(tmpdir(), "review-install-"));
+  t.after(() => rmSync(scratch, { recursive: true, force: true }));
+  const runRoot = join(scratch, "pr7", "run-ab12");
+  const path = join(runRoot, "snapshot-abc123");
+  mkdirSync(path, { recursive: true });
+  for (const p of installed) {
+    if (p.endsWith("/")) mkdirSync(join(path, p));
+    else writeFileSync(join(path, p), "");
+  }
+  if (list !== null) writeFileSync(join(runRoot, "ignored.json"), list);
+  if (log !== null) writeFileSync(join(runRoot, "install.log"), log);
+  return { scratch, runRoot, path, snap: { ...SNAP, runRoot, path, installExit: exit } };
+}
+
+// `during` runs while the shared run is out.
+async function reviewOnDisk({ scratch, snap }, { run: answer, during } = {}) {
+  const script = {
+    snapshot: [snap],
+    "review:correctness": [review([])],
+    ...(answer && { "test-run": [answer] }),
+  };
+  const run = scriptedHost(script);
+  const agent = (prompt, opts) => {
+    if (opts.label.startsWith("test-run")) during?.();
+    return run.host.agent(prompt, opts);
+  };
+  const result = await runReview({ ...run.host, agent, pipeline, parallel }, { ...ARGS, scratch });
+  return { ...run, result };
+}
+
+const CLEAN = { command: "sh ./install.sh", exit: 0, listed: 1, missing: [], missingAt: null };
+
+test("installed paths present at both checks: the shared run goes out once, and `install` records nothing missing", async (t) => {
+  // A link whose target does not exist is still the entry the install left.
+  const disk = onDisk(t, { installed: ["deps/", "built.bin"], list: JSON.stringify({ paths: ["deps/", "built.bin", "dangling"] }) });
+  symlinkSync(join(disk.scratch, "nowhere"), join(disk.path, "dangling"));
+  const { calls, result } = await reviewOnDisk(disk);
+  assert.equal(calls["test-run"], 1);
+  assert.deepEqual(result.suiteVerdict, { usable: true, reason: null });
+  assert.deepEqual(result.install, { ...CLEAN, listed: 3 });
+});
+
+test("an installed path gone before the shared run: no run, the verdict names it, the log's last 2000 characters are kept, and nothing is filed", async (t) => {
+  const disk = onDisk(t);
+  rmSync(join(disk.path, "deps"), { recursive: true });
+  const { calls, prompts, result } = await reviewOnDisk(disk);
+  assert.equal(calls["test-run"], undefined);
+  assert.equal(result.suiteVerdict.usable, false);
+  assert.match(result.suiteVerdict.reason, /exited 0 in the snapshot.*gone before the shared test run.*: deps\//);
+  assert.deepEqual(result.install, { ...CLEAN, missing: ["deps/"], missingAt: "before", logTail: LOG.slice(-2000) });
+  assert.deepEqual([result.survived, result.refuted, result.unverified], [[], [], []]);
+  assert.match(prompts["review:correctness"][0], Pin.phrase("this review did NOT run its test command: the Install step"));
+});
+
+test("an installed path removed while the shared run is out: an unusable run's reason names it and the log's end is kept", async (t) => {
+  const disk = onDisk(t);
+  const { prompts, result } = await reviewOnDisk(disk, { run: DEAD_RUN, during: () => rmSync(join(disk.path, "deps"), { recursive: true }) });
+  assert.equal(result.suiteVerdict.usable, false);
+  assert.match(result.suiteVerdict.reason, /produced no counts.*command not found.*gone when the shared test run returned.*: deps\//);
+  assert.deepEqual(result.install, { ...CLEAN, missing: ["deps/"], missingAt: "after", logTail: LOG.slice(-2000) });
+  assert.match(prompts["review:correctness"][0], /This run is NOT usable: .*deps\//);
+});
+
+test("an installed path removed while a usable run is out leaves the verdict usable and records it", async (t) => {
+  const disk = onDisk(t);
+  const { result } = await reviewOnDisk(disk, { during: () => rmSync(join(disk.path, "deps"), { recursive: true }) });
+  assert.deepEqual(result.suiteVerdict, { usable: true, reason: null });
+  assert.deepEqual(result.install, { ...CLEAN, missing: ["deps/"], missingAt: "after" });
+});
+
+test("an Install step that left no ignored path runs the shared test run", async (t) => {
+  const { calls, result } = await reviewOnDisk(onDisk(t, { installed: [] }));
+  assert.equal(calls["test-run"], 1);
+  assert.deepEqual(result.install, { ...CLEAN, listed: 0 });
+});
+
+test("a list that cannot be read is recorded as unread with why, never as empty, and blocks nothing", async (t) => {
+  // The listing's own failure, as the script the block runs writes it: a tree
+  // with no .git of its own.
+  const bare = onDisk(t, { list: null });
+  const listing = spawnSync(process.execPath, [join(PLUGIN, "scripts", "ignored-paths.mjs"), bare.path], { encoding: "utf8" });
+  assert.equal(listing.status, 1, listing.stderr);
+  for (const [list, why] of [
+    [null, /ignored\.json: ENOENT/],
+    ["", /ignored\.json/],
+    ['{"paths":"deps/"}', /holds no listing/],
+    [listing.stdout, /holds no \.git of its own/],
+  ]) {
+    const { calls, result } = await reviewOnDisk(onDisk(t, { list }));
+    assert.equal(calls["test-run"], 1, `${list}: the shared run was blocked`);
+    assert.equal(result.install.listed, null, `${list}: recorded as a list`);
+    assert.equal(result.install.missing, null, `${list}: recorded as checked`);
+    assert.match(result.install.listUnread, why);
+  }
+});
+
+test("an install log that cannot be read is recorded as unread and changes no verdict", async (t) => {
+  const disk = onDisk(t, { log: null });
+  const { result } = await reviewOnDisk(disk, { run: DEAD_RUN });
+  assert.equal(result.suiteVerdict.usable, false);
+  assert.doesNotMatch(result.suiteVerdict.reason, /install\.log/);
+  assert.match(result.install.logUnread, /ENOENT/);
+  assert.equal(result.install.logTail, undefined);
+});
+
+test("a failed Install step still records `install`, with nothing checked", async (t) => {
+  const disk = onDisk(t, { exit: 3 });
+  rmSync(join(disk.path, "deps"), { recursive: true });
+  const { calls, result } = await reviewOnDisk(disk);
+  assert.equal(calls["test-run"], undefined);
+  assert.match(result.suiteVerdict.reason, /exited 3 in the snapshot/);
+  assert.deepEqual(result.install, { command: "sh ./install.sh", exit: 3, listed: 1, missing: null, missingAt: null, logTail: LOG.slice(-2000) });
 });

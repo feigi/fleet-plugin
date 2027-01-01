@@ -3,7 +3,8 @@
 // This file holds every host-independent declaration PR review needs: the
 // JSON schemas, `usableDiff`, `usableMessages`, `messagesNote`, `refuterMessagesNote`, `readRules`,
 // `decodeArgs`, `selectDimensions`, `resolveDimensions`, `snapshotMissing`,
-// `installReason`/`installFinding`, `suiteVerdictOf`/`unrunCrashed`,
+// `installReason`/`installFinding`, the installed-path check runReview makes
+// around its shared run, `suiteVerdictOf`/`unrunCrashed`,
 // `sharedRunNote`, `copyRule`,
 // `verdictFor`, `resumeFor`, and `runReview(host, args)` — the orchestration
 // function itself.
@@ -29,7 +30,9 @@
 // scratch path before `runnerScratchRefusal` reads its last component, and
 // its `isAbsolute`, to refuse a scratch that is not an absolute path; node:fs's
 // `lstatSync`, to tell a real run-root directory from a symlink before the
-// review's end evicts the trees in it. evict-tree.mjs's evictTrees(), which does
+// review's end evicts the trees in it and to ask whether an installed path is
+// still there, and its reads of the snapshot block's ignored-path list and of
+// the end of the Install step's log. evict-tree.mjs's evictTrees(), which does
 // that eviction. fleet-dir.mjs's scratchRoot(), scratchRootRefusal() and FleetDirUnresolvable.
 // scratchRoot() and FleetDirUnresolvable serve the one caller that passes no
 // `scratch` at all — a standalone review with no dispatcher — which takes the
@@ -43,8 +46,8 @@
 // review-eval.mjs's import of it failed. A suite sweep keeps a
 // shipped `.mjs` from importing a relative module under any other extension.
 
-import { lstatSync } from "node:fs";
-import { isAbsolute, posix } from "node:path";
+import { closeSync, fstatSync, lstatSync, openSync, readFileSync, readSync } from "node:fs";
+import { isAbsolute, join, posix } from "node:path";
 import { inspect } from "node:util";
 import { isDigits } from "./arg.mjs";
 import { evictTrees } from "./evict-tree.mjs";
@@ -718,9 +721,11 @@ export function installFinding(snap) {
 
 // Every run-quality verdict below reads the review's ONE shared test
 // run — `{command, logPath, exitCode?, tests?, pass?, fail?, expectedFail?,
-// cancelled?, skipped?, error?}`, `command`/`logPath` the caller's own and the
-// rest the test-run agent's report, or `{command, logPath, unprovisioned}`
-// when `installReason` skipped the run — never a specialist's own run: no
+// cancelled?, skipped?, error?, gone?}`, `command`/`logPath` the caller's own
+// and the rest the test-run agent's report, `gone` runReview's own finding that
+// installed paths went while the run was out, or `{command, logPath,
+// unprovisioned}` when `installReason` or a path already gone skipped the run —
+// never a specialist's own run: no
 // specialist runs the full suite any more, so a verdict on one would judge a
 // copy of this.
 // `run` null is a caller holding no run at all — runReview always hands one
@@ -731,7 +736,13 @@ export function installFinding(snap) {
 // with nothing failing or cancelled to account for it, is unusable — a
 // coverage gate, a crash after the summary, or an agent that dropped the
 // TEST_RUN_EXIT line would otherwise read as green.
+// `gone` explains an unusable run and never makes a usable one unusable.
 function testRunReason(run) {
+  const reason = countsReason(run);
+  return reason !== null && run?.gone ? `${reason}; ${run.gone}` : reason;
+}
+
+function countsReason(run) {
   if (!run) return "the review's shared test run returned nothing — no counts exist, so no dimension's tests ran";
   if (run.unprovisioned) return run.unprovisioned;
   // The wrapper's wait cap expired: it launched nothing, so there are no
@@ -957,7 +968,7 @@ export function resumeFor(unverified) {
 // nothing here truncates on key order today — the order is kept for the
 // same reason a struct's fields stay ordered: a reader scanning top-down
 // meets the fields that matter first.
-// `snapshot`, `survived`, `refuted` and `unverified` follow it.
+// `snapshot`, `install`, `survived`, `refuted` and `unverified` follow it.
 export const DIGEST_KEYS = ["pr", "head", "resume", "testEnvironment", "suiteVerdict", "dimensionsRun", "dimensionsUnrun", "cwdAudit", "counts"];
 
 export function digestOf(result) {
@@ -1169,6 +1180,67 @@ function evictRunRoot(log, { partition, runRoot }) {
   }
 }
 
+// What the Install step left in the snapshot, as paths: the snapshot block
+// saves the ignored ones to `ignored.json` in the run root right after the
+// step, and runReview asks before and after its shared test run whether each is
+// still there. `{unread}` is a list that could not be had, never an empty one.
+function readIgnoredList(runRoot) {
+  const file = `${runRoot}/ignored.json`;
+  let doc;
+  try {
+    doc = JSON.parse(readFileSync(file, "utf8"));
+  } catch (e) {
+    return { unread: `${file}: ${e.message}` };
+  }
+  if (Array.isArray(doc?.paths) && doc.paths.every((p) => typeof p === "string")) return { paths: doc.paths };
+  return { unread: typeof doc?.error === "string" ? doc.error : `${file} holds no listing` };
+}
+
+// Gone means the entry itself does not exist: a symlink counts whatever its
+// target does, and an entry that cannot be looked at is not known to be gone.
+function isGone(path) {
+  try {
+    lstatSync(path);
+    return false;
+  } catch (e) {
+    return e.code === "ENOENT" || e.code === "ENOTDIR";
+  }
+}
+
+// A listed directory ends in a slash, which would make lstat follow a link.
+const missingFrom = (tree, paths) => paths.filter((p) => isGone(join(tree, p.replace(/\/$/, ""))));
+
+const LOG_TAIL = 2000;
+
+// The end of a log, read from its end: `{logTail}`, or `{logUnread}` with why.
+// No UTF-16 code unit takes more than three bytes of UTF-8, so four per unit
+// always holds the whole tail.
+function logTailOf(path) {
+  try {
+    const fd = openSync(path, "r");
+    try {
+      const { size } = fstatSync(fd);
+      const buf = Buffer.alloc(Math.min(size, LOG_TAIL * 4));
+      const read = readSync(fd, buf, 0, buf.length, size - buf.length);
+      return { logTail: buf.toString("utf8", 0, read).slice(-LOG_TAIL) };
+    } finally {
+      closeSync(fd);
+    }
+  } catch (e) {
+    return { logUnread: e.message };
+  }
+}
+
+const LISTED_MISSING = 20;
+
+// What the suite verdict's reason says of installed paths that are gone. It
+// names the first `LISTED_MISSING`; the result's `install.missing` has them all.
+function goneReason(snap, missing, when) {
+  const cmd = snap.installCmd ? ` \`${snap.installCmd}\`` : "";
+  const more = missing.length - LISTED_MISSING;
+  return `the Install step${cmd} exited 0 in the snapshot, but what it installed was gone ${when} (missing from ${snap.path}: ${missing.slice(0, LISTED_MISSING).join(", ")}${more > 0 ? `, and ${more} more` : ""})`;
+}
+
 async function reviewRun(host, args, run) {
   const { agent, phase, log } = host;
   const pipeline = host.pipeline ?? defaultPipeline;
@@ -1276,6 +1348,7 @@ async function reviewRun(host, args, run) {
     { [ -d "$SNAP/.git" ] && [ -n "$SNAPTREE" ] && [ "$SNAPTREE" = "$SRCTREE" ]; } && echo SNAPSHOT_TREE_MATCH || echo SNAPSHOT_TREE_MISMATCH="snapshot $SNAPTREE vs commit $SRCTREE"
     INSTALL=$(~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run derive-testcmd.sh ${worktree} install --at origin/main) && echo SNAPSHOT_INSTALL_STEP="$INSTALL" || { INSTALL=; echo SNAPSHOT_INSTALL_UNREAD; }
     [ -z "$INSTALL" ] || { ( cd "$SNAP" && env -u CI sh -c "$INSTALL" ) >"$RUN/install.log" 2>&1; echo SNAPSHOT_INSTALL_EXIT=$?; }
+    ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run ignored-paths.mjs "$SNAP" >"$RUN/ignored.json"
     if [ -d "$SNAP/.git" ] && git -C "$SNAP" status --porcelain --untracked-files=all >"$RUN/status.txt"; then head -n 20 "$RUN/status.txt" | sed 's/^/SNAPSHOT_UNTRACKED=/'; echo SNAPSHOT_UNTRACKED_COUNT=$(wc -l <"$RUN/status.txt" | tr -d ' '); else echo SNAPSHOT_STATUS_FAILED; fi
 
 The Install step can take minutes: run the block as ONE blocking foreground
@@ -1455,6 +1528,13 @@ replaces uncovered.`,
   // usable through `testRunReason`, and a non-zero exit is filed as a finding.
   const notInstalled = installReason(snap);
   log(notInstalled ? `install: ${notInstalled}` : `install: ${snap.installCmd ?? "the Install step"} exited 0 in the snapshot`);
+  // Both read now, before the shared run: whatever removes installed files
+  // while it is out may take the list and the log along.
+  const listed = readIgnoredList(snap.runRoot);
+  if (listed.unread) log(`install: the ignored-path list is unread — ${listed.unread}`);
+  const installLog = logTailOf(`${snap.runRoot}/install.log`);
+  // Null when nothing was asked: no list, or no install to lose.
+  const checkInstalled = () => (notInstalled || !listed.paths ? null : missingFrom(snap.path, listed.paths));
 
   const usable = admitted.diffPath;
   log(
@@ -1481,7 +1561,11 @@ replaces uncovered.`,
   // not usable, never a pass.
   const logPath = `${snap.runRoot}/test-run.log`;
   phase("Test run");
-  const ran = notInstalled ? null : await agent(
+  // No await between this check and the dispatch below.
+  let missing = checkInstalled();
+  let missingAt = missing?.length ? "before" : null;
+  const unprovisioned = notInstalled ?? (missingAt ? `${goneReason(snap, missing, "before the shared test run")}, so the shared test run was skipped` : null);
+  const ran = unprovisioned ? null : await agent(
     `Run this repository's test command ONCE, for the review of PR #${pr}, and
 report what it printed. Every review specialist reads your counts instead of
 running the suite itself, so this is the review's only full run.
@@ -1537,10 +1621,19 @@ write 0 for a count the log does not state: an absent count is how the caller
 learns the run produced none.`,
     { label: `test-run${forPr}`, phase: "Test run", agentType: TEST_RUN_AGENT_TYPE, schema: TEST_RUN_SCHEMA },
   ).catch((e) => ({ error: `the test-run dispatch threw: ${e?.message ?? e}` }));
-  const sharedRun = notInstalled
-    ? { command: testCmd, logPath, unprovisioned: notInstalled }
+  const sharedRun = unprovisioned
+    ? { command: testCmd, logPath, unprovisioned }
     : { ...(ran || { error: "the test-run agent returned nothing" }), command: testCmd, logPath };
-  log(notInstalled ? `shared test run: skipped — ${notInstalled}` : `shared test run: ${countsOf(sharedRun) || "no counts"} — exit ${sharedRun.exitCode ?? "(absent)"} — log ${logPath}`);
+  log(unprovisioned ? `shared test run: skipped — ${unprovisioned}` : `shared test run: ${countsOf(sharedRun) || "no counts"} — exit ${sharedRun.exitCode ?? "(absent)"} — log ${logPath}`);
+  // The run can wait long for a suite slot, so ask again now that it is back.
+  if (!unprovisioned) {
+    missing = checkInstalled();
+    if (missing?.length) {
+      missingAt = "after";
+      sharedRun.gone = goneReason(snap, missing, "when the shared test run returned");
+      log(`install: ${sharedRun.gone}`);
+    }
+  }
   // Failing tests are the review's to report, not each dimension's: the first
   // selected dimension is told to file them, and every other one not to.
   const failureOwner = dimensions[0].key;
@@ -1801,6 +1894,18 @@ ${STRAY_WRITE_RULE}`,
   // a dimension's crash: it is judged once, as `suiteVerdict`, below.
   const dimensionsUnrun = unrunCrashed(reviewed, dimensions);
   const suiteVerdict = suiteVerdictOf(sharedRun);
+  // What the Install step left and whether it was still there: a fact about the
+  // host, so it files no finding. The log's end rides along only when the suite
+  // verdict is not usable.
+  const install = {
+    command: snap.installCmd ?? null,
+    exit: snap.installExit ?? null,
+    listed: listed.paths?.length ?? null,
+    ...(listed.unread && { listUnread: listed.unread }),
+    missing,
+    missingAt,
+    ...(!suiteVerdict.usable && installLog),
+  };
 
   const { crashed, resume } = resumeFor(unverified);
 
@@ -1860,6 +1965,7 @@ ${STRAY_WRITE_RULE}`,
     cwdAudit,
     counts: { survived: survived.length, refuted: refuted.length, unverified: unverified.length, crashed: crashed.length },
     snapshot: snap.path,
+    install,
     survived: survived.sort(bySeverity),
     refuted,
     unverified: unverified.sort(bySeverity),

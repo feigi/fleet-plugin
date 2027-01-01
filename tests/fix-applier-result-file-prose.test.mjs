@@ -25,7 +25,7 @@ import { DIGEST_KEYS } from "../plugin/scripts/review-core.mjs";
 const REPO = join(import.meta.dirname, "..", "plugin");
 const DOC = Pin.file(join(REPO, "commands", "review-and-fix.md"));
 const RUN_TEAM = Pin.file(join(REPO, "skills", "run-team", "SKILL.md"));
-const RESULT_KEYS = new Set([...DIGEST_KEYS, "snapshot", "survived", "refuted", "unverified"]);
+const RESULT_KEYS = new Set([...DIGEST_KEYS, "snapshot", "install", "survived", "refuted", "unverified"]);
 
 const ruling = (lead) => {
   // One paragraph per ruling: the document writes one line per paragraph, so
