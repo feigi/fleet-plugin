@@ -80,11 +80,12 @@
 //                 value of 2 or more, or a negative one (omp's unlimited), is ok.
 //                 0 or 1 fails: a `fleet-review-runner` dispatched at depth 1
 //                 cannot spawn its specialists or refuters at depth 2. So does
-//                 a value that cannot be read or
-//                 is no integer, since a gate that cannot read the setting
-//                 cannot certify it. The failure prints a `NEED` line for the
-//                 maintainer to set it once in omp config; the run never
-//                 writes it. Like `alarm`, it is re-run on resume.
+//                 a value that is no integer. Either failure prints a `NEED`
+//                 line for the maintainer to set it once in omp config; the run
+//                 never writes it. A value that cannot be read fails too, naming
+//                 the cause with no `NEED`: a gate that cannot read the setting
+//                 cannot certify it, and setting it would not cure the read.
+//                 Like `alarm`, it is re-run on resume.
 //   effort-cap    omp's `task.capEffortAtParent`, read the same way, straight
 //                 after recursion-depth. Only `false` is ok. `true` fails: omp
 //                 then caps a subagent at its spawner's thinking level, so

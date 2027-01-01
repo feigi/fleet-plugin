@@ -728,13 +728,13 @@ test("tier-roles: a notice printed on a pass reaches the step's output and stdou
 // The recursion-depth step reads `omp config get task.maxRecursionDepth --json` live (the suite's omp stub
 // answers it from a file), so each case supplies the value without a live omp.
 const RAISE = /^NEED raise-recursion-depth — set task\.maxRecursionDepth to 2 or more once in omp config /m;
-for (const [value, head] of [
-  [1, /task\.maxRecursionDepth is 1, below the required 2 — fleet-review-runner cannot spawn its specialists/],
-  [0, /task\.maxRecursionDepth is 0, below the required 2 — fleet-review-runner cannot spawn its specialists/],
-  [null, /task\.maxRecursionDepth unreadable \(omp config get task\.maxRecursionDepth --json failed: omp stub: no .*omp\.maxRecursionDepth\.json\)/],
-  ["many", /task\.maxRecursionDepth is not an integer \(got "many"\)/],
+for (const [value, head, need] of [
+  [1, /task\.maxRecursionDepth is 1, below the required 2 — fleet-review-runner cannot spawn its specialists/, true],
+  [0, /task\.maxRecursionDepth is 0, below the required 2 — fleet-review-runner cannot spawn its specialists/, true],
+  [null, /task\.maxRecursionDepth unreadable \(omp config get task\.maxRecursionDepth --json failed: omp stub: no .*omp\.maxRecursionDepth\.json\), so it cannot be certified at least 2$/, false],
+  ["many", /task\.maxRecursionDepth is not an integer \(got "many"\)/, true],
 ]) {
-  test(`recursion-depth: ${value === null ? "an unreadable value" : `the value ${JSON.stringify(value)}`} fails the step straight after tier-roles, exits 3 and prints the NEED`, () => {
+  test(`recursion-depth: ${value === null ? "an unreadable value" : `the value ${JSON.stringify(value)}`} fails the step straight after tier-roles and exits 3`, () => {
     const f = fixture();
     f.recursionDepth(value);
     const r = f.run();
@@ -744,9 +744,11 @@ for (const [value, head] of [
     assert.equal(NAMES[at - 1], "tier-roles");
     assert.deepEqual(statuses(receipt), Object.fromEntries(NAMES.map((n, i) => [n, i < at ? "ok" : i === at ? "failed" : "pending"])));
     assert.match(receipt.steps["recursion-depth"].output, head);
-    assert.match(receipt.steps["recursion-depth"].output, RAISE);
     assert.match(r.stdout, new RegExp(`^phase0: recursion-depth: failed — ${head.source}`, "m"));
-    assert.match(r.out.at(-1), RAISE, "the NEED line comes last");
+    if (need) {
+      assert.match(receipt.steps["recursion-depth"].output, RAISE);
+      assert.match(r.out.at(-1), RAISE, "the NEED line comes last");
+    } else assert.equal(r.stdout.includes("NEED"), false, r.stdout);
     assert.deepEqual(f.order(), ["instruments", "main-checkout", "label-map", "ci-workflows", "preflight", "tier-roles"], "nothing after the step ran, the metrics refresh included");
   });
 }
@@ -805,8 +807,8 @@ test("recursion-depth: an omp that does not answer fails the step worded unreada
   assert.equal(r.status, 3, `${r.stdout}${r.err}`);
   const step = f.receipt().steps["recursion-depth"];
   assert.equal(step.status, "failed");
-  assert.match(step.output, /^task\.maxRecursionDepth unreadable \(omp config get task\.maxRecursionDepth --json did not answer in 10000 ms\)/);
-  assert.match(r.out.at(-1), RAISE, "the NEED line comes last");
+  assert.equal(step.output, "task.maxRecursionDepth unreadable (omp config get task.maxRecursionDepth --json did not answer in 10000 ms), so it cannot be certified at least 2");
+  assert.equal(r.stdout.includes("NEED"), false, r.stdout);
 });
 
 // Each step's refusal in a run of its own: a refused recursion-depth stops phase 0 before effort-cap reads.

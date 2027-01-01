@@ -947,12 +947,11 @@ test("recursionDepthVerdict: a negative value is omp's unlimited and passes with
   }
 });
 
-test("recursionDepthVerdict: a read that failed refuses naming the cause on one line, with the consequence and the NEED", () => {
-  const v = recursionDepthVerdict({ read: { ok: false, why: "omp config get task.maxRecursionDepth --json failed: boom\nsecond line\n" } });
-  assert.equal(v.ok, false);
-  assert.equal(v.lines.length, 2);
-  assert.match(v.lines[0], /^task\.maxRecursionDepth unreadable \(omp config get task\.maxRecursionDepth --json failed: boom second line\), so it cannot be certified at least 2 — fleet-review-runner cannot spawn its specialists/);
-  assert.equal(v.lines[1], NEED_RAISE);
+test("recursionDepthVerdict: a read that failed refuses with one line naming the cause, no consequence and no NEED", () => {
+  assert.deepEqual(recursionDepthVerdict({ read: { ok: false, why: "omp config get task.maxRecursionDepth --json failed: boom\nsecond line\n" } }), {
+    ok: false,
+    lines: ["task.maxRecursionDepth unreadable (omp config get task.maxRecursionDepth --json failed: boom second line), so it cannot be certified at least 2"],
+  });
 });
 
 test("recursionDepthVerdict: a value that is no integer refuses naming what it got, a missing one included", () => {
