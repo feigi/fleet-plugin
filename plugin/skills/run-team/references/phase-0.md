@@ -618,10 +618,12 @@ runs, which keeps a merged PR's evidence until main holds it. The step never
 stops the run but for a checkout it could not switch back to `main`; a commit
 it could not make is named in its output, with the command that failed and how
 far it got — a branch pushed with no PR open for it is named so — and the
-close-out gathers those files again. The commit skips the workspace's commit
-hooks. A failure before the commit exists leaves no record file on `main`: the
-files are held in `.fleet/held-records/` until `origin/main` holds them, and
-the next catch-up or close-out commits them.
+close-out gathers those files again. The commit skips the workspace's
+pre-commit and commit-msg hooks. A failure before the commit exists, a gather
+that stops part way included, moves the record files off `main` to
+`.fleet/held-records/` until `origin/main` holds them, and the next catch-up
+or close-out commits them. What cannot be moved stays on `main`, and the
+output names why.
 
 ## Reclaim scratch
 

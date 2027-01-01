@@ -543,6 +543,8 @@ test("catch-up: a commit that fails names the command and its cause past any len
   git(other, "add", record);
   git(other, "commit", "-q", "-m", "other content");
   git(other, "push", "-q", "origin", "main");
+  // The source is gone: only the held copy is left to commit.
+  rmSync(join(fleet, `ledger.${stamp}.md`));
   rmSync(failing);
   rmSync(f.receiptPath);
   const again = f.run(null, { env: IDENTITY });
@@ -552,6 +554,56 @@ test("catch-up: a commit that fails names the command and its cause past any len
   const branch = /PR \S+ opened on (chore\/run-records-\d{8}[a-z]?)$/m.exec(output)?.[1];
   assert.ok(branch, output);
   assert.equal(git(f.repo, "show", `${branch}:${record}`), "# Fleet run ledger");
+});
+
+test("catch-up: a gather that stops part way leaves no record on main, copied or put back", () => {
+  const f = fixture();
+  const ledger = (stamp) => `docs/metrics/runs/${stamp}/ledger.md`;
+  const [held, copied, blocked] = ["2026-10-01T172207Z", "2026-11-01T172207Z", "2026-11-02T172207Z"];
+  const fleet = join(f.repo, ".fleet");
+  const holding = join(fleet, "held-records");
+  mkdirSync(join(holding, ledger(held), ".."), { recursive: true });
+  writeFileSync(join(holding, ledger(held)), "# held\n");
+  for (const stamp of [copied, blocked]) writeFileSync(join(fleet, `ledger.${stamp}.md`), "# Fleet run ledger\n");
+  // A file where the last run's directory must go.
+  mkdirSync(join(f.repo, "docs", "metrics", "runs"), { recursive: true });
+  writeFileSync(join(f.repo, "docs", "metrics", "runs", blocked), "in the way\n");
+
+  const r = f.run(null, { env: IDENTITY });
+  assert.equal(r.status, 0, r.err + r.stdout);
+  const step = f.receipt().steps["catch-up"];
+  assert.equal(step.status, "ok", step.output);
+  assert.match(step.output, /^not gathered: EEXIST/);
+  assert.equal(git(f.repo, "status", "--porcelain", "-uall", "--", "docs"), `?? docs/metrics/runs/${blocked}`);
+  for (const stamp of [held, copied]) assert.equal(existsSync(join(holding, ledger(stamp))), true, stamp);
+});
+
+// A catch-up whose commit fails, under the hooks given.
+function failedCatchUp(hooks) {
+  const f = fixture();
+  const fleet = join(f.repo, ".fleet");
+  mkdirSync(fleet, { recursive: true });
+  writeFileSync(join(fleet, "ledger.2026-11-01T172207Z.md"), "# Fleet run ledger\n");
+  for (const [name, body] of Object.entries(hooks)) writeExecStub(join(f.repo, ".git", "hooks", name), `#!/bin/sh\n${body}\n`);
+  f.run(null, { env: IDENTITY });
+  return { output: f.receipt().steps["catch-up"].output, branches: git(f.repo, "branch", "--list", "chore/*") };
+}
+
+test("catch-up: a failed commit leaves no branch when the switch back to main reports a failing post-checkout hook", () => {
+  const { output, branches } = failedCatchUp({
+    "prepare-commit-msg": "exit 1",
+    "post-checkout": "[ \"$(git branch --show-current)\" != main ]",
+  });
+  assert.match(output, /^not committed: git commit failed: /m);
+  assert.match(output, /^git switch main failed: /m);
+  assert.equal(branches, "");
+});
+
+test("catch-up: a failed commit is 'not committed' when its empty branch cannot be deleted, and the branch is named", () => {
+  const { output, branches } = failedCatchUp({ "prepare-commit-msg": "touch \".git/refs/heads/$(git branch --show-current).lock\"; exit 1" });
+  assert.match(branches, /^chore\/run-records-\d{8}$/);
+  assert.match(output, /^not committed: git commit failed: /m);
+  assert.ok(output.includes(`git branch -D ${branches} failed: `), output);
 });
 
 test("every flag reaches the step that owns it", () => {

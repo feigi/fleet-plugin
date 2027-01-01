@@ -44,7 +44,6 @@ export const RUNS_DIR = "docs/metrics/runs";
 export const REVIEWS_DIR = "docs/metrics/reviews";
 export const RECORD_DIRS = Object.freeze([RUNS_DIR, REVIEWS_DIR]);
 export const PLUGIN_VERSION = "plugin-version";
-export const HELD_RECORDS = "held-records";
 
 const STAMP = "[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{6}Z";
 const RUN_ROOT = /^run-[A-Za-z0-9]{8}$/;
@@ -193,9 +192,15 @@ const copyPlain = (from, to) => {
   chmodSync(to, 0o644);
 };
 
+// What a failed child said, or how it ended when it said nothing.
+const said = (r) => [r.stdout, r.stderr].filter(Boolean).join("\n") || r.how;
+
+// The holding area.
+const heldRoot = (fleetDir) => join(fleetDir, "held-records");
+
 // Every record file the holding area holds, by its repository-relative path.
 function heldRecords(fleetDir) {
-  const root = join(fleetDir, HELD_RECORDS);
+  const root = heldRoot(fleetDir);
   let names;
   try {
     names = readdirSync(root, { recursive: true });
@@ -207,17 +212,25 @@ function heldRecords(fleetDir) {
 }
 
 /**
- * Copies every held record file back into the checkout at `cwd`, which `git`
- * runs in, and drops from the holding area each one `origin/main` holds with
- * the same content. Returns how many it put back.
+ * Copies each held record file back into the checkout at `cwd`, which `git`
+ * runs in, except one `origin/main` holds with the same content: that one is
+ * dropped from the holding area. `git` answers with its output trimmed.
+ * Returns how many it put back.
  */
 export function restoreHeld({ git, cwd, fleetDir }) {
+  const paths = heldRecords(fleetDir);
+  if (paths.length === 0) return 0;
+  // Each entry is `<mode> <type> <id>\t<path>`. An unreadable origin/main holds nothing.
+  const tree = git(["ls-tree", "-r", "-z", "origin/main", "--", ...RECORD_DIRS]);
+  const onMain = new Map();
+  for (const entry of tree.status === 0 ? tree.stdout.split("\0").filter(Boolean) : []) {
+    const [meta, path] = entry.split("\t");
+    onMain.set(path, meta.split(" ")[2]);
+  }
   let restored = 0;
-  for (const path of heldRecords(fleetDir)) {
-    const held = join(fleetDir, HELD_RECORDS, path);
-    const there = git(["rev-parse", "--verify", "--quiet", `origin/main:${path}`]);
-    const here = there.status === 0 ? git(["hash-object", `--path=${path}`, held]) : null;
-    if (here?.status === 0 && here.stdout.trim() === there.stdout.trim()) {
+  for (const path of paths) {
+    const held = join(heldRoot(fleetDir), path);
+    if (onMain.has(path) && git(["hash-object", `--path=${path}`, held]).stdout === onMain.get(path)) {
       rmSync(held);
     } else {
       copyPlain(held, join(cwd, path));
@@ -236,32 +249,41 @@ export function restoreHeld({ git, cwd, fleetDir }) {
  * not be done; it does not throw.
  */
 export function holdRecords({ git, cwd, fleetDir, tsvs }) {
-  const said = (r) => [r.stdout, r.stderr].filter(Boolean).join("\n") || r.how;
+  const records = recordChanges(git, cwd);
+  if (records.error) return [`not held: ${records.error}`];
   const lines = [];
+  const paths = records.allowed;
+  // Never with no path: that would reset the whole index.
+  if (paths.length + tsvs.length > 0) {
+    const reset = git(["reset", "-q", "--", ...paths, ...tsvs]);
+    if (reset.status !== 0) lines.push(`not unstaged: git reset failed: ${said(reset)}`);
+  }
+  if (paths.length === 0) return lines;
+  const root = heldRoot(fleetDir);
   try {
-    const records = recordChanges(git, cwd);
-    if (records.error) return [`not held: ${records.error}`];
-    const paths = records.allowed;
-    // Never with no path: that would reset the whole index.
-    if (paths.length + tsvs.length > 0) {
-      const reset = git(["reset", "-q", "--", ...paths, ...tsvs]);
-      if (reset.status !== 0) lines.push(`not unstaged: git reset failed: ${said(reset)}`);
-    }
-    if (paths.length === 0) return lines;
-    const root = join(fleetDir, HELD_RECORDS);
     for (const path of paths) copyPlain(join(cwd, path), join(root, path));
-    const tree = git(["ls-tree", "-r", "-z", "--name-only", "HEAD", "--", ...paths]);
-    if (tree.status !== 0) return [...lines, `not removed: git ls-tree HEAD failed: ${said(tree)}`];
-    const tracked = new Set(tree.stdout.split("\0").filter(Boolean));
-    for (const path of paths) if (!tracked.has(path)) rmSync(join(cwd, path), { force: true });
-    if (tracked.size > 0) {
-      const back = git(["restore", "--source=HEAD", "--worktree", "--", ...tracked]);
-      if (back.status !== 0) return [...lines, `not removed: git restore failed: ${said(back)}`];
-    }
-    return [...lines, `held ${paths.length} record file(s) in ${root} until origin/main holds them`];
   } catch (e) {
     return [...lines, `not held: ${e.message}`];
   }
+  lines.push(`held ${paths.length} record file(s) in ${root} until origin/main holds them`);
+  const tree = git(["ls-tree", "-r", "-z", "--name-only", "HEAD", "--", ...paths]);
+  if (tree.status !== 0) return [...lines, `not removed: git ls-tree HEAD failed: ${said(tree)}`];
+  const tracked = new Set(tree.stdout.split("\0").filter(Boolean));
+  const kept = [];
+  for (const path of paths) {
+    if (tracked.has(path)) continue;
+    try {
+      rmSync(join(cwd, path), { force: true });
+    } catch (e) {
+      kept.push(e.message);
+    }
+  }
+  if (tracked.size > 0) {
+    const back = git(["restore", "--source=HEAD", "--worktree", "--", ...tracked]);
+    if (back.status !== 0) kept.push(`git restore failed: ${said(back)}`);
+  }
+  if (kept.length > 0) lines.push(`not removed: ${kept.join("; ")}`);
+  return lines;
 }
 
 /**
@@ -285,13 +307,13 @@ export function gather({ git, cwd, fleetDir, scratch }) {
   }
   // A held copy follows its source, so a later restore never puts back older bytes.
   for (const { to } of [...runs.copies, ...reviews.copies, ...runs.writes]) {
-    const copy = join(fleetDir, HELD_RECORDS, to);
+    const copy = join(heldRoot(fleetDir), to);
     if (isFile(copy)) copyPlain(join(cwd, to), copy);
   }
   return [
     `${runs.copies.length + runs.writes.length} run record file(s) from ${fleetDir}`,
     `${reviews.copies.length} review evidence file(s) from ${scratch}`,
-    ...(held > 0 ? [`${held} held record file(s) from ${join(fleetDir, HELD_RECORDS)}`] : []),
+    ...(held > 0 ? [`${held} held record file(s) from ${heldRoot(fleetDir)}`] : []),
     ...runs.notes,
     ...reviews.notes,
   ];
@@ -316,7 +338,7 @@ export const refusedLine = (path) => `not staged, not a run record isRunRecord()
 /**
  * What the commit may stage under RECORD_DIRS in the checkout at `cwd`, which
  * `git` runs in: `{allowed, refused}`, each a list of repository-relative
- * paths, or `{error}`. The candidates are what `git ls-files --others
+ * paths, or `{error}`; it does not throw. The candidates are what `git ls-files --others
  * --modified --exclude-standard` lists there, and what the index already
  * holds staged there, as an earlier plugin's failed commit left it.
  * Only a regular file isRunRecord() accepts, with no executable bit, is
@@ -327,13 +349,17 @@ export function recordChanges(git, cwd) {
   const paths = [];
   for (const args of [["ls-files", "-z", "--others", "--modified", "--exclude-standard"], ["diff", "--cached", "--name-only", "--no-renames", "-z"]]) {
     const r = git([...args, "--", ...RECORD_DIRS]);
-    if (r.status !== 0) return { error: `git ${args[0]} -- ${RECORD_DIRS.join(" ")} failed: ${[r.stdout, r.stderr].filter(Boolean).join("\n") || r.how}` };
+    if (r.status !== 0) return { error: `git ${args[0]} -- ${RECORD_DIRS.join(" ")} failed: ${said(r)}` };
     paths.push(...r.stdout.split("\0").filter(Boolean));
   }
   const allowed = [];
   const refused = [];
-  for (const path of new Set(paths)) {
-    (isRunRecord(path) && isPlainFile(join(cwd, path)) ? allowed : refused).push(path);
+  try {
+    for (const path of new Set(paths)) {
+      (isRunRecord(path) && isPlainFile(join(cwd, path)) ? allowed : refused).push(path);
+    }
+  } catch (e) {
+    return { error: `cannot read the record files: ${e.message}` };
   }
   return { allowed, refused };
 }

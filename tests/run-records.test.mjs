@@ -6,10 +6,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { lstatSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "./support/temp-dir.mjs";
-import { gather, isRunRecord, recordChanges, RECIPE_WITHHELD, reviewEvidence, reviewTargets, runArchives, unclosedRecords } from "../plugin/scripts/run-records.mjs";
+import { gather, holdRecords, isRunRecord, recordChanges, RECIPE_WITHHELD, reviewEvidence, reviewTargets, runArchives, unclosedRecords } from "../plugin/scripts/run-records.mjs";
 
 const STAMP = "2026-11-01T172207Z";
 const RUN = "run-a1B2c3D4";
@@ -147,8 +147,9 @@ test("unclosedRecords keeps the run records of a run that left no close-out rece
   ]), [`docs/metrics/runs/${STAMP}/ledger.md`, `docs/metrics/runs/${STAMP}/phase0.json`]);
 });
 
-// recordChanges() over a real repository, through the `git` shape closeout.mjs hands it.
-test("recordChanges allows a new record, a changed tracked one, and one a failed commit left staged", () => {
+// A real repository whose one commit holds the run's ledger.md, and the `git`
+// shape closeout.mjs hands these functions.
+function repository() {
   const cwd = tempDir("run-records-repo-");
   const git = (args) => {
     const r = spawnSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], { cwd, encoding: "utf8" });
@@ -158,6 +159,40 @@ test("recordChanges allows a new record, a changed tracked one, and one a failed
   mkdirSync(join(cwd, dir), { recursive: true });
   writeFileSync(join(cwd, dir, "ledger.md"), "old\n");
   for (const args of [["init", "-q"], ["add", "-A"], ["commit", "-qm", "main"]]) assert.equal(git(args).status, 0, args.join(" "));
+  return { cwd, git, dir };
+}
+
+test("holdRecords names a file it held but could not remove, and takes the others off the checkout", () => {
+  const { cwd, git, dir } = repository();
+  const fleetDir = tempDir("run-records-fleet-");
+  writeFileSync(join(cwd, dir, "ledger.md"), "new\n");
+  writeFileSync(join(cwd, dir, "closeout.json"), "{}\n");
+  writeFileSync(join(cwd, dir, "phase0.json"), "{}\n");
+  // A directory in the file's place once every file is copied: rmSync refuses it.
+  const swapping = (args) => {
+    if (args[0] === "ls-tree") {
+      rmSync(join(cwd, dir, "closeout.json"));
+      mkdirSync(join(cwd, dir, "closeout.json"));
+    }
+    return git(args);
+  };
+  const lines = holdRecords({ git: swapping, cwd, fleetDir, tsvs: [] });
+  assert.equal(lines.length, 2, lines.join("\n"));
+  assert.match(lines[0], /^held 3 record file\(s\) in /);
+  assert.match(lines[1], /^not removed: .*closeout\.json/);
+  assert.equal(existsSync(join(cwd, dir, "phase0.json")), false);
+  assert.equal(readFileSync(join(cwd, dir, "ledger.md"), "utf8"), "old\n");
+});
+
+test("recordChanges answers an error for a record file it cannot read", () => {
+  const { cwd, git, dir } = repository();
+  rmSync(join(cwd, dir), { recursive: true });
+  writeFileSync(join(cwd, dir), "a file where the run's directory was\n");
+  assert.match(recordChanges(git, cwd).error, /^cannot read the record files: ENOTDIR/);
+});
+
+test("recordChanges allows a new record, a changed tracked one, and one a failed commit left staged", () => {
+  const { cwd, git, dir } = repository();
   writeFileSync(join(cwd, dir, "ledger.md"), "new\n");
   writeFileSync(join(cwd, dir, "phase0.json"), "{}\n");
   assert.equal(git(["add", "--", `${dir}/phase0.json`]).status, 0);

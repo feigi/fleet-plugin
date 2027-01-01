@@ -109,13 +109,14 @@
 //                 closeout.mjs's commitAndPr() commits every file main lacks
 //                 alone on `chore/run-records-<UTC date>` (lettered while
 //                 taken), pushes it and opens a PR, then switches back to
-//                 main. The commit skips the workspace's commit hooks. A
-//                 failure before it exists leaves no record file on main:
-//                 they are held in `.fleet/held-records/` until
-//                 `origin/main` holds them. A run that closed out leaves its
-//                 records to this run's close-out, which gathers them again,
-//                 so the catch-up opens no second PR carrying the same
-//                 files. Before the
+//                 main. The commit skips the workspace's pre-commit and
+//                 commit-msg hooks. A failure before it exists, a gather that
+//                 stops part way included, moves the record files off main to
+//                 `.fleet/held-records/` until `origin/main` holds them; what
+//                 cannot be moved stays, and the output names why. A run that
+//                 closed out leaves its records to this run's close-out, which
+//                 gathers them again, so the catch-up opens no second PR
+//                 carrying the same files. Before the
 //                 reclaim, so a close-out that never ran loses nothing: the
 //                 reclaim keeps a merged PR's evidence until main holds it.
 //                 Recorded, and never fails the run but for a checkout it
@@ -308,7 +309,7 @@ import { defaultCellOf, definedCells, isBaselineCell, readInstall, readSavedBase
 import { taskRoleBaseline } from "./task-role-baseline.mjs";
 import { readRecipe } from "./recipe-read.mjs";
 import { OMP_READ_TIMEOUT_MS, RECURSION_DEPTH_KEY, EFFORT_CAP_KEY, effortCapVerdict, readOmpConfigValue, readSetting, recursionDepthVerdict } from "./tier-roles.mjs";
-import { gather, recordChanges, refusedLine, unclosedRecords } from "./run-records.mjs";
+import { gather, holdRecords, recordChanges, refusedLine, unclosedRecords } from "./run-records.mjs";
 
 const NAME = "phase0";
 const SCRIPTS = dirname(fileURLToPath(import.meta.url));
@@ -538,14 +539,15 @@ function rotate(ctx) {
 // main the fast-forward just brought level and is not rebased.
 function catchUp({ cwd, fleetDir, scratch }) {
   const git = (args, timeoutMs) => run("git", args, { cwd, timeoutMs });
+  const hold = () => holdRecords({ git, cwd, fleetDir, tsvs: [] });
   let gathered;
   try {
     gathered = gather({ git, cwd, fleetDir, scratch });
   } catch (e) {
-    return ok(`not gathered: ${e.message} — the close-out gathers them`);
+    return ok([`not gathered: ${e.message} — the close-out gathers them`, ...hold()].join("\n"));
   }
   const records = recordChanges(git, cwd);
-  if (records.error) return ok([...gathered, `not committed: ${records.error} — the close-out commits them`].join("\n"));
+  if (records.error) return ok([...gathered, `not committed: ${records.error} — the close-out commits them`, ...hold()].join("\n"));
   const refused = records.refused.map(refusedLine);
   if (records.allowed.length === 0) {
     return ok([...gathered, ...refused, "nothing to catch up: main holds every run record and review evidence file"].join("\n"));
@@ -558,10 +560,10 @@ function catchUp({ cwd, fleetDir, scratch }) {
   if (result.status === "ok") return ok([...gathered, result.output].join("\n"));
   const head = git(["symbolic-ref", "-q", "HEAD"]);
   if (head.status === 0 && head.stdout === "refs/heads/main") {
-    // How far the flow got before it failed, from what it recorded on the way.
+    // How far the flow got before it failed.
     const left = state.pin !== null
       ? `pushed ${state.branch} at ${state.pin}, but no PR is open for it`
-      : state.branch !== null ? `not pushed; the commit stays on the local branch ${state.branch}` : "not committed";
+      : result.committed ? `not pushed; the commit stays on the local branch ${state.branch}` : "not committed";
     return ok([...gathered, `${left}: ${result.output} — the close-out commits them`].join("\n"));
   }
   return failed([...gathered, result.output, "the checkout is not back on main — switch it to main before the run goes on"].join("\n"));
