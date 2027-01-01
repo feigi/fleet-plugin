@@ -1,7 +1,9 @@
 // The Baseline Cell setting: the Cell a repository names as the one a Pull
 // dispatches and the quality floor reads. Phase 0 works it out once per run (phase0.mjs) and records it in
-// the receipt as `baselineCell`; every other reader takes the receipt's, else
-// the value saved here, else DEFAULT_BASELINE_CELL (phase0-receipt.mjs).
+// the receipt as `baselineCell`. A Pull takes the receipt's, else the value
+// saved here, else DEFAULT_BASELINE_CELL; the board also reads the held receipt
+// between runs, and marks no Cell where none is known (phase0-receipt.mjs's
+// baselineCellFromReceipt and boardBaselineCell).
 //
 // The saved value is `.fleet/baseline-cell.json`, `{ "cell": "<cell>" }`: a valid
 // `--baseline-cell` argument is saved and binds every later run until a run

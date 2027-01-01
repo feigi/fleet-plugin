@@ -115,7 +115,7 @@
 //   7  row, render, dispatch   `ledger.mjs row …`, the row's settled member
 //                 tokens carried, then the member, with `cell=<cell>` after it
 //                 when the run's Baseline Cell — the receipt's `baselineCell`,
-//                 read as every other reader reads it — is not the bare-row
+//                 as baselineCellFromReceipt reads it — is not the bare-row
 //                 Cell; `dispatch-prompt.mjs render implementer --member
 //                 <member>`, `ledger.mjs dispatch`. The brief and the staleness
 //                 text are given as they are. A `pull.json` a router-era script
@@ -967,7 +967,7 @@ class Pull {
       st.stage = "render";
       return null;
     }
-    const { cell } = baselineCellFromReceipt({ cwd: this.p.cwd });
+    const cell = baselineCellFromReceipt({ cwd: this.p.cwd });
     const carrier = cell !== BARE_ROW_CELL ? ` · cell=${cell}` : "";
     const text = [...carriedTokens(rows, st.ticket), `${st.member}${carrier}`].join(" · ");
     const r = this.script("row", "ledger.mjs", ["row", String(st.ticket), text]);
