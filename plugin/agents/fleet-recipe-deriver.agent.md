@@ -244,7 +244,12 @@ mutation, or reports zero tests, is the finding, not an obstacle.
 
 Your last message is exactly one of:
 
-- `RECIPE PROVEN` followed by the JSON line `recipe-prove.mjs` printed.
+- `RECIPE PROVEN` followed by the JSON line `recipe-prove.mjs` printed. When
+  the Test entrypoint is the repository's own suite because no merge-gating CI
+  step runs tests, add one line that says so and names the CI files you read,
+  or that there are none, and every merge-gating step whose commands you could
+  not read, e.g. a reusable workflow in another repository: neither the JSON
+  line nor the cache shows that CI runs no tests.
 - `RECIPE NOT PROVEN` followed by the last run's `NOT PROVEN` reason
   verbatim, the commands you tried, and one line naming the cause:
   **vacuous** (the suite ran no tests, or none a mutation could reach, or the

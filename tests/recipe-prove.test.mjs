@@ -302,7 +302,7 @@ test("a proof whose `--covered` is absent or malformed cannot be attempted — e
   const proof = ["--install", `touch ${marker}`, "--test", "mvn -q test", "--check", "true", "--uncovered", "[]"];
   const none = prove(dir, proof, { bare: true });
   assert.equal(none.status, 2, none.err);
-  assert.match(none.err, /^recipe-prove: --covered is required: /m);
+  assert.match(none.err, /^recipe-prove: --covered is required: .*\(the repository's own suite, when CI runs no tests\)/m);
   for (const [value, why] of [
     ["{not json", /--covered is not JSON/],
     ['{"step":"unit","by":"test"}', /--covered is not a JSON array/],
@@ -333,10 +333,10 @@ test("a proof whose `--covered` names no step the Test entrypoint runs cannot be
     assert.match(r.err, /^recipe-prove: --covered names no step with by "test"/m, covered);
     assert.match(r.err, /or, when CI runs no tests, the repository's own suite/, covered);
     assert.doesNotMatch(r.err, /at least one merge-gating CI step/, covered);
-    assert.equal(existsSync(marker), false, "a refusal at the argument boundary ran a command");
-    assert.equal(worktrees(dir), 1, "a refusal at the argument boundary creates no worktree");
-    assert.equal(existsSync(cachePath(dir)), false);
   }
+  assert.equal(existsSync(marker), false, "a refusal at the argument boundary ran a command");
+  assert.equal(worktrees(dir), 1, "a refusal at the argument boundary creates no worktree");
+  assert.equal(existsSync(cachePath(dir)), false);
 });
 
 // The accept side: a repository with a suite and no CI names that suite in

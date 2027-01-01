@@ -161,7 +161,8 @@ test("the deriver takes the repository's own suite when CI runs no tests, and na
   assert.match(DERIVER, Pin.phrase("**When no merge-gating CI step runs tests** — no CI configuration, or CI that runs only non-test steps — the Test entrypoint is the repository's own suite, as its README, build file or tracked runner documents it: service-free, one command of the shape above, and proven like any other."));
   assert.match(DERIVER, Pin.phrase("If the repository documents several, take the widest single service-free invocation. A build or lint command never stands in for tests."));
   assert.match(DERIVER, Pin.phrase("that `by: \"test\"` entry is one whose `step` names the repository's own suite as its README, build file or tracked runner documents it, marked as not run by CI, e.g. `{\"step\": \"make test (README; not run by CI)\", \"by\": \"test\"}`."));
-  assert.match(DERIVER, Pin.phrase("`--uncovered` still lists merge-gating CI steps only."));
+  assert.match(DERIVER, Pin.phrase("The entry naming the repository's own suite is no CI step: it is in the ledger only when no merge-gating CI step runs tests, and `--uncovered` still lists merge-gating CI steps only."));
+  assert.match(DERIVER, Pin.phrase("When the Test entrypoint is the repository's own suite because no merge-gating CI step runs tests, add one line that says so and names the CI files you read, or that there are none, and every merge-gating step whose commands you could not read"));
 });
 
 test("the deriver refuses a repository with no test suite without a prover run, and gives the remedy", () => {
