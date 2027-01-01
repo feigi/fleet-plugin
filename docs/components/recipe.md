@@ -12,8 +12,19 @@ daemon, a database or other server installed on the host, a host daemon, or
 secrets in the environment. Neither the Test entrypoint nor the Check step
 ever needs one, including one the command starts itself, whether or not it is
 up while the Recipe is derived: a step that needs one is listed in
-`uncovered`, and a repository with no service-free test step is `RECIPE NOT
-PROVEN`. All three are derived by agent
+`uncovered`, and a repository whose CI test steps all need one is `RECIPE NOT
+PROVEN`.
+
+When no merge-gating CI step runs tests — no CI, or CI that runs only non-test
+steps — the Test entrypoint is the repository's own suite, as its README, build
+file or tracked runner documents it, service-free and proven like any other; a
+build or lint command never stands in for tests. A repository with no test suite
+at all is `RECIPE NOT PROVEN` — with no CI the reviewer's suite run is the only
+gate, so no Recipe is written without a proven Test entrypoint — and the remedy
+is to add a service-free test command to it. With no CI test step, a suite that
+needs a running service is `RECIPE NOT PROVEN` too.
+
+All three are derived by agent
 reasoning over the repo, never guessed from a hardcoded table of
 technologies
 ([ADR 0015](../adr/0015-consumer-recipe-by-agent-reasoning-no-technology-table.md)).
@@ -37,8 +48,9 @@ The reading side shipped with #2117 and the deriving side with #2118.
    last one and never reach the Test entrypoint. A directory option (`npm --prefix web
    test`) or `sh -c 'cd web && npm test -- "$@"' sh` is the accepted form.
    The prover requires `--covered <json>`, the ledger of merge-gating CI steps
-   the Test entrypoint or the Check step covers. The ledger is validated for
-   shape and is never cached. Then it runs all three commands in a throwaway
+   the Test entrypoint or the Check step covers, with the repository's own suite
+   as its `by: "test"` entry when no CI step runs tests. The ledger is validated
+   for shape and is never cached. Then it runs all three commands in a throwaway
    worktree of `origin/main`. The Install
    step must leave the tree clean; the Check step must run green and a deliberate
    mutation must turn it red, unless the repository has no such step; the Test

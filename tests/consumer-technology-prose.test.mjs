@@ -83,7 +83,10 @@ test("requirements 2.3 describes the Recipe derivation: any technology, what it 
   assert.match(cache, Pin.phrase("Every claim reads its Install step and Test entrypoint from it and every review its Install step, Test entrypoint and `uncovered`; members run its Check step before pushing, the review does not."));
   assert.match(cache, Pin.phrase("A missing or unproven cache, or one without a well-formed Check step, is a refusal naming the derivation step, never a guess."));
   assert.match(section, Pin.phrase("4. All three commands run in a fresh worktree. The Check step and the Test entrypoint need no running service, including one the command starts itself"));
-  assert.match(section, Pin.phrase("A merge-gating step that needs one is listed in `uncovered` whether or not the service is up when the Recipe is derived; with no service-free test step the derivation reports `RECIPE NOT PROVEN`."));
+  assert.match(section, Pin.phrase("A merge-gating step that needs one is listed in `uncovered` whether or not the service is up when the Recipe is derived; when CI's test steps all need one, the derivation reports `RECIPE NOT PROVEN`."));
+  assert.match(section, Pin.phrase("When no merge-gating CI step runs tests — no CI, or CI that runs only non-test steps — the Test entrypoint is your repository's own suite"));
+  assert.match(section, Pin.phrase("a build or lint command never stands in for tests."));
+  assert.match(section, Pin.phrase("With no test suite at all the derivation reports `RECIPE NOT PROVEN`, and the remedy is a service-free test command in the repository; so does a repository with no CI test step whose own suite needs a running service."));
   assert.match(section, Pin.phrase("The rule forces no re-derivation: delete a Recipe cache derived with a service up under the earlier rule by hand, once (`<main checkout>/.fleet/recipe.json`), and the next derivation follows this rule."));
   assert.doesNotMatch(section, /no\s+ambient\s+environment/, "rule 4 names only shared services again");
   assert.doesNotMatch(section, /proves both|Both commands|both commands/, "2.3 describes a two-command Recipe again");
@@ -95,13 +98,24 @@ test("the Recipe component doc states the running-service rule the deriver follo
   const purpose = RECIPE.section("## What it is for", "recipe.md What it is for").text;
   assert.match(purpose, Pin.phrase("that covers every test step in the merge-gating CI jobs that can run in a fresh worktree without a running service"));
   assert.match(purpose, Pin.phrase("anything a command needs that it does not start as its own child process"));
-  assert.match(purpose, Pin.phrase("Neither the Test entrypoint nor the Check step ever needs one, including one the command starts itself, whether or not it is up while the Recipe is derived: a step that needs one is listed in `uncovered`, and a repository with no service-free test step is `RECIPE NOT PROVEN`."));
+  assert.match(purpose, Pin.phrase("Neither the Test entrypoint nor the Check step ever needs one, including one the command starts itself, whether or not it is up while the Recipe is derived: a step that needs one is listed in `uncovered`, and a repository whose CI test steps all need one is `RECIPE NOT PROVEN`."));
+  assert.match(purpose, Pin.phrase("When no merge-gating CI step runs tests — no CI, or CI that runs only non-test steps — the Test entrypoint is the repository's own suite"));
+  assert.match(purpose, Pin.phrase("a build or lint command never stands in for tests."));
+  assert.match(purpose, Pin.phrase("A repository with no test suite at all is `RECIPE NOT PROVEN`"));
+  assert.match(purpose, Pin.phrase("With no CI test step, a suite that needs a running service is `RECIPE NOT PROVEN` too."));
+  const how = RECIPE.section("## How it works", "recipe.md How it works").text;
+  assert.match(how, Pin.phrase("with the repository's own suite as its `by: \"test\"` entry when no CI step runs tests"));
   assert.doesNotMatch(purpose, /fresh\s+worktree\s+on\s+the\s+host/, "recipe.md's coverage is host-relative again");
 });
 
 test("ADR 0015's Status line carries the #3490 running-service amendment", () => {
   const status = ADR_0015.paragraph("**Status:**", "ADR 0015 Status", "## Context").text;
   assert.match(status, Pin.phrase("Amended by #3490: the Test entrypoint and Check step need no running service, self-started included; such steps are always uncovered, and a repository with no service-free test step is RECIPE NOT PROVEN."));
+});
+
+test("ADR 0015's Status line carries the #4558 suite-outside-CI amendment", () => {
+  const status = ADR_0015.paragraph("**Status:**", "ADR 0015 Status", "## Context").text;
+  assert.match(status, Pin.phrase("Amended by #4558: when no merge-gating CI step runs tests, the Test entrypoint is the repository's own suite, service-free and proven like any other, and a build or lint command never stands in for tests; a repository with no test suite is still RECIPE NOT PROVEN."));
 });
 
 test("ADR 0015's Status line carries the #4046 review-snapshot amendment", () => {
