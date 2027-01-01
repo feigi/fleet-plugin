@@ -202,7 +202,9 @@ test("the run's Baseline Cell carries the mark and no other Cell does; a Baselin
   const read = readCostReportFile(written());
   const marks = (tab) => tab.cells.map((c) => [c.cell, c.mark]);
   assert.deepEqual(marks(computeCostTab({ read, baselineCell: "task-high" })), [["slow-high", null], ["task-high", "Baseline Cell"]]);
-  assert.deepEqual(marks(computeCostTab({ read })), [["slow-high", "Baseline Cell"], ["task-high", null]], "no receipt: the default Baseline Cell");
+  const unknown = computeCostTab({ read, baselineCell: null });
+  assert.deepEqual(marks(unknown), [["slow-high", null], ["task-high", null]], "no Baseline Cell known: no mark");
+  assert.equal(unknown.baselineNote, null, "and no note about a Cell nobody named");
   assert.equal(computeCostTab({ read, baselineCell: "smol-high" }).baselineNote, "the Baseline Cell smol-high has no entry in the report");
   assert.equal(computeCostTab({ read, baselineCell: "slow-high" }).baselineNote, null);
 });

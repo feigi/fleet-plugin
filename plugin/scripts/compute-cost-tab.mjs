@@ -5,7 +5,6 @@
 // here gates, flags or exits on a figure; the tab advises a human.
 
 import { CATEGORIES } from "./cost-report.mjs";
-import { DEFAULT_BASELINE_CELL } from "./ledger-grammar.mjs";
 
 const FILE = ".fleet/cost-report.json";
 
@@ -92,14 +91,13 @@ function notMergedLines(m) {
 /**
  * The Cost tab's model over `read`, readCostReportFile's answer (`{ status: "ok", report }`, `{ status: "missing" }`,
  * `{ status: "unreadable", why }` or `{ status: "malformed", why }`; an absent read is missing), with `baselineCell`
- * the run's Baseline Cell, the default where it is null. `{ state, note, source, cells, baselineNote }`: `note` the
+ * the run's Baseline Cell, null where none is known. `{ state, note, source, cells, baselineNote }`: `note` the
  * words for a report the tab cannot draw, null otherwise; `source` the line naming the file, its `computed_at`
  * and its window; `cells` one entry per Cell, in the report's order, each with its `mark` (the Baseline Cell's,
  * null on every other), one entry per generation, newest first, `none` the words for a Cell with no generation,
- * and its spend on work that merged nothing; `baselineNote` the words when the Baseline Cell has no entry.
+ * and its spend on work that merged nothing; `baselineNote` the words when a known Baseline Cell has no entry.
  */
 export function computeCostTab({ read = null, baselineCell = null } = {}) {
-  const baseline = baselineCell ?? DEFAULT_BASELINE_CELL;
   const empty = (state, note) => ({ state, note, source: null, cells: [], baselineNote: null });
   if (read === null || read.status === "missing") return empty("missing", `no cost report: ${FILE} is not there yet; metrics-refresh writes it`);
   if (read.status === "unreadable") return empty("unreadable", `cost report not read: ${FILE}: ${read.why}`);
@@ -107,7 +105,7 @@ export function computeCostTab({ read = null, baselineCell = null } = {}) {
   const r = read.report;
   const cells = r.cells.map((c) => ({
     cell: c.cell,
-    mark: c.cell === baseline ? "Baseline Cell" : null,
+    mark: c.cell === baselineCell ? "Baseline Cell" : null,
     entries: c.generations.map((g) => generationEntry(c.cell, g)),
     none: c.generations.length === 0 ? "no merged PR in the window" : null,
     notMerged: notMergedLines(c.not_merged),
@@ -117,6 +115,6 @@ export function computeCostTab({ read = null, baselineCell = null } = {}) {
     note: cells.length === 0 ? "no implementer Cell in the report's window" : null,
     source: `${FILE}, computed ${r.computed_at} · window from ${r.window_start ?? "no implementer row naming a Cell"}`,
     cells,
-    baselineNote: cells.length === 0 || cells.some((c) => c.mark !== null) ? null : `the Baseline Cell ${baseline} has no entry in the report`,
+    baselineNote: baselineCell === null || cells.length === 0 || cells.some((c) => c.mark !== null) ? null : `the Baseline Cell ${baselineCell} has no entry in the report`,
   };
 }

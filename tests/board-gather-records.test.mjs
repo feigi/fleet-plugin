@@ -51,6 +51,13 @@ test("gather: reads the cost report in the state directory every tick, and the b
   assert.deepEqual((await quiet(() => gather(rest))).costReport, { status: "missing" }, "no state directory, no workspace's report read");
 });
 
+test("gather: between runs the board's Baseline Cell is the held receipt's, over the saved value", async (t) => {
+  const w = workspace(t);
+  writeFileSync(join(w.stateDir, "baseline-cell.json"), JSON.stringify({ cell: "smol-high" }));
+  writeFileSync(join(w.stateDir, RECEIPT_HELD), JSON.stringify({ ...receipt({}), baselineCell: "task-high" }));
+  assert.equal((await quiet(() => gather(w.opts))).baselineCell, "task-high");
+});
+
 // -- the cards' Cell lines: each implementer's dispatch record ---------------------------------
 
 // The scripts the cockpit runs: the real ledger reader.
