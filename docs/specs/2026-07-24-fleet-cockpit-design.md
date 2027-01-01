@@ -365,6 +365,7 @@ them update the shape below.)
 *Amended (#4576, implemented by #4637): `cellEvidence.policy` holds the one row set: `objectives` and its `objective` and `live` fields are gone, and the policy rows are Strata, `lines: [{ stratum, anchor, href, … }]` directly under `policy` (`*` and the groups of the tree, with no Objective in front of them, and no mark for a live run's Objective).*
 
 *Amended (#4644): the model gains `cost`, the Cost tab's model, built by the pure `computeCostTab()` (`compute-cost-tab.mjs`) from `.fleet/cost-report.json` as `board-gather.mjs`'s `readCostReportFile` read it and the run's Baseline Cell: `{ state, note, source, cells: [{ cell, mark, entries: [{ title, figures: [{ label, text }] }], none, notMerged: [{ label, text }] }], baselineNote }`, `state` one of `ok`, `missing`, `unreadable` and `malformed`. Every word the tab shows is a string in it.*
+*Amended (#4557): that Baseline Cell is the current receipt's; only when there is no current receipt, the held one's (`phase0.previous.json`); else the saved value; else none, and then no Cell is marked and `baselineNote` is null. A receipt that records no Cell gives `slow-high`; one that cannot be read, or records a value that is no Cell, gives none of its own.*
 
 ## The page (`board.html`)
 

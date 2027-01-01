@@ -30,11 +30,9 @@
 //       nearest one it does run in place of an unrunnable Baseline Cell, so
 //       one whose level its role's model does not run is
 //       a notice (`cell <cell> unrunnable: modelRoles.<role> → <model> runs
-//       <levels|none>`), never a violation — unless `slow` runs at no level
-//       at all, which leaves the default Cell nowhere to run. That holds
-//       whatever other definitions the directory has. Every other
-//       definition keeps the violation. A target the catalog does not list
-//       cannot be checked, so it fails too;
+//       <levels|none>`), never a violation. Every other definition keeps the
+//       violation. A target the catalog does not list cannot be checked, so
+//       it fails too;
 //   (e) `modelRoles.slow`/`modelRoles.task` resolving to the same model is
 //       flagged as a notice — legal, but every `slow-*` cell then measures
 //       the same model as its `task-*` twin;
@@ -351,9 +349,8 @@ export function checkRoutes({ agentsDir, agentsSource = `--agents ${agentsDir}`,
     for (const { file, level } of usedBy[role]) {
       if (efforts.includes(level)) continue;
       const cell = implementerCell(file);
-      // An implementer Cell its role's model does not run is never dispatched as the Baseline Cell: a notice, unless
-      // `slow` runs at no level at all, which leaves the default Cell nowhere to run.
-      if (cell !== null && !(role === "slow" && efforts.length === 0)) {
+      // An implementer Cell its role's model does not run is never dispatched as the Baseline Cell: a notice.
+      if (cell !== null) {
         notices.push(`cell ${cell} unrunnable: modelRoles.${role} → ${model} runs ${runs}`);
       } else {
         violations.push(`${file}: level ${level} is not one modelRoles.${role}'s target ${model} runs at (thinking: ${runs}) — omp would clamp it silently`);

@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { readSavedBaseline } from "./baseline-cell.mjs";
 import { fleetFile, FleetDirUnresolvable } from "./fleet-dir.mjs";
-import { CELL, DEFAULT_BASELINE_CELL, RECEIPT } from "./ledger-grammar.mjs";
+import { CELL, DEFAULT_BASELINE_CELL, RECEIPT, RECEIPT_HELD } from "./ledger-grammar.mjs";
 
 const isRecord = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
 
@@ -153,40 +153,45 @@ export function sessionFromReceipt(opts) {
 // answered with this notice, once on stderr.
 export const OBJECTIVE_RETIRED_NOTICE = "the Objective is retired; every run minimises Spend per merged PR";
 
-/**
- * The run's Baseline Cell as its readers take it, `{ cell, source }`, off `read` (readReceipt's or readRunReceipt()'s
- * `read`) and `fleetDir`, the `.fleet/` the saved value is in: the receipt's `baselineCell`, which phase 0 resolved
- * once for the run — DEFAULT_BASELINE_CELL for a receipt that records none, as phase 0 resumes one — else, with no
- * receipt to read, the saved value, else DEFAULT_BASELINE_CELL. Never throws, and never refuses: a reader that
- * cannot be told the Cell runs the default.
- */
-export function baselineOf(read, fleetDir) {
+// The Cell `read` (readReceipt's answer) or, failing it, the saved value in `fleetDir` gives, or null when neither
+// gives one. A receipt gives its `baselineCell`, which phase 0 resolved once for the run — DEFAULT_BASELINE_CELL
+// where it records none, as phase 0 resumes one — and gives nothing when it cannot be read or records a value that
+// is no Cell.
+function knownBaseline(read, fleetDir) {
   if (read.state === "ok") {
     const recorded = read.receipt.baselineCell;
-    if (typeof recorded === "string" && CELL.test(recorded)) return { cell: recorded, source: "the receipt" };
-    if (recorded === undefined) return { cell: DEFAULT_BASELINE_CELL, source: "the default (the receipt records none)" };
+    if (typeof recorded === "string" && CELL.test(recorded)) return recorded;
+    if (recorded === undefined) return DEFAULT_BASELINE_CELL;
   }
-  const saved = fleetDir === null ? { state: "none" } : readSavedBaseline(fleetDir);
-  return saved.state === "ok" ? { cell: saved.cell, source: "the saved value" } : { cell: DEFAULT_BASELINE_CELL, source: "the default" };
+  const saved = readSavedBaseline(fleetDir);
+  return saved.state === "ok" ? saved.cell : null;
 }
 
-/** baselineOf over the receipt and saved value in `fleetDir`, a `.fleet/` directory. */
-export const baselineIn = (fleetDir) => baselineOf(readReceipt(join(fleetDir, RECEIPT)), fleetDir);
+/**
+ * The Baseline Cell the board marks, off `fleetDir`, a `.fleet/` directory: the current receipt's, or — only when
+ * there is none, between runs — the held receipt's, else the saved value, else null, for not known. Never throws.
+ */
+export function boardBaselineCell(fleetDir) {
+  const current = readReceipt(join(fleetDir, RECEIPT));
+  const read = current.state === "missing" ? readReceipt(join(fleetDir, RECEIPT_HELD)) : current;
+  return knownBaseline(read, fleetDir);
+}
 
 /**
  * The Baseline Cell for a reader whose own flag was omitted, resolved the way `sessionFromReceipt` resolves the
- * receipt: `{ cell, source }`, baselineOf's, over the run's `.fleet/`. Never throws: where the workspace cannot be
- * resolved — a working directory removed under the run included — it is the default, since a Cell is no reason
- * for a reader to refuse.
+ * receipt: off the run's current receipt, else the saved value, else DEFAULT_BASELINE_CELL. The held receipt is a
+ * previous run's and is not read. Never throws, and never refuses: where the workspace cannot be resolved — a
+ * working directory removed under the run included — it is the default, since a Cell is no reason for a reader to
+ * refuse.
  */
 export function baselineCellFromReceipt(opts) {
   let fleetDir;
   try {
     fleetDir = dirname(fleetFile(RECEIPT, opts));
   } catch {
-    return { cell: DEFAULT_BASELINE_CELL, source: "the default (no workspace)" };
+    return DEFAULT_BASELINE_CELL;
   }
-  return baselineIn(fleetDir);
+  return knownBaseline(readReceipt(join(fleetDir, RECEIPT)), fleetDir) ?? DEFAULT_BASELINE_CELL;
 }
 
 // Whether a run's merge bot merges when nobody says: phase0.mjs records the

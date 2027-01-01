@@ -31,7 +31,7 @@
 import { readFileSync, existsSync, statSync } from "node:fs";
 import { computeSpend, attributeTools, mergeTools } from "./compute-spend.mjs";
 import { ompSessionTranscripts, foldOmpTranscript, ompMemberRecord } from "./member-record.mjs";
-import { baselineIn, readReceipt } from "./phase0-receipt.mjs";
+import { boardBaselineCell, readReceipt } from "./phase0-receipt.mjs";
 import { RECEIPT, RECEIPT_HELD, isOmpSessionDirName } from "./ledger-grammar.mjs";
 import { lastSegment } from "./pull-attribution.mjs";
 import { NAME, warnOnce, execRead } from "./board-common.mjs";
@@ -1071,7 +1071,7 @@ export async function gather({ ledgerFile, prevFile, stateFile = null, stateDir 
     if (!existsSync(join(stateDir, RECEIPT))) readHeldImplementers(stateDir, implementers);
     readStampedImplementers(stateDir, ledger.sessions, implementers);
   }
-  const baselineCell = stateDir === null ? null : baselineIn(stateDir).cell;
+  const baselineCell = stateDir === null ? null : boardBaselineCell(stateDir);
   // The heartbeat's mark, raw. readState() never throws — an absent
   // file is the ordinary state of a run whose heartbeat has not beaten yet,
   // and an unreadable or corrupt one announces itself on stderr and degrades

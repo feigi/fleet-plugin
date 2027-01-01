@@ -203,6 +203,9 @@ is a phase-0 notice, not a refusal: the Cell is unrunnable, `route` works that o
 live on each Pull and routes around it, and the Fit's burn-in counts only the starting
 Cells the install runs. Phase 0 still refuses an install whose `slow` runs no level,
 and a definition that is not an implementer one keeps the refusal.*
+*Amended (#4557): an install whose `slow` runs no level is no exception. Every
+implementer Cell its role's model does not run is a notice, whether the model runs some
+levels or none; a definition that is not an implementer one keeps the refusal.*
 
 **Exploration Pull.** Unchanged counter: count the `impl-` rows in
 `.fleet/ledger.md` at Pull time; the Pull that creates row 5, 10, 15 … is

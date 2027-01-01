@@ -464,23 +464,12 @@ test("checkRoutes: an implementer definition whose level its role's model does n
   assert.deepEqual(notices, [TASK_MAX_NOTICE]);
 });
 
-test("checkRoutes: an implementer definition whose role's model runs no level is a notice, but for slow, which is a violation", () => {
-  const none = (id) => THINKING_OF(id, null);
-  const task = routes({ "fleet-implementer-task-high": "@task:high" }, MODEL_ROLES, {}, none("claude-sonnet-5"));
-  assert.deepEqual(task.violations, []);
-  assert.deepEqual(task.notices, ["cell task-high unrunnable: modelRoles.task → anthropic/claude-sonnet-5 runs none"]);
-  const slow = routes({ "fleet-implementer-slow-high": "@slow:high" }, MODEL_ROLES, {}, none("claude-opus-5"));
-  assert.equal(slow.violations.length, 1, slow.violations.join("\n"));
-  assert.match(slow.violations[0], /^fleet-implementer-slow-high\.agent\.md: level high is not one modelRoles\.slow's target anthropic\/claude-opus-5 runs at \(thinking: none\) — omp would clamp it silently$/);
-  assert.deepEqual(slow.notices, []);
-  // The slow model that runs some level, only not this one, is a notice.
-  const some = routes({ "fleet-implementer-slow-high": "@slow:high" }, MODEL_ROLES, {}, THINKING_OF("claude-opus-5", ["low", "medium"]));
-  assert.deepEqual(some.violations, []);
-  assert.deepEqual(some.notices, ["cell slow-high unrunnable: modelRoles.slow → anthropic/claude-opus-5 runs low, medium"]);
-  // A slow model running exactly one level is still a notice; only zero levels is a violation.
-  const one = routes({ "fleet-implementer-slow-high": "@slow:high" }, MODEL_ROLES, {}, THINKING_OF("claude-opus-5", ["low"]));
-  assert.deepEqual(one.violations, []);
-  assert.deepEqual(one.notices, ["cell slow-high unrunnable: modelRoles.slow → anthropic/claude-opus-5 runs low"]);
+test("checkRoutes: an implementer definition whose role's model runs no level is a notice, for every role", () => {
+  for (const [role, id] of [["slow", "claude-opus-5"], ["task", "claude-sonnet-5"], ["smol", "claude-haiku-4-5"]]) {
+    const { violations, notices } = routes({ [`fleet-implementer-${role}-high`]: `@${role}:high` }, MODEL_ROLES, {}, THINKING_OF(id, null));
+    assert.deepEqual(violations, [], role);
+    assert.deepEqual(notices, [`cell ${role}-high unrunnable: modelRoles.${role} → anthropic/${id} runs none`], role);
+  }
 });
 
 test("checkRoutes: a definition that is not an implementer cell keeps the violation for a level its role's model lacks", () => {
@@ -493,11 +482,12 @@ test("checkRoutes: a definition that is not an implementer cell keeps the violat
   assert.deepEqual(notices, []);
 });
 
-test("checkRoutes: slow running no level is a violation whatever the other definitions say, and with a non-implementer on it too", () => {
+test("checkRoutes: with slow running no level, a non-implementer on it keeps the violation beside the implementer's notice", () => {
   const defs = { "fleet-fix-applier": "@slow:high", "fleet-implementer-slow-high": "@slow:high" };
   const { violations, notices } = routes(defs, MODEL_ROLES, {}, THINKING_OF("claude-opus-5", null));
-  assert.equal(violations.length, 2, violations.join("\n"));
-  assert.deepEqual(notices, []);
+  assert.equal(violations.length, 1, violations.join("\n"));
+  assert.match(violations[0], /^fleet-fix-applier\.agent\.md: level high is not one modelRoles\.slow's target .*\(thinking: none\)/);
+  assert.deepEqual(notices, ["cell slow-high unrunnable: modelRoles.slow → anthropic/claude-opus-5 runs none"]);
 });
 
 // ---------------------------------------------------------------------------
@@ -621,16 +611,15 @@ test("CLI: --check with fleet-fix-applier against a slow model without high stil
   assert.deepEqual(noticeLines(r.stdout), []);
 });
 
-test("CLI: --check on an agents directory of implementer definitions alone exits 1 when slow runs at no level, and 0 for any other role", () => {
+test("CLI: --check on an agents directory of implementer definitions alone exits 0 with slow at no level, one notice per slow Cell", () => {
   const d = dir();
-  const defs = { "fleet-implementer-slow-high": "@slow:high", "fleet-implementer-task-high": "@task:high", "fleet-implementer-smol-high": "@smol:high" };
-  const slowNone = runCli(["--check", "--agents", agentsDir(defs), ...installFlags(d, { catalog: THINKING_OF("claude-opus-5", null) })], d);
-  assert.equal(slowNone.status, 1);
-  assert.match(slowNone.stderr, /fleet-implementer-slow-high\.agent\.md: level high is not one modelRoles\.slow's target .*\(thinking: none\) — omp would clamp it silently/);
-  assert.doesNotMatch(slowNone.stderr, /task-high|smol-high/);
-  const taskNone = runCli(["--check", "--agents", agentsDir(defs), ...installFlags(d, { catalog: THINKING_OF("claude-sonnet-5", null) })], d);
-  assert.equal(taskNone.status, 0, taskNone.stderr);
-  assert.deepEqual(noticeLines(taskNone.stdout), ["tier-roles: notice: cell task-high unrunnable: modelRoles.task → anthropic/claude-sonnet-5 runs none"]);
+  const defs = { "fleet-implementer-slow-high": "@slow:high", "fleet-implementer-slow-low": "@slow:low", "fleet-implementer-task-high": "@task:high" };
+  const r = runCli(["--check", "--agents", agentsDir(defs), ...installFlags(d, { catalog: THINKING_OF("claude-opus-5", null) })], d);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(noticeLines(r.stdout), [
+    "tier-roles: notice: cell slow-high unrunnable: modelRoles.slow → anthropic/claude-opus-5 runs none",
+    "tier-roles: notice: cell slow-low unrunnable: modelRoles.slow → anthropic/claude-opus-5 runs none",
+  ]);
 });
 
 test("CLI: --table is refused as an unknown flag", () => {

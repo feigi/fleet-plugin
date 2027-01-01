@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MERGE_DEFAULT, mergingOf, readReceipt, phase0Gate, sessionFromReceipt, STEP_NAMES } from "../plugin/scripts/phase0-receipt.mjs";
+import { baselineCellFromReceipt, boardBaselineCell, MERGE_DEFAULT, mergingOf, readReceipt, phase0Gate, sessionFromReceipt, STEP_NAMES } from "../plugin/scripts/phase0-receipt.mjs";
 import { gitEnv } from "../plugin/scripts/git-env.mjs";
 
 const STEPS = ["alarm", "branch", "fast-forward", "pin", "baseline", "labels", "ci-workflows", "preflight", "ruleset", "tier-roles", "recursion-depth", "effort-cap", "metrics",
@@ -148,6 +148,44 @@ test("a receipt that records an objective is read like any other: the session re
     assert.equal(readReceipt(file).state, "ok", JSON.stringify(objective));
     assert.equal(sessionFromReceipt({ cwd: d }), "/sessions/run-1", JSON.stringify(objective));
   }
+});
+
+// A `.fleet/` in a temporary repository holding the files given, each a receipt's extra fields or the raw text.
+function fleetState(t, { current, held, saved }) {
+  const d = dir(t);
+  assert.equal(spawnSync("git", ["init", "-q", d], { env: gitEnv() }).status, 0);
+  const fleetDir = join(d, ".fleet");
+  mkdirSync(fleetDir);
+  for (const [name, value] of [["phase0.json", current], ["phase0.previous.json", held]]) {
+    if (value !== undefined) writeFileSync(join(fleetDir, name), typeof value === "string" ? value : JSON.stringify(receipt(value)));
+  }
+  if (saved !== undefined) writeFileSync(join(fleetDir, "baseline-cell.json"), JSON.stringify({ cell: saved }));
+  return { cwd: d, fleetDir };
+}
+
+test("boardBaselineCell: the current receipt, else with none the held one, else the saved value, else none", (t) => {
+  const TASK = { baselineCell: "task-high" };
+  const SLOW = { baselineCell: "slow-high" };
+  for (const [why, files, cell] of [
+    ["the held receipt's, over the saved value", { held: TASK, saved: "smol-high" }, "task-high"],
+    ["a held receipt that records none is slow-high", { held: {}, saved: "smol-high" }, "slow-high"],
+    ["the current receipt's over the held one's", { current: TASK, held: SLOW }, "task-high"],
+    ["an unreadable current receipt does not fall to the held one", { current: "{", held: TASK }, null],
+    ["an unreadable current receipt falls to the saved value", { current: "{", held: TASK, saved: "smol-high" }, "smol-high"],
+    ["a current receipt naming no Cell does not fall to the held one", { current: { baselineCell: "bogus" }, held: TASK }, null],
+    ["a current receipt naming no Cell falls to the saved value", { current: { baselineCell: "bogus" }, saved: "smol-high" }, "smol-high"],
+    ["an unreadable held receipt falls to the saved value", { held: "{", saved: "smol-high" }, "smol-high"],
+    ["a held receipt naming no Cell gives none", { held: { baselineCell: 7 } }, null],
+    ["no receipt: the saved value", { saved: "smol-high" }, "smol-high"],
+    ["nothing at all", {}, null],
+  ]) {
+    assert.equal(boardBaselineCell(fleetState(t, files).fleetDir), cell, why);
+  }
+});
+
+test("baselineCellFromReceipt: the held receipt is a previous run's and is not read", (t) => {
+  const { cwd } = fleetState(t, { held: { baselineCell: "task-high" } });
+  assert.equal(baselineCellFromReceipt({ cwd }), "slow-high");
 });
 
 test("mergingOf: the receipt's merge, merging when there is no receipt or it records none, and only a true is read as merging", () => {

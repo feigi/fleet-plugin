@@ -1070,10 +1070,10 @@ export const CELL_DEF = new RegExp(`^fleet-implementer-${CELL.source.slice(1)}`)
 // to the same Cell.
 export const BARE_ROW_CELL = "slow-high";
 
-// The Baseline Cell a reader takes where no receipt or saved value gives one: the
+// The Baseline Cell a Pull takes where no receipt or saved value gives one: the
 // Cell every Pull dispatches and the quality floor is read against. Phase 0 does not take it for a new run: it derives
 // the Cell from the operator's omp `task` role (task-role-baseline.mjs's taskRoleBaseline);
-// this is what a receipt that records none, and a reader with no receipt, read.
+// this is what a receipt that records none reads as. The board, with no receipt and no saved value, marks no Cell.
 export const DEFAULT_BASELINE_CELL = "slow-high";
 
 // A Pull's Routing: the Router's decision for that Pull, the one line
