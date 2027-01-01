@@ -132,6 +132,7 @@ test("the wake table names every wake, each with its fleet-event.mjs command", (
     ["CI run terminal", "`fleet-event.mjs ci <pr>`"],
     ["Label seen (persistent Monitor)", "`fleet-event.mjs label <pr>`"],
     ["Label to come off before an approved push", "`fleet-event.mjs label-off <pr>`"],
+    ["Maintainer says a missing status's cause is fixed", "`fleet-event.mjs retrigger <pr>`"],
     ["`CONFLICT` line, or a watcher's rebase line (references/ci-watcher.md)", "`fleet-event.mjs conflict <pr>`"],
     ["Alarm (a [fleet-alarm] turn naming it)", "`fleet-event.mjs heartbeat`"],
     ["Drain", "`fleet-event.mjs drain --reason \"<reason>\"`"],

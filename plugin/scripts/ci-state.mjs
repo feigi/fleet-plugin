@@ -16,6 +16,8 @@ import { gitEnv } from "./git-env.mjs";
 import { makeDie, defineFlags, writeAll, ghBudget } from "./arg.mjs";
 import { FleetDirUnresolvable } from "./fleet-dir.mjs";
 import { CiWorkflowsUnreadable, readCiWorkflows } from "./ci-workflows.mjs";
+import { cut, saw } from "./json-shape.mjs";
+import { requiredContexts } from "./status-contexts.mjs";
 
 const NAME = "ci-state";
 
@@ -190,14 +192,6 @@ function run(cmd, args, { maxBuffer, recover, why } = {}) {
   }
 }
 
-// One truncation rule for every raw gh value this script quotes into a
-// refusal: cut at n chars behind a visible marker, shared by the non-JSON
-// die below and by `saw` further down. An unmarked cut reads as the whole
-// value — the length quoted is gh's, not this script's — so a bare
-// `raw.trim().slice(0, n)` here would be exactly the lie `saw`'s own
-// comment (below) declares unacceptable one screen away.
-const cut = (s, n = 120) => (s.length > n ? `${s.slice(0, n)}… (truncated)` : s);
-
 // Every gh read in this file is JSON, and a bare JSON.parse of a child's stdout
 // fails OPEN: gh can exit 0 with a non-JSON body (a proxy's HTML error page is
 // the measured case) and the uncaught SyntaxError exits 1 — which in THIS
@@ -242,35 +236,6 @@ function runJson(cmd, args, shape, opts) {
 // type — checking e.g. that a job's `conclusion` were a string would wrongly
 // refuse a legitimate in-progress job, whose conclusion is `null`.
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
-
-// What a shape refusal is FOR is telling a reader what gh actually sent, and
-// "missing <field>" told them the opposite of it. The two `gh pr view` field
-// guards below each cover three faults at once — the key absent, the value an
-// empty string, the value not a string — and the `jobs` guard two of the same
-// kind, and every one of them printed a single identical "missing" line
-// (measured), so a reader went hunting for a key gh had in fact
-// returned as `""`, `42` or `null`. `saw` reports the value instead, and
-// claims absence only when the key really is absent.
-//
-// `Object.hasOwn`, not `key in obj`: `in` answers for the prototype chain
-// too, and throws outright on a non-object (measured: TypeError, "Cannot use
-// 'in' operator"). Every call site refuses a non-object ahead of any field
-// check, so `in` would work there today — but a field guard reordered past
-// that refusal would turn this diagnostic into the very exit-1-as-verdict
-// crash the shape checks exist to prevent, where `hasOwn` just answers
-// `false`.
-//
-// JSON.stringify, not the raw value: it is what makes `""` visible at all and
-// what tells the string `"42"` from the number 42. It always returns a string
-// here — the value came from JSON.parse, and no JSON value stringifies to
-// `undefined`. Cut through the shared `cut()` above — the same visible-
-// marker rule the non-JSON die uses, because the length quoted here is
-// gh's, not this script's, same as there.
-const saw = (obj, key) => {
-  if (!Object.hasOwn(obj, key)) return "the key is absent";
-  const shown = JSON.stringify(obj[key]);
-  return `got ${cut(shown)}`;
-};
 
 // `pr` was once validated for truthiness alone, so `--pr abc` survived to
 // every payload site — each built `pr: Number(pr)`, and `JSON.stringify(NaN)`
@@ -813,42 +778,12 @@ function decodeJobName(key, rest, refuse) {
   return plain;
 }
 
-// The status-check contexts the base branch's rules require: every active
-// ruleset's `required_status_checks` rule, plus classic branch protection's
-// own list. Both are read because either alone can miss a requirement — a
-// branch protected the classic way shows nothing under its rulesets. A
-// dropped job counts as required when its reported name equals a context exactly; the
-// app a context is pinned to plays no part. Either read failing is exit 2,
-// never an empty set: an empty set would let every dropped job go.
-function requiredContexts(branchName) {
-  const rulesPath = `repos/{owner}/{repo}/rules/branches/${branchName}`;
-  const pages = runJson("gh", ["api", rulesPath, "--hostname", host, "--paginate", "--slurp"], (v) => {
-    if (!Array.isArray(v) || v.some((page) => !Array.isArray(page))) return "expected pages of rules";
-    const rules = v.flat();
-    const bad = rules.findIndex(
-      (r) =>
-        !isObject(r) ||
-        (r.type === "required_status_checks" &&
-          (!Array.isArray(r.parameters?.required_status_checks) ||
-            r.parameters.required_status_checks.some((c) => !isObject(c) || typeof c.context !== "string"))),
-    );
-    return bad === -1 ? null : `rule ${bad} is not an object, or a required_status_checks rule without a list of contexts`;
-  });
-  const required = new Set();
-  for (const rule of pages.flat()) {
-    if (rule.type !== "required_status_checks") continue;
-    for (const c of rule.parameters.required_status_checks) required.add(c.context);
-  }
-  const protection = runJson("gh", ["api", `repos/{owner}/{repo}/branches/${branchName}`, "--hostname", host], (v) => {
-    if (!isObject(v) || !isObject(v.protection)) return `expected a branch carrying a protection object (${isObject(v) ? saw(v, "protection") : "not an object"})`;
-    const checks = v.protection.required_status_checks;
-    if (checks === undefined) return null;
-    if (!isObject(checks) || !Array.isArray(checks.contexts) || checks.contexts.some((c) => typeof c !== "string")) {
-      return `protection.required_status_checks.contexts is not a list of strings (${saw(v.protection, "required_status_checks")})`;
-    }
-    return null;
-  }).protection;
-  for (const c of protection.required_status_checks?.contexts ?? []) required.add(c);
+// The contexts the base branch's rules require (status-contexts.mjs), read
+// through runJson(), so either read failing is exit 2, never an empty set: an
+// empty set would let every dropped job go. A dropped job counts as required
+// when its reported name equals a context exactly.
+function requiredByRules(branchName) {
+  const required = requiredContexts({ branch: branchName, host, readJson: (args, shape) => runJson("gh", args, shape) });
   vlog(`    required by ${branchName}'s rules (${required.size}): ${[...required].join(", ")}`);
   return required;
 }
@@ -892,7 +827,7 @@ if (noCi) {
   // The base rules, read the first time some file's dropped job is also absent
   // from its run, and never again.
   let requiredRead = null;
-  const requiredByBase = () => (requiredRead ??= requiredContexts(prInfo.baseRefName));
+  const requiredByBase = () => (requiredRead ??= requiredByRules(prInfo.baseRefName));
   const bySecond = (createdAt) => {
     // GitHub's createdAt is already whole-second precision; this guards
     // against any future sub-second drift silently hiding a genuine tie.

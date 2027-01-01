@@ -4,13 +4,16 @@
 //   merge-gate.mjs --pr <n> --pre <sha> [--post <sha>] [--out <path>]
 //
 // Runs, in order, `instruments.sh --repo <main checkout>`, `gh pr view <n>
-// --json labels,reviewDecision,headRefOid,body,url,closingIssuesReferences`,
-// `main-gain.mjs` against the PR head in the main checkout, and `ci-state.mjs
-// --pr <n> --declare-no-ci`, then answers the conjunction. All four run on
-// every call, whatever the earlier ones said — except main-gain.mjs, which
-// needs the head and body gh read and the main checkout, and is skipped when
-// either could not be had — so the JSON line carries every field that was
-// read. A head gh reads outside {pre, post} adds one more read, the
+// --json labels,reviewDecision,headRefOid,body,url,closingIssuesReferences,
+// baseRefName,statusCheckRollup`, `main-gain.mjs` against the PR head in the
+// main checkout, `ci-state.mjs --pr <n> --declare-no-ci`, and the base
+// branch's required status contexts (status-contexts.mjs: its rules and its
+// classic protection, two `gh api` reads), then answers the conjunction. All
+// of them run on every call, whatever the earlier ones said — except
+// main-gain.mjs, which needs the head and body gh read and the main checkout,
+// and the required contexts, which need the base branch gh read, and each is
+// skipped when what it needs could not be had — so the JSON line carries every
+// field that was read. A head gh reads outside {pre, post} adds one more read, the
 // rebase-carry proof below, in the main checkout. It never merges, labels,
 // rebases or waits: the merge bot runs it once before any wait and once
 // immediately before `gh pr merge`, and merges only on that second exit 0.
@@ -24,16 +27,20 @@
 // guesses it.
 //
 // Stdout: exactly one JSON line, `{pr, verdict, reason, head, bodyDigest, pre,
-// post, rebaseCarry, behind, instruments, mainGain, ci}`, `bodyDigest` the
-// first 12 hex of the sha256 of the body gh read (fleet-tick.mjs's
-// `bodyDigest`, the digest a `parked=` token binds — `fleet-event.mjs
-// merge-bot-report` parks a `main-gain-removed` refusal at this `head` and
-// `bodyDigest`), or null with `head` when gh could not be read, `rebaseCarry`
-// naming the labelled head and the head accepted as carrying it (`{labelled,
-// accepted}`), or null when no carry was proven, `mainGain` echoing
-// main-gain.mjs's own payload — hits, acknowledged removals, edited lines, the
-// closing issues it read and unchecked files — or null when it did not run or
-// printed no JSON object; an unusable payload is still echoed. Stderr: the
+// post, rebaseCarry, behind, instruments, mainGain, missingContexts, ci}`,
+// `bodyDigest` the first 12 hex of the sha256 of the body gh read
+// (fleet-tick.mjs's `bodyDigest`, the digest a `parked=` token binds —
+// `fleet-event.mjs merge-bot-report` parks a `main-gain-removed` or
+// `required-status-missing` refusal at this `head` and `bodyDigest`), or null
+// with `head` when gh could not be read, `rebaseCarry` naming the labelled
+// head and the head accepted as carrying it (`{labelled, accepted}`), or null
+// when no carry was proven, `mainGain` echoing main-gain.mjs's own payload —
+// hits, acknowledged removals, edited lines, the closing issues it read and
+// unchecked files — or null when it did not run or printed no JSON object; an
+// unusable payload is still echoed. `missingContexts` lists every context the
+// base branch requires that the head carries neither as a check run nor as a
+// commit status — empty when none is, null when the required set or the head's
+// contexts could not be read. Stderr: the
 // children's own diagnostics, passed straight through and never folded into
 // stdout. A refusal (exit 2 with its reason on stderr: a usage error, a Label
 // map that cannot be read — see THE LABEL MAP below — an `--out` that cannot
@@ -63,10 +70,18 @@
 //   ci.behind > 0                            1  behind:<n>
 //   ci-state payload rate-limited/unusable   2  rate-limited / ci-unreadable
 //   ci.behind === null                       2  behind-unknown
+//   a required context absent from the head  1  required-status-missing:<first>
 //   instruments.sh exit 1                    2  instrument-set-changed
 //   instruments.sh any other failure         2  instruments-unanswerable
 //   gh pr view fails or misparses            2  pr-unreadable
 //   main-gain.mjs exit 2 or unusable payload 2  main-gain-unanswerable
+//   the required set cannot be read          2  required-contexts-unreadable
+//
+// The missing-context row sits below the CI and behind rows, so a red or stale
+// PR keeps that reason, and one whose CI or behind-count could not be read is
+// not judged by it. It holds under `no-ci` too. "Missing" is absent: a context
+// present but queued, failing or skipped is not this row's. A base branch that
+// requires nothing leaves it inert.
 //
 // main-gain.mjs answers which lines merging the head would remove that `main`
 // gained after the PR's work began. It reads `origin/main` in the main
@@ -101,6 +116,7 @@ import { fileURLToPath } from "node:url";
 import { makeDie, defineFlags, writeAll, ghBudget } from "./arg.mjs";
 import { gitEnv, mainCheckoutDirFromGitCommonDir } from "./git-env.mjs";
 import { readLabelMap } from "./label-map.mjs";
+import { headContexts, requiredContexts, STATUS_MISSING } from "./status-contexts.mjs";
 
 const NAME = "merge-gate";
 
@@ -269,17 +285,18 @@ function readInstruments() {
 }
 
 // --- gh pr view -----------------------------------------------------------
-// null for anything that is not the four fields in their gh shapes: a parse
+// null for anything that is not these fields in their gh shapes: a parse
 // that succeeds on the wrong shape must not reach a check that reads it.
 //
 // Killed at GH_TIMEOUT_MS, so a `gh` that never answers is a failed read like
 // any other — null, the gate's `pr-unreadable` — never a gate that does not
 // return. Joined to CHILD here rather than in it: the other children CHILD
-// serves are not `gh`. 30 s: one PR view. MERGE_GATE_GH_TIMEOUT can only
+// serves are not `gh`. 30 s per call. MERGE_GATE_GH_TIMEOUT can only
 // shorten it (arg.mjs's ghBudget()).
 const GH_TIMEOUT_MS = ghBudget(30, process.env.MERGE_GATE_GH_TIMEOUT);
+const runGh = (args) => spawnSync("gh", args, { ...CHILD, env: gitEnv(), timeout: GH_TIMEOUT_MS });
 function readPr() {
-  const r = spawnSync("gh", ["pr", "view", String(pr), "--json", "labels,reviewDecision,headRefOid,body,url,closingIssuesReferences"], { ...CHILD, env: gitEnv(), timeout: GH_TIMEOUT_MS });
+  const r = runGh(["pr", "view", String(pr), "--json", "labels,reviewDecision,headRefOid,body,url,closingIssuesReferences,baseRefName,statusCheckRollup"]);
   if (r.error || r.status !== 0) return null;
   let v;
   try {
@@ -298,7 +315,38 @@ function readPr() {
   // `closingIssuesReferences` are main-gain.mjs's to read: it takes them as gh
   // printed them, and without them the retraction rule is off.
   if (typeof v.body !== "string") return null;
+  // The required-context row's inputs: the branch whose rules it reads, and
+  // what the head carries.
+  if (typeof v.baseRefName !== "string" || v.baseRefName === "") return null;
+  if (!Object.hasOwn(v, "statusCheckRollup") || headContexts(v.statusCheckRollup) === null) return null;
   return v;
+}
+
+// --- the required contexts ------------------------------------------------
+function ghJson(args, shape) {
+  const r = runGh(args);
+  if (r.error || r.status !== 0) throw new Error(`gh ${args[1]} failed: ${r.error?.code ?? (r.signal ? `killed by ${r.signal}` : `exit ${r.status}`)}`);
+  const v = JSON.parse(r.stdout);
+  const problem = shape(v);
+  if (problem) throw new Error(`gh ${args[1]} returned an unexpected shape: ${problem}`);
+  return v;
+}
+
+// The contexts the base branch requires that the head `gh pr view` read does
+// not carry, or null when that cannot be said — never an empty list for a
+// required set nobody read. The host is the PR url's: `gh api` does not infer
+// it from the remote.
+function readMissing(prView) {
+  if (prView === null) return null;
+  try {
+    const host = new URL(prView.url).hostname;
+    const required = requiredContexts({ branch: prView.baseRefName, host, readJson: ghJson });
+    const present = new Set(headContexts(prView.statusCheckRollup).map((c) => c.name));
+    return [...required].filter((c) => !present.has(c));
+  } catch (e) {
+    writeAll(2, `merge-gate: the required status contexts could not be read: ${e.message}\n`);
+    return null;
+  }
 }
 
 // --- main-gain.mjs --------------------------------------------------------
@@ -395,7 +443,7 @@ function readCi() {
 }
 
 // --- the conjunction ------------------------------------------------------
-function decide(instruments, prView, mainGain, ciRead, rebaseCarry) {
+function decide(instruments, prView, mainGain, ciRead, rebaseCarry, missing) {
   const blocked = (reason) => ({ verdict: "blocked", reason });
   const unknown = (reason) => ({ verdict: "unknown", reason });
   const { validated, usable } = ciRead;
@@ -417,10 +465,12 @@ function decide(instruments, prView, mainGain, ciRead, rebaseCarry) {
   if (usable && validated.behind > 0) return blocked(`behind:${validated.behind}`);
   if (!usable) return unknown(ciRead.rateLimited ? "rate-limited" : "ci-unreadable");
   if (validated.behind === null) return unknown("behind-unknown");
+  if (missing !== null && missing.length > 0) return blocked(`${STATUS_MISSING}${missing[0]}`);
   if (instruments.exit === 1) return unknown("instrument-set-changed");
   if (instruments.exit !== 0) return unknown("instruments-unanswerable");
   if (prView === null) return unknown("pr-unreadable");
   if (!mainGain.usable) return unknown("main-gain-unanswerable");
+  if (missing === null) return unknown("required-contexts-unreadable");
   return { verdict: "mergeable", reason: null };
 }
 
@@ -435,7 +485,8 @@ try {
   const mainGain = readMainGain(instruments.root, prView);
   const rebaseCarry = proveCarry(instruments.root, prView);
   const ciRead = readCi();
-  const { verdict, reason } = decide(instruments, prView, mainGain, ciRead, rebaseCarry);
+  const missing = readMissing(prView);
+  const { verdict, reason } = decide(instruments, prView, mainGain, ciRead, rebaseCarry, missing);
   const line = `${JSON.stringify({
     pr,
     verdict,
@@ -448,6 +499,7 @@ try {
     behind: ciRead.usable ? ciRead.ci.behind : null,
     instruments: instruments.digest,
     mainGain: mainGain.payload,
+    missingContexts: missing,
     ci: ciRead.ci,
   })}\n`;
   // The file first: if it cannot be written, the gate refuses (exit 2)

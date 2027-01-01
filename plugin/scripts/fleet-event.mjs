@@ -10,8 +10,9 @@
 // bound — `--in-flight` as given, else the one `.fleet/phase0.json` records,
 // else the tick's own default — and prints one
 // `event: <kind>: <summary>` line with the tick's output verbatim after it.
-// Every kind is idempotent: a second run finds its writes made and only ticks
-// again.
+// The one exception to the tick is a `retrigger` that left its PR closed. Every
+// kind but `retrigger` is idempotent: a second run finds its writes made and
+// only ticks again.
 //
 // `<scratch>` below is the phase-0 receipt's `scratch`, else the root
 // scratch-root.mjs prints; every settle reads its report under
@@ -75,7 +76,8 @@
 //       A settle that refuses on `ready-to-merge` — missing from the PR or from the read-back — is the case the tick's `DISPATCH finisher PR#<M>` catches next: settle it `ledger.mjs settle finisher-pr-<M>=labelled` as reported, and `ledger.mjs filed <N> "<subject>"` for each `unrecorded` entry.
 //   merge-bot-report <merge-bot-n>
 //       `ledger.mjs token <pr> parked=<head>:<body digest>:<reason>` for each `refused[]`
-//       entry whose reason is `main-gain-removed:<path>`, bound to the head
+//       entry whose reason is `main-gain-removed:<path>` or
+//       `required-status-missing:<context>`, bound to the head
 //       and body digest the bot's gate reading `<scratch>/pr<pr>/<merge-bot-n>/ci.json`
 //       records it refused, unless the rows already carry it (a reading that
 //       is missing or is not that refusal is a NEED, nothing written).
@@ -96,6 +98,21 @@
 //       run under the tick's `--apply`.
 //       The reap and the reclaim run once for every merge bot settled `done`, always, even when the pass merged nothing, and again on the next tick after an `APPLY FAILED` line, and on every tick while this run has no controller record to remember the pass by.
 //       The bot may also have written `conflict-hold:#<pr>` onto a held PR's own row earlier in the same pass, before reporting: a token the bot wrote in that pass, never one `reap.sh` writes.
+//   retrigger <pr>
+//       The one re-trigger of a PR parked on a required context its head never
+//       reported, run on the maintainer's word that the cause is fixed: a new
+//       PR event is what gives an existing head its status. Refused, nothing
+//       changed and no tick, when the PR is not open; when no
+//       `required-status-missing` park stands on its current head and body
+//       (the tick's standingPark()); when a merge bot is live; or when, after
+//       `git fetch origin`, the PR's head is not an ancestor of
+//       `origin/<its branch>` — GitHub will not reopen such a PR. Else `gh pr
+//       close`, `gh pr reopen`, and a read that the PR is open again, then up
+//       to two minutes for the context to appear on that head; the summary
+//       says whether it did. A context still missing leaves the PR parked. A
+//       close that left the PR open is a NEED. A PR that did not read open
+//       after the reopen is a NEED saying to reopen it by hand, and exits 4
+//       with no tick: a tick would read the PR as closed unmerged.
 //   review-result <pr> <path>
 //       `ledger.mjs review <pr> --result <path> --scratch <scratch>`: the
 //       ledger derives `reviewed=<head>:<survived>/<refuted>/<unverified>:<run>`
@@ -218,14 +235,16 @@
 // that cannot be listed, a heartbeat file that cannot be used), a member of
 // the wrong family, a review path outside the PR's partition or a file that
 // is no review result, a ledger or phase-0 receipt that cannot be read, no
-// valid Label map (the message names `label-map.mjs ensure`). A
+// valid Label map (the message names `label-map.mjs ensure`), any `retrigger`
+// refusal. A
 // ledger write's own refusal — `settle`'s 3 (the report's claim and the world
 // disagree) or 2, `token`'s or `review`'s 2 — passes its exit and message
 // through, as do `closeout.mjs begin`'s and `reopen`'s 2 or 3 and the
 // refusal of a second conflict hold (2), and the tick still runs so the
 // controller sees the rows.
 // Else the tick's own exit when it is not 0. Else 4 when a NEED line was
-// printed, `begin`'s own exit 4 included.
+// printed, `begin`'s own exit 4 included, and a `retrigger` that left its PR
+// closed, which runs no tick.
 //
 // Zero deps: node builtins and sibling scripts only.
 
@@ -233,13 +252,14 @@ import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { makeDie, defineFlags, isDigits, writeAll } from "./arg.mjs";
+import { makeDie, defineFlags, ghBudget, isDigits, writeAll } from "./arg.mjs";
 import { FleetDirUnresolvable, fleetFile } from "./fleet-dir.mjs";
 import { gitEnv } from "./git-env.mjs";
 import { isCLI } from "./is-cli.mjs";
 import { LabelMapUnreadable, readLabelMap } from "./label-map.mjs";
 import { BRIEFS, REVIEW, REVIEWED, REVIEWER, REVIEW_FIX_KINDS, ciToken, dispositionsToken, memberTokens, nextReviewerName, parseDispatchedEntry, parseMember, parseToken, readRetired, rowNums } from "./ledger-grammar.mjs";
-import { NO_TRANSCRIPT_AFTER_DEFAULT, PARKS, controllerState, foldLedger, latestFinisherAttempts, parkedToken } from "./fleet-tick.mjs";
+import { NO_TRANSCRIPT_AFTER_DEFAULT, PARKS, awaitedContext, controllerState, foldLedger, latestFinisherAttempts, parkedToken, standingPark } from "./fleet-tick.mjs";
+import { headContexts } from "./status-contexts.mjs";
 import { phase0Gate, readRunReceipt, tickCaps } from "./phase0-receipt.mjs";
 import { newestHeadRecord } from "./ready-to-merge-head.mjs";
 import { defaultScratch, readReportIn, reportsDir } from "./report-files.mjs";
@@ -252,6 +272,10 @@ const SCRIPTS = dirname(fileURLToPath(import.meta.url));
 const MAX_BUFFER = 64 * 1024 * 1024;
 const GH_TIMEOUT_MS = 60_000;
 const CHILD_TIMEOUT_MS = 300_000;
+// How long `retrigger` waits for the context after the reopen, and how often it
+// looks. FLEET_EVENT_RETRIGGER_WAIT, in seconds, can only shorten the wait.
+const RETRIGGER_WAIT_MS = ghBudget(120, process.env.FLEET_EVENT_RETRIGGER_WAIT);
+const RETRIGGER_POLL_MS = 5_000;
 
 const KINDS = {
   "impl-report": { args: ["<member>"], family: "impl" },
@@ -263,6 +287,7 @@ const KINDS = {
   ci: { args: ["<pr>"], pr: true },
   label: { args: ["<pr>"], pr: true },
   "label-off": { args: ["<pr>"], pr: true },
+  retrigger: { args: ["<pr>"], pr: true },
   conflict: { args: ["<pr>"], pr: true },
   heartbeat: { args: [] },
   drain: { args: [], flag: "--reason \"<reason>\"" },
@@ -352,6 +377,8 @@ class Event {
     this.needs = 0;
     // The exit of the first ledger write that refused, null while none has.
     this.refused = null;
+    // A re-triggered PR that did not read open again: no tick may run.
+    this.leftClosed = false;
   }
 
   note(text) {
@@ -845,7 +872,7 @@ function takeLabelOff(ev, pr) {
 }
 
 // `ledger.mjs token <pr> parked=<head>:<body digest>:<reason>` for a refusal
-// only a human edit clears, bound to the head and body the gate refused: the
+// the bot would only repeat, bound to the head and body the gate refused: the
 // bot's own gate reading, `<scratch>/pr<pr>/<member>/ci.json` (run-merge-bot.md
 // step 3's `--out`), never a read taken now, so a push or a body edit landing
 // after the refusal is never what gets parked. Skipped when the PR's rows
@@ -874,6 +901,77 @@ function park(ev, member, pr, reason) {
     return;
   }
   ev.token(pr, tok);
+}
+
+// PR `pr` as `retrigger` reads it, `contexts` its head's (headContexts()), or
+// `{why}` when gh did not answer one.
+function parkedPr(pr) {
+  const r = gh(["pr", "view", String(pr), "--json", "state,headRefOid,headRefName,body,statusCheckRollup"]);
+  if (r.status !== 0) return { why: said(r) };
+  try {
+    const v = JSON.parse(r.stdout);
+    const contexts = headContexts(v.statusCheckRollup);
+    if (contexts !== null && typeof v.state === "string" && /^[0-9a-f]{40}$/.test(v.headRefOid)
+      && typeof v.headRefName === "string" && v.headRefName !== "" && typeof v.body === "string") return { ...v, contexts };
+  } catch {
+    // Read as no answer below.
+  }
+  return { why: "unexpected shape" };
+}
+
+const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+// Closes and reopens PR `pr`, parked on a required context its head never
+// reported, and says whether the context then appeared. Every refusal is a
+// die() ahead of the first write. A PR left closed sets `ev.leftClosed`, which
+// keeps the tick from running.
+function retrigger(ev, pr) {
+  const refuse = (why) => die(`retrigger ${pr}: ${why} — nothing changed`);
+  const view = parkedPr(pr);
+  if (view.why !== undefined) refuse(`gh pr view did not answer (${view.why})`);
+  if (view.state !== "OPEN") refuse(`PR #${pr} is ${view.state}, not open`);
+  const { members, byPr } = foldLedger(ev.ledger, new Set([pr]), { lenient: true });
+  const parks = (byPr.get(pr)?.parked ?? []).filter((k) => awaitedContext(k.reason) !== null);
+  const completed = new Set(view.contexts.filter((c) => c.done).map((c) => c.name));
+  const park = standingPark(parks, view.headRefOid, view.body, completed);
+  if (park === undefined) refuse(`PR #${pr} is not parked on a missing required status context`);
+  const bot = [...members.values()].find((m) => m.family === "merge-bot" && m.outcome === null);
+  if (bot !== undefined) refuse(`${bot.name} is live`);
+  const fetched = run("git", ["fetch", "origin"]);
+  if (fetched.status !== 0) refuse(`git fetch origin failed: ${said(fetched)}`);
+  const branch = `origin/${view.headRefName}`;
+  const held = run("git", ["merge-base", "--is-ancestor", view.headRefOid, `refs/remotes/${branch}`]);
+  if (held.status !== 0) {
+    refuse(held.status === 1
+      ? `its head ${view.headRefOid} is not an ancestor of ${branch}, and GitHub will not reopen such a PR`
+      : `whether ${branch} holds its head ${view.headRefOid} cannot be read (${said(held)}), and GitHub will not reopen a PR whose branch does not`);
+  }
+
+  const context = awaitedContext(park.reason);
+  const closed = gh(["pr", "close", String(pr)]);
+  if (closed.status !== 0 && parkedPr(pr).state === "OPEN") {
+    ev.need(`retrigger PR #${pr} — gh pr close failed: ${said(closed)}; the PR is still open and nothing was re-triggered`);
+    ev.note(`#${pr} not re-triggered`);
+    return;
+  }
+  const reopened = gh(["pr", "reopen", String(pr)]);
+  let after = parkedPr(pr);
+  if (after.state !== "OPEN") {
+    const why = reopened.status !== 0 ? `gh pr reopen failed: ${said(reopened)}` : after.why ?? `it reads ${after.state}`;
+    ev.need(`reopen PR #${pr} by hand — it is closed and was not reopened (${why}): gh pr reopen ${pr}`);
+    ev.note(`#${pr} closed, not reopened`);
+    ev.leftClosed = true;
+    return;
+  }
+  const appeared = () => after.headRefOid === view.headRefOid && (after.contexts ?? []).some((c) => c.name === context);
+  const deadline = Date.now() + RETRIGGER_WAIT_MS;
+  while (!appeared() && Date.now() < deadline) {
+    sleep(Math.max(0, Math.min(RETRIGGER_POLL_MS, deadline - Date.now())));
+    after = parkedPr(pr);
+  }
+  ev.note(appeared()
+    ? `#${pr} closed and reopened, ${context} appeared`
+    : `#${pr} closed and reopened, ${context} still missing after ${RETRIGGER_WAIT_MS / 1000}s — the PR stays parked: tell the maintainer, and re-trigger again only on a new word from them`);
 }
 
 // The review result file at `path` goes to `ledger.mjs review <pr> --result`,
@@ -1171,12 +1269,17 @@ function main() {
   else if (kind === "review-failed") reviewFailed(ev, pr, args[1]);
   else if (kind === "ci") ci(ev, pr);
   else if (kind === "label-off") takeLabelOff(ev, pr);
+  else if (kind === "retrigger") retrigger(ev, pr);
   else if (kind === "conflict") conflict(ev, pr);
   else if (kind === "drain") drain(ev, reason);
   else if (kind === "undrain") undrain(ev, reason);
   else if (kind === "member-died") memberDied(ev, args[0], receipt, F.arg("session"));
 
   writeAll(1, `${[...ev.lines, `event: ${kind}: ${ev.summary.join("; ") || "nothing to record"}`].join("\n")}\n`);
+  if (ev.leftClosed) {
+    process.exitCode = 4;
+    return;
+  }
   const tick = spawnSync(process.execPath, [join(SCRIPTS, "fleet-tick.mjs"), ...tickArgs], { stdio: ["ignore", "inherit", "inherit"], env: gitEnv() });
   const tickExit = tick.error || tick.status === null ? 2 : tick.status;
   if (tick.error || tick.signal) writeAll(2, `${NAME}: fleet-tick.mjs did not finish (${how(tick)})\n`);

@@ -407,10 +407,19 @@ test("merge-bot: every queued candidate held or parked holds, naming each park a
   assert.equal(parked.action, `HOLD (parked #40 ${MG})`);
   assert.equal(parked.acts, false);
   assert.equal(parked.detail,
-    "merge-queue=1 held=0 parked=1 — a park clears on a PR-body acknowledgement `main-gain-removal: <path> <key> - <why>` or a new head");
+    "merge-queue=1 held=0 parked=1 — a `main-gain-removed` park clears on a PR-body acknowledgement `main-gain-removal: <path> <key> - <why>` or a new head");
   const both = row(state({ mergeQueue: 3, mergeHeld: 1, mergeParked: [{ pr: 40, reason: MG }, { pr: 41, reason: "main-gain-removed:a.md" }] }), "merge-bot");
   assert.equal(both.action, `HOLD (parked #40 ${MG}, #41 main-gain-removed:a.md)`);
   assert.match(both.detail, /^merge-queue=3 held=1 parked=2 — .*; 1 more held$/);
+});
+
+test("merge-bot: the HOLD row says what clears each park by its reason", () => {
+  const status = row(state({ mergeQueue: 1, mergeParked: [{ pr: 40, reason: "required-status-missing:a b/c" }] }), "merge-bot");
+  assert.equal(status.action, "HOLD (parked #40 required-status-missing:a b/c)");
+  assert.equal(status.detail,
+    "merge-queue=1 held=0 parked=1 — a `required-status-missing` park clears once that context completes, or on a new head or an edited body");
+  const both = row(state({ mergeQueue: 2, mergeParked: [{ pr: 40, reason: MG }, { pr: 41, reason: "required-status-missing:x" }] }), "merge-bot");
+  assert.match(both.detail, /a `main-gain-removed` park clears [^;]*; a `required-status-missing` park clears /);
 });
 
 test("merge-bot: a queue with one parked and one unparked, unheld PR still dispatches", () => {
@@ -1274,6 +1283,22 @@ const EMPTY_BODY = bodyDigest("");
 const PARK = parkedToken(HEAD_B, EMPTY_BODY, MG);
 const PARK_ROW = (n, tail = PARK) => `#${n - 30} impl-${n - 30}=PR#${n} → PR#${n} · ${tail}`;
 
+test("deriveRun: a missing-context park lifts on the context completing, a new head or an edited body, and a context with spaces, a slash and a `#` survives the round trip", () => {
+  const context = "ci / build (a, #1)";
+  const park = parkedToken(HEAD_B, EMPTY_BODY, `required-status-missing:${context}`);
+  assert.equal(park, `parked=${HEAD_B}:${EMPTY_BODY}:required-status-missing:ci%20/%20build%20(a,%20%231)`);
+  assert.match(park, PARKED);
+  assert.equal(parkedToken(HEAD_B, EMPTY_BODY, "required-status-missing:"), null);
+  const parkedOn = (p, completed) => deriveRun({ rows: [PARK_ROW(40, park)], dispatched: [], drain: null }, [p], "ready-to-merge", undefined, undefined, completed).mergeParked;
+  const queued = pr(40, ["ready-to-merge"]);
+  const held = [{ pr: 40, reason: `required-status-missing:${context}` }];
+  assert.deepEqual(parkedOn(queued), held);
+  assert.deepEqual(parkedOn(queued, new Map([[40, new Set(["another"])]])), held, "another context completing is not this one");
+  assert.deepEqual(parkedOn(queued, new Map([[40, new Set([context])]])), []);
+  assert.deepEqual(parkedOn(pr(40, ["ready-to-merge"], undefined, HEAD_A)), [], "a new head");
+  assert.deepEqual(parkedOn(pr(40, ["ready-to-merge"], undefined, HEAD_B, "MERGEABLE", "edited")), [], "an edited body");
+});
+
 test("parkedToken: only a main-gain-removed reason at a full head and a body digest parks, and the token is one word the grammar reads back", () => {
   assert.equal(PARK, `parked=${HEAD_B}:${EMPTY_BODY}:${MG}`);
   assert.match(PARK, PARKED);
@@ -2071,7 +2096,7 @@ const SCRIPT = fileURLToPath(new URL("../plugin/scripts/fleet-tick.mjs", import.
 // or transitive — and ledger.mjs with its own, because the tick reads the
 // ledger through `ledger.mjs read`. An unlisted sibling is a module-not-found
 // at startup: exit 1, a shape no case below expects.
-const SIBLING_MODULES = ["arg.mjs", "baseline-cell.mjs", "closing-refs.mjs", "fleet-dir.mjs", "fleet-state.mjs", "gh-aliased-read.mjs", "gh-host.mjs", "git-env.mjs", "is-cli.mjs", "label-map.mjs", "ledger.mjs", "ledger-grammar.mjs", "main-checkout.mjs", "owned-pr.mjs", "phase0-receipt.mjs", "pid-lock.mjs", "proc.mjs", "release-labels.mjs", "report-files.mjs", "report-schema.mjs", "run-records.mjs", "ticketless.mjs", "tier-roles.mjs"].map(
+const SIBLING_MODULES = ["arg.mjs", "baseline-cell.mjs", "closing-refs.mjs", "fleet-dir.mjs", "fleet-state.mjs", "gh-aliased-read.mjs", "gh-host.mjs", "git-env.mjs", "is-cli.mjs", "label-map.mjs", "ledger.mjs", "ledger-grammar.mjs", "main-checkout.mjs", "owned-pr.mjs", "phase0-receipt.mjs", "pid-lock.mjs", "proc.mjs", "release-labels.mjs", "report-files.mjs", "report-schema.mjs", "run-records.mjs", "status-contexts.mjs", "json-shape.mjs", "ticketless.mjs", "tier-roles.mjs"].map(
   (m) => [m, fileURLToPath(new URL(`../plugin/scripts/${m}`, import.meta.url))],
 );
 
@@ -2154,6 +2179,7 @@ case "$1 $2" in
     echo "$3" >> "$PR_VIEW_LOG"
     [ -n "$PR_VIEW_FAIL" ] && { echo "gh: pr view failed" >&2; exit 1; }
     [ -n "$PR_VIEW_BODY" ] && { printf '%s\n' "$PR_VIEW_BODY"; exit 0; }
+    case "$*" in *statusCheckRollup*) exec jq -c --arg n "$3" '{statusCheckRollup: (.[$n] // error("no rollup"))}' "$FIXTURE_ROLLUPS" ;; esac
     # Real gh answers for the repository an inherited GIT_DIR or GH_REPO names;
     # this one answers MERGED for every PR there, so a premise probe that forgot
     # to scrub them lifts an exclusion the case's own repository still holds.
@@ -2268,7 +2294,7 @@ const receiptOf = ({ run = null, session = "/s", steps = {} } = {}) => ({
 // themselves: 2, so the fixtures sized for two slots read as they always did.
 // `null` passes none, which is the tick's own default.
 function runCli(args = [], {
-  prs = [], ledger, shortlist, refresh = shortlistText([]), refreshFail = false,
+  prs = [], rollups = {}, ledger, shortlist, refresh = shortlistText([]), refreshFail = false,
   issueStates = {}, prStates = {}, claimed = [], candidates, env: extraEnv = {}, defaultState = false, keep = false, beforeRun = () => {}, labelMap,
   baseline = true, afterBaseline = () => {}, phase0 = (receipt) => receipt, transcripts, bound = 2,
 } = {}) {
@@ -2345,6 +2371,7 @@ function runCli(args = [], {
         FIXTURE_CANDIDATES: fx("candidates.json", JSON.stringify(candidates ?? [])),
         FIXTURE_ISSUE_STATES: fx("issue-states.json", JSON.stringify(issueStates)),
         FIXTURE_PR_STATES: fx("pr-states.json", JSON.stringify(prStates)),
+        FIXTURE_ROLLUPS: fx("rollups.json", JSON.stringify(rollups)),
         FIXTURE_REFRESH: fx("refresh.json", refresh),
         REFRESH_LOG: refreshLog, ISSUE_VIEW_LOG: issueViewLog, PR_VIEW_LOG: prViewLog, GRAPHQL_LOG: graphqlLog,
         ...(refreshFail ? { REFRESH_FAIL: "1" } : {}),
@@ -2622,6 +2649,38 @@ test("CLI: a merge bot's queued= entry and its refusals in ## Ruled leave the me
 // #3608: a refused labelled PR with no park still dispatches a bot each tick,
 // as above; with the park `merge-bot-report` writes, the row holds instead —
 // until the head or the body changes, with no write by anyone.
+test("CLI: a missing-context park holds the merge-bot row until the context completes, costs one read per parked PR, and stands on a read that fails", () => {
+  const park = parkedToken(HEAD_B, EMPTY_BODY, "required-status-missing:release / label");
+  const ledger = { rows: [PARK_ROW(40, park)], dispatched: ["merge-bot-1=done"] };
+  const queue = [pr(40, ["ready-to-merge"])];
+  const tick = (rollup, prs = queue) => {
+    const r = runCli([], { ledger, shortlist: shortlistText([]), prs, rollups: rollup === undefined ? {} : { 40: rollup } });
+    assert.equal(r.status, 0, r.stderr);
+    return r;
+  };
+  const HELD = /^merge-bot {4}0\/1 → HOLD \(parked #40 required-status-missing:release \/ label\) /m;
+  const DISPATCH = /^merge-bot {4}0\/1 → DISPATCH merge-bot /m;
+  const run = (status, conclusion = "") => ({ __typename: "CheckRun", name: "release / label", status, conclusion });
+  for (const [what, rollup] of [
+    ["nothing reported", []],
+    ["still queued", [run("QUEUED")]],
+    ["a pending commit status", [{ __typename: "StatusContext", context: "release / label", state: "PENDING" }]],
+    ["another context", [{ __typename: "CheckRun", name: "check", status: "COMPLETED", conclusion: "SUCCESS" }]],
+  ]) {
+    const r = tick(rollup);
+    assert.match(r.stdout, HELD, what);
+    assert.deepEqual(r.prViews, ["40"], what);
+  }
+  assert.match(tick([run("COMPLETED", "FAILURE")]).stdout, DISPATCH, "a completed check run, red or green");
+  assert.match(tick([{ __typename: "StatusContext", context: "release / label", state: "SUCCESS" }]).stdout, DISPATCH);
+  const unread = tick(undefined);
+  assert.match(unread.stdout, HELD);
+  assert.match(unread.stderr, /fleet-tick: gh pr view 40 gave no contexts \([^)]*\) — PR#40 stays parked/);
+  const beside = tick([], [...queue, pr(41, ["ready-to-merge"])]);
+  assert.match(beside.stdout, DISPATCH, "another mergeable PR queued still dispatches");
+  assert.deepEqual(beside.prViews, ["40"], "only the parked PR costs the read");
+});
+
 test("CLI: a main-gain park holds the merge-bot row until the PR's head or body changes, and the tick writes nothing", (t) => {
   const ledger = { rows: [PARK_ROW(40)], dispatched: ["merge-bot-1=done"] };
   const tick = (prs) => {
@@ -2629,10 +2688,11 @@ test("CLI: a main-gain park holds the merge-bot row until the PR's head or body 
     t.after(() => rmSync(r.dir, { recursive: true, force: true }));
     assert.equal(r.status, 0, r.stderr);
     assert.equal(readFileSync(join(r.repo, ".fleet", "ledger.md"), "utf8"), ledgerText(ledger), "the tick writes no ledger");
+    assert.deepEqual(r.prViews, [], "a main-gain park costs no read");
     return r.stdout;
   };
   assert.match(tick([pr(40, ["ready-to-merge"])]),
-    /^merge-bot {4}0\/1 → HOLD \(parked #40 main-gain-removed:tests\/gate\.test\.mjs\) {3}\(merge-queue=1 held=0 parked=1 — a park clears on a PR-body acknowledgement `main-gain-removal: <path> <key> - <why>` or a new head\)$/m);
+    /^merge-bot {4}0\/1 → HOLD \(parked #40 main-gain-removed:tests\/gate\.test\.mjs\) {3}\(merge-queue=1 held=0 parked=1 — a `main-gain-removed` park clears on a PR-body acknowledgement `main-gain-removal: <path> <key> - <why>` or a new head\)$/m);
   assert.match(tick([pr(40, ["ready-to-merge"]), pr(41, ["ready-to-merge"])]),
     /^merge-bot {4}0\/1 → DISPATCH merge-bot {3}\(merge-queue=2 held=0 parked=1\)$/m);
   assert.match(tick([pr(40, ["ready-to-merge"], undefined, HEAD_A)]),

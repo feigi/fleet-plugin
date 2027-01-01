@@ -31,10 +31,14 @@ lifetime is one **Pass**.
 4. **Gate twice:** [`merge-gate.mjs`](../../plugin/scripts/merge-gate.mjs)
    (a read-only conjunction of [Instruments](instruments.md), `gh pr
    view`, the main-gain check
-   [`main-gain.mjs`](../../plugin/scripts/main-gain.mjs), and
-   [CI State](ci-state.md)) runs once, waits on CI if in
+   [`main-gain.mjs`](../../plugin/scripts/main-gain.mjs),
+   [CI State](ci-state.md), and a check that the head carries every
+   status context the base branch requires) runs once, waits on CI if in
    progress, then runs again immediately before `gh pr merge` — merging
-   only on that **second** exit 0.
+   only on that **second** exit 0. A required context still absent after
+   the wait parks the PR until it completes, its head or its body
+   changes; `fleet-event.mjs retrigger <pr>` closes and reopens it on the
+   maintainer's word.
 5. **Grace, then exit.** Once nothing is left to merge, hold a
    15-minute grace polling labels every 60s; the grace ends once no PR
    is open. A label landing after exit dispatches a fresh

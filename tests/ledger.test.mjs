@@ -4057,7 +4057,7 @@ test("token refuses a parked= token the tick cannot read, and takes the one it r
     `parked=${head}:${digest}:main-gain-removed:`,
     "parked=",
   ]) {
-    refused(["token", "5", tok], /is not parked=<head>:<body digest>:main-gain-removed:<path> .*would ignore this one/);
+    refused(["token", "5", tok], /is not parked=<head>:<body digest>:<reason> .*would ignore this one/);
   }
   const tok = `parked=${head}:${digest}:main-gain-removed:docs/a%20b.md`;
   run("token", "5", tok);

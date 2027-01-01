@@ -48,7 +48,7 @@ const HERE = fileURLToPath(new URL("../plugin/scripts", import.meta.url));
 // MODULE_NOT_FOUND at startup, so add a row whenever any of these gains one.
 const COPIED = ["shortlist.mjs", "candidates.mjs", "ledger.mjs", "ledger-grammar.mjs", "arg.mjs", "fleet-dir.mjs", "git-env.mjs", "is-cli.mjs",
   // ledger.mjs reads the tick's conflict hold for the finisher gate off fleet-tick.mjs's deriveRun (#2299).
-  "fleet-tick.mjs", "gh-aliased-read.mjs", "gh-host.mjs", "fleet-state.mjs", "main-checkout.mjs", "phase0-receipt.mjs", "pid-lock.mjs", "proc.mjs",
+  "fleet-tick.mjs", "gh-aliased-read.mjs", "gh-host.mjs", "fleet-state.mjs", "main-checkout.mjs", "phase0-receipt.mjs", "pid-lock.mjs", "proc.mjs", "status-contexts.mjs", "json-shape.mjs",
   // phase0-receipt.mjs reads the Baseline Cell the run saved, which reads what the install runs through tier-roles.mjs,
   "baseline-cell.mjs", "tier-roles.mjs",
   // ledger.mjs and fleet-tick.mjs count a PR's closing references by its rule.

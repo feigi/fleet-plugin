@@ -3825,7 +3825,7 @@ function tokenRefusal(tok, earlier) {
     return "is not conflict-hold:#<M> — the tick reads only conflict-hold:#<number> and would ignore this one";
   }
   if (tok.startsWith("parked=") && !PARKED.test(tok)) {
-    return "is not parked=<head>:<body digest>:main-gain-removed:<path> — the tick reads only a 40-hex head, a 12-hex body digest and a main-gain-removed reason, and would ignore this one";
+    return "is not parked=<head>:<body digest>:<reason> — the tick reads only a 40-hex head, a 12-hex body digest and a main-gain-removed:<path> or required-status-missing:<context> reason, and would ignore this one";
   }
   const [tier] = tierValues(tok);
   if (tier !== undefined) {
