@@ -35,7 +35,9 @@ const SCRIPT = fileURLToPath(new URL("../plugin/scripts/merge-gate.mjs", import.
 // label-map.mjs. An unlisted one is a module-not-found at startup — Node's
 // exit 1, which is this gate's "blocked". Add a row whenever merge-gate.mjs
 // gains an import.
-const SIBLING_MODULES = ["arg.mjs", "git-env.mjs", "label-map.mjs", "is-cli.mjs", "fleet-dir.mjs", "status-contexts.mjs", "json-shape.mjs"].map((m) => [m, fileURLToPath(new URL(`../plugin/scripts/${m}`, import.meta.url))]);
+const SIBLING_MODULES = ["arg.mjs", "git-env.mjs", "label-map.mjs", "is-cli.mjs", "fleet-dir.mjs", "status-contexts.mjs", "json-shape.mjs",
+  // label-map.mjs's `set` asks whether a fleet run is live, off the heartbeat file and the phase-0 receipt.
+  "live-run.mjs", "fleet-state.mjs", "proc.mjs", "phase0-receipt.mjs", "baseline-cell.mjs", "tier-roles.mjs", "ledger-grammar.mjs"].map((m) => [m, fileURLToPath(new URL(`../plugin/scripts/${m}`, import.meta.url))]);
 
 const PRE = "a".repeat(40);
 const POST = "b".repeat(40);

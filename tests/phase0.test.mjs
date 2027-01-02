@@ -331,6 +331,7 @@ test("a clean run passes every step in order, writes one receipt and exits 0", (
   assert.deepEqual(Object.keys(receipt.steps), NAMES);
   assert.deepEqual(NAMES, [...STEP_NAMES], "the receipt readers name the steps phase0.mjs writes");
   assert.equal(receipt.run, RUN_AT, "run is the at the rotation wrote into the controller record");
+  assert.deepEqual(receipt.omp, { pid: OMP, lstart: "omp-start" }, "the omp above the call, which a `set` before the rotation is matched against");
   assert.equal(receipt.session, f.session);
   assert.equal(receipt.scratch.startsWith(join(f.home, ".fleet", "scratch")), true, receipt.scratch);
   assert.equal(Object.hasOwn(receipt, "caps"), false, "the retired cap flags leave no field in the receipt");

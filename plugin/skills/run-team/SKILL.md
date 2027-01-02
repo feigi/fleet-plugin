@@ -73,11 +73,10 @@ Nothing in this phase, or in any later one, asks the maintainer which tickets to
      verbatim, and claim, Pull and review nothing.
    - `NEED derive-recipe-ondemand <commit>`: references/phase-0.md, never a stall.
    - `NEED answer-label-map` — the `labels` line is the Label map question:
-     ask it as references/phase-0.md words it, and wait; run
-     `label-map.mjs set --create` with the answer (`--accept-suggestions`
-     for `defaults`), say how to make it permanent, and run phase 0 again.
-     A `failed` `labels` step is no question: show it, stop.
-   - `NEED answer-ci-workflows` — ask its question; `ci-workflows.mjs set <path>…`.
+     ask it and write the answer as references/consumer-questions.md says,
+     then run phase 0 again. A `failed` `labels` step is no question: show
+     it, stop.
+   - `NEED answer-ci-workflows` — likewise, for the CI selector.
    - `NEED resume #<n> <worktree> <branch>` — a dead run's claim: no PR, or not only `CLOSED` ones.
      Dispatch a stranded `impl-<n>-b` the ordinary way (record it with
      `ledger.mjs row`, render its brief, `ledger.mjs dispatch`, the `task`

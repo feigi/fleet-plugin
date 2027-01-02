@@ -62,7 +62,9 @@ const COPIED = ["shortlist.mjs", "candidates.mjs", "ledger.mjs", "ledger-grammar
   // main-checkout.mjs leaves the run records out of its snapshot by their allowlist.
   "run-records.mjs",
   // candidates.mjs resolves its roles through the Label map's reader.
-  "label-map.mjs"];
+  "label-map.mjs",
+  // label-map.mjs's `set` asks whether a fleet run is live.
+  "live-run.mjs"];
 
 const GH_STUB = `#!/bin/sh
 case "$1 $2" in

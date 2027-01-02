@@ -174,7 +174,7 @@
 // worktree and the main checkout name one file):
 //
 //   { run, session, scratch, inFlight, spendDir, baselineCell, merge,
-//     pluginVersion, handover, steps: { <name>: { status, at, output } } }
+//     pluginVersion, handover, omp, steps: { <name>: { status, at, output } } }
 //
 // `status` is ok, pending, failed, drift or unanswered; `at` an ISO time;
 // `output` the step's own words — the refusal for a failure, the NEED lines for
@@ -229,6 +229,11 @@
 // `handover` is `{ pid, lstart }` of the controller process this run was last
 // handed to, null when the rotation wrote no controller record: the `rotate`
 // step sets it, and after a restart a call that exits 0 moves it on.
+//
+// `omp` is `{ pid, lstart }` of the omp process above the latest call, null
+// when none is found or the process table cannot be read. The Label map and CI
+// selector writers read it while `rotate` is not yet `ok`: it is how they tell
+// this phase 0's answers from another session's over a dead run's record.
 //
 // RESUMABLE. A re-run reads the receipt. It continues it — skipping every `ok`
 // step but `alarm`, `recursion-depth`, `effort-cap` and, after a restart,
@@ -791,16 +796,9 @@ function fleetIdentity(path) {
 // The record is read, not trusted: it must name this omp's pid and start time
 // and this `.fleet/` — the same directory, whichever way omp and this process
 // each spell the path to it. Messages print both as spelled.
-function alarm({ fleetDir }) {
+function alarm({ fleetDir, omp: controller, ompUnreadable }) {
   const tail = " — restart omp";
-  let controller;
-  try {
-    const source = processSource();
-    controller = controllerOf(source, ancestry(source));
-  } catch (e) {
-    if (!(e instanceof ProcUnreadable)) throw e;
-    return failed(`${e.message}${tail}`);
-  }
+  if (ompUnreadable !== null) return failed(`${ompUnreadable}${tail}`);
   if (controller === null) return failed(`no omp process above phase 0: the controller alarm cannot be checked${tail}`);
   const path = alarmFile(controller.pid);
   let text;
@@ -1104,7 +1102,17 @@ function main() {
   }
 
   const pluginVersion = resumed && typeof previous.pluginVersion === "string" ? previous.pluginVersion : null;
-  const receipt = { run: resumed ? previous.run : null, session, scratch, inFlight, spendDir, baselineCell: baseline.cell, merge, pluginVersion, handover, steps: {} };
+  // The omp process above this call: the alarm checks it, and the receipt names it.
+  let omp = null;
+  let ompUnreadable = null;
+  try {
+    const source = processSource();
+    omp = controllerOf(source, ancestry(source));
+  } catch (e) {
+    if (!(e instanceof ProcUnreadable)) throw e;
+    ompUnreadable = e.message;
+  }
+  const receipt = { run: resumed ? previous.run : null, session, scratch, inFlight, spendDir, baselineCell: baseline.cell, merge, pluginVersion, handover, omp, steps: {} };
   for (const name of STEP_NAMES) {
     // `alarm` checks the omp running this invocation, `recursion-depth` and
     // `effort-cap` a setting that can change mid-run, so none of their `ok`s is
@@ -1115,7 +1123,7 @@ function main() {
     receipt.steps[name] = was?.status === "ok" ? was : { status: "pending", at: now, output: "not run" };
   }
 
-  const ctx = { cwd, fleetDir, held, receipt, receiptPath, scratch, spendDir };
+  const ctx = { cwd, fleetDir, held, receipt, receiptPath, scratch, spendDir, omp, ompUnreadable };
   const say = (line) => process.stdout.write(`${line}\n`);
   say(`session ${session} (from ${source})`);
   say(`baseline cell ${baseline.cell} (from ${baseline.source})`);

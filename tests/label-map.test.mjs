@@ -278,7 +278,7 @@ test("an unknown verb, no verb, or a second role is a usage refusal, exit 2, nam
     const r = cli(ws, ...args);
     assert.equal(r.status, 2, `${args.join(" ")}: ${r.stdout}${r.stderr}`);
     assert.equal(r.stdout, "");
-    assert.match(r.stderr, /usage: label-map\.mjs ensure \| set \[--accept-suggestions\] \[--create\] \[<role>=<label> …\] \| show \[<role>\]/);
+    assert.match(r.stderr, /usage: label-map\.mjs ensure \| set \[--accept-suggestions\] \[--create\] \[--run-over\] \[<role>=<label> …\] \| show \[<role>\]/);
   }
 });
 

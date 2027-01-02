@@ -51,7 +51,13 @@
 //                                 not writable, `gh` could not answer, the
 //                                 label list filled its limit, or a usage
 //                                 refusal.
-//   label-map.mjs set [--accept-suggestions] [--create] [<role>=<label> …]
+//   label-map.mjs set [--accept-suggestions] [--create] [--run-over] [<role>=<label> …]
+//                                 while a fleet run is live on the checkout
+//                                 (live-run.mjs says when), exits 4 before
+//                                 anything else, nothing written and nothing
+//                                 created, unless `--run-over` says the
+//                                 maintainer has confirmed that run is over.
+//                                 Otherwise it
 //                                 writes the map from a fresh derivation (as
 //                                 `ensure` runs it) plus the answer: each
 //                                 pair settles its role before the table is
@@ -99,10 +105,11 @@ import { isCLI } from "./is-cli.mjs";
 import { makeDie, writeAll } from "./arg.mjs";
 import { DEFAULT_GIT_TIMEOUT_MS, gitEnv } from "./git-env.mjs";
 import { fleetFile, FleetDirUnresolvable } from "./fleet-dir.mjs";
+import { LIVE_RUN_EXIT, RUN_OVER_FLAG, liveRunRefusal } from "./live-run.mjs";
 
 const NAME = "label-map";
 const die = makeDie(NAME);
-const USAGE = "usage: label-map.mjs ensure | set [--accept-suggestions] [--create] [<role>=<label> …] | show [<role>]";
+const USAGE = `usage: label-map.mjs ensure | set [--accept-suggestions] [--create] [${RUN_OVER_FLAG}] [<role>=<label> …] | show [<role>]`;
 const MAX_LENGTH = 50;
 const DERIVE = "run `label-map.mjs ensure`, the Label map derivation step";
 
@@ -667,12 +674,15 @@ const ALREADY_EXISTS = /already exists/i;
  * written only when every mapped string exists live, origin `maintainer` for
  * every role an answer or an accepted suggestion settled. 0 the map written,
  * 1 a refusal (the string rules, an uncovered uncertain role, a missing
- * string without `create`), nothing written and nothing created. Throws
+ * string without `create`), nothing written and nothing created, and
+ * LIVE_RUN_EXIT the same for a live run, unless `runOver`. Throws
  * FleetDirUnresolvable and LabelMapUnavailable, both exit 2 — one of them
  * after labels were created, the message then naming them.
  */
-export function setLabelMap({ answers = new Map(), acceptSuggestions = false, create = false, cwd = process.cwd() } = {}) {
+export function setLabelMap({ answers = new Map(), acceptSuggestions = false, create = false, runOver = false, cwd = process.cwd() } = {}) {
   const refuse = (...lines) => ({ code: 1, stderr: `\n${NAME}: set refused; nothing written, nothing created:\n${lines.join("\n")}\n` });
+  const liveRun = runOver ? null : liveRunRefusal({ cwd });
+  if (liveRun !== null) return { code: LIVE_RUN_EXIT, stderr: `\n${NAME}: set refused; nothing written, nothing created: ${liveRun}\n` };
   const { top, table, live, cache } = readDerivationInputs(cwd);
   const derived = deriveLabelMap({ table, live, cache, answers });
   if (derived.kind === "break") return refuse(faultLines(derived.faults));
@@ -771,9 +781,11 @@ function set(rest) {
   const answers = new Map();
   let acceptSuggestions = false;
   let create = false;
+  let runOver = false;
   for (const arg of rest) {
     if (arg === "--accept-suggestions") acceptSuggestions = true;
     else if (arg === "--create") create = true;
+    else if (arg === RUN_OVER_FLAG) runOver = true;
     else if (arg.startsWith("-")) die(`unknown flag ${JSON.stringify(arg)}; ${USAGE}`);
     else {
       const eq = arg.indexOf("=");
@@ -784,7 +796,7 @@ function set(rest) {
       answers.set(role, arg.slice(eq + 1));
     }
   }
-  report(() => setLabelMap({ answers, acceptSuggestions, create }));
+  report(() => setLabelMap({ answers, acceptSuggestions, create, runOver }));
 }
 
 function show(rest) {

@@ -132,7 +132,7 @@ Last, take each remaining suggestion. This creates the labels the tracker lacks 
 ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run label-map.mjs set --create --accept-suggestions
 ```
 
-The Label map derivation step (`label-map.mjs ensure`, see [Label map](components/label-map.md)) replaces a hand-run check loop. It checks every mapped string against the tracker's live label list, so a label renamed or deleted since the last run is caught before the pre-flight and before any dispatch. The run-team controller's phase 0 runs it, and the solo entry points, `/next-ticket` and `/review-and-fix`, run it first too.
+The Label map derivation step (`label-map.mjs ensure`, see [Label map](components/label-map.md)) replaces a hand-run check loop. It checks every mapped string against the tracker's live label list, so a label renamed or deleted since the last run is caught before the pre-flight and before any dispatch. The run-team controller's phase 0 runs it, and the solo entry points, `/next-ticket` and `/review-and-fix`, run it first too. `/fleet-ctl:setup` is optional: it runs this step beside the Recipe and CI selector derivations and asks both questions in one sitting, before any fleet work.
 
 Every script that reads or writes a label resolves its role through the map's reader — `stranded.mjs`, the tick and `dispositions-check.mjs` among them — so a different string declared in the table is the one their label queries use.
 

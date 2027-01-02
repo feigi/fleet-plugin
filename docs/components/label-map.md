@@ -49,7 +49,9 @@ no valid map `stranded.mjs` exits 2 and the tick refuses, each naming
    derivation plus the answer: explicit `<role>=<label>` pairs,
    `--accept-suggestions`, and `--create`, under which a confirmed string the
    tracker lacks is created with `gh label create`. Without `--create` no label
-   is ever created. The maintainer is told, in the same reply, how to make the
+   is ever created. While a fleet run is live on the checkout, `set` writes
+   nothing unless `--run-over` carries the maintainer's confirmation that the
+   run is over; the run's own controller needs none. The maintainer is told, in the same reply, how to make the
    answer permanent: edit the table.
 4. **Cache.** `.fleet/labels.json` in the main checkout, resolved like the
    Recipe cache so a worktree and the main checkout name one file. It holds the
@@ -63,9 +65,10 @@ no valid map `stranded.mjs` exits 2 and the tick refuses, each naming
    naming the derivation step.
 6. **Entry points.** The run-team controller's phase 0 runs the derivation
    step first, before any query, and so do the solo entry points,
-   `/next-ticket` and `/review-and-fix`; these are the only places that ask. A
-   dispatched member — implementer, finisher, fix-applier, merge bot — only
-   reads the map.
+   `/next-ticket` and `/review-and-fix`. `/fleet-ctl:setup`, which only the
+   maintainer starts, runs it on demand and can reopen a valid map. All ask
+   from one shipped text. A dispatched member — implementer, finisher,
+   fix-applier, merge bot — only reads the map.
 
 ## Opinionated choices
 

@@ -121,6 +121,12 @@ Before a repository's first run, set it up as
 [`docs/requirements.md` §2](docs/requirements.md#2-your-repository) says: its
 labels (§2.4), its `.gitignore` (§2.5) and its GitHub settings (§2.6).
 
+Optionally, run `/fleet-ctl:setup` there first. It derives the repository's
+Recipe and asks you the label and CI-workflow questions in one sitting, which
+the first run would otherwise stop to ask; `/fleet-ctl:setup recipe`,
+`labels` or `ci-workflows` reopens one of them. Type the whole name: omp's own
+`/setup` is a different command.
+
 Start a fleet run over the `ready-for-agent` queue — implementers and reviewers
 (optional arguments: the In-flight bound, default 5; and Merging, `merge` or
 `no-merge`, default `merge`),
@@ -142,6 +148,8 @@ on its own:
 
 - `/review-and-fix [pr-number]` — review a PR, apply recommended
   actions, push; standalone it then watches checks until green.
+- `/fleet-ctl:setup [recipe|labels|ci-workflows]` — optional: settle the
+  repository's Recipe, Label map and CI selector in one sitting.
 - `/run-merge-bot` — merge every `ready-to-merge` open PR in
   numeric order.
 - `next-ticket` skill — pick a ready ticket by intent rather than number,
