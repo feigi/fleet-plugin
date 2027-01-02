@@ -4,6 +4,7 @@
 
 Amended by ADR 0042: the Install-time precondition has a third setting, `task.capEffortAtParent` off, gated by its own step.
 Amended by #4568: the fix-applier no longer nests, since it dispatches no refuter; the gate stands for `fleet-review-runner`.
+Amended by #4601: a value that cannot be read fails the step naming the cause alone, with no `NEED` line, since setting it would not cure the read; a value that is no integer keeps the `NEED`.
 
 ## Context
 

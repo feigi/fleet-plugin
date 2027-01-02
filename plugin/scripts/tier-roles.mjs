@@ -429,20 +429,21 @@ export const RECURSION_DEPTH_KEY = "task.maxRecursionDepth";
 // The phase-0 recursion-depth gate: omp's `task.maxRecursionDepth` against
 // `MIN_RECURSION_DEPTH`. `read` is `{ ok: true, value }` or `{ ok: false, why }`.
 // Returns `{ ok: true, line }` for 2 or more and for a negative value (omp's
-// "unlimited"), else `{ ok: false, lines }`: the refusal naming the setting,
-// the required value and what breaks, then the `NEED` line for the maintainer.
-// A value that cannot be read, or is no integer, refuses the same way: a gate
-// that cannot read the setting cannot certify it. Unlike `semaphoreNotice`
-// this one holds the run, because below 2 every review runner dies at its
-// first fan-out, leaving nothing
+// "unlimited"), else `{ ok: false, lines }`. Below 2, or no integer: the
+// refusal naming the setting, the required value and what breaks, then the
+// `NEED` line for the maintainer. A value that cannot be read: the cause alone
+// - a gate that cannot read the setting cannot certify it, and setting it does
+// not cure the read. Unlike `semaphoreNotice` this one holds the run, because
+// below 2 every review runner dies at its first fan-out, leaving nothing
 // the tick can tell from a failed review.
 export function recursionDepthVerdict({ read }) {
+  const uncertified = `so it cannot be certified at least ${MIN_RECURSION_DEPTH}`;
+  if (!read.ok) return { ok: false, lines: [`${RECURSION_DEPTH_KEY} unreadable (${oneLine(read.why)}), ${uncertified}`] };
   const consequence = "fleet-review-runner cannot spawn its specialists, refuters, snapshot or test-run agents";
   const need = `NEED raise-recursion-depth — set ${RECURSION_DEPTH_KEY} to ${MIN_RECURSION_DEPTH} or more once in omp config (\`omp config set ${RECURSION_DEPTH_KEY} ${MIN_RECURSION_DEPTH}\`; the fleet never writes it), then run phase 0 again`;
   const refuse = (head) => ({ ok: false, lines: [`${head} — ${consequence}`, need] });
-  if (!read.ok) return refuse(`${RECURSION_DEPTH_KEY} unreadable (${oneLine(read.why)}), so it cannot be certified at least ${MIN_RECURSION_DEPTH}`);
   const c = read.value;
-  if (!Number.isInteger(c)) return refuse(`${RECURSION_DEPTH_KEY} is not an integer (got ${shown(c)}), so it cannot be certified at least ${MIN_RECURSION_DEPTH}`);
+  if (!Number.isInteger(c)) return refuse(`${RECURSION_DEPTH_KEY} is not an integer (got ${shown(c)}), ${uncertified}`);
   if (c < 0) return { ok: true, line: `${RECURSION_DEPTH_KEY} is ${c} (unlimited)` };
   if (c < MIN_RECURSION_DEPTH) return refuse(`${RECURSION_DEPTH_KEY} is ${c}, below the required ${MIN_RECURSION_DEPTH}`);
   return { ok: true, line: `${RECURSION_DEPTH_KEY} is ${c} (at least ${MIN_RECURSION_DEPTH} needed)` };

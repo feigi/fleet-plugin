@@ -367,9 +367,11 @@ unlimited), is `ok`** and prints nothing beyond its one line: no `NEED`.
 **0 or 1 fails the step**, so the script exits 3 and nothing after it runs. Its
 output names the setting, the required 2 and the consequence (`fleet-review-runner`
 cannot spawn its specialists), and carries
-`NEED raise-recursion-depth`. A value that cannot be read — omp failing, or not
-answering within 10 seconds — or that is no integer, fails it the same way and
-names the cause: a gate that cannot read the setting cannot certify it. Unlike
+`NEED raise-recursion-depth`. A value that is no integer fails it too, names what
+it got and carries that `NEED`: setting the value cures it. A value that cannot
+be read — omp failing, not answering within 10 seconds, or not printing a JSON
+object — fails it and names the cause, with no `NEED`: setting it would not cure
+that, but a gate that cannot read the setting cannot certify it. Unlike
 the `task.maxConcurrency` line, which is a notice and never holds, this one
 holds: the tick also holds every dispatching row
 (`PHASE0-INCOMPLETE recursion-depth`) while the step is `failed` or `pending`, or
