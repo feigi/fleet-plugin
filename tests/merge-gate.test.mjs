@@ -35,7 +35,7 @@ const SCRIPT = fileURLToPath(new URL("../plugin/scripts/merge-gate.mjs", import.
 // label-map.mjs. An unlisted one is a module-not-found at startup — Node's
 // exit 1, which is this gate's "blocked". Add a row whenever merge-gate.mjs
 // gains an import.
-const SIBLING_MODULES = ["arg.mjs", "git-env.mjs", "label-map.mjs", "is-cli.mjs", "fleet-dir.mjs"].map((m) => [m, fileURLToPath(new URL(`../plugin/scripts/${m}`, import.meta.url))]);
+const SIBLING_MODULES = ["arg.mjs", "git-env.mjs", "label-map.mjs", "is-cli.mjs", "fleet-dir.mjs", "status-contexts.mjs", "json-shape.mjs"].map((m) => [m, fileURLToPath(new URL(`../plugin/scripts/${m}`, import.meta.url))]);
 
 const PRE = "a".repeat(40);
 const POST = "b".repeat(40);
@@ -44,7 +44,7 @@ const DIGEST = "d".repeat(64);
 
 const PR_URL = "https://github.com/o/r/pull/42";
 const REFS = [{ number: 4000, url: "https://github.com/o/r/issues/4000", repository: { name: "r", owner: { login: "o" } } }];
-const PR_VIEW = { labels: [{ name: "patch" }, { name: "ready-to-merge" }], reviewDecision: "APPROVED", headRefOid: PRE, body: "", url: PR_URL, closingIssuesReferences: REFS };
+const PR_VIEW = { labels: [{ name: "patch" }, { name: "ready-to-merge" }], reviewDecision: "APPROVED", headRefOid: PRE, body: "", url: PR_URL, closingIssuesReferences: REFS, baseRefName: "main", statusCheckRollup: [] };
 
 // Shaped like ci-state.mjs's own payload (its `payload` literal, plus
 // `jobs`/`missing` outside --quiet), green at exit 0: one `runs[]` entry per
@@ -105,9 +105,17 @@ printf 'gh %s\\n' "$*" >> "$CALL_LOG"
 [ -n "$GH_HANG_S" ] && sleep "$GH_HANG_S" </dev/null >/dev/null 2>&1
 case "$1 $2" in
   "pr view") cat "$PR_VIEW_FILE"; exit "$PR_VIEW_EXIT" ;;
+  "api repos/{owner}/{repo}/rules/branches/main") cat "$RULES_FILE"; exit "$RULES_EXIT" ;;
+  "api repos/{owner}/{repo}/branches/main") cat "$BRANCH_FILE"; exit "$BRANCH_EXIT" ;;
   *) echo "gh: unstubbed call: $*" >&2; exit 1 ;;
 esac
 `;
+
+// The two replies the required contexts are read from: the base branch's rules,
+// paged as `--slurp` prints them, and the branch with its classic protection.
+const rulesReply = (contexts) =>
+  JSON.stringify([[{ type: "deletion" }, { type: "required_status_checks", parameters: { required_status_checks: contexts.map((context) => ({ context })) } }]]);
+const branchReply = (contexts) => JSON.stringify({ name: "main", protection: { required_status_checks: { contexts } } });
 
 function mktemp(t, prefix) {
   const d = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
@@ -164,6 +172,12 @@ function gate(
     realInstruments = false,
     instrPre = null,
     roles = {},
+    required = [],
+    classic = [],
+    rulesOut = null,
+    rulesExit = 0,
+    branchOut = null,
+    branchExit = 0,
   } = {},
 ) {
   const root = mktemp(t, "merge-gate-");
@@ -190,6 +204,8 @@ function gate(
   const log = join(root, "calls.log");
   writeFileSync(log, "");
   writeFileSync(join(root, "pr-view.json"), prView);
+  writeFileSync(join(root, "rules.json"), rulesOut ?? rulesReply(required));
+  writeFileSync(join(root, "branch.json"), branchOut ?? branchReply(classic));
   writeFileSync(join(root, "ci.out"), ciOut);
   writeFileSync(join(root, "mg.stdin"), "");
   writeFileSync(join(root, "mg.refs"), "");
@@ -212,6 +228,10 @@ function gate(
       CALL_LOG: log,
       PR_VIEW_FILE: join(root, "pr-view.json"),
       PR_VIEW_EXIT: String(prViewExit),
+      RULES_FILE: join(root, "rules.json"),
+      RULES_EXIT: String(rulesExit),
+      BRANCH_FILE: join(root, "branch.json"),
+      BRANCH_EXIT: String(branchExit),
       CI_STDOUT_FILE: join(root, "ci.out"),
       CI_EXIT: String(ciExit),
       CI_STDERR: ciStderr,
@@ -268,16 +288,19 @@ test("every check holds → 0 mergeable, one JSON line with every field, four re
     behind: 0,
     instruments: DIGEST,
     mainGain: MG_CLEAN,
+    missingContexts: [],
     ci: CI_GREEN,
   });
   // The whole call log: nothing merges, labels or rebases, and the four
   // reads run in the order the spec names — main-gain against the head gh
-  // read, in the main checkout.
+  // read, in the main checkout, and the base branch's required contexts last.
   assert.deepEqual(r.calls, [
     `instruments.sh --repo ${r.repo}`,
-    "gh pr view 42 --json labels,reviewDecision,headRefOid,body,url,closingIssuesReferences",
+    "gh pr view 42 --json labels,reviewDecision,headRefOid,body,url,closingIssuesReferences,baseRefName,statusCheckRollup",
     `main-gain.mjs --head ${PRE} --body-file - --closing-refs <refs> (cwd ${r.repo})`,
     CI_CALL,
+    "gh api repos/{owner}/{repo}/rules/branches/main --hostname github.com --paginate --slurp",
+    "gh api repos/{owner}/{repo}/branches/main --hostname github.com",
   ]);
 });
 
@@ -290,7 +313,8 @@ test("main-gain gets the PR's number, url and closing references, as gh printed 
 test("a gh read without url or closing references still reaches main-gain, with those fields left out of its input", (t) => {
   const { url, closingIssuesReferences, ...bare } = PR_VIEW;
   const r = gate(t, { prView: JSON.stringify(bare) });
-  assertRow(r, 0, "mergeable", null);
+  // The url also names the host the required contexts are read from.
+  assertRow(r, 2, "unknown", "required-contexts-unreadable");
   assert.deepEqual(JSON.parse(r.mgRefs), { number: 42 });
 });
 
@@ -937,6 +961,10 @@ test("gh pr view misparses → 2 pr-unreadable", (t) => {
     ["reviewDecision missing", JSON.stringify({ labels: PR_VIEW.labels, headRefOid: PRE, body: "" })],
     ["body missing", JSON.stringify({ labels: PR_VIEW.labels, reviewDecision: "APPROVED", headRefOid: PRE })],
     ["body null", JSON.stringify({ ...PR_VIEW, body: null })],
+    ["baseRefName missing", JSON.stringify({ ...PR_VIEW, baseRefName: undefined })],
+    ["baseRefName empty", JSON.stringify({ ...PR_VIEW, baseRefName: "" })],
+    ["statusCheckRollup missing", JSON.stringify({ ...PR_VIEW, statusCheckRollup: undefined })],
+    ["a rollup entry that is no context", JSON.stringify({ ...PR_VIEW, statusCheckRollup: [{ name: "check" }] })],
   ];
   for (const [what, prView] of shapes) {
     const r = gate(t, { prView });
@@ -1307,3 +1335,80 @@ for (const { name, build } of [
     assert.equal(r.json.instruments, digest);
   });
 }
+
+// --- required status contexts --------------------------------------------
+const checkRun = (name, over = {}) => ({ __typename: "CheckRun", name, status: "COMPLETED", conclusion: "SUCCESS", ...over });
+const status = (context, state = "SUCCESS") => ({ __typename: "StatusContext", context, state });
+const viewWith = (...statusCheckRollup) => JSON.stringify({ ...PR_VIEW, statusCheckRollup });
+
+test("a required context the head never reported → 1, the reason naming the first and the payload listing all, rules and classic protection both read", (t) => {
+  const r = gate(t, { required: ["check", "validate release/label (a b)"], classic: ["legacy/ci", "check"], prView: viewWith(checkRun("check")) });
+  assertRow(r, 1, "blocked", "required-status-missing:validate release/label (a b)");
+  assert.deepEqual(r.json.missingContexts, ["validate release/label (a b)", "legacy/ci"]);
+});
+
+test("a context required only by a later page of rules is required", (t) => {
+  const page = (context) => JSON.parse(rulesReply([context]))[0];
+  const r = gate(t, { rulesOut: JSON.stringify([page("check"), page("second")]), prView: viewWith(checkRun("check")) });
+  assertRow(r, 1, "blocked", "required-status-missing:second");
+});
+
+test("a protected branch that requires no status check requires no context", (t) => {
+  const r = gate(t, { branchOut: JSON.stringify({ name: "main", protection: { enabled: true } }) });
+  assertRow(r, 0, "mergeable", null);
+  assert.deepEqual(r.json.missingContexts, []);
+});
+
+test("a head with nothing reported, which gh prints as null, lacks every required context", (t) => {
+  const r = gate(t, { required: ["check"], prView: JSON.stringify({ ...PR_VIEW, statusCheckRollup: null }) });
+  assertRow(r, 1, "blocked", "required-status-missing:check");
+});
+
+test("a required context present as a check run or a commit status, whatever its state, is not missing", (t) => {
+  const present = [
+    checkRun("passed"),
+    checkRun("failed", { conclusion: "FAILURE" }),
+    checkRun("skipped", { conclusion: "SKIPPED" }),
+    checkRun("queued", { status: "QUEUED", conclusion: "" }),
+    status("posted"),
+    status("red", "FAILURE"),
+    status("waiting", "PENDING"),
+  ];
+  const r = gate(t, { required: present.map((c) => c.name ?? c.context), prView: viewWith(...present) });
+  assertRow(r, 0, "mergeable", null);
+  assert.deepEqual(r.json.missingContexts, []);
+});
+
+test("a red or stale PR keeps its reason with a required context missing too", (t) => {
+  const red = gate(t, { required: ["absent"], ciOut: ci({ verdict: "not-green", reasons: ["ci.yml: job check is failure, not success"] }), ciExit: 1 });
+  assertRow(red, 1, "blocked", "ci:ci.yml: job check is failure, not success");
+  assert.deepEqual(red.json.missingContexts, ["absent"]);
+  assertRow(gate(t, { required: ["absent"], ciOut: ci({ behind: 3 }) }), 1, "blocked", "behind:3");
+  assertRow(gate(t, { required: ["absent"], ciOut: ci({ behind: null }) }), 2, "unknown", "behind-unknown");
+  assertRow(gate(t, { required: ["absent"], ciOut: "{}\n", ciExit: 2 }), 2, "unknown", "ci-unreadable");
+});
+
+test("the missing-context row applies under no-ci", (t) => {
+  const r = gate(t, {
+    required: ["external/ci"],
+    ciOut: ci({ verdict: "no-ci", runs: [], reasons: ["no workflow files"] }),
+  });
+  assertRow(r, 1, "blocked", "required-status-missing:external/ci");
+});
+
+test("a required set that cannot be read → 2 required-contexts-unreadable, never a pass", (t) => {
+  for (const [what, opts] of [
+    ["the rules read fails", { rulesExit: 1 }],
+    ["the rules reply is not pages of rules", { rulesOut: JSON.stringify({ message: "Not Found" }) }],
+    ["the branch read fails", { branchExit: 1 }],
+    ["the branch reply carries no protection", { branchOut: JSON.stringify({ name: "main" }) }],
+    ["a classic context that is no string", { branchOut: branchReply(["check", 7]) }],
+    ["the branch reply is not JSON", { branchOut: "<html>502</html>" }],
+  ]) {
+    const r = gate(t, opts);
+    assert.equal(r.code, 2, `${what}: exit ${r.code}\n${r.stdout}`);
+    assert.equal(r.json.reason, "required-contexts-unreadable", what);
+    assert.equal(r.json.missingContexts, null, what);
+    assert.match(r.stderr, /the required status contexts could not be read/, what);
+  }
+});

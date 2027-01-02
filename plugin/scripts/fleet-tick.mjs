@@ -60,7 +60,9 @@
 //             whether they close an issue, by GitHub's `mergeable`, and by
 //             head and body — the merge queue, which PRs are owed a review,
 //             which conflict, which queued PR still matches the head and body
-//             it was parked at, and the PR
+//             it was parked at (and, for each one parked on a missing required
+//             context, whether that context has completed since, one `gh pr
+//             view` each; a read that fails keeps the park), and the PR
 //             half of the In-flight count:
 //             every open PR that closes an issue, whoever opened it and
 //             whatever its state. Also, for each in-flight `review=` token
@@ -468,6 +470,15 @@ function reviewers(s) {
   return { rows, conflictRows };
 }
 
+// The gate reasons that park, each by the prefix ahead of its path or context,
+// and what clears a park of it, for the HOLD row naming it. PARKED and PARKS
+// read the prefixes off here, so a prefix holds no regex metacharacter.
+const PARK_KINDS = [
+  ["main-gain-removed:", "a `main-gain-removed` park clears on a PR-body acknowledgement `main-gain-removal: <path> <key> - <why>` or a new head"],
+  [STATUS_MISSING, "a `required-status-missing` park clears once that context completes, or on a new head or an edited body"],
+];
+const PARK_PREFIXES = PARK_KINDS.map(([prefix]) => prefix).join("|");
+
 function mergeBot(s) {
   // Cap is 1 by invariant, not by configuration.
   const parked = s.mergeParked;
@@ -481,12 +492,12 @@ function mergeBot(s) {
   if (s.mergeQueue === 0) return row("IDLE OK");
   // `ready-to-merge` is the author's sign-off and nothing more. A bot
   // dispatched against a queue whose candidates are all held — on a conflict
-  // merge-bot already refused to force — or parked on a refusal only a human
-  // edit clears spends a whole member re-deriving a verdict already recorded.
+  // merge-bot already refused to force — or parked on a refusal it would only
+  // repeat spends a whole member re-deriving a verdict already recorded.
   if (s.mergeQueue - s.mergeHeld - parked.length <= 0) {
     if (parked.length > 0) {
       return row(`HOLD (parked ${parked.map((p) => `#${p.pr} ${p.reason}`).join(", ")})`, {
-        extra: "a park clears on a PR-body acknowledgement `main-gain-removal: <path> <key> - <why>` or a new head"
+        extra: PARK_KINDS.filter(([prefix]) => parked.some((p) => p.reason.startsWith(prefix))).map(([, clears]) => clears).join("; ")
           + (s.mergeHeld > 0 ? `; ${s.mergeHeld} more held` : ""),
       });
     }
@@ -547,18 +558,21 @@ const REVIEWED_RUNLESS = /^reviewed=[0-9a-fA-F]{7,40}:\d+\/\d+\/\d+$/;
 // `CONFLICT` line or a CI watcher line saying the PR needs a rebase. Distinct
 // from an Exclusion, which gates a ticket's claim; this gates a PR's merge.
 export const CONFLICT_HOLD = /^conflict-hold[:-]#?(\d+)$/;
-// The durable record that a merge bot refused a PR on a main-gain hit — a
-// refusal only a human edit clears — written onto the PR's own row by
+// The durable record that a merge bot refused a PR on a refusal it would only
+// repeat — a main-gain hit, which a human edit clears, or a required status
+// context the head never reported — written onto the PR's own row by
 // `fleet-event.mjs merge-bot-report`: `parked=<head>:<body digest>:<reason>`,
 // the head and the body digest those the merge gate read when it refused, and
-// the reason the gate's `main-gain-removed:<path>` percent-encoded with
-// encodeURI, and `#` as `%23`, so the token stays one word and carries no
-// `#<n>` a row would read as a PR mention. It parks the PR only while its head
-// and body still match: a new head or an edited body lifts it, with no write.
-export const PARKED = /^parked=([0-9a-f]{40}):([0-9a-f]{12}):(main-gain-removed:\S+)$/;
-// The only gate reason that parks: every other refusal clears without a
-// human edit to the PR. A path is any non-empty text, a newline included.
-export const PARKS = /^main-gain-removed:./s;
+// the reason the gate's `main-gain-removed:<path>` or
+// `required-status-missing:<context>` percent-encoded with encodeURI, and `#`
+// as `%23`, so the token stays one word and carries no `#<n>` a row would read
+// as a PR mention. It parks the PR only while its head and body still match: a
+// new head or an edited body lifts it, with no write, and a missing context's
+// park lifts too once that context completes (standingPark()).
+export const PARKED = new RegExp(`^parked=([0-9a-f]{40}):([0-9a-f]{12}):((?:${PARK_PREFIXES})\\S+)$`);
+// The only gate reasons that park. A path or a context is any non-empty text,
+// a newline included.
+export const PARKS = new RegExp(`^(?:${PARK_PREFIXES}).`, "s");
 // The digest a park binds a PR body by: gh's `body` string, as gh prints it.
 // merge-gate.mjs computes the same digest of the body it read into its
 // payload's `bodyDigest`, which is where a park's digest comes from.
@@ -570,6 +584,16 @@ export function parkedToken(head, digest, reason) {
   if (!PARKS.test(reason)) return null;
   const tok = `parked=${String(head).toLowerCase()}:${digest}:${encodeURI(reason).replaceAll("#", "%23")}`;
   return PARKED.test(tok) ? tok : null;
+}
+// The context a missing-context park waits for, or null for any other park.
+export const awaitedContext = (reason) => (reason.startsWith(STATUS_MISSING) ? reason.slice(STATUS_MISSING.length) : null);
+// The latest of `parks` still standing on a PR at `head` with body `body`, or
+// undefined: its head and body digest match, and `completed`, the contexts
+// that have completed on that head, does not hold the one it waits for.
+export function standingPark(parks, head, body, completed = new Set()) {
+  if (parks.length === 0) return undefined;
+  const digest = bodyDigest(body);
+  return parks.findLast((k) => k.head === head.toLowerCase() && k.digest === digest && !completed.has(awaitedContext(k.reason)));
 }
 // A park token's reason as the gate printed it; a hand-written one that does
 // not decode is shown as written.
@@ -1005,7 +1029,7 @@ const PR_STATES = ["OPEN", "MERGED", "CLOSED"];
 // Whether `pr` (an open PR as openPrs() reads it) carries the label `name`.
 const hasLabel = (pr, name) => pr.labels.some((l) => l && l.name === name);
 
-export function deriveRun({ rows, dispatched, drain, retired = [] }, prs, queuedLabel, closed = new Set(), prStates = new Map()) {
+export function deriveRun({ rows, dispatched, drain, retired = [] }, prs, queuedLabel, closed = new Set(), prStates = new Map(), completed = new Map()) {
   // `queuedLabel` is the tracker's string for the `ready-to-merge` role, from
   // the Label map the caller read (label-map.mjs) — this fold reads no cache.
   // A caller with no open PRs to fold has no queue to read and passes none.
@@ -1102,14 +1126,9 @@ export function deriveRun({ rows, dispatched, drain, retired = [] }, prs, queued
   const asc = (a, b) => a - b;
   const state = (n) => byPr.get(n);
   const conflictHeld = (st) => st !== undefined && st.conflictOpen;
-  // The latest park on a queued PR whose head and body still match it, or
-  // undefined: a new head or an edited body lifts every earlier park.
-  const parkOn = (p) => {
-    const parks = state(p.number)?.parked ?? [];
-    if (parks.length === 0) return undefined;
-    const digest = bodyDigest(p.body);
-    return parks.findLast((k) => k.head === p.headRefOid.toLowerCase() && k.digest === digest);
-  };
+  // The latest park standing on a queued PR (standingPark()), `completed` the
+  // caller's reading of each PR's completed contexts, none by default.
+  const parkOn = (p) => standingPark(state(p.number)?.parked ?? [], p.headRefOid, p.body, completed.get(p.number));
   const anyLive = (names) => [...names].some((n) => members.get(n).outcome === null);
   const fixRunning = (st) => anyLive(st.fixMembers);
   // An open PR the ledger tracks that GitHub reads CONFLICTING — no other
@@ -1654,6 +1673,7 @@ import { judgeRecord, ProcUnreadable } from "./proc.mjs";
 import { reportFamily, readReport, reportPath, reportsDir } from "./report-files.mjs";
 import { ownClosingIssues } from "./closing-refs.mjs";
 import { GH_LOGIN_ARGS, isOwnedPr, loginOf, ownershipReadable } from "./owned-pr.mjs";
+import { completedNames, headContexts, STATUS_MISSING } from "./status-contexts.mjs";
 
 const NAME = "fleet-tick";
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
@@ -2210,10 +2230,45 @@ export function controllerState(controller, name = NAME) {
   }
 }
 
-// The run off the ledger, with the closed tickets, finished reviews and keyed
-// PR states gh says the ledger cannot. A review cannot be running against a
-// MERGED or CLOSED PR, so its dangling `review=` token stops counting as a
-// review unit; an unread state is never read as finished. The issue probe asks
+// The contexts on PR `pr`'s head (headContexts()), or `{why}` when gh gave none
+// this can read.
+function readContexts(pr) {
+  let out;
+  try {
+    out = execFileSync("gh", ["pr", "view", String(pr), "--json", "statusCheckRollup"],
+      { encoding: "utf8", maxBuffer: MAX_BUFFER, timeout: GH_TIMEOUT_MS, env: gitEnv() });
+  } catch (e) {
+    return { why: execFailure(e) };
+  }
+  let reply;
+  try {
+    reply = JSON.parse(out);
+  } catch {
+    return { why: "the reply is not JSON" };
+  }
+  const contexts = headContexts(reply?.statusCheckRollup);
+  return contexts === null ? { why: "no status check rollup it can read in the reply" } : { contexts };
+}
+
+// The contexts completed on each of `parked`'s PRs whose park waits for one,
+// read for those PRs alone. A read that fails names none for its PR, so that
+// park stands, and says so.
+function completedContexts(parked) {
+  const completed = new Map();
+  for (const { pr, reason } of parked) {
+    if (awaitedContext(reason) === null) continue;
+    const { contexts, why } = readContexts(pr);
+    if (why === undefined) completed.set(pr, completedNames(contexts));
+    else console.error(`${NAME}: gh pr view ${pr} gave no contexts (${why}) — PR#${pr} stays parked`);
+  }
+  return completed;
+}
+
+// The run off the ledger, with the closed tickets, finished reviews, keyed PR
+// states and completed parked contexts gh says the ledger cannot. A review
+// cannot be running against a MERGED or CLOSED PR, so its dangling `review=`
+// token stops counting as a review unit; an unread state is never read as
+// finished. The issue probe asks
 // only about the tickets whose keyed PR read CLOSED or could not be read: OPEN
 // and MERGED print nothing whatever the issue says. A ledger it cannot read
 // refuses the tick. `trackMerged` also asks the state of every other PR the
@@ -2227,7 +2282,7 @@ function readRun(prs, queuedLabel, { trackMerged = false } = {}) {
     const states = prStates(run.reviewsOffList, run.prKeyed, trackMerged ? run.prTracked : []);
     const surfacing = run.prKeyed.filter((k) => states.get(k.pr) !== "OPEN" && states.get(k.pr) !== "MERGED").map((k) => k.n);
     const closed = closedTickets(run.tierMismatch, run.owedReplacement, surfacing);
-    return deriveRun(ledger, prs, queuedLabel, closed, states);
+    return deriveRun(ledger, prs, queuedLabel, closed, states, completedContexts(run.mergeParked));
   } catch (e) {
     if (e instanceof LedgerError) die(e.message);
     throw e;

@@ -94,6 +94,14 @@ fix-pr PR#<pr>` (**The fix-applier**).
 
 Cross-check `.fleet/ledger.md` before running: row without terminal state means someone may still be in that worktree — merged PR can still have reviewer filing follow-ups. Dirty check does not see member that committed but not pushed. Update reaped tickets' ledger rows in same step, report reaped and kept counts. Kept-with-reason is half worth reading.
 
+## Reading a pass's receipt
+
+Read `worktreesRemoved` alongside `reaped`: a pass that reaps branches and
+removes no worktrees is a finding, not a quiet success. The same `--apply` then
+runs `evict.mjs --apply`, which empties idle claim trees of their dependencies;
+a render that refuses an evicted tree names the restore command to run first
+(references/phase-0.md).
+
 ## Red flags: reaping and removing a worktree
 
 - "The reap at the end will pick up the claim I never dispatched" → it declines:

@@ -159,9 +159,9 @@ const { arg, numArg, sweep, stray } = defineFlags(die, { flags: { pr: "value", r
 // The marker counts against `n`, so `cut(s).length <= n` for every `n >=
 // MARKER.length` — the only regime the one call site below exercises, since
 // `cut` is module-private and always called with the default `n = 120`. This
-// is the one place it differs from ci-state.mjs's `cut`, whose marker
+// is the one place it differs from json-shape.mjs's `cut`, whose marker
 // sits past its `n`: `s.slice(0, n)` there appends the marker unconditionally,
-// measuring 133 characters against ci-state.mjs's own 120-char cap — and this
+// measuring 133 characters against json-shape.mjs's own 120-char cap — and this
 // script's stderr is read by review-core.mjs's snapshot agent, markdown fed to a
 // model, the context budget run()'s comment above measures in bytes. A cap
 // that the marker can push past is not a cap. `Math.max` because a caller

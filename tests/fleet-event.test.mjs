@@ -162,9 +162,30 @@ const values = (flag) => args.flatMap((a, i) => (a === flag ? [args[i + 1]] : []
 if (verb === "view") {
   // A comment is a body or {body, createdAt}; a body gets the stamp of its position.
   const comments = item.comments.map((c, i) => (typeof c === "string" ? { body: c, createdAt: new Date(1.8e12 + i * 1000).toISOString() } : c));
-  process.stdout.write(JSON.stringify({ labels: item.labels.map((name) => ({ name })), comments, state: item.state ?? "OPEN", headRefOid: item.head ?? "a".repeat(40) }));
+  // \`unread\` is the first and the last view of an item, counted from 1, that fail.
+  if (item.unread) {
+    item.views = (item.views ?? 0) + 1;
+    if (item.views >= item.unread[0] && item.views <= (item.unread[1] ?? Infinity)) {
+      fs.writeFileSync(statePath, JSON.stringify(state));
+      process.stderr.write("HTTP 502: Bad Gateway\\n");
+      process.exit(1);
+    }
+  }
+  // A reopened item carrying lateRollup reports it from the second read on.
+  if (item.reads !== undefined && ++item.reads >= 2 && item.lateRollup) item.rollup = item.lateRollup;
+  process.stdout.write(JSON.stringify({ labels: item.labels.map((name) => ({ name })), comments, state: item.state ?? "OPEN", headRefOid: item.head ?? "a".repeat(40), headRefName: item.branch ?? "", body: item.body ?? "", statusCheckRollup: item.rollup ?? [] }));
+} else if (verb === "reopen") {
+  if (!item.staysClosed) item.state = "OPEN";
+  if (item.reopenHead) item.head = item.reopenHead;
+  item.reads = 0;
+  if (item.reopenRollup) item.rollup = item.reopenRollup;
 } else if (verb === "close") {
   item.state = "CLOSED";
+  // A close that reports a failure after it took effect.
+  if (item.closeExit) {
+    process.stderr.write("gh boom\\n");
+    process.exitCode = item.closeExit;
+  }
   for (const body of values("--comment")) item.comments.push(body);
 } else if (verb === "edit") {
   // A sticky item keeps its labels whatever is removed, as a removal GitHub did not apply.
@@ -1108,6 +1129,21 @@ test("merge-bot-report parks a main-gain-removed refusal at the head and body di
   assert.equal(second.status, 0, second.err);
   assert.deepEqual(writes(second.order), []);
   assert.equal(f.ledger(), ledger);
+});
+
+test("merge-bot-report parks a required-status-missing refusal as it parks a main-gain one, a context with spaces and a slash kept as one word, and a replay writes nothing", () => {
+  const reason = "required-status-missing:release / label";
+  const f = fixture({ rows: ["#413 impl-413=PR#89"], dispatched: ["merge-bot-1"] });
+  f.report(mergeBotReport("merge-bot-1", [{ pr: 89, reason }]));
+  gateReading(f, { reason });
+  f.control("settle", { "merge-bot-1": { outcome: "done" } });
+  const park = parkedToken(HEAD, bodyDigest(BODY), reason);
+  assert.match(park, /:required-status-missing:release%20\/%20label$/);
+  const first = f.run(["merge-bot-report", "merge-bot-1"]);
+  assert.equal(first.status, 0, first.err + first.stdout);
+  assert.deepEqual(f.rows(), [`#413 impl-413=PR#89 · ${park}`]);
+  const second = f.run(["merge-bot-report", "merge-bot-1"]);
+  assert.deepEqual(writes(second.order), []);
 });
 
 test("merge-bot-report whose gate reading cannot bind a main-gain park prints a NEED naming why, parks nothing, and still settles and ticks", () => {
@@ -2286,3 +2322,155 @@ for (const [name, argv, setup] of [
     assert.ok(!/derive-recipe|recipe-read|derive-testcmd/.test(s.stdout), s.stdout);
   });
 }
+
+// -- retrigger ----------------------------------------------------------------
+
+const CONTEXT = "release / label";
+const REPORTED = [{ __typename: "CheckRun", name: CONTEXT, status: "QUEUED", conclusion: "" }];
+const CLOSE_REOPEN = ["gh pr close 89", "gh pr reopen 89"];
+
+// PR 89 open on branch `fix/89`, whose head origin holds, parked on a context
+// that head never reported. `item` replaces fields of the PR.
+function retriggerFixture({ item = {}, reason = `required-status-missing:${CONTEXT}`, dispatched = [] } = {}) {
+  const f = fixture();
+  const origin = join(f.dir, "origin.git");
+  git(f.dir, "init", "-q", "--bare", origin);
+  git(f.repo, "remote", "add", "origin", origin);
+  git(f.repo, "checkout", "-q", "-b", "fix/89");
+  git(f.repo, "commit", "-q", "--allow-empty", "-m", "change");
+  const head = git(f.repo, "rev-parse", "HEAD");
+  git(f.repo, "push", "-q", "origin", "main", "fix/89");
+  git(f.repo, "checkout", "-q", "main");
+  const park = parkedToken(head, bodyDigest(BODY), reason);
+  writeFileSync(join(f.fleet, "ledger.md"), ledgerText({ rows: [`#413 impl-413=PR#89 · ${park}`], dispatched }));
+  f.setGh({ issue: {}, pr: { 89: { labels: ["ready-to-merge"], comments: [], head, branch: "fix/89", body: BODY, rollup: [], ...item } } });
+  return f;
+}
+const retrigger = (f) => f.run(["retrigger", "89"], { env: { FLEET_EVENT_RETRIGGER_WAIT: "1" } });
+
+test("retrigger closes and reopens the parked PR, reads it open, says the context appeared, then ticks", () => {
+  for (const [what, item, dispatched = []] of [
+    ["at once", { reopenRollup: REPORTED }],
+    ["after a wait", { lateRollup: REPORTED }],
+    ["beside a settled merge bot", { reopenRollup: REPORTED }, ["merge-bot-1=done"]],
+    ["with the context queued but never completed", { rollup: REPORTED }],
+    ["after one read that failed", { reopenRollup: REPORTED, unread: [2, 2] }],
+    ["after a close that failed but took effect", { reopenRollup: REPORTED, closeExit: 1 }],
+  ]) {
+    const f = retriggerFixture({ item, dispatched });
+    const r = retrigger(f);
+    assert.equal(r.status, 0, `${what}: ${r.err}${r.stdout}`);
+    assert.deepEqual(writes(r.order), CLOSE_REOPEN, what);
+    assert.equal(r.order.at(-1), TICK, what);
+    assert.equal(eventLine(r), `event: retrigger: #89 closed and reopened, ${CONTEXT} appeared`, what);
+    assert.equal(f.gh().pr[89].state, "OPEN");
+  }
+});
+
+test("retrigger whose context stays missing says the PR stays parked and still ticks, the ledger unchanged", () => {
+  for (const [what, item] of [
+    ["nothing reported", {}],
+    ["another context reported", { reopenRollup: [{ ...REPORTED[0], name: "check" }] }],
+    ["the context reported on a head pushed during the wait", { reopenRollup: REPORTED, reopenHead: HEAD }],
+  ]) {
+    const f = retriggerFixture({ item });
+    const ledger = f.ledger();
+    const r = retrigger(f);
+    assert.equal(r.status, 0, `${what}: ${r.err}${r.stdout}`);
+    assert.match(eventLine(r), new RegExp(`#89 closed and reopened, ${CONTEXT.replace("/", "\\/")} still missing after 1s — the PR stays parked`), what);
+    assert.equal(r.order.at(-1), TICK, what);
+    assert.equal(f.ledger(), ledger, what);
+  }
+});
+
+test("retrigger whose last read of the contexts fails prints a NEED saying so, never that the context is missing, and ticks", () => {
+  const f = retriggerFixture({ item: { unread: [3] } });
+  const r = retrigger(f);
+  assert.equal(r.status, 4, r.err + r.stdout);
+  assert.match(r.stdout, /^NEED check PR #89 for release \/ label — it was closed and reopened, and the last read of its contexts failed \(HTTP 502: Bad Gateway\)/m);
+  assert.doesNotMatch(r.stdout, /still missing/);
+  assert.equal(r.order.at(-1), TICK);
+});
+
+test("retrigger refuses, closing nothing and running no tick, a PR that is not open, not parked on a missing context, beside a live merge bot, whose head origin's branch does not hold, or a read it needs fails on", () => {
+  const completed = [{ __typename: "CheckRun", name: CONTEXT, status: "COMPLETED", conclusion: "SUCCESS" }];
+  for (const [what, opts, why, arrange = () => {}] of [
+    ["closed", { item: { state: "CLOSED" } }, /is CLOSED, not open/],
+    ["merged", { item: { state: "MERGED" } }, /is MERGED, not open/],
+    ["a body edited since the refusal", { item: { body: "edited" } }, /not parked on a missing required status context/],
+    ["a head pushed since the refusal", { item: { head: HEAD } }, /not parked on a missing required status context/],
+    ["the context has completed", { item: { rollup: completed } }, /not parked on a missing required status context/],
+    ["parked for main-gain only", { reason: MG }, /not parked on a missing required status context/],
+    ["a live merge bot", { dispatched: ["merge-bot-1"] }, /merge-bot-1 is live/],
+    ["a merge-bot token the tick cannot read", { dispatched: ["merge-bot-1=bogus"] }, /merge-bot-1: 'bogus' is not an outcome/],
+    ["a PR gh does not answer for", { item: { unread: [1] } }, /gh pr view did not answer \(HTTP 502: Bad Gateway\)/],
+    ["an origin that cannot be fetched", {}, /git fetch origin failed/, (f) => git(f.repo, "remote", "set-url", "origin", join(f.dir, "gone.git"))],
+    ["origin's branch moved off the head", {}, /is not an ancestor of origin\/fix\/89/,
+      (f) => git(f.repo, "push", "-q", "-f", "origin", "main:fix/89")],
+    ["origin has no such branch", {}, /cannot be read/, (f) => git(f.repo, "push", "-q", "origin", ":fix/89")],
+  ]) {
+    const f = retriggerFixture(opts);
+    arrange(f);
+    const r = retrigger(f);
+    assert.equal(r.status, 2, `${what}: ${r.err}${r.stdout}`);
+    assert.match(r.err, why, what);
+    assert.match(r.err, /nothing changed/, what);
+    assert.deepEqual(writes(r.order), [], what);
+    assert.ok(!r.order.includes(TICK), what);
+  }
+});
+
+test("retrigger whose reopen fails exits nonzero with a NEED to reopen by hand and runs no tick", () => {
+  const f = retriggerFixture();
+  writeFileSync(join(f.stubs, "gh-fail.json"), JSON.stringify(["pr reopen"]));
+  const r = retrigger(f);
+  assert.equal(r.status, 4, r.err + r.stdout);
+  assert.match(r.stdout, /^NEED reopen PR #89 by hand — it is closed .*gh pr reopen 89$/m);
+  assert.deepEqual(writes(r.order), CLOSE_REOPEN);
+  assert.ok(!r.order.includes(TICK), "a tick would read the PR as closed unmerged");
+});
+
+test("retrigger whose reopen succeeds on a PR that still reads closed prints the NEED to reopen it and runs no tick", () => {
+  const f = retriggerFixture({ item: { staysClosed: true } });
+  const r = retrigger(f);
+  assert.equal(r.status, 4, r.err + r.stdout);
+  assert.match(r.stdout, /^NEED reopen PR #89 by hand — it is closed and was not reopened \(it reads CLOSED\): gh pr reopen 89$/m);
+  assert.ok(!r.order.includes(TICK));
+});
+
+test("retrigger that never reads the PR again says its state is unread, not that it is closed, and runs no tick", () => {
+  for (const [what, fail, said] of [
+    ["the reopen succeeded", [], "gh pr reopen succeeded"],
+    ["neither write succeeded", ["pr close", "pr reopen"], "gh pr reopen failed: gh boom"],
+  ]) {
+    const f = retriggerFixture({ item: { unread: [2] } });
+    writeFileSync(join(f.stubs, "gh-fail.json"), JSON.stringify(fail));
+    const r = retrigger(f);
+    assert.equal(r.status, 4, `${what}: ${r.err}${r.stdout}`);
+    assert.ok(r.out.includes(`NEED check PR #89 by hand — ${said}, and its state could not be read (HTTP 502: Bad Gateway); if it is closed: gh pr reopen 89`), `${what}: ${r.stdout}`);
+    assert.doesNotMatch(r.stdout, /it is closed and|closed, not reopened/, what);
+    assert.equal(f.gh().pr[89].state ?? "OPEN", "OPEN", what);
+    assert.ok(!r.order.includes(TICK), what);
+  }
+});
+
+test("retrigger whose failed close cannot be read back reopens, never says it closed the PR, prints a NEED and ticks", () => {
+  const f = retriggerFixture({ item: { unread: [2, 2] } });
+  writeFileSync(join(f.stubs, "gh-fail.json"), JSON.stringify(["pr close"]));
+  const r = retrigger(f);
+  assert.equal(r.status, 4, r.err + r.stdout);
+  assert.match(r.stdout, /^NEED retrigger PR #89 — gh pr close failed: gh boom, and whether it took effect could not be read \(HTTP 502: Bad Gateway\)/m);
+  assert.doesNotMatch(r.stdout, /closed and reopened/);
+  assert.deepEqual(writes(r.order), CLOSE_REOPEN);
+  assert.equal(r.order.at(-1), TICK);
+});
+
+test("retrigger whose close fails leaves the PR open, prints a NEED, reopens nothing and ticks", () => {
+  const f = retriggerFixture();
+  writeFileSync(join(f.stubs, "gh-fail.json"), JSON.stringify(["pr close"]));
+  const r = retrigger(f);
+  assert.equal(r.status, 4, r.err + r.stdout);
+  assert.match(r.stdout, /^NEED retrigger PR #89 — gh pr close failed/m);
+  assert.deepEqual(writes(r.order), ["gh pr close 89"]);
+  assert.equal(r.order.at(-1), TICK);
+});

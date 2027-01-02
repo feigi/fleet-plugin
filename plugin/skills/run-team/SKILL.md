@@ -140,6 +140,7 @@ Run each as `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run flee
 | CI run terminal | `fleet-event.mjs ci <pr>` |
 | Label seen (persistent Monitor) | `fleet-event.mjs label <pr>` |
 | Label to come off before an approved push | `fleet-event.mjs label-off <pr>` |
+| Maintainer says a missing status's cause is fixed | `fleet-event.mjs retrigger <pr>` |
 | `CONFLICT` line, or a watcher's rebase line (references/ci-watcher.md) | `fleet-event.mjs conflict <pr>` |
 | Alarm (a [fleet-alarm] turn naming it) | `fleet-event.mjs heartbeat` |
 | Drain | `fleet-event.mjs drain --reason "<reason>"` |
@@ -178,12 +179,8 @@ owes beyond its call:
   landed at the last moment reads `DISPATCH
   merge-bot` again: dispatch the next bot straight away. A conflict needs no
   record from you (**Failure handling**). The tick's `--apply` reaps after the
-  pass. Read `worktreesRemoved` alongside `reaped`: a pass that
-  reaps branches and removes no worktrees is a finding, not a quiet success.
+  pass.
   Update the reaped tickets' ledger rows in the same step.
-  The same `--apply` then runs `evict.mjs --apply`, which empties idle claim
-  trees of their dependencies; a render that refuses an evicted tree names the
-  restore command to run first (references/phase-0.md).
   **Do not invoke `commit-commands:clean_gone`**: do the reap yourself. **Never
   reap a branch a live member is on** — cross-check `.fleet/ledger.md` first
   for a row without a terminal state.
@@ -818,6 +815,7 @@ Match the failure to its row in the table below and run that response; where the
 | Merge bot cannot resolve a rebase safely | Stop that PR, report, continue. On a conflict the bot has already appended `conflict-hold:#<pr>` to the PR's row; the tick prints `DISPATCH fix-pr PR#<pr>` and holds the merge until that fix-applier settles. A PR that conflicts before any bot reaches it is the tick's `CONFLICT PR#<pr>` line, whose hold you record |
 | Merge bot's gate refuses on its instrument re-check (`instrument-set-changed` or `instruments-unanswerable`, exit 2) | Report `<reason>-#<pr>` with what it printed, PR stays queued, label untouched. Do not re-run the gate |
 | Merge bot's CI wait reaches its per-PR time bound with the run's `status` still not `completed` | The bot skips that PR and reports `ci-wait-timeout-#<pr>` with the run id and its status. PR stays queued, label untouched |
+| Merge bot reports `required-status-missing:<context>` | Report once per park (references/merge-bot.md). One known cause is an Actions policy blocking the workflow's event: its run page shows a startup error the API does not. Only once the maintainer says it is fixed: `fleet-event.mjs retrigger <pr>` |
 | Member silent or truncated | Send to ping or resume — same unit of work; see the state machine below |
 | Member idle with work outstanding | Read the PR first, *then* ping. Idle ≠ done |
 | Member **killed** (spend limit, API error, crash) | Confirm it is dead first — a frozen transcript does not establish that; see below — then run the **Member confirmed dead or never dispatched** wake, then new member, new name, prompt carries inherited state |
