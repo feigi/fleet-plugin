@@ -315,19 +315,26 @@ test("a Test entrypoint killed by a signal records 128 plus the signal number", 
   assert.equal(f.readRecord("impl-5").test.exitCode, 143);
 });
 
+// The longest `killedRun` waits for a command to start, or for one known to
+// have started to name its group: a bound on a real hang only, far past any
+// slow start.
+const HANG_MS = 300_000;
+
 // recipe-check, started asynchronously, sent `signals` in turn once `marker`
 // exists — the first `delayMs` after it, each later one 200 ms after the one
 // before: its exit status, the signal it died of (null when it exited), its
 // stderr, and that stderr's last line. A command runs in a process group of
 // its own, which is its `sh -c`'s pid, so the command writes `$$` to
-// `groupFile` (the marker itself, by default). A run with no marker `startMs`
-// after it was started, or still going `guardMs` after the marker, has
-// recipe-check's own group and that command group SIGKILLed — with no marker,
-// the command's group once `groupFile` names it, up to 5 s after recipe-check
-// died — and fails here instead of hanging or leaving the command behind.
-// `startMs` and `guardMs` are apart so a short guard never also cuts short the
-// wait for a slow start.
-async function killedRun(f, { testCmd, marker, signals, delayMs = 0, groupFile = marker, startMs = 30_000, guardMs = 30_000, env = f.env }) {
+// `groupFile` (the marker itself, by default). With no marker, the helper gives
+// up once `startedFile` holds a pid, once recipe-check has exited by itself, or
+// after HANG_MS. It then SIGKILLs recipe-check's group, and the command's group
+// once `groupFile` names it: waited for up to HANG_MS when `startedFile` holds
+// a pid, which is SIGKILLed if that runs out, and otherwise up to 5 s after
+// recipe-check died. A run still going `guardMs` after the marker has both
+// groups SIGKILLed. Each of these fails here, saying which, instead of hanging
+// or leaving the command behind. `guardMs` and HANG_MS are apart so a short
+// guard never also cuts short the wait for a slow start.
+async function killedRun(f, { testCmd, marker, signals, delayMs = 0, groupFile = marker, startedFile, guardMs = 30_000, env = f.env }) {
   const child = spawn(process.execPath, [RECIPE_CHECK, "--member", "impl-5", "--testCmd", testCmd, "--reports", f.reports], { cwd: f.work, env, stdio: ["ignore", "pipe", "pipe"], detached: true });
   let stderr = "";
   child.stderr.setEncoding("utf8");
@@ -335,38 +342,58 @@ async function killedRun(f, { testCmd, marker, signals, delayMs = 0, groupFile =
   child.stdout.resume();
   const exited = new Promise((resolve) => child.on("close", (status, sig) => resolve({ status, sig })));
   const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-  const killGroup = (pgid) => {
+  const kill = (pid) => {
     try {
-      process.kill(-pgid, "SIGKILL");
+      process.kill(pid, "SIGKILL");
     } catch (e) {
       if (e.code !== "ESRCH") throw e;
     }
   };
-  // pgid 1 and below would name every process the user owns, not a group.
-  const groupId = () => {
-    const pgid = existsSync(groupFile) ? Number.parseInt(readFileSync(groupFile, "utf8"), 10) : NaN;
-    return Number.isInteger(pgid) && pgid > 1 ? pgid : null;
+  const killGroup = (pgid) => kill(-pgid);
+  // The pid `file` holds, or null: a shell creates a file before it writes to
+  // it. pid 1 and below, negated, would name every process the user owns, not a
+  // group.
+  const pidIn = (file) => {
+    const pid = file !== undefined && existsSync(file) ? Number.parseInt(readFileSync(file, "utf8"), 10) : NaN;
+    return Number.isInteger(pid) && pid > 1 ? pid : null;
   };
   const killGroups = () => {
     killGroup(child.pid);
-    const pgid = groupId();
+    const pgid = pidIn(groupFile);
     if (pgid !== null) killGroup(pgid);
   };
-  const deadline = Date.now() + startMs;
-  while (!existsSync(marker) && Date.now() < deadline) await pause(20);
+  const exitedByItself = () => child.exitCode !== null || child.signalCode !== null;
+  const deadline = Date.now() + HANG_MS;
+  while (!existsSync(marker) && pidIn(startedFile) === null && !exitedByItself() && Date.now() < deadline) await pause(20);
   if (!existsSync(marker)) {
+    // Both read before the kill, after which recipe-check has exited either way.
+    const byItself = exitedByItself();
+    const started = pidIn(startedFile) !== null;
     killGroup(child.pid);
-    await exited;
+    const end = await exited;
     // A command recipe-check spawned before it died is in a session of its
     // own, which that kill never reached, and may write its group only now.
-    const grace = Date.now() + 5000;
-    let pgid = groupId();
-    while (pgid === null && Date.now() < grace) {
+    const diedAt = Date.now();
+    let pgid = pidIn(groupFile);
+    while (pgid === null && Date.now() - diedAt < (pidIn(startedFile) === null ? 5000 : HANG_MS)) {
       await pause(20);
-      pgid = groupId();
+      pgid = pidIn(groupFile);
     }
-    if (pgid !== null) killGroup(pgid);
-    assert.fail(`the command never started\n${stderr}`);
+    if (pgid !== null) {
+      killGroup(pgid);
+    } else {
+      const pid = pidIn(startedFile);
+      if (pid !== null) {
+        kill(pid);
+        assert.fail(`hang limit of ${HANG_MS / 1000} s reached waiting for the group file after recipe-check died\n${stderr}`);
+      }
+    }
+    const why = byItself
+      ? `recipe-check exited before the marker appeared, with ${end.sig ?? `status ${end.status}`}`
+      : started
+        ? "the command never started"
+        : `hang limit of ${HANG_MS / 1000} s reached waiting for the marker`;
+    assert.fail(`${why}\n${stderr}`);
   }
   const late = setTimeout(killGroups, guardMs);
   await pause(delayMs);
@@ -519,7 +546,7 @@ test("the safety net of the signal helper stops the command's group when the mar
   const group = join(f.root, "group");
   const sleepPid = join(f.root, "sleep-pid");
   const testCmd = `echo $$ > '${group}'; sleep 600 & echo $! > '${sleepPid}'; wait $!`;
-  await assert.rejects(killedRun(f, { testCmd, marker: join(f.root, "never"), groupFile: group, signals: [], startMs: 5000 }), /never started/);
+  await assert.rejects(killedRun(f, { testCmd, marker: join(f.root, "never"), groupFile: group, signals: [], startedFile: sleepPid }), /never started/);
   await assertGone(sleepPid, "the helper left the sleep running");
 });
 
@@ -528,8 +555,12 @@ test("the safety net of the signal helper stops a command that names its group o
   f.stage();
   const group = join(f.root, "group");
   const sleepPid = join(f.root, "sleep-pid");
-  const testCmd = `sleep 600 & echo $! > '${sleepPid}'; sleep 6; echo $$ > '${group}'; wait $!`;
-  await assert.rejects(killedRun(f, { testCmd, marker: join(f.root, "never"), groupFile: group, signals: [], startMs: 5000 }), /never started/);
+  // `$PPID` is recipe-check, so the group is named only once it has died; the
+  // `sleep 1` after that is past a helper that reads the group file once.
+  // Without `2>/dev/null` the failing `kill` writes to the stderr pipe
+  // recipe-check held, and the shell dies before it names its group.
+  const testCmd = `sleep 600 & echo $! > '${sleepPid}'; while kill -0 $PPID 2>/dev/null; do sleep 0.1; done; sleep 1; echo $$ > '${group}'; wait $!`;
+  await assert.rejects(killedRun(f, { testCmd, marker: join(f.root, "never"), groupFile: group, signals: [], startedFile: sleepPid }), /never started/);
   await assertGone(sleepPid, "the helper left the sleep running");
 });
 
