@@ -912,6 +912,8 @@ test("commitAndPr holds the record files when the flow fails before it stages an
 
 test("commitAndPr names an empty branch git does not delete, and keeps it in the state", () => {
   const f = fixture();
+  git(f.repo, "config", "user.name", "t");
+  git(f.repo, "config", "user.email", "t@example.com");
   hook(f, "prepare-commit-msg", "touch .git/refs/heads/chore/x.lock; exit 1");
   const record = `docs/metrics/runs/${STAMP}/ledger.md`;
   mkdirSync(join(f.repo, record, ".."), { recursive: true });
