@@ -3612,31 +3612,45 @@ test("CLI: the PRs a tick asks gh about go in ascending order, whatever order it
   assert.deepEqual(reviewAbove.graphqlCalls, [[120, 300]]);
 });
 
+// keyedOff with every keyed implementer already tier-checked, plus one
+// unchecked implementer per ticket in `unchecked`: --apply starts a
+// tier-check.mjs child for each unchecked implementer, one after another.
+const keyedOffTierChecked = (prNumbers, unchecked) => {
+  const { rows, dispatched } = keyedOff(prNumbers);
+  return {
+    rows: [
+      ...rows.map((row, i) => `${row} · tier-ok=impl-${prNumbers[i] - 100}:fleet-implementer`),
+      ...unchecked.map((n) => `#${n} impl-${n}`),
+    ],
+    dispatched: [...dispatched, ...unchecked.map((n) => `impl-${n}`)],
+  };
+};
+
 test("CLI: --apply's reread after a tier verdict asks the same bounded count again", () => {
-  const ledger = keyedOff(KEYED_101);
-  ledger.rows.push("#412 impl-412");
-  ledger.dispatched.push("impl-412");
+  // Two unchecked: a tick rereading after each verdict asks a third time.
+  const ledger = keyedOffTierChecked(KEYED_101, [412, 413]);
   const r = runCli(["--apply"], {
     shortlist: shortlistText([420]), refresh: shortlistText([420]), ledger, prStates: mergedStates(KEYED_101),
     beforeRun: (repo) => writeFileSync(join(repo, "..", "bin", "tier-check.mjs"), TIER_STUB),
   });
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /^APPLIED tier-check impl-412: tier-ok$/m, "the verdict landed, so the run was read again");
+  assert.deepEqual(r.stdout.match(/^APPLIED tier-check .*$/gm),
+    ["APPLIED tier-check impl-412: tier-ok", "APPLIED tier-check impl-413: tier-ok"],
+    "the verdicts landed, so the run was read again");
   assert.deepEqual(r.graphqlCalls.map((c) => c.length), [100, 1, 100, 1]);
   assert.deepEqual(r.prViews, []);
 });
 
 test("CLI: --apply's reread after a tier verdict keeps the mapped ready-to-merge string", () => {
-  const ledger = keyedOff(KEYED_101);
-  ledger.rows.push("#412 impl-412");
-  ledger.dispatched.push("impl-412");
+  const ledger = keyedOffTierChecked(KEYED_101, [412]);
   const r = runCli(["--apply"], {
     shortlist: shortlistText([420]), refresh: shortlistText([420]), ledger, prStates: mergedStates(KEYED_101),
     prs: [pr(60, ["queue-ok"])], labelMap: { roles: { "ready-to-merge": "queue-ok" } },
     beforeRun: (repo) => writeFileSync(join(repo, "..", "bin", "tier-check.mjs"), TIER_STUB),
   });
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /^APPLIED tier-check impl-412: tier-ok$/m, "the verdict landed, so the run was read again");
+  assert.deepEqual(r.stdout.match(/^APPLIED tier-check .*$/gm), ["APPLIED tier-check impl-412: tier-ok"],
+    "the verdict landed, so the run was read again");
   assert.match(r.stdout, /^merge-bot {4}0\/1 → DISPATCH merge-bot {3}\(merge-queue=1 held=0\)/m);
 });
 
@@ -4104,7 +4118,8 @@ const code = Number(process.env.TIER_EXIT ?? 0);
 if (code === 2) { console.error(member + ": no " + member + ".jsonl found under the session"); process.exit(2); }
 const token = { 0: "tier-ok=" + member + ":fleet-implementer-slow-high", 1: "tier-mismatch=" + member + ":fleet-implementer-slow-high", 3: "tier-unverifiable=" + member + ":no-transcript" }[code];
 const ledger = join(process.cwd(), ".fleet", "ledger.md");
-writeFileSync(ledger, readFileSync(ledger, "utf8").replace("- #412 " + member, "- #412 " + member + " " + token));
+const row = "- #" + member.slice("impl-".length) + " " + member;
+writeFileSync(ledger, readFileSync(ledger, "utf8").replace(row, row + " " + token));
 process.exit(code);
 `;
 
