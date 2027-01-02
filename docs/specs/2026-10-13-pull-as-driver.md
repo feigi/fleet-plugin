@@ -92,6 +92,8 @@ relabelled, excluded) with the reason, next head; 2 could not look, named;
    row, exit 1.
 6. `claim-ticket.sh <N> impl-<N> implementer --apply`; exit 2 → exit 1
    `taken`.
+   *Amended (#4760): the Pull claims with `claim-ticket.sh --fleet <N> --apply`:
+   branch `implementer/<N>`, worktree `.worktrees/<N>`.*
 7. `ticket-router.mjs route …` with the arguments phase 2 states, the
    `--impl-row` count read off the ledger, `--chain-head` from Q3's
    `behind-issue` history; exit 2 → `release-ticket.sh --apply`, exit 2

@@ -14,7 +14,8 @@
 // `.worktrees/`, the checkout being the one fleet-dir.mjs's fleetFile()
 // resolves from the cwd. A candidate is a claim tree: its directory and its
 // branch match stranded.mjs's CLAIM_WORKTREE and CLAIM_BRANCH
-// (`<N>-impl-<N>[-x]` on `implementer/<N>-impl-<N>[-x]`), whatever its PR's
+// (`<id>` on `implementer/<id>`, or `<N>-impl-<N>[-x]` on the branch of that
+// name), whatever its PR's
 // state; nothing here calls `gh`. A tree is KEPT, with its reason, when:
 //   - it is no claim tree (another name, or another branch);
 //   - a git operation is in progress in it — the state worktree.sh's
@@ -105,6 +106,7 @@ import { isCLI } from "./is-cli.mjs";
 import { liveOnLedger, parseMember, REVIEWER } from "./ledger-grammar.mjs";
 import { ledgerFile, readLedger } from "./reclaim-scratch.mjs";
 import { CLAIM_BRANCH, CLAIM_WORKTREE } from "./stranded.mjs";
+import { TICKET_ID, ticketOf } from "./ticket-id.mjs";
 
 const NAME = "evict";
 const die = makeDie(NAME);
@@ -149,7 +151,7 @@ export function rowTickets(text) {
   const fold = FOLD_IN.exec(text);
   if (fold) return [...fold[1].matchAll(/#([1-9][0-9]*)/g)].map((m) => Number(m[1]));
   const key = text.split(/\s/)[0];
-  return /^#[1-9][0-9]*$/.test(key) ? [Number(key.slice(1))] : [];
+  return new RegExp(`^#${TICKET_ID}$`).test(key) ? [ticketOf(key.slice(1))] : [];
 }
 
 /**
@@ -285,7 +287,7 @@ const within = (path, root) => path === root || path.startsWith(root.endsWith(se
  */
 function judge(w, ctx) {
   const name = CLAIM_WORKTREE.exec(basename(w.path));
-  if (!name) return { kept: `not a claim tree: its directory is not named <N>-impl-<N>[-x]` };
+  if (!name) return { kept: `not a claim tree: its directory is not named <id> or <N>-impl-<N>[-x]` };
   if (w.prunable) return { kept: "git lists it as prunable: its directory is gone or cannot be read" };
   const admin = adminDir(w.path);
   if (admin.unknown !== undefined) return { kept: admin.unknown };
@@ -303,7 +305,7 @@ function judge(w, ctx) {
     return { kept: `cannot resolve it (${e.code ?? e.message})` };
   }
   if (ctx.cwd !== null && within(ctx.cwd, real)) return { kept: "this script's own cwd is inside it" };
-  const n = Number(name[1]);
+  const n = ticketOf(name[1]);
   const held = ctx.holds.byTicket.get(n) ?? ctx.holds.all;
   if (held !== null) return { kept: held };
   const mark = evictionMark(w.path);
@@ -378,7 +380,7 @@ function sweep({ afterRotate, apply }) {
   if (list.unknown !== undefined) {
     kept.push({ path: join(found.checkout, ".worktrees"), reason: list.unknown });
   } else {
-    const here = new Set(list.trees.map((w) => CLAIM_WORKTREE.exec(basename(w.path))).filter(Boolean).map((m) => Number(m[1])));
+    const here = new Set(list.trees.map((w) => CLAIM_WORKTREE.exec(basename(w.path))).filter(Boolean).map((m) => ticketOf(m[1])));
     const ctx = { cwd, holds: liveHolds(ledger.rows, ledger.dispatched, here), now };
     for (const w of [...list.trees].sort((a, b) => a.path.localeCompare(b.path))) {
       let v = judge(w, ctx);

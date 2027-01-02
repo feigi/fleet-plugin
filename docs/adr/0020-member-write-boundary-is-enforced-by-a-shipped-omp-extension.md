@@ -28,6 +28,10 @@ as an implementer and a fix-applier are, and their refusals name the snapshot or
 scratch directory, never a worktree. Their definitions declare
 `tools: read, grep, glob, bash, edit, write`, which denies them `eval`, the
 route the guard does not read.
+Amended by #4760: a fleet claim's worktree is `.worktrees/<id>/`, which the
+refusals name, not the `.worktrees/<n>-<slug>/` this record writes; and an
+implementer is recognised by `impl-<id>`, `<id>` a ticket id (`<n>` or `L<n>`),
+not by digits alone.
 
 ## Context
 

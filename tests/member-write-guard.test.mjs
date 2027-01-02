@@ -119,7 +119,7 @@ async function refused(agent, toolName, input, cwd, what) {
   assert.equal(r?.block, true, `${what}: expected a refusal, got ${JSON.stringify(r)}`);
   assert.match(r.reason, /member-write-guard/, `${what}: the refusal does not name the guard`);
   // A review specialist or refuter has no worktree to be sent to.
-  assert.match(r.reason, COVERED.includes(agent.name) ? /inside your scratch directory/ : /\.worktrees\/<n>-<slug>\//, `${what}: the refusal does not tell the member where to re-issue it`);
+  assert.match(r.reason, COVERED.includes(agent.name) ? /inside your scratch directory/ : /\.worktrees\/<id>\//, `${what}: the refusal does not tell the member where to re-issue it`);
   return r.reason;
 }
 /** A `bash` refusal: it teaches the `cd <dir> &&` form and never names a `cwd`. */
@@ -571,7 +571,7 @@ test("an entry that does not resolve refuses every guarded path writer, and no b
         assert.ok(r.includes(entry), `${entry}: the ${toolName} refusal does not name the entry: ${r}`);
         assert.match(r, error, `${entry}: the ${toolName} refusal does not name the error: ${r}`);
         // No path the member picks clears a broken entry, so the refusal must not send it to re-issue one.
-        assert.doesNotMatch(r, /\.worktrees\/<n>-<slug>\//, `${entry}: the ${toolName} refusal tells the member to re-issue it: ${r}`);
+        assert.doesNotMatch(r, /\.worktrees\/<id>\//, `${entry}: the ${toolName} refusal tells the member to re-issue it: ${r}`);
         assert.match(r, /needs repair/, `${entry}: the ${toolName} refusal does not say the entry needs repair: ${r}`);
       }
       await allowedBash(IMPL, `cd ${WT} && true`, ROOT, `${entry}: implementer bash into its worktree`);
@@ -672,4 +672,13 @@ test("decide() takes the Install root as a path, null or an Error, and reads it 
   assert.equal(empty?.block, true, "an empty-string Install root let a write through");
   assert.match(empty.reason, /unusable value/, "an empty-string Install root was refused by something other than the unusable-root check");
   assert.equal(await decide({ ...base, toolName: "bash", input: { command: "true" }, installRoot: new Error("x") }), undefined, "bash read the Install root");
+});
+
+test("a local ticket's implementer and its children are guarded as a GitHub ticket's are", async () => {
+  const local = { ...IMPL, id: "impl-L7", name: "task" };
+  for (const agent of [local, { ...CHILD, id: "impl-L7.Probe", parentId: "impl-L7" }]) {
+    await refused(agent, "write", { path: join(ROOT, "plugin", "new.mjs") }, ROOT, `${agent.id}'s write`);
+  }
+  await refusedBash(local, "git status", ROOT, "impl-L7's bare command");
+  await refusedBash(local, `cd ${ROOT} && git status`, ROOT, "impl-L7 into the main checkout");
 });

@@ -1942,7 +1942,7 @@ test("a commits read that fails or cannot be trusted whole is exit 2, naming the
 const INHERITED_ROW = `PR#3606 · inherited (closes #3545) · review=member:review-pr-3606 · reviewed=${GATE_HEAD}:0/0/0:${GATE_RUN}`;
 
 test("an inherited PR headed by a claim branch closes that claim's in-progress ticket and is dispatched; headed by no claim branch it is refused for a ticket another claim holds", (t) => {
-  for (const head of ["implementer/3545-impl-3545", "implementer/3545-impl-3545-b"]) {
+  for (const head of ["implementer/3545", "implementer/3545-impl-3545", "implementer/3545-impl-3545-b"]) {
     const f = fixture(t);
     f.put("3606", INHERITED_ROW);
     closes(f.bin, 3606, [3545], head);
@@ -1951,7 +1951,7 @@ test("an inherited PR headed by a claim branch closes that claim's in-progress t
   }
   // A claim branch of another ticket makes #3546 the PR's own, so its failure
   // line comes beside the other claim's.
-  for (const [head, own] of [["feature/topic", null], ["implementer/3546-impl-3546", 3546], ["implementer/3545-impl-3546", null]]) {
+  for (const [head, own] of [["feature/topic", null], ["implementer/3546-impl-3546", 3546], ["implementer/3546", 3546], ["implementer/3545-impl-3546", null]]) {
     const f = fixture(t);
     f.put("3606", INHERITED_ROW);
     closes(f.bin, 3606, [3545], head);

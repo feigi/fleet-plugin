@@ -635,7 +635,7 @@ test("CLI: --table is refused as an unknown flag", () => {
 function copiedScript(d) {
   const scripts = join(d, "scripts");
   mkdirSync(scripts);
-  for (const f of ["tier-roles.mjs", "arg.mjs", "is-cli.mjs", "ledger-grammar.mjs"]) copyFileSync(join(SCRIPTS_DIR, f), join(scripts, f));
+  for (const f of ["tier-roles.mjs", "arg.mjs", "is-cli.mjs", "ledger-grammar.mjs", "ticket-id.mjs"]) copyFileSync(join(SCRIPTS_DIR, f), join(scripts, f));
   return join(scripts, "tier-roles.mjs");
 }
 

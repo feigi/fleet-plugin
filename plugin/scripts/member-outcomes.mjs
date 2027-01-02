@@ -16,6 +16,7 @@ import { join, basename, dirname } from "node:path";
 
 import { readOmpSession, normalizeModel, parseMemberName, stampMs } from "./member-record.mjs";
 import { isOmpSessionDirName } from "./ledger-grammar.mjs";
+import { TICKET_ID } from "./ticket-id.mjs";
 import { stripLevel } from "./tier-roles.mjs";
 import { reportFamily, reportStatus, defaultScratch } from "./report-files.mjs";
 import { FleetDirUnresolvable } from "./fleet-dir.mjs";
@@ -233,7 +234,7 @@ export function withReports(rows, scratch) {
 //   abort         the last turn was aborted;
 //   crash         the session never exited and wrote no yield sidecar;
 //   hollow        none of the above: the member stopped on its own.
-const IMPLEMENTER_LEAF = /^impl-\d+(?:-[a-z0-9]+)?$/;
+const IMPLEMENTER_LEAF = new RegExp(`^impl-${TICKET_ID}(?:-[a-z0-9]+)?$`);
 export const isImplementer = (member) => IMPLEMENTER_LEAF.test(member.split("/").pop());
 
 // Every value endingOf() returns on an implementer's row: its own literals,

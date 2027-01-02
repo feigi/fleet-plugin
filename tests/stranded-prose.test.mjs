@@ -38,8 +38,8 @@ test("a report goes to the maintainer and nothing else, and ancestor and none re
 
 test("a claim no in-progress label holds live is a report whatever prior says, with the dry run's blockers and both ways out", () => {
   const s = step();
-  assert.match(s, Pin.phrase("Whatever `prior` says — every implementer claim on the disk, a worktree `.worktrees/<N>-impl-<N>[-x]` or a local branch `implementer/<N>-impl-<N>[-x]`, whose issue is open and carries no `in-progress` label and no open PR: `report`, never `resume`."));
-  assert.match(s, Pin.phrase("Its `why` is the blocker list of a read-only `release-ticket.sh <N> impl-<N>[-x] implementer` dry run"));
+  assert.match(s, Pin.phrase("Whatever `prior` says — every implementer claim on the disk, a worktree `.worktrees/<N>` or `.worktrees/<N>-impl-<N>[-x]`, or a local branch `implementer/<N>` or `implementer/<N>-impl-<N>[-x]`, whose issue is open and carries no `in-progress` label and no open PR: `report`, never `resume`."));
+  assert.match(s, Pin.phrase("Its `why` is the blocker list of a read-only `release-ticket.sh --fleet <N>` dry run, or `release-ticket.sh <N> impl-<N>[-x] implementer` for an `-impl-` name"));
   assert.match(s, Pin.phrase("then the two ways out: push the branch and open a PR, or release the claim by hand."));
   assert.match(s, Pin.phrase("A dry run or an issue read that does not answer still lists the claim, naming why."));
 });

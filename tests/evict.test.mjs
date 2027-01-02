@@ -201,7 +201,7 @@ test("dry run: an idle clean claim tree is evicted and nothing on disk changes; 
   assert.match(reasonOf(kept, markedBare), /^already evicted: .*fleet-evicted is there$/);
   assert.equal(reasonOf(kept, bare), "it ignores nothing but agent-test");
   assert.equal(reasonOf(kept, otherBranch), "not a claim tree: it is on feature/seventeen, not implementer/17-impl-17");
-  assert.equal(reasonOf(kept, otherName), "not a claim tree: its directory is not named <N>-impl-<N>[-x]");
+  assert.equal(reasonOf(kept, otherName), "not a claim tree: its directory is not named <id> or <N>-impl-<N>[-x]");
   assert.deepEqual(paths(kept), [fresh, dirty, rebase, cwd, markedBare, bare, otherBranch, otherName, impl, review, fix, finisher, retry].sort());
 });
 
@@ -771,4 +771,17 @@ test("a restore time that cannot be read keeps the tree", (t) => {
   const r = f.run([]);
 
   assert.match(reasonOf(r.json.kept, wt), /fleet-restored holds no time/);
+});
+
+test("a claim tree named for the ticket id alone is a claim tree: idle, it is evicted; held by its live implementer, kept", (t) => {
+  const f = fixture(t);
+  const idle = f.claim(30, { name: "30", branch: "implementer/30" });
+  const held = f.claim(31, { name: "31", branch: "implementer/31" });
+  const local = f.claim(32, { name: "L32", branch: "implementer/L32" });
+  f.ledger(["#31 impl-31", "#L32 impl-L32"], ["impl-31", "impl-L32"]);
+  const r = f.run([]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(paths(r.json.evicted), [idle]);
+  assert.equal(reasonOf(r.json.kept, held), "held by the live impl-31");
+  assert.equal(reasonOf(r.json.kept, local), "held by the live impl-L32");
 });

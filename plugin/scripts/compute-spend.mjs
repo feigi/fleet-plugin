@@ -10,6 +10,7 @@
 // and the percentage base; the rest is carried for context, never for ranking.
 
 import { CELL_DEF } from "./ledger-grammar.mjs";
+import { TICKET_ID } from "./ticket-id.mjs";
 
 // The retired pre-cell implementer definitions — see classifyRole's `def` branch.
 const RETIRED_IMPLEMENTER_DEF = /^fleet-implementer(-alt)?$/;
@@ -213,14 +214,18 @@ export const CANONICAL_MEMBER_NAME_PREFIXES = "impl|fix-pr|finish(?:er)?|review-
 // retry suffix — and anything else is returned as given. Kebab-casing every
 // CamelCase name would turn a generated word pair like `FinishSetupDocs` into
 // `finish-setup-docs`, which classifyRole's `^finish-` books as a finisher.
-const MEMBER_NAME_SPELLING_RE = /^(impl|(?:fix|review|resolve|finish(?:er)?)-?pr|finish(?:er)?|merge-?bot)-?(\d+)(-?(?:v\d+|[a-z])|-\d+)?$/i;
+const MEMBER_NAME_SPELLING_RE = new RegExp(
+  `^(impl|(?:fix|review|resolve|finish(?:er)?)-?pr|finish(?:er)?|merge-?bot)-?(${TICKET_ID})(-?(?:v\\d+|[a-z])|-\\d+)?$`,
+  "i",
+);
 export function canonicalMemberName(name) {
   const s = String(name ?? "").trim();
   const m = MEMBER_NAME_SPELLING_RE.exec(s);
-  if (!m) return s;
-  const family = m[1].replace(/^(.*?)-?(pr|bot)$/i, "$1-$2");
-  const suffix = m[3] ? `-${m[3].replace(/^-/, "")}` : "";
-  return `${family}-${m[2]}${suffix}`.toLowerCase();
+  // The id keeps its own case: `l7` is no ticket id, so a name spelling it is left as given.
+  if (!m || m[2].startsWith("l")) return s;
+  const family = m[1].replace(/^(.*?)-?(pr|bot)$/i, "$1-$2").toLowerCase();
+  const suffix = m[3] ? `-${m[3].replace(/^-/, "").toLowerCase()}` : "";
+  return `${family}-${m[2]}${suffix}`;
 }
 
 // Seeds the rollup buckets and breaks ties in the report, which is otherwise

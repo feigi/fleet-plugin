@@ -283,7 +283,7 @@ test("begin: a pristine claim is released and settled `released` on the ledger",
   f.setLedger(["#12 impl-12 · some prose", "#13 impl-13=PR#40"]);
   const r = f.run("begin", ["--reason", "wrap up"]);
   assert.equal(r.status, 0, r.err + r.stdout);
-  assert.deepEqual(f.calls("release-ticket").map((c) => c.args), [["12", "impl-12", "implementer", "--apply"]], "the claim with a PR is not released");
+  assert.deepEqual(f.calls("release-ticket").map((c) => c.args), [["--fleet", "12", "--apply"]], "the claim with a PR is not released");
   assert.deepEqual(f.ledgerRows(), ["#12 impl-12=released · some prose", "#13 impl-13=PR#40"]);
   assert.match(r.stdout, /released #12/);
   assert.equal(f.receipt().steps.release.status, "ok");
@@ -292,11 +292,11 @@ test("begin: a pristine claim is released and settled `released` on the ledger",
 test("begin: a claim with a commit is a NEED hand-release line and the next claim is still released", () => {
   const f = fixture();
   f.setLedger(["#12 impl-12", "#13 impl-13"]);
-  f.control("release-ticket", { by: { "12 impl-12 implementer --apply": { exit: 1, out: releaseReceipt(["1 commit ahead of origin/main", "a worktree with changes"]) } } });
+  f.control("release-ticket", { by: { "--fleet 12 --apply": { exit: 1, out: releaseReceipt(["1 commit ahead of origin/main", "a worktree with changes"]) } } });
   const r = f.run("begin", ["--reason", "wrap up"]);
   assert.equal(r.status, 4, r.err + r.stdout);
   assert.match(r.stdout, /^NEED hand-release #12 1 commit ahead of origin\/main; a worktree with changes$/m);
-  assert.deepEqual(f.calls("release-ticket").map((c) => c.args[0]), ["12", "13"], "the loop went on past the refusal");
+  assert.deepEqual(f.calls("release-ticket").map((c) => c.args[1]), ["12", "13"], "the loop went on past the refusal");
   assert.deepEqual(f.ledgerRows(), ["#12 impl-12", "#13 impl-13=released"], "only the released claim is settled");
   const receipt = f.receipt();
   assert.equal(receipt.steps.release.status, "pending");
@@ -331,7 +331,7 @@ test("begin: a `bailed` token and a retry member are released, a settled `bailed
   f.setLedger(["#20 impl-20=bailed", "#21 impl-21=bailed impl-21-b", "#22 impl-22=PR#40", "#23 impl-23=released", "#24 impl-24-c · replacement"]);
   const r = f.run("begin", ["--reason", "wrap up"]);
   assert.equal(r.status, 0, r.err + r.stdout);
-  assert.deepEqual(f.calls("release-ticket").map((c) => c.args.slice(0, 2)), [["20", "impl-20"], ["21", "impl-21"], ["24", "impl-24"]], "the claim is the pair impl-<N>, whatever the member that worked it was called");
+  assert.deepEqual(f.calls("release-ticket").map((c) => c.args.slice(0, 2)), [["--fleet", "20"], ["--fleet", "21"], ["--fleet", "24"]], "the claim is the ticket's, whatever the member that worked it was called");
   assert.deepEqual(f.ledgerRows(), ["#20 impl-20=bailed", "#21 impl-21=bailed impl-21-b=released", "#22 impl-22=PR#40", "#23 impl-23=released", "#24 impl-24-c=released · replacement"]);
 });
 

@@ -75,6 +75,8 @@
 //            A claim worktree that cannot be checked — `git worktree list`
 //            failing, a .worktrees/ that cannot be read, or a directory there
 //            named for N that git does not list — keeps it, with that reason.
+//            An impl-L<n>/ names a local ticket: GitHub is never asked about
+//            it, and it is judged as an OPEN ticket's is.
 //   reports/<member>.json, reports/<member>.check.json
 //            a member's report file, and the Check-step record written beside
 //            it. `reports/` itself is never removed, and is not aged out
@@ -117,8 +119,8 @@
 // the checkout's own repository. A number with no usable answer — a failed
 // lookup, a partial failure or an unresolved host included — keeps every
 // keyed entry that names it, with that reason; the age rule still runs on
-// unkeyed entries. A keyed entry is never judged by the ledger or by mtime
-// alone in GitHub's place.
+// unkeyed entries. A GitHub ticket's or PR's entry is never judged by the ledger
+// or by mtime alone in GitHub's place.
 //
 // `--pr <N>` MODE is the review snapshot's prune: every directory
 // `<root>/pr<N>/run-*` idle past the retention is removed whole, and every
@@ -178,6 +180,7 @@ import { how } from "./gh-host.mjs";
 import { isCLI } from "./is-cli.mjs";
 import { resolveMainCheckout } from "./main-checkout.mjs";
 import { liveOnLedger, parseMember, REVIEW, REVIEWER, rowNums } from "./ledger-grammar.mjs";
+import { LOCAL_UNSUPPORTED, TICKET_ID, isLocalTicket, ticketOf } from "./ticket-id.mjs";
 import { REVIEWS_DIR, reviewTargets } from "./run-records.mjs";
 
 const NAME = "reclaim-scratch";
@@ -192,14 +195,14 @@ const GH_TIMEOUT_MS = 30_000;
 const MAX_BUFFER = 64 * 1024 * 1024;
 
 const PR_ENTRY = /^pr([1-9][0-9]*)$/;
-const IMPL_ENTRY = /^impl-([1-9][0-9]*)$/;
+const IMPL_ENTRY = new RegExp(`^impl-(${TICKET_ID})$`);
 const DISPOSITIONS_ENTRY = /^dispositions-fix-pr-([1-9][0-9]*)(?:-[a-z])?\.json$/;
 // A member's report file, `reports/<member>.json`, and its Check-step record,
 // `reports/<member>.check.json`: one that names a PR goes with that PR's
 // entries, one that names a ticket with that ticket's.
 const REPORTS_DIR = "reports";
 const REPORT_PR_ENTRY = /^(?:fix-pr|finisher-pr|review-pr)-([1-9][0-9]*)(?:-[a-z])?(?:\.check)?\.json$/;
-const REPORT_IMPL_ENTRY = /^impl-([1-9][0-9]*)(?:-[a-z])?(?:\.check)?\.json$/;
+const REPORT_IMPL_ENTRY = new RegExp(`^impl-(${TICKET_ID})(?:-[a-z])?(?:\\.check)?\\.json$`);
 const RUN_ROOT = /^run-/;
 const FIX_ROOT = /^fix-/;
 const FINISH_ROOT = /^finish-/;
@@ -527,24 +530,27 @@ function judgeRoot(root, names, live, now, listing, checkout) {
     let m;
     if (report) {
       if ((m = REPORT_PR_ENTRY.exec(name))) keyed.push({ path, name, kind: "pr", n: Number(m[1]) });
-      else if ((m = REPORT_IMPL_ENTRY.exec(name))) keyed.push({ path, name, kind: "impl", n: Number(m[1]) });
+      else if ((m = REPORT_IMPL_ENTRY.exec(name))) keyed.push({ path, name, kind: "impl", n: ticketOf(m[1]) });
       else {
         byAge(path, name, null);
         continue;
       }
     } else if ((m = PR_ENTRY.exec(name))) keyed.push({ path, name, kind: "pr", n: Number(m[1]) });
-    else if ((m = IMPL_ENTRY.exec(name))) keyed.push({ path, name, kind: "impl", n: Number(m[1]) });
+    else if ((m = IMPL_ENTRY.exec(name))) keyed.push({ path, name, kind: "impl", n: ticketOf(m[1]) });
     else if ((m = DISPOSITIONS_ENTRY.exec(name))) keyed.push({ path, name, kind: "pr", n: Number(m[1]) });
     else {
       byAge(path, name, null);
       continue;
     }
-    numbers.add(keyed.at(-1).n);
+    if (!isLocalTicket(keyed.at(-1).n)) numbers.add(keyed.at(-1).n);
   }
   const states = githubStates([...numbers].sort((a, b) => a - b));
 
   for (const { path, name, kind, n } of keyed) {
-    const s = states.get(n);
+    // A local ticket has no state to read, so it is judged as an open one.
+    const local = isLocalTicket(n);
+    const ticket = local ? `${n}: ${LOCAL_UNSUPPORTED}, so its state is unread` : `issue #${n} is OPEN`;
+    const s = local ? { type: "Issue", state: "OPEN" } : states.get(n);
     if (s.unreachable) {
       kept.push({ path, reason: s.unreachable, unanswered: true, why: s.why });
       continue;
@@ -596,7 +602,7 @@ function judgeRoot(root, names, live, now, listing, checkout) {
     }
     const holder = implHolder(n);
     if (holder !== undefined) {
-      kept.push({ path, reason: `issue #${n} is OPEN and live ${holder} names it` });
+      kept.push({ path, reason: `${ticket} and live ${holder} names it` });
       continue;
     }
     const claim = claimWorktree(listing, n);
@@ -608,8 +614,8 @@ function judgeRoot(root, names, live, now, listing, checkout) {
       kept.push({ path, reason: "claim worktree stands" });
       continue;
     }
-    if (freshUnder(path, cutoff) === null) remove.push({ path, reason: `issue #${n} is OPEN, no live impl-${n} token, idle past 7 days` });
-    else kept.push({ path, reason: `issue #${n} is OPEN; modified within 7 days` });
+    if (freshUnder(path, cutoff) === null) remove.push({ path, reason: `${ticket}, no live impl-${n} token, idle past 7 days` });
+    else kept.push({ path, reason: `${ticket}; modified within 7 days` });
   }
   return { remove, kept, evict };
 }

@@ -787,6 +787,11 @@ const FIXTURED_CHANGED = [
 // The pairs the fixtures above still carry for text the S2 prose cut changed again: each is read to
 // its new `to`, or, with null, not read as a change at all because DELETED lists it below.
 const SUPERSEDED = new Map([
+  // The mid-run release names the claim by its ticket alone.
+  [
+    "Run it over every claimed ticket with no PR when the run ends or the maintainer drains, and on the spot for a claim abandoned mid-run (a bail before implementing, a collision found after the claim).",
+    "| A claim abandoned mid-run (a collision found after the claim) | `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run release-ticket.sh --fleet <N> --apply` on the spot — and over every claimed ticket with no PR when the run ends or the maintainer drains.",
+  ],
   // A conflict hold is also recorded off a watcher line saying the PR needs a rebase.
   ["`DISPATCH fix-pr PR#<M> …` — a fix-applier per PR, for a review's survived or unverified findings, a dispositions mismatch no retry has answered, or a `conflict-hold:#<M>` — the merge bot's, or one you recorded off a `CONFLICT` line (**Reviewers**).", "`DISPATCH fix-pr PR#<M> …` — a fix-applier per PR, for a review's survived or unverified findings, a dispositions mismatch no retry has answered, or a `conflict-hold:#<M>` — the merge bot's, or one you recorded off a `CONFLICT` line or a watcher line saying the PR needs a rebase (**The fix-applier**)."],
   ["`ci=<run-id>:<attempt>:<conclusion>` and `held-behind:#<lower>` are row tokens the same way (Phase 3), and so is `conflict-hold:#<pr>` — written by the merge bot itself (`run-merge-bot.md` step 1), or by you off the tick's `CONFLICT` line, naming the row's own PR.", "`ci=<workflow file>:<event>:<run-id>:<attempt>:<conclusion>` is a row token the same way — one per run `ci-state.mjs` binds, so a row carries several, one per selected workflow file and event, the file as its basename and the conclusion `-` while the run is in progress — and so is `conflict-hold:#<pr>` — written by the merge bot itself (`run-merge-bot.md` step 1) when its rebase conflicts, or by you with `fleet-event.mjs conflict <pr>`, off the tick's `CONFLICT` line or off a CI watcher line saying the PR needs a rebase (references/ci-watcher.md), naming the row's own PR."],

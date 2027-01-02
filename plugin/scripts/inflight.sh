@@ -59,8 +59,8 @@ set -eu
 # clean, confident answer.
 #
 # Safe as a global: nothing in this script sorts, folds case, or holds a POSIX
-# class. It does use ONE collation range — `*[!0-9]*`, the issue-number guard
-# below — and a range IS locale-sensitive by spec, its members drawn from the
+# class. It does reach ONE collation range — `*[!0-9]*`, in ticket-id.sh's
+# issue-number guard, sourced below — and a range IS locale-sensitive by spec, its members drawn from the
 # collation sequence rather than the codepoint order. Measured inert here
 # — `0-9` matches the ASCII digits and nothing else under `C`,
 # `en_US.UTF-8`, `de_DE.UTF-8` and `tr_TR.UTF-8` alike, with superscript `²`,
@@ -148,9 +148,17 @@ wt_lib="$(dirname "$0")/worktree.sh"
 # shellcheck source=worktree.sh
 . "$wt_lib" || die "$wt_lib failed to load"
 
+# The ticket id grammar, sourced for is_issue_number() and is_local_ticket().
+id_lib="$(dirname "$0")/ticket-id.sh"
+[ -r "$id_lib" ] || die "cannot read $id_lib — refusing to answer without the ticket id grammar"
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=ticket-id.sh
+. "$id_lib" || die "$id_lib failed to load"
+
 [ $# -eq 1 ] || die "usage: inflight.sh <issue-number>"
 n=$1
-case "$n" in ''|*[!0-9]*|0?*) die "issue must be a number, got '$n'";; esac
+if is_local_ticket "$n"; then die "$n: local tickets are not supported yet"; fi
+is_issue_number "$n" || die "issue must be a number, got '$n'"
 
 git rev-parse --git-dir >/dev/null 2>&1 || die "not inside a git repository"
 
@@ -808,7 +816,7 @@ echo "$NAME: #$n taken=$taken" >&2
 # than here and in release-ticket.sh and in no-undo-audit.sh.
 #
 # The other three interpolations are not strings and are not wrapped: `$n` is
-# refused unless it is all digits AND unpadded (the guard's `0?*` arm), which is
+# refused unless it is all digits AND unpadded (is_issue_number()'s `0*` arm), which is
 # what makes it a JSON number and not merely numeric — RFC 8259 forbids a
 # leading zero, so `007` never reaches this printf; `$taken` is this
 # script's own true/false, `$hits` only the fixed literals `add_hit` is given.

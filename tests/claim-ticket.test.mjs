@@ -124,17 +124,10 @@ test("a zero-padded issue is refused", () => {
   }
 });
 
-test("a bare 0 clears the numeric guard", () => {
-  // `0?*`, not `0*`: #121 lists `sh inflight.sh 0 -> parses` among its PASSING
-  // cases, beside `42`. A bare `0` is a valid RFC 8259 number and `$((0))` is
-  // `0`, so neither hazard the guard exists to close applies to it. Widening
-  // the arm would refuse a value the ticket's own worked example shows working.
+test("a bare 0 is no ticket id", () => {
   const r = spawnSync("sh", [SCRIPT, "0", "slug", "fix"], { cwd: tmpdir(), encoding: "utf8" });
-  assert.doesNotMatch(r.stderr, /issue must be a number/);
-  // Positive, not just the absence of one string: `0` has to reach the *next*
-  // precondition. A refusal worded differently, or added ahead of the guard,
-  // never gets here and cannot leave this message behind.
-  assert.match(r.stderr, /not inside a git repository/);
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /issue must be a number, got '0'/);
 });
 
 // #760 — that a claim carries no upstream, and what that means to reap.sh and
@@ -277,7 +270,7 @@ test("runner: the stamp changes when the script's content changes", () => {
   // its real path, so its own imports still resolve beside the real file.
   const sibling = join(scriptDir, "derive-testcmd.sh");
   writeExecStub(sibling, readFileSync(join(import.meta.dirname, "..", "plugin", "scripts", "derive-testcmd.sh"), "utf8"));
-  for (const lib of ["json.sh", "worktree.sh"]) {
+  for (const lib of ["json.sh", "worktree.sh", "ticket-id.sh"]) {
     copyFileSync(join(import.meta.dirname, "..", "plugin", "scripts", lib), join(scriptDir, lib));
   }
   symlinkSync(join(import.meta.dirname, "..", "plugin", "scripts", "label-map.mjs"), join(scriptDir, "label-map.mjs"));

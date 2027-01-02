@@ -524,7 +524,7 @@ for (const [cause, label, detail, kindArgs] of [
       "gh issue edit 412",
       `dispatch-prompt ${render}`,
       "gh issue comment 412",
-      "release-ticket 412 impl-412 implementer --apply",
+      "release-ticket --fleet 412 --apply",
       TICK,
     ]);
     assert.deepEqual(f.gh().issue[412], { labels: ["enhancement", label], comments: [`*Relabelled by the fleet controller.* ${cause}\n`] });
@@ -535,7 +535,7 @@ for (const [cause, label, detail, kindArgs] of [
     const ledger = f.ledger();
     const second = f.run(["impl-report", "impl-412"]);
     assert.equal(second.status, 0, second.err + second.stdout);
-    assert.deepEqual(writes(second.order), [`dispatch-prompt ${render}`, "release-ticket 412 impl-412 implementer --apply"],
+    assert.deepEqual(writes(second.order), [`dispatch-prompt ${render}`, "release-ticket --fleet 412 --apply"],
       "no settle, edit or comment again: only the render to compare against and the release's own re-measure");
     assert.equal(f.gh().issue[412].comments.length, 1);
     assert.equal(f.ledger(), ledger);
@@ -674,7 +674,7 @@ test("impl-report on a fixed bail whose sha is on origin/main closes the issue w
     "gh issue view 412",
     "gh issue close 412",
     "gh issue edit 412",
-    "release-ticket 412 impl-412 implementer --apply",
+    "release-ticket --fleet 412 --apply",
     TICK,
   ]);
   assert.deepEqual(f.gh().issue[412], { labels: ["bug"], comments: [CLOSE_BODY], state: "CLOSED" });
@@ -686,7 +686,7 @@ test("impl-report on a fixed bail whose sha is on origin/main closes the issue w
 
   const second = f.run(["impl-report", "impl-412"]);
   assert.equal(second.status, 0, second.err + second.stdout);
-  assert.deepEqual(writes(second.order), [VERIFY, FIXED_RENDER, "release-ticket 412 impl-412 implementer --apply"]);
+  assert.deepEqual(writes(second.order), [VERIFY, FIXED_RENDER, "release-ticket --fleet 412 --apply"]);
   assert.deepEqual(f.gh().issue[412].comments, [CLOSE_BODY]);
   assert.match(eventLine(second), /#412 already closed/);
 });
@@ -701,7 +701,7 @@ test("impl-report on a fixed bail whose sha is not on origin/main relabels needs
     "gh issue view 412",
     "gh issue edit 412",
     "gh issue comment 412",
-    "release-ticket 412 impl-412 implementer --apply",
+    "release-ticket --fleet 412 --apply",
     TICK,
   ]);
   const issue = f.gh().issue[412];
@@ -789,7 +789,7 @@ test("impl-report applies the label but leaves the comment as a NEED when a hand
   assert.match(r.stdout, /^NEED relabel-comment #412 — the report's bailDetail opens with none of external access, manual testing, judgment/m);
   assert.deepEqual(f.gh().issue[412].labels, ["ready-for-human"]);
   assert.ok(!r.order.some((l) => l.startsWith("dispatch-prompt") || l === "gh issue comment 412"), r.order.join("\n"));
-  assert.ok(r.order.includes("release-ticket 412 impl-412 implementer --apply"));
+  assert.ok(r.order.includes("release-ticket --fleet 412 --apply"));
 });
 
 test("impl-report never releases a claim whose relabel failed: the release would drop in-progress and leave ready-for-agent", () => {
@@ -1812,7 +1812,7 @@ test("drain runs closeout.mjs begin with the reason, which drains and releases t
   assert.equal(first.status, 0, first.err + first.stdout);
   assert.deepEqual(first.order, [
     "ledger drain end of the night",
-    "release-ticket 412 impl-412 implementer --apply",
+    "release-ticket --fleet 412 --apply",
     "ledger settle impl-412=released",
     TICK,
   ]);

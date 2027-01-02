@@ -36,6 +36,7 @@ import { assessBeat, isStalled, isReported, stallReport, NO_OWNER } from "./flee
 import { parseToken, rowPr, premisesOf, HALT_CAUSES, REVIEW, CELL, BARE_ROW_CELL, parseRoutedEntry, tierValues, cellValues } from "./ledger-grammar.mjs";
 import { latestFinisherAttempts, foldLedger, reviewOwed as reviewOwedState } from "./fleet-tick.mjs";
 import { computeCostTab } from "./compute-cost-tab.mjs";
+import { TICKET_ID, isLocalTicket, ticketOf } from "./ticket-id.mjs";
 import { admissibleRow, lastSegment } from "./pull-attribution.mjs";
 import { dispatchModel } from "./member-outcomes.mjs";
 import { implementerCell, modelsEqual } from "./tier-roles.mjs";
@@ -137,9 +138,9 @@ const laterAttempt = (a, b, ticket) => {
 };
 
 export function parseRow(row) {
-  const issueM = row.match(/^#(\d+)\b/);
+  const issueM = row.match(new RegExp(`^#(${TICKET_ID})\\b`));
   if (!issueM) return null;
-  const ticket = Number(issueM[1]);
+  const ticket = ticketOf(issueM[1]);
   const mergedM = row.match(/\bMERGED\s+([0-9a-f]{7,40})\b/i);
   const causes = [];
   for (const t of ["KILLED", "BLOCKED", "SHA-OFF-BRANCH"]) {
@@ -216,10 +217,10 @@ export function parseRow(row) {
   if (!anyImpl && excluded === null) {
     const own = rowPr(row);
     if (own !== null) pr = own;
-    else if ((prMember || review || reviewed) && row.split(/\s/)[0] === issueM[0]) pr = Number(issueM[1]);
+    else if ((prMember || review || reviewed) && !isLocalTicket(ticket) && row.split(/\s/)[0] === issueM[0]) pr = ticket;
   }
   return {
-    issue: Number(issueM[1]),
+    issue: ticket,
     excluded,
     impl: lastImpl?.name ?? null,
     implOutcome,
@@ -457,8 +458,8 @@ function severity(flags) {
 }
 
 function splitNumbered(line) {
-  const m = line.match(/^#(\d+)\s+(.*)$/);
-  return m ? { issue: Number(m[1]), subject: m[2] } : { issue: null, subject: line };
+  const m = line.match(new RegExp(`^#(${TICKET_ID})\\s+(.*)$`));
+  return m ? { issue: ticketOf(m[1]), subject: m[2] } : { issue: null, subject: line };
 }
 
 // The stall surface, or null when there is nothing to say.

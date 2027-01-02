@@ -255,7 +255,7 @@ test("a Pull answered clear runs every step in order and dispatches: DISPATCH pr
   // The scripts ran in the Pull's order.
   assert.deepEqual(f.order(), ["inflight", "gh", "staleness", "gh", "claim-ticket", "dispatch-prompt"]);
   assert.deepEqual(f.calls("inflight")[0].args, ["12"]);
-  assert.deepEqual(f.calls("claim-ticket")[0].args, ["12", "impl-12", "implementer", "--apply"]);
+  assert.deepEqual(f.calls("claim-ticket")[0].args, ["--fleet", "12", "--apply"]);
   assert.equal(f.calls("claim-ticket")[0].cwd, f.repo, "the claim runs from the main checkout");
   assert.deepEqual(f.calls("staleness")[0].args, ["--path", "plugin/scripts/pull.mjs", "--present", "--", "const NAME"]);
   assert.deepEqual(ghCalls(f, /^issue view/)[0].args, ["issue", "view", "12", "--json", "title,body,comments,labels,createdAt"]);
@@ -268,8 +268,8 @@ test("a Pull answered clear runs every step in order and dispatches: DISPATCH pr
   const at = (flag) => render[render.indexOf(flag) + 1];
   assert.deepEqual(render.slice(0, 4), ["render", "implementer", "--member", "impl-12"]);
   assert.equal(at("--ticket"), "12");
-  assert.equal(at("--worktree"), join(f.repo, ".worktrees", "12-impl-12"));
-  assert.equal(at("--branch"), "implementer/12-impl-12");
+  assert.equal(at("--worktree"), join(f.repo, ".worktrees", "12"));
+  assert.equal(at("--branch"), "implementer/12");
   assert.equal(at("--scratch"), f.scratch());
   assert.match(at("--brief"), /^Title: pull\.mjs: the Pull's mechanical steps\n\n## What to build/);
   assert.match(at("--brief"), /## Out of scope\n\n- The scan\./);
@@ -1731,16 +1731,25 @@ const renderArg = (f, flag) => {
   return render[render.indexOf(flag) + 1];
 };
 
-test("a name `## Retired` holds is not the Pull's member: it dispatches impl-12-b, claimed under the impl-12 pair", () => {
+test("a ticket claimed under the older name before this Pull renders its brief with that branch and worktree", () => {
+  const f = fixture();
+  mkdirSync(join(f.repo, ".worktrees", "12-impl-12"), { recursive: true });
+  const r = pullThrough(f);
+  assert.equal(r.status, 0, r.stdout + r.err);
+  assert.equal(renderArg(f, "--worktree"), join(f.repo, ".worktrees", "12-impl-12"));
+  assert.equal(renderArg(f, "--branch"), "implementer/12-impl-12");
+});
+
+test("a name `## Retired` holds is not the Pull's member: it dispatches impl-12-b, claimed under the ticket", () => {
   const f = fixture();
   seedLedger(f, { retired: ["impl-12"] });
   const r = pullThrough(f);
   assert.equal(r.status, 0, r.stdout + r.err);
   assert.equal(dispatchName(r), "impl-12-b");
-  assert.deepEqual(f.calls("claim-ticket")[0].args, ["12", "impl-12", "implementer", "--apply"], "the claim belongs to the ticket");
+  assert.deepEqual(f.calls("claim-ticket")[0].args, ["--fleet", "12", "--apply"], "the claim belongs to the ticket");
   assert.deepEqual(f.calls("dispatch-prompt")[0].args.slice(0, 4), ["render", "implementer", "--member", "impl-12-b"]);
-  assert.equal(renderArg(f, "--worktree"), join(f.repo, ".worktrees", "12-impl-12"), "a replacement works in the claim's worktree");
-  assert.equal(renderArg(f, "--branch"), "implementer/12-impl-12");
+  assert.equal(renderArg(f, "--worktree"), join(f.repo, ".worktrees", "12"), "a replacement works in the claim's worktree");
+  assert.equal(renderArg(f, "--branch"), "implementer/12");
   assert.deepEqual(f.ledgerRows().filter((x) => x.startsWith("#12 ")), ["#12 impl-12-b"]);
   assert.deepEqual(f.ledgerRouted(), [], "no Routing is filed");
   assert.match(readFileSync(join(f.fleet, "ledger.md"), "utf8"), /## Dispatched\n\n- impl-12-b brief=[0-9a-f]{8}/);
@@ -1753,7 +1762,7 @@ test("a name `## Dispatched` holds settled is not the Pull's member either", () 
   const r = pullThrough(f);
   assert.equal(r.status, 0, r.stdout + r.err);
   assert.equal(dispatchName(r), "impl-12-b");
-  assert.deepEqual(f.calls("claim-ticket")[0].args, ["12", "impl-12", "implementer", "--apply"]);
+  assert.deepEqual(f.calls("claim-ticket")[0].args, ["--fleet", "12", "--apply"]);
 });
 
 test("a name this session used on another ticket is no reason to rename this one: impl-12 is still impl-12", () => {
@@ -1773,7 +1782,7 @@ test("a re-Pull of a row holding a settled impl-12 token carries it and names th
   assert.equal(dispatchName(r), "impl-12-b");
   assert.deepEqual(f.ledgerRows().filter((x) => x.startsWith("#12 ")), ["#12 impl-12=released · impl-12-b · cell=task-high"]);
   assert.deepEqual(f.ledgerRouted(), []);
-  assert.deepEqual(f.calls("claim-ticket")[0].args, ["12", "impl-12", "implementer", "--apply"]);
+  assert.deepEqual(f.calls("claim-ticket")[0].args, ["--fleet", "12", "--apply"]);
   assert.equal(renderArg(f, "--member"), "impl-12-b");
   assert.equal(dispatchSpec(r).agent, "fleet-implementer-task-high");
 
@@ -1800,7 +1809,7 @@ test("every settled member token of the row is carried, in the row's order, and 
   assert.equal(r.status, 0, r.stdout + r.err);
   assert.equal(dispatchName(r), "impl-12-c");
   assert.deepEqual(f.ledgerRows().filter((x) => x.startsWith("#12 ")), ["#12 impl-12=PR#9 · impl-12-b=released · impl-12-c"]);
-  assert.deepEqual(f.calls("claim-ticket")[0].args, ["12", "impl-12", "implementer", "--apply"]);
+  assert.deepEqual(f.calls("claim-ticket")[0].args, ["--fleet", "12", "--apply"]);
 });
 
 test("a collision answered behind-* on a row holding a settled impl-12 token keeps the token on the Exclusion, and claims nothing", () => {

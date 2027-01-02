@@ -104,8 +104,8 @@
 //                 `behind-issue:#M`, or `paths <p>…`, which scans again and
 //                 asks again. An exclusion is a ledger row, and the row's settled
 //                 member tokens follow its `excluded · <token>`.
-//   6  claim      `claim-ticket.sh <N> impl-<N> implementer --apply`. The claim, the
-//                 worktree and the branch always take the `impl-<N>` pair; the
+//   6  claim      `claim-ticket.sh --fleet <N> --apply`: branch `implementer/<N>`,
+//                 worktree `.worktrees/<N>`. The claim belongs to the ticket; the
 //                 member that works the ticket is named first, from `ledger.mjs
 //                 read`, the way `ledger.mjs dispatch` names a replacement:
 //                 `impl-<N>` when this omp session has not used it (not
@@ -135,7 +135,7 @@
 // Zero deps: node builtins and sibling scripts only.
 
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDigits, makeDie } from "./arg.mjs";
@@ -147,6 +147,8 @@ import { LabelMapUnreadable, readLabelMap } from "./label-map.mjs";
 import { EXCLUDED_REASON, BARE_ROW_CELL, memberTokens, parseToken, premisesOf, priorUse, pullEnded, readRetired, replacementName, settledMemberTokens } from "./ledger-grammar.mjs";
 import { baselineCellFromReceipt, sessionFromReceipt } from "./phase0-receipt.mjs";
 import { LINE_REF, briefPaths, briefText, outOfScope, strandedRuling, ticketText } from "./ticket-text.mjs";
+import { claimNames } from "./stranded.mjs";
+import { LOCAL_UNSUPPORTED, isLocalTicket, isTicketId } from "./ticket-id.mjs";
 
 const NAME = "pull";
 const SCRIPTS = dirname(fileURLToPath(import.meta.url));
@@ -221,11 +223,8 @@ export function closeComment(commit, subject) {
 const rowKey = (row) => row.split(/\s/)[0];
 const isImplRow = (row) => memberTokens(row).some((t) => t.family === "impl");
 
-/**
- * The name a ticket is claimed under, and its worktree and branch are named
- * for: the claim belongs to the ticket, whichever member works it.
- */
-const pairOf = (ticket) => `impl-${ticket}`;
+/** The name of `ticket`'s first implementer. */
+const memberOf = (ticket) => `impl-${ticket}`;
 
 /** `ticket`'s row in `rows`, or undefined. */
 const rowOf = (rows, ticket) => rows.find((r) => rowKey(r) === `#${ticket}`);
@@ -931,15 +930,15 @@ class Pull {
     } catch (e) {
       return this.stop(e.message);
     }
-    // The claim belongs to the ticket, so it is made under the `impl-<N>` pair; the member that works it is the
-    // next name this session has not used on the number, and is chosen before anything is claimed.
-    const base = pairOf(st.ticket);
+    // The claim belongs to the ticket; the member that works it is the next name this session has not used on the
+    // number, and is chosen before anything is claimed.
+    const base = memberOf(st.ticket);
     const { rows, dispatched, retired } = this.ledger();
     const prior = priorUse(base, rows, dispatched, retired);
     const member = prior === undefined ? base : replacementName(base, rows, dispatched, retired);
     if (member === null) return this.leave(`no retry letter is left: ${base} was already used this session (${prior}) and every retry letter after it is taken`);
     st.member = member;
-    const r = this.script("claim", "claim-ticket.sh", [String(st.ticket), base, "implementer", "--apply"]);
+    const r = this.script("claim", "claim-ticket.sh", ["--fleet", String(st.ticket), "--apply"]);
     if (r.status === 0) {
       st.stage = "row";
       return null;
@@ -978,11 +977,14 @@ class Pull {
 
   stage_render() {
     const { st } = this;
-    const worktree = join(this.p.cwd, ".worktrees", `${st.ticket}-${pairOf(st.ticket)}`);
+    // The claim may predate this record's code: its name is looked up, the older one first.
+    const [short, older] = claimNames(st.ticket);
+    const name = existsSync(join(this.p.cwd, ".worktrees", older)) ? older : short;
+    const worktree = join(this.p.cwd, ".worktrees", name);
     const staleness = st.staleness.length === 0 ? "no probe was run" : st.staleness.join("; ");
     const r = this.script("render", "dispatch-prompt.mjs", [
       "render", "implementer", "--member", st.member, "--ticket", String(st.ticket), "--worktree", worktree,
-      "--branch", `implementer/${st.ticket}-${pairOf(st.ticket)}`, "--scratch", this.p.scratch,
+      "--branch", `implementer/${name}`, "--scratch", this.p.scratch,
       "--brief", ticketText(this.issue()), "--staleness", staleness,
     ]);
     if (r.status !== 0) return this.stop(withText(`dispatch-prompt.mjs render refused (${r.how}) — the claim stands`, r));
@@ -1279,8 +1281,14 @@ function setup() {
 
 const pullFor = (base, st) => new Pull(st, { ...base, state: base.statePath(st.ticket), issue: base.issuePath(st.ticket) });
 
+/** A Pull reads and writes the ticket on GitHub, so a local ticket's is refused before it starts. */
+function refuseLocal(ticket) {
+  if (isTicketId(ticket) && isLocalTicket(ticket)) throw new Refusal(`${ticket}: ${LOCAL_UNSUPPORTED}`);
+}
+
 function parseNext(args) {
   if (args.length === 0) return null;
+  if (args[0] === "--head" && args.length === 2) refuseLocal(args[1]);
   if (args.length !== 2 || args[0] !== "--head" || !isDigits(args[1]) || Number(args[1]) < 1) {
     throw new Usage(`next takes only --head <N>, a ticket number — ${USAGE}`);
   }
@@ -1321,6 +1329,7 @@ function next(args) {
 function answer(args) {
   const [ticket, qid, token, ...rest] = args;
   if (token === undefined) throw new Usage(`answer needs <N> <qid> <token> — ${USAGE}`);
+  refuseLocal(ticket);
   if (!isDigits(ticket) || Number(ticket) < 1) throw new Usage(`'${ticket}' is not a ticket number — ${USAGE}`);
   const base = setup();
   const n = Number(ticket);

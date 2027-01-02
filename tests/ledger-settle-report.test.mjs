@@ -252,7 +252,7 @@ test("impl-N=PR#M: a report naming a branch other than the claim's is exit 3 nam
   f.ok("dispatch", "5", "impl-5");
   f.report("impl-5", implReport(f, { branch: "feat" }));
   f.pr(6, { state: "OPEN", closingIssuesReferences: [ref(5)] });
-  const r = f.refused("impl-5", 3, /failed: the report's branch is implementer\/5-impl-5 \(report: feat\)/);
+  const r = f.refused("impl-5", 3, /failed: the report's branch is implementer\/5 or implementer\/5-impl-5 \(report: feat\)/);
   assert.doesNotMatch(r.stderr, /verify-sha/, "git is not read beside a failed check");
   assert.equal(dispatched(f, "impl-5"), "impl-5", "the member stays dispatched, unsettled");
 });
@@ -262,7 +262,7 @@ test("impl-N=PR#M: a report naming a branch origin does not have is exit 3 for t
   f.ok("dispatch", "5", "impl-5");
   f.report("impl-5", implReport(f, { branch: "no-such-branch" }));
   f.pr(6, { state: "OPEN", closingIssuesReferences: [ref(5)] });
-  f.refused("impl-5", 3, /failed: the report's branch is implementer\/5-impl-5 \(report: no-such-branch\)/);
+  f.refused("impl-5", 3, /failed: the report's branch is implementer\/5 or implementer\/5-impl-5 \(report: no-such-branch\)/);
 });
 
 test("impl-N=PR#M: a report naming another ticket's claim branch is exit 3 for the same check", () => {
@@ -270,7 +270,7 @@ test("impl-N=PR#M: a report naming another ticket's claim branch is exit 3 for t
   f.ok("dispatch", "5", "impl-5");
   f.report("impl-5", implReport(f, { branch: "implementer/6-impl-6" }));
   f.pr(6, { state: "OPEN", closingIssuesReferences: [ref(5)] });
-  f.refused("impl-5", 3, /failed: the report's branch is implementer\/5-impl-5 \(report: implementer\/6-impl-6\)/);
+  f.refused("impl-5", 3, /failed: the report's branch is implementer\/5 or implementer\/5-impl-5 \(report: implementer\/6-impl-6\)/);
 });
 
 test("impl-N=PR#M: the claim branch absent on origin, with the PR headed on another branch, is exit 3 naming the PR's head, not exit 2", () => {
@@ -1460,4 +1460,19 @@ test("dispatch clears a prior run's report, so settle refuses it, and the new ru
   f.refused("impl-5", 2, /no report at/);
   f.report("impl-5", implReport(f));
   assert.equal(f.settled("impl-5").member, "impl-5");
+});
+
+test("impl-N=PR#M: a report and a PR on the ticket's short claim branch settle; a retry-letter branch is exit 3", () => {
+  const short = fixture();
+  short.ok("dispatch", "5", "impl-5");
+  short.git(short.work, "push", "-q", "origin", "feat:refs/heads/implementer/5");
+  short.report("impl-5", implReport(short, { branch: "implementer/5" }));
+  short.pr(6, { state: "OPEN", closingIssuesReferences: [ref(5)], headRefName: "implementer/5" });
+  assert.equal(short.settled("impl-5").outcome, "PR#6");
+
+  const retry = fixture();
+  retry.ok("dispatch", "5", "impl-5");
+  retry.report("impl-5", implReport(retry));
+  retry.pr(6, { state: "OPEN", closingIssuesReferences: [ref(5)], headRefName: "implementer/5-impl-5-b" });
+  retry.refused("impl-5", 3, /failed: PR #6's head is implementer\/5-impl-5 \(GitHub: implementer\/5-impl-5-b\)/);
 });

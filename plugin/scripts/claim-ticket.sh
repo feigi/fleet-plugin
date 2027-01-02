@@ -4,20 +4,17 @@
 #
 # Dry-run by default; --apply mutates the tracker and the filesystem.
 #
-# The claim is branch `<type>/<issue>-<slug>` and worktree
-# `.worktrees/<issue>-<slug>`. The fleet always calls it as
-# `claim-ticket.sh <N> impl-<N> implementer` (run-team references/pull.md, **Claiming**),
-# giving `implementer/<N>-impl-<N>` and `.worktrees/<N>-impl-<N>`, and releases
-# with the same pair through release-ticket.sh.
-# The number appears twice because the slug is the member name of the ticket's
-# first implementer. The claim belongs to the ticket, not to that member: a
-# replacement (`impl-<N>-b`, …) works in it and never claims again, so every
-# fleet release and the settle's head check rebuild the name from the number
-# alone. The repeat carries nothing; the name stays because claims on disk
-# carry it, and stranded.mjs and evict.mjs find claims by it.
-# <slug> and <type> are free text — neither derived nor validated here — so a
-# caller outside the fleet can pass its own shape, e.g. next-ticket's
-# human-facing `fix/<N>-<slug>`.
+# Two forms. `claim-ticket.sh --fleet <id>` is the fleet's (run-team
+# references/pull.md, **Claiming**): branch `implementer/<id>`, worktree
+# `.worktrees/<id>`, released by `release-ticket.sh --fleet <id>`. The claim
+# belongs to the ticket, not to the member: a replacement (`impl-<id>-b`, …)
+# works in it and never claims again. Fleet claims named
+# `implementer/<N>-impl-<N>` are still found, and one refuses a new claim of its
+# ticket. `claim-ticket.sh <issue> <slug> <type>` makes branch
+# `<type>/<issue>-<slug>` and worktree `.worktrees/<issue>-<slug>`: <slug> and
+# <type> are free text — neither derived nor validated here — so a caller
+# outside the fleet passes its own shape, e.g. next-ticket's human-facing
+# `fix/<N>-<slug>`.
 #
 # The Install step and the Test entrypoint are READ from the repository's
 # proven Recipe cache through derive-testcmd.sh — never inferred, never
@@ -78,10 +75,29 @@ wt_lib="$(dirname "$0")/worktree.sh"
 # shellcheck source=worktree.sh
 . "$wt_lib" || die "$wt_lib failed to load"
 
-[ $# -ge 3 ] && [ $# -le 4 ] || die "usage: claim-ticket.sh <issue> <slug> <type> [--apply]"
-issue=$1
-slug=$2
-type=$3
+# The ticket id grammar, sourced for is_issue_number() and is_local_ticket().
+id_lib="$(dirname "$0")/ticket-id.sh"
+[ -r "$id_lib" ] || die "cannot read $id_lib — refusing to claim without the ticket id grammar"
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=ticket-id.sh
+. "$id_lib" || die "$id_lib failed to load"
+
+# The fleet form is told apart by its FIRST argument: the other form's first is
+# an issue number, which `--fleet` never is.
+usage="usage: claim-ticket.sh <issue> <slug> <type> [--apply] | claim-ticket.sh --fleet <id> [--apply]"
+if [ "${1:-}" = --fleet ]; then
+  [ $# -ge 2 ] && [ $# -le 3 ] || die "$usage"
+  fleet=true
+  issue=$2
+  option=${3:-}
+else
+  [ $# -ge 3 ] && [ $# -le 4 ] || die "$usage"
+  fleet=false
+  issue=$1
+  slug=$2
+  type=$3
+  option=${4:-}
+fi
 # Exact match, and nothing else tolerated in the slot: an unknown flag is refused
 # rather than demoted to a dry run. Measured on the unguarded script: `5 slug fix`
 # and `5 slug fix --aply` were byte-identical on stdout AND stderr at exit 0,
@@ -89,17 +105,23 @@ type=$3
 # above was a lower bound alone, so `5 slug fix --apply extra --whatever`
 # dropped both extras and reached `gh issue edit --add-label in-progress`,
 # mutating the tracker on an argv the script never agreed to.
-case "${4:-}" in
+case "$option" in
   ''|--apply) ;;
-  *) die "unknown argument '$4' — the only option is --apply";;
+  *) die "unknown argument '$option' — the only option is --apply";;
 esac
 apply=false
-[ "${4:-}" = "--apply" ] && apply=true
+[ "$option" = "--apply" ] && apply=true
 
-case "$issue" in ''|*[!0-9]*|0?*) die "issue must be a number, got '$issue'";; esac
+if is_local_ticket "$issue"; then die "$issue: local tickets are not supported yet"; fi
+is_issue_number "$issue" || die "issue must be a number, got '$issue'"
 
-branch="$type/$issue-$slug"
-wt=".worktrees/$issue-$slug"
+if [ "$fleet" = true ]; then
+  branch="implementer/$issue"
+  wt=".worktrees/$issue"
+else
+  branch="$type/$issue-$slug"
+  wt=".worktrees/$issue-$slug"
+fi
 runner="$wt/agent-test"
 
 # A repository probe, and deliberately no more. The git-dir identity invariant
@@ -158,6 +180,22 @@ elif ! gone "$PWD/$wt"; then
   die "could not establish whether $wt exists — an ancestor is unreadable, not searchable, or not a directory; refusing to claim a path nothing measured"
 fi
 git rev-parse --verify --quiet "refs/heads/$branch" >/dev/null && die "branch $branch already exists"
+
+# A fleet claim is also refused while the ticket's claim under the older name
+# `<id>-impl-<id>` stands, as a branch or as a worktree directory, with or
+# without a `-<x>` retry letter.
+if [ "$fleet" = true ]; then
+  older="$issue-impl-$issue"
+  held=$(git for-each-ref --format='%(refname:short)' "refs/heads/implementer/$older" "refs/heads/implementer/$older-[a-z]") \
+    || die "could not list the branches under implementer/ — whether #$issue is already claimed is unknown"
+  [ -z "$held" ] || die "#$issue is already claimed: branch $(printf '%s' "$held" | tr '\n' ' ') exists"
+  for dir in ".worktrees/$older" .worktrees/"$older"-[a-z]; do
+    if [ -e "$dir" ] || [ -L "$dir" ]; then
+      die "#$issue is already claimed: $dir exists"
+    fi
+  done
+  gone "$PWD/.worktrees/$older" || die "could not establish whether .worktrees/$older exists — refusing to claim #$issue"
+fi
 
 # The worktree is built FROM origin/main, so it must resolve before anything is
 # claimed. The lockfile probe the Recipe cache replaced read origin/main

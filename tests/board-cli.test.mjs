@@ -363,7 +363,7 @@ const OVERSIZED_ROWS = 4000;
 function oversizedLedger() {
   const section = (kind) => Array.from(
     { length: OVERSIZED_ROWS },
-    (_, i) => `- #${i} ${kind}-${i} · class=routine · ${"pad".padEnd(120, "x")}`,
+    (_, i) => `- #${i + 1} ${kind}-${i + 1} · class=routine · ${"pad".padEnd(120, "x")}`,
   ).join("\n");
   return `# Fleet run ledger\n\n## Rows\n\n${section("impl")}\n\n## Filed\n\n${section("finding")}\n\n## Ruled\n\n${section("pr")}\n`;
 }
