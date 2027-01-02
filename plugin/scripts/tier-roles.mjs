@@ -437,12 +437,13 @@ export const RECURSION_DEPTH_KEY = "task.maxRecursionDepth";
 // below 2 every review runner dies at its first fan-out, leaving nothing
 // the tick can tell from a failed review.
 export function recursionDepthVerdict({ read }) {
-  if (!read.ok) return { ok: false, lines: [`${RECURSION_DEPTH_KEY} unreadable (${oneLine(read.why)}), so it cannot be certified at least ${MIN_RECURSION_DEPTH}`] };
+  const uncertified = `so it cannot be certified at least ${MIN_RECURSION_DEPTH}`;
+  if (!read.ok) return { ok: false, lines: [`${RECURSION_DEPTH_KEY} unreadable (${oneLine(read.why)}), ${uncertified}`] };
   const consequence = "fleet-review-runner cannot spawn its specialists, refuters, snapshot or test-run agents";
   const need = `NEED raise-recursion-depth — set ${RECURSION_DEPTH_KEY} to ${MIN_RECURSION_DEPTH} or more once in omp config (\`omp config set ${RECURSION_DEPTH_KEY} ${MIN_RECURSION_DEPTH}\`; the fleet never writes it), then run phase 0 again`;
   const refuse = (head) => ({ ok: false, lines: [`${head} — ${consequence}`, need] });
   const c = read.value;
-  if (!Number.isInteger(c)) return refuse(`${RECURSION_DEPTH_KEY} is not an integer (got ${shown(c)}), so it cannot be certified at least ${MIN_RECURSION_DEPTH}`);
+  if (!Number.isInteger(c)) return refuse(`${RECURSION_DEPTH_KEY} is not an integer (got ${shown(c)}), ${uncertified}`);
   if (c < 0) return { ok: true, line: `${RECURSION_DEPTH_KEY} is ${c} (unlimited)` };
   if (c < MIN_RECURSION_DEPTH) return refuse(`${RECURSION_DEPTH_KEY} is ${c}, below the required ${MIN_RECURSION_DEPTH}`);
   return { ok: true, line: `${RECURSION_DEPTH_KEY} is ${c} (at least ${MIN_RECURSION_DEPTH} needed)` };
