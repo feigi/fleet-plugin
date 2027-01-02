@@ -17,7 +17,10 @@
 // `pluginVersion` that run's phase-0 receipt recorded from the instruments
 // pin; a receipt that records none gets no file. `<run>` is the review's run
 // root (`run-` and eight characters), `<scratch>/pr<pr>/<run>/`, and a Charges
-// file goes into the run its own `run` field names.
+// file goes into the run its own `run` field names. A review.json is committed
+// with its `install` record's command and log end withheld, for the receipt's
+// reason, and the command withheld too where the review's own text quotes it;
+// one that cannot be read as JSON is not committed.
 //
 // isRunRecord() is the allowlist: the commit step stages only paths it
 // accepts, as isPlainFile() files, finisher-scope.mjs classifies only those as
@@ -81,6 +84,28 @@ export const isPlainFile = (path) => {
 
 /** What the committed phase-0 receipt holds in place of its `recipe` step's output. */
 export const RECIPE_WITHHELD = "withheld: the Recipe's command lines can carry environment assignments";
+
+/** What a committed review.json holds in place of its `install` record's command and log end. */
+export const INSTALL_WITHHELD = "withheld: the Install step's command and its log can carry secrets";
+
+// Withholds from a parsed review.json, in place, the Install command and the
+// end of its log, and the command where the review's own text quotes it: the
+// suite verdict's reason and the finding installFinding() files. What an agent
+// wrote is kept as it is. False when there was nothing to withhold.
+function withholdInstall(review) {
+  const install = review?.install;
+  if (!install?.command && !install?.logTail) return false;
+  if (install.command) {
+    const hide = (text) => text.replaceAll(`\`${install.command}\``, `\`${INSTALL_WITHHELD}\``);
+    if (review.suiteVerdict?.reason) review.suiteVerdict.reason = hide(review.suiteVerdict.reason);
+    for (const f of review.survived ?? []) {
+      if (f.dimension === "install") Object.assign(f, { claim: hide(f.claim), evidence: hide(f.evidence) });
+    }
+    install.command = INSTALL_WITHHELD;
+  }
+  if (install.logTail) install.logTail = INSTALL_WITHHELD;
+  return true;
+}
 
 /**
  * The run records `fleetDir` holds: `{copies: [{from, to}], writes: [{to,
@@ -158,7 +183,10 @@ export function reviewTargets(path, name) {
 }
 
 /**
- * Every review evidence file under `scratch`, as reviewTargets() maps it.
+ * Every review evidence file under `scratch`, where reviewTargets() puts it:
+ * `{copies: [{from, to}], writes: [{to, text}], notes}`. A review.json whose
+ * `install` holds the Recipe's command or the log's end is a write with both
+ * withheld, and one that cannot be read as JSON is left out, with a note.
  * An absent scratch root holds none; one that cannot be listed throws.
  */
 export function reviewEvidence(scratch) {
@@ -166,17 +194,34 @@ export function reviewEvidence(scratch) {
   try {
     names = readdirSync(scratch).sort();
   } catch (e) {
-    if (e.code === "ENOENT") return { copies: [], notes: [] };
+    if (e.code === "ENOENT") return { copies: [], writes: [], notes: [] };
     throw e;
   }
   const copies = [];
+  const writes = [];
   const notes = [];
   for (const name of names) {
     const found = reviewTargets(join(scratch, name), name);
-    copies.push(...found.targets);
     notes.push(...found.notes);
+    for (const target of found.targets) {
+      if (!target.to.endsWith("/review.json")) {
+        copies.push(target);
+        continue;
+      }
+      const text = readFileSync(target.from, "utf8");
+      let review;
+      try {
+        review = JSON.parse(text);
+      } catch {
+        // Not the parser's message: it can quote the review's own bytes.
+        notes.push(`${target.from} not committed: it is not JSON, so its install record cannot be withheld`);
+        continue;
+      }
+      if (withholdInstall(review)) writes.push({ to: target.to, text: `${JSON.stringify(review, null, 2)}\n` });
+      else copies.push(target);
+    }
   }
-  return { copies, notes };
+  return { copies, writes, notes };
 }
 
 // Clears `to` for a write, so a symlink there is replaced rather than written
@@ -300,19 +345,19 @@ export function gather({ git, cwd, fleetDir, scratch }) {
   const reviews = reviewEvidence(scratch);
   const held = restoreHeld({ git, cwd, fleetDir });
   for (const { from, to } of [...runs.copies, ...reviews.copies]) copyPlain(from, join(cwd, to));
-  for (const { to, text } of runs.writes) {
+  for (const { to, text } of [...runs.writes, ...reviews.writes]) {
     const abs = join(cwd, to);
     writeFileSync(place(abs), text);
     chmodSync(abs, 0o644);
   }
   // A held copy follows its source, so a later restore never puts back older bytes.
-  for (const { to } of [...runs.copies, ...reviews.copies, ...runs.writes]) {
+  for (const { to } of [...runs.copies, ...reviews.copies, ...runs.writes, ...reviews.writes]) {
     const copy = join(heldRoot(fleetDir), to);
     if (isFile(copy)) copyPlain(join(cwd, to), copy);
   }
   return [
     `${runs.copies.length + runs.writes.length} run record file(s) from ${fleetDir}`,
-    `${reviews.copies.length} review evidence file(s) from ${scratch}`,
+    `${reviews.copies.length + reviews.writes.length} review evidence file(s) from ${scratch}`,
     ...(held > 0 ? [`${held} held record file(s) from ${heldRoot(fleetDir)}`] : []),
     ...runs.notes,
     ...reviews.notes,

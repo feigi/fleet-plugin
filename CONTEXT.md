@@ -244,8 +244,9 @@ _Avoid_: skipped dimension, uncovered dimension
 The review's single judgement on its shared test run. The run is usable when it
 executed real tests and its exit status is explained by its counts. Otherwise it is
 not usable, and the verdict gives the reason, which includes a run that never started
-(install skipped, or no suite slot). Usable does not mean green: a usable run can have
-failing tests. The verdict says nothing about whether any dimension reviewed.
+(install skipped, installed files gone, or no suite slot). Usable does not mean green:
+a usable run can have failing tests. The verdict says nothing about whether any
+dimension reviewed.
 _Avoid_: test status, run quality
 
 ### Release outcome

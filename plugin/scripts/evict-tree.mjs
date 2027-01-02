@@ -1,9 +1,10 @@
 // What an Evict removes from a git tree, and the one removal sequence every
 // removal here and in Reclaim goes through. evict.mjs (a claim tree),
 // reclaim-scratch.mjs (a review run's snapshot and copies, in its `--pr` pass)
-// and review-core.mjs (the same trees, when a review ends) all import it; a
-// module of its own so none of the three loads another's CLI, and so the
-// enumeration of "every path git ignores" is written once.
+// and review-core.mjs (the same trees, when a review ends) import it to remove,
+// and ignored-paths.mjs (the review snapshot's listing) only to list; a module
+// of its own so no importer loads another's CLI, and so the enumeration of
+// "every path git ignores" is written once.
 //
 // IGNORED PATHS. `ignoredPaths(tree)` is every path `git ls-files --others
 // --ignored --exclude-standard --directory` lists in the tree, but the
@@ -96,11 +97,11 @@ export function removeIgnored(tree, ignored) {
   return errors.length ? `could not remove ${errors.join("; ")}` : null;
 }
 
-// What `dir` is to the walk: `{tree: false}` when it holds no `.git` of its
+// What `dir` is to git: `{tree: false}` when it holds no `.git` of its
 // own, `{tree: true}` when it does and git answers for this directory rather
 // than for an enclosing repository, and `{skip}` — why — when it holds one and
 // git does not, or when looking for one fails for any reason but its absence.
-function treeVerdict(dir) {
+export function treeVerdict(dir) {
   try {
     lstatSync(join(dir, ".git"));
   } catch (e) {

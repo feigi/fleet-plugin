@@ -1160,22 +1160,24 @@ test("the Install step runs with CI unset: an install that skips under CI still 
   assert.ok(existsSync(join(unset, ".deps", "hook-marker")), "the fixture's Install step writes no marker even with CI unset, so the marker is not conditional on CI and the case above proves nothing");
 });
 
-// What the repository's own ignore rules leave untracked after the Install
-// step is a fact about the repository: the block names it on a line of its
-// own, which the snapshot agent reports as `untracked` and the payload carries
-// in `testEnvironment`, and it adds nothing to the snapshot's exclude file to
-// hide it.
 // The list runReview checks the installed files against (#4584): every path git
-// ignores in the snapshot right after the Install step, a directory once as a
-// whole. `ignored.txt` is ignored but tracked, so it is not one of them.
+// ignores in the snapshot right after the Install step but the `agent-test`
+// runner, a directory once as a whole. `ignored.txt` is ignored but tracked, so
+// it is not one of them. The listing's stderr is kept beside it.
 test("the block saves the paths git ignores after the Install step to a list in the run root", (t) => {
   const worktree = installedRepo(t);
   const { runRoot, out } = cut(t, render(SOURCES[0][1], worktree));
 
   assert.match(out, /^SNAPSHOT_INSTALL_EXIT=0$/m, `the Install step did not run to exit 0 in the snapshot: ${out}`);
   assert.deepEqual(JSON.parse(readFileSync(join(runRoot, "ignored.json"), "utf8")), { paths: [".deps/"] });
+  assert.ok(existsSync(join(runRoot, "ignored.err")), "the block does not keep the listing's stderr");
 });
 
+// What the repository's own ignore rules leave untracked after the Install
+// step is a fact about the repository: the block names it on a line of its
+// own, which the snapshot agent reports as `untracked` and the payload carries
+// in `testEnvironment`, and it adds nothing to the snapshot's exclude file to
+// hide it.
 test("an Install step that leaves an un-ignored file gets it named, and nothing excluded", (t) => {
   const worktree = installedRepo(t, { install: `${DEPS_INSTALL} && echo stray > stray.txt` });
   const { snap, out } = cut(t, render(SOURCES[0][1], worktree));

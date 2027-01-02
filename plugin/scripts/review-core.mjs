@@ -839,9 +839,10 @@ and a copy sharing the snapshot's installed output runs the snapshot's source.`;
 // run the full suite that each specialist used to follow — one review was up
 // to six full sweeps of one immutable snapshot. `owner` is the one dimension
 // told to file the finding about failing tests, so the others are told not
-// to duplicate it rather than left to race each other to it. A run the
-// Install step skipped has no counts and no log to describe, so it gets a
-// paragraph of its own.
+// to duplicate it rather than left to race each other to it. A run that was
+// never dispatched (`unprovisioned`) has no counts and no log to describe, so it
+// gets a paragraph of its own. A usable run that installed files went missing
+// under (`gone`) says so, since its verdict does not.
 export function sharedRunNote(run, owner, key) {
   if (run.unprovisioned)
     return `Tests: this review did NOT run its test command: ${run.unprovisioned}.
@@ -887,6 +888,11 @@ ${EVIDENCE_LINE_RULE}`
 about them. Do not file a duplicate — cite a failure as evidence only where it
 bears on your own lens.`,
     );
+  if (!why && run.gone)
+    lines.push(`Beside its counts: ${run.gone}.
+That is a fact about this host, not about the PR, and the review records it
+itself: file nothing about it. A test that failed in this run may have failed
+for it rather than for the PR.`);
   return lines.join("\n");
 }
 
@@ -1183,14 +1189,16 @@ function evictRunRoot(log, { partition, runRoot }) {
 // What the Install step left in the snapshot, as paths: the snapshot block
 // saves the ignored ones to `ignored.json` in the run root right after the
 // step, and runReview asks before and after its shared test run whether each is
-// still there. `{unread}` is a list that could not be had, never an empty one.
+// still there. `{unread}` is a list that could not be had, never an empty one;
+// when the listing died before it wrote one, its stderr in `ignored.err` says why.
 function readIgnoredList(runRoot) {
   const file = `${runRoot}/ignored.json`;
   let doc;
   try {
     doc = JSON.parse(readFileSync(file, "utf8"));
   } catch (e) {
-    return { unread: `${file}: ${e.message}` };
+    const stderr = logTailOf(`${runRoot}/ignored.err`).logTail?.trim();
+    return { unread: `${file}: ${e.message}${stderr ? ` — ${stderr}` : ""}` };
   }
   if (Array.isArray(doc?.paths) && doc.paths.every((p) => typeof p === "string")) return { paths: doc.paths };
   return { unread: typeof doc?.error === "string" ? doc.error : `${file} holds no listing` };
@@ -1348,7 +1356,7 @@ async function reviewRun(host, args, run) {
     { [ -d "$SNAP/.git" ] && [ -n "$SNAPTREE" ] && [ "$SNAPTREE" = "$SRCTREE" ]; } && echo SNAPSHOT_TREE_MATCH || echo SNAPSHOT_TREE_MISMATCH="snapshot $SNAPTREE vs commit $SRCTREE"
     INSTALL=$(~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run derive-testcmd.sh ${worktree} install --at origin/main) && echo SNAPSHOT_INSTALL_STEP="$INSTALL" || { INSTALL=; echo SNAPSHOT_INSTALL_UNREAD; }
     [ -z "$INSTALL" ] || { ( cd "$SNAP" && env -u CI sh -c "$INSTALL" ) >"$RUN/install.log" 2>&1; echo SNAPSHOT_INSTALL_EXIT=$?; }
-    ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run ignored-paths.mjs "$SNAP" >"$RUN/ignored.json"
+    ~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run ignored-paths.mjs "$SNAP" >"$RUN/ignored.json" 2>"$RUN/ignored.err"
     if [ -d "$SNAP/.git" ] && git -C "$SNAP" status --porcelain --untracked-files=all >"$RUN/status.txt"; then head -n 20 "$RUN/status.txt" | sed 's/^/SNAPSHOT_UNTRACKED=/'; echo SNAPSHOT_UNTRACKED_COUNT=$(wc -l <"$RUN/status.txt" | tr -d ' '); else echo SNAPSHOT_STATUS_FAILED; fi
 
 The Install step can take minutes: run the block as ONE blocking foreground
@@ -1563,8 +1571,7 @@ replaces uncovered.`,
   phase("Test run");
   // No await between this check and the dispatch below.
   let missing = checkInstalled();
-  let missingAt = missing?.length ? "before" : null;
-  const unprovisioned = notInstalled ?? (missingAt ? `${goneReason(snap, missing, "before the shared test run")}, so the shared test run was skipped` : null);
+  const unprovisioned = notInstalled ?? (missing?.length ? `${goneReason(snap, missing, "before the shared test run")}, so the shared test run was skipped` : null);
   const ran = unprovisioned ? null : await agent(
     `Run this repository's test command ONCE, for the review of PR #${pr}, and
 report what it printed. Every review specialist reads your counts instead of
@@ -1629,7 +1636,6 @@ learns the run produced none.`,
   if (!unprovisioned) {
     missing = checkInstalled();
     if (missing?.length) {
-      missingAt = "after";
       sharedRun.gone = goneReason(snap, missing, "when the shared test run returned");
       log(`install: ${sharedRun.gone}`);
     }
@@ -1903,7 +1909,7 @@ ${STRAY_WRITE_RULE}`,
     listed: listed.paths?.length ?? null,
     ...(listed.unread && { listUnread: listed.unread }),
     missing,
-    missingAt,
+    missingAt: missing?.length ? (unprovisioned ? "before" : "after") : null,
     ...(!suiteVerdict.usable && installLog),
   };
 
