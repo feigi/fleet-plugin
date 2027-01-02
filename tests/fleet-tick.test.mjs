@@ -4118,7 +4118,8 @@ const code = Number(process.env.TIER_EXIT ?? 0);
 if (code === 2) { console.error(member + ": no " + member + ".jsonl found under the session"); process.exit(2); }
 const token = { 0: "tier-ok=" + member + ":fleet-implementer-slow-high", 1: "tier-mismatch=" + member + ":fleet-implementer-slow-high", 3: "tier-unverifiable=" + member + ":no-transcript" }[code];
 const ledger = join(process.cwd(), ".fleet", "ledger.md");
-writeFileSync(ledger, readFileSync(ledger, "utf8").replace("- #412 " + member, "- #412 " + member + " " + token));
+const row = "- #" + member.slice("impl-".length) + " " + member;
+writeFileSync(ledger, readFileSync(ledger, "utf8").replace(row, row + " " + token));
 process.exit(code);
 `;
 
