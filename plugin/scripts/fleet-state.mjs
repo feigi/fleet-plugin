@@ -414,7 +414,7 @@ const WINDOW_MS = DEFAULT_CEILING_S * 1000 * BEAT_GRACE;
 // last beat, tick and ledger write — so it says nothing about this run. With
 // no record, or a record with no `at`, nothing can be placed and every mark
 // counts as this run's.
-function thisRun(mark, controller) {
+export function thisRun(mark, controller) {
   if (mark == null) return null;
   return controller == null || controller.at === null || mark.at >= controller.at ? mark : null;
 }
@@ -549,7 +549,7 @@ export function isReported(verdict) {
 // every value that is an exact multiple of a minute — the production case
 // above, and every value already pinned byte-for-byte — rendering exactly
 // as it did before, because the seconds half is zero and gets dropped.
-function mins(ms) {
+export function mins(ms) {
   const totalSeconds = Math.floor(ms / 1000);
   const m = Math.floor(totalSeconds / 60);
   const s = totalSeconds % 60;

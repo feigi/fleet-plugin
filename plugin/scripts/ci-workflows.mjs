@@ -42,13 +42,20 @@
 // `ensure` answer "current" while `ci-state.mjs` refuses for drift.
 //
 // CLI:
-//   ci-workflows.mjs ensure      exit 0 and nothing written when `origin/main`
+//   ci-workflows.mjs ensure [--ask]
+//                                with `--ask`, a valid, current cache over two
+//                                or more candidates is asked about too: exit 3,
+//                                `reason` `asked`, `preselected` its
+//                                selection. Nothing is written for the
+//                                question.
+//                                Without it: exit 0 and nothing written when `origin/main`
 //                                holds no workflow file, or the cache is valid
 //                                and its `candidates` equal the current ones;
 //                                exactly one candidate is written with origin
 //                                `single`, exit 0. Otherwise exit 3 with the
 //                                question payload as one JSON line, nothing
-//                                written: `reason` (`no-cache` or `drift`),
+//                                written: `reason` (`no-cache`, `drift` or
+//                                `asked`),
 //                                `preselected` (the previous selection's paths
 //                                that are still candidates, empty without a
 //                                valid previous cache) and `candidates`, one
@@ -61,7 +68,13 @@
 //                                directory could not be read, the cache exists
 //                                and cannot be read (nothing written), or the
 //                                write failed.
-//   ci-workflows.mjs set <path>…  writes the cache with origin `maintainer` from
+//   ci-workflows.mjs set [--run-over] <path>…
+//                                while a fleet run is live on the checkout
+//                                (live-run.mjs says when), exits 4 before
+//                                anything else, nothing written, unless
+//                                `--run-over` says the maintainer has
+//                                confirmed that run is over. Otherwise it
+//                                writes the cache with origin `maintainer` from
 //                                a fresh read of the candidates, fetched the
 //                                same way. Exit 1: a path that is not a current
 //                                candidate, the message naming it and the
@@ -82,10 +95,11 @@ import { isCLI } from "./is-cli.mjs";
 import { makeDie, writeAll } from "./arg.mjs";
 import { DEFAULT_GIT_TIMEOUT_MS, gitEnv } from "./git-env.mjs";
 import { fleetFile, FleetDirUnresolvable } from "./fleet-dir.mjs";
+import { LIVE_RUN_EXIT, RUN_OVER_FLAG, liveRunRefusal } from "./live-run.mjs";
 
 const NAME = "ci-workflows";
 const die = makeDie(NAME);
-const USAGE = "usage: ci-workflows.mjs ensure | set <path>… | show";
+const USAGE = `usage: ci-workflows.mjs ensure [--ask] | set [${RUN_OVER_FLAG}] <path>… | show`;
 const ENSURE = "run `ci-workflows.mjs ensure`, the CI selector step";
 
 export const CI_WORKFLOWS_FILE = "ci-workflows.json";
@@ -298,21 +312,23 @@ const write = (cache, cwd) => {
 /**
  * The CI selector step: `{ code, stdout, stderr }` for the CLI to print. 0 the
  * selection stands (nothing to select, the cache current, or the only
- * candidate written), 3 the question payload. Writes only the cache, and only
- * for the one candidate. Throws FleetDirUnresolvable and CiWorkflowsUnavailable,
- * both exit 2.
+ * candidate written), 3 the question payload. `ask` asks about a current
+ * selection too, where there are two candidates or more. Writes only the
+ * cache, and only for the one candidate. Throws FleetDirUnresolvable and
+ * CiWorkflowsUnavailable, both exit 2.
  */
-export function ensureCiWorkflows({ cwd = process.cwd() } = {}) {
+export function ensureCiWorkflows({ ask = false, cwd = process.cwd() } = {}) {
   const { top, paths } = readCandidates({ cwd });
   if (paths.length === 0) return { code: 0, stdout: `no workflow file under ${WORKFLOWS_DIR}/ at ${BASE_REF} — nothing to select` };
   const before = cacheBefore(cwd);
-  if (before !== null && sameSet(before.candidates, paths)) return { code: 0, stdout: JSON.stringify({ selected: before.selected, origin: before.origin }) };
+  const current = before !== null && sameSet(before.candidates, paths);
+  if (current && !(ask && paths.length > 1)) return { code: 0, stdout: JSON.stringify({ selected: before.selected, origin: before.origin }) };
   if (paths.length === 1) {
     write({ derivedAt: new Date().toISOString(), candidates: paths, selected: paths, origin: "single" }, cwd);
     return { code: 0, stdout: JSON.stringify({ selected: paths, origin: "single" }) };
   }
   const payload = {
-    reason: before === null ? "no-cache" : "drift",
+    reason: before === null ? "no-cache" : current ? "asked" : "drift",
     preselected: before === null ? [] : before.selected.filter((p) => paths.includes(p)),
     candidates: paths.map((p) => describeCandidate(p, top)),
   };
@@ -322,10 +338,13 @@ export function ensureCiWorkflows({ cwd = process.cwd() } = {}) {
 /**
  * The CI selector write: `{ code, stdout, stderr }` for the CLI to print.
  * `answer` is the paths the maintainer chose. 0 the cache written, 1 a path
- * that is not a current candidate, nothing written. Throws FleetDirUnresolvable
- * and CiWorkflowsUnavailable, both exit 2.
+ * that is not a current candidate, nothing written, and LIVE_RUN_EXIT a live
+ * run, nothing written, unless `runOver`. Throws FleetDirUnresolvable and
+ * CiWorkflowsUnavailable, both exit 2.
  */
-export function setCiWorkflows({ answer, cwd = process.cwd() }) {
+export function setCiWorkflows({ answer, runOver = false, cwd = process.cwd() }) {
+  const liveRun = runOver ? null : liveRunRefusal({ cwd });
+  if (liveRun !== null) return { code: LIVE_RUN_EXIT, stderr: `\n${NAME}: set refused; nothing written: ${liveRun}\n` };
   const { paths } = readCandidates({ cwd });
   const selected = [...new Set(answer)];
   const strays = selected.filter((p) => !paths.includes(p));
@@ -353,15 +372,18 @@ function report(run) {
 }
 
 function ensure(rest) {
-  if (rest.length) die(`ensure takes no arguments, got: ${rest.join(" ")}; ${USAGE}`);
-  report(() => ensureCiWorkflows());
+  const ask = rest.length === 1 && rest[0] === "--ask";
+  if (rest.length && !ask) die(`ensure takes no arguments but --ask, got: ${rest.join(" ")}; ${USAGE}`);
+  report(() => ensureCiWorkflows({ ask }));
 }
 
 function set(rest) {
-  const flag = rest.find((a) => a.startsWith("-"));
+  const runOver = rest.includes(RUN_OVER_FLAG);
+  const answer = rest.filter((a) => a !== RUN_OVER_FLAG);
+  const flag = answer.find((a) => a.startsWith("-"));
   if (flag !== undefined) die(`unknown flag ${JSON.stringify(flag)}; ${USAGE}`);
-  if (rest.length === 0) die(`set needs at least one workflow path: a selector that names none would say no workflow gates pull requests; ${USAGE}`);
-  report(() => setCiWorkflows({ answer: rest }));
+  if (answer.length === 0) die(`set needs at least one workflow path: a selector that names none would say no workflow gates pull requests; ${USAGE}`);
+  report(() => setCiWorkflows({ answer, runOver }));
 }
 
 function show(rest) {

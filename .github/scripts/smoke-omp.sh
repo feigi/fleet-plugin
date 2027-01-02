@@ -18,7 +18,10 @@
 #     COMMAND BODY substituted into the first user turn; asserting that text
 #     differs from the literal command name needs no successful model
 #     response. On the link route these are BARE names (ADR 0021 decision 3
-#     retired the `fleet-ctl:` prefix with the marketplace provider). Native
+#     retired the `fleet-ctl:` prefix with the marketplace provider), except
+#     `fleet-ctl:setup`, whose file name carries the prefix because omp's own
+#     `/setup` wins in an interactive session. Print mode has no such built-in,
+#     so this probe cannot stand in for an interactive check. Native
 #     command discovery rides the same omp-plugins provider load as the
 #     plugin's skills, agents, and member-write-guard — so a substitution
 #     hit also proves that provider loaded: a silent extension-load failure
@@ -312,7 +315,7 @@ for _ in $(seq 50); do
   sleep 0.2
 done
 [ -n "$MOCK_PORT" ] || { echo "::error::smoke-omp: scripted mock never reported a bound port — mock output: $(tail -n 5 "$SCRATCH/mock.err" | tr '\n' ' ')"; exit 1; }
-for cmd in review-and-fix run-merge-bot; do
+for cmd in review-and-fix run-merge-bot fleet-ctl:setup; do
   # probe_substitution prints its own cause-specific ::error:: line.
   probe_substitution "$cmd" || fail=1
 done
@@ -371,4 +374,4 @@ if [ "$fail" -ne 0 ]; then
   exit 1
 fi
 
-echo "smoke-omp: commands substituted (bare names), agents+skills present, tier honored — all against the linked checkout"
+echo "smoke-omp: commands substituted, agents+skills present, tier honored — all against the linked checkout"

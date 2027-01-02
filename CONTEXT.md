@@ -202,6 +202,13 @@ base commit or at the base tip, never an empty selection (ADR 0041). Absent
 means "ask", never "infer".
 _Avoid_: CI config, workflow name, `ci-workflows.json` (as a term)
 
+**Setup command**:
+`/fleet-ctl:setup`, which only the maintainer starts, in one consumer repository: it
+settles the Recipe, the Label map and the CI selector in one sitting, or one of
+them again by name. Optional, since each flow that needs a record derives it. It
+writes only fleet state, and creates only labels the maintainer confirmed.
+_Avoid_: setup (bare), install, onboarding, bootstrap
+
 **Local ticket id**:
 The identity of a ticket that is a markdown file in a local tracker rather than a
 GitHub issue: `L<n>`, written on an `Id:` line in the file. The prefix keeps it

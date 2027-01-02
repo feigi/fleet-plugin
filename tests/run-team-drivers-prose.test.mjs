@@ -213,8 +213,7 @@ test("the derive-recipe paragraph dispatches the deriver with its rendered brief
 
 test("the answer-label-map paragraph asks the Label map question, waits, writes the answer with set --create, and stops on a failed labels step", () => {
   const s = step0();
-  assert.match(s, Pin.phrase("`NEED answer-label-map` — the `labels` line is the Label map question: ask it as references/phase-0.md words it, and wait"));
-  assert.match(s, Pin.phrase("run `label-map.mjs set --create` with the answer (`--accept-suggestions` for `defaults`), say how to make it permanent, and run phase 0 again."));
+  assert.match(s, Pin.phrase("`NEED answer-label-map` — the `labels` line is the Label map question: ask it and write the answer as references/consumer-questions.md says, then run phase 0 again."));
   assert.match(s, Pin.phrase("A `failed` `labels` step is no question: show it, stop."));
 });
 
@@ -230,37 +229,15 @@ test("phase-0.md derives the Label map after the baseline and before the pre-fli
   assert.doesNotMatch(preflight, /label/i, "the pre-flight section still names a label check");
 });
 
-test("the Label map section words the question as the derivation step's payload asks, and says how to keep the answer", () => {
-  const s = Pin.of(PHASE0, "phase-0.md").section("## Derive the Label map", "phase-0 Label map section").text;
-  assert.match(s, Pin.phrase("`~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run label-map.mjs ensure` in this main checkout"));
-  assert.match(s, Pin.phrase("Nothing after it runs — no pre-flight, no Shortlist, no claim — until the map is written."));
-  assert.match(s, Pin.phrase("show the maintainer what the step printed and stop. Neither is a question."));
-  assert.match(s, Pin.phrase("Put it to the maintainer as one question listing each uncertain role, its suggestion, why, and the alternatives"));
-  for (const why of [
-    "- `origin` `table`, `exists` false — `declared in <tableFile> but not in the tracker`",
-    "- `origin` `table`, `exists` true — `declared more than once in <tableFile> with different labels; the first is the suggestion`",
-    "`near match in the tracker`",
-    "`the default and a near match are both in the tracker`",
-    "`nothing found — the default, to be created`",
-    "`was <was> when cached; gone from the tracker (renamed or deleted?) — name the label to use`",
-    "`was <was> when cached, now gone from the tracker; `",
-    "`your earlier answer <string> is now <role>'s in <tableFile>; `",
-    "`your earlier answer <string> is now <role>'s label (its default); `",
-  ]) assert.match(s, Pin.phrase(why));
-  // The `exists` true bullet with any continuation lines: through to the next bullet or blank line.
-  const lines = s.split("\n");
-  const from = lines.findIndex((l) => l.startsWith("- `origin` `table`, `exists` true"));
-  const to = lines.findIndex((l, i) => i > from && (l.trim() === "" || l.startsWith("- ")));
-  const tableExists = lines.slice(from, to === -1 ? lines.length : to).join("\n");
-  assert.doesNotMatch(tableExists, /not in the tracker/, "the reason for a live first table string claims it is missing from the tracker");
-  assert.doesNotMatch(s, /^\s*- `origin` `table` —/m, "the single `origin` `table` reason is back, whatever the entry's `exists`");
-  assert.match(s, Pin.phrase("reply `defaults` to accept every suggestion, or name `<role>=<label>` for any you want otherwise — a role with no suggestion must be named; labels that do not exist are created on your confirmation."));
-  assert.match(s, Pin.phrase("`~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run label-map.mjs set --create` with the reply: `--accept-suggestions` for `defaults`, and each `<role>=<label>` the maintainer named."));
-  assert.match(s, Pin.phrase("and `tableFile`, the path of the repository's triage-label table, the file the reasons below name. It is the payload's string, read from the echoed payload, never a path you spell yourself."));
-  assert.match(s, Pin.phrase("In the same reply, tell the maintainer how to make the answer permanent: add or edit the role's row in the file the payload's `tableFile` names, the role in the first cell and the string in the second."));
-  assert.match(s, Pin.phrase("The plugin never writes that table, so neither do you."));
-  assert.match(s, Pin.phrase("Exit 2 of `set` is no question"));
-  assert.match(s, Pin.phrase("Show the maintainer what it printed and stop, as for a failed `labels` step."));
+test("the phase-0 Label map and CI selector sections send the controller to the shared question file", () => {
+  const phase0 = Pin.of(PHASE0, "phase-0.md");
+  const label = phase0.section("## Derive the Label map", "phase-0 Label map section").text;
+  assert.match(label, Pin.phrase("`~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run label-map.mjs ensure` in this main checkout"));
+  assert.match(label, Pin.phrase("Nothing after it runs — no pre-flight, no Shortlist, no claim — until the map is written."));
+  assert.match(label, Pin.phrase("show the maintainer what the step printed and stop. Neither is a question."));
+  assert.match(label, Pin.phrase("and follow its **The Label map question** and **Writing the Label map**. Then run phase 0 again"));
+  const ci = phase0.section("## Derive the CI selector", "phase-0 CI selector section").text;
+  assert.match(ci, Pin.phrase("and follow its **The CI selector question** and **Writing the CI selector**. Then run phase 0 again"));
 });
 
 test("the stranded paragraph names its remedy, a stranded impl-<n>-b the ordinary way, and the fold-in prints no NEED for the controller to dispatch", () => {

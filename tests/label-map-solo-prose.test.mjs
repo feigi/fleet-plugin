@@ -30,6 +30,7 @@ const IMPLEMENTERS = AGENTS.filter((f) => f.startsWith("fleet-implementer-"));
 
 const ROLE_RULE = "Label names in this file are roles; the Label map gives the string to type; a member never derives the map.";
 const ENSURE = /label-map\.mjs\s+ensure/;
+const QUESTIONS = "~/.omp/plugins/node_modules/@feigi/fleet-ctl/skills/run-team/references/consumer-questions.md";
 const ROLE = /\b(needs-triage|needs-info|ready-for-agent|ready-for-human|wontfix|in-progress|onhold|ready-to-merge)\b/;
 
 // A markdown file's body: what follows the frontmatter fence.
@@ -53,14 +54,10 @@ test("/next-ticket runs ensure before its candidates query and no longer creates
   assert.notEqual(queryAt, -1, "step 1 no longer runs the candidates query");
   assert.ok(ensureAt < queryAt, "step 1 runs the candidates query before the derivation step");
   assert.match(step1, Pin.phrase("--require-label ready-for-agent --allow-fallback"), "the query keeps naming the role it requires");
-  // The question, naming the payload's table file; the answer and the second `ensure`; how to make the answer permanent in that file; and the two refusals that are no question.
-  assert.match(step1, Pin.phrase("Exit 3 → it printed the question payload"));
-  assert.match(step1, Pin.phrase("a JSON object with `certain`, `uncertain` and `tableFile`, the path of the repository's triage-label table"));
-  assert.match(step1, Pin.phrase("(a role declared in the table but not in the tracker names the payload's `tableFile`)"));
-  assert.match(step1, Pin.phrase("**Wait for the answer**, then run `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run label-map.mjs set --create` with it"));
-  assert.match(step1, Pin.phrase("run `ensure` again, which now exits 0"));
-  assert.match(step1, Pin.phrase("add or edit the row for the role in the file the payload's `tableFile` names"));
+  // The question and the answer are the shared file's; what is this flow's own is the second `ensure` and the refusals that are no question.
+  assert.match(step1, Pin.phrase(`Exit 3 → it printed the question payload: read \`${QUESTIONS}\` and follow its **The Label map question** and **Writing the Label map**, then run \`ensure\` again, which now exits 0.`));
   assert.match(step1, Pin.phrase("Exit 1 or 2 → show what it printed and stop; neither is a question."));
+  assert.match(step1, Pin.phrase("follow **The CI selector question** and **Writing the CI selector** in that same file, then run `ensure` again"));
 
   assert.doesNotMatch(NEXT_TICKET.text, /gh label create in-progress/, "the claim still creates the label itself");
   const claim = NEXT_TICKET.between("## 5. Claim it", "## 6. Size the ticket", "next-ticket step 5").text;
@@ -72,12 +69,7 @@ test("/next-ticket runs ensure before its candidates query and no longer creates
 test("/review-and-fix runs ensure standalone before step 1 and says a dispatched fix-applier never does", () => {
   const preamble = REVIEW_AND_FIX.between("`<scratch>` below is", "1. Run the review yourself.", "review-and-fix.md preamble").text;
   assert.match(preamble, Pin.phrase("**Standalone, before step 1, run the Label map derivation step:** `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run label-map.mjs ensure`."));
-  assert.match(preamble, Pin.phrase("wait for the answer, run `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run label-map.mjs set --create` with it"));
-  assert.match(preamble, Pin.phrase("then `ensure` again, which now exits 0. Exit 1 or 2 → show what it printed and stop."));
-  // The payload's table file, named for the question and for making the answer permanent; the maintainer edits that table, the agent never does.
-  assert.match(preamble, Pin.phrase("it printed the question payload, whose `tableFile` is the path of the repository's triage-label table"));
-  assert.match(preamble, Pin.phrase("(a role declared in the table but not in the tracker names `tableFile`)"));
-  assert.match(preamble, Pin.phrase("After that second `ensure`, tell the maintainer to add or edit the role's row in the file `tableFile` names; never write that table yourself."));
+  assert.match(preamble, Pin.phrase(`read \`${QUESTIONS}\` and follow its **The Label map question** and **Writing the Label map**, then \`ensure\` again, which now exits 0. Exit 1 or 2 → show what it printed and stop.`));
   assert.match(preamble, Pin.phrase("**Dispatched as a fix-applier, you never run either `ensure` and never ask:**"));
   // The derivation step is not a numbered step: the fix-applier's brief cites steps 2, 3 and 5 by number.
   assert.doesNotMatch(preamble, /^\d+\. /m, "the derivation step took a step number, which renumbers the steps the fix-applier brief cites");
