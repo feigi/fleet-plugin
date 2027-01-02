@@ -112,7 +112,7 @@ The full text of each row `fleet-tick.mjs` prints and what it asks of the contro
     existing worktree and branch, never `claim-ticket.sh`. Its new PR settles
     onto the same row, and that two-PR row is a legitimate shape: the tick
     keys the row on the newer PR from then on.
-  - `release #N` — `release-ticket.sh <N> impl-<N> implementer --apply`,
+  - `release #N` — `release-ticket.sh --fleet <N> --apply`,
     which runs its closed-PR mode on a branch whose PRs all read CLOSED, then
     settle `released`: `ledger.mjs row <N> "<text> · impl-<N>-<x>"`, the next
     letter, and `ledger.mjs settle impl-<N>-<x> released`, which ends the

@@ -100,12 +100,13 @@ import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gitEnv, mainCheckoutDirFromGitCommonDir } from "./git-env.mjs";
 import { CELL_DEF } from "./ledger-grammar.mjs";
+import { TICKET_ID } from "./ticket-id.mjs";
 import { REVIEWER_AGENT_TYPES } from "./review-core.mjs";
 
 /** The task names the controller gives fleet members; a subagent whose parent carries one is a member's child, and a member whose own id matches this is caught directly, whatever definition name its dispatch gave it. */
-const MEMBER_TASK_NAME = /^(impl|fix-pr|review-pr|finisher-pr)-\d+(-[a-z])?$/;
+const MEMBER_TASK_NAME = new RegExp(`^(?:impl-${TICKET_ID}|(?:fix-pr|review-pr|finisher-pr)-\\d+)(-[a-z])?$`);
 /** The ids of the members whose own tree is a worktree, never the main checkout. End-anchored: a member's child (`impl-42.Probe`) is not one. */
-const OWN_TREE_ID = /^(impl|fix-pr)-\d+(-[a-z])?$/;
+const OWN_TREE_ID = new RegExp(`^(?:impl-${TICKET_ID}|fix-pr-\\d+)(-[a-z])?$`);
 /** The definition names of the review's specialists and refuter: they read a snapshot and write in a scratch directory, and have no worktree. */
 const REVIEWERS = new Set(REVIEWER_AGENT_TYPES);
 const PATH_WRITERS = new Set(["write", "edit", "ast_edit"]);
@@ -114,7 +115,7 @@ const PATH_WRITERS = new Set(["write", "edit", "ast_edit"]);
 // `cd`; a leading `-` is an option or `$OLDPWD`.
 const LEADING_CD = /^cd[ \t]+(?![#-])((?:'[^'$`]*'|"[^"$`\\]*"|[^\s'"$`\\*?[{();&|<>])+)[ \t]*&&/;
 const GIT_TIMEOUT_MS = 10_000;
-const REISSUE = "Re-issue it with an absolute path under your worktree `.worktrees/<n>-<slug>/`.";
+const REISSUE = "Re-issue it with an absolute path under your worktree in `.worktrees/` (a fleet claim's is `.worktrees/<id>/`).";
 const REVIEWER_REISSUE = "Re-issue it with an absolute path inside your scratch directory.";
 const reissue = (agent) => (REVIEWERS.has(agent.name) ? REVIEWER_REISSUE : REISSUE);
 /** What a refusal for an unresolvable Install root says instead of `reissue()`: no path the member picks clears it. */
@@ -218,7 +219,7 @@ function decideBash({ input, cwd, agent, mainRoot, isDirectory, canonical }) {
   const checkoutClosed = reviewer || CELL_DEF.test(agent.name ?? "") || agent.name === "fleet-fix-applier" || OWN_TREE_ID.test(agent.id ?? "");
   const cannot = unusable("bash", `the main checkout from ${cwd}`, mainRoot, reissue(agent));
   if (cannot) return checkoutClosed ? cannot : undefined;
-  const where = reviewer ? "the snapshot or your scratch directory" : checkoutClosed ? "your worktree `.worktrees/<n>-<slug>/`, or your scratch directory" : "the directory it is to run in";
+  const where = reviewer ? "the snapshot or your scratch directory" : checkoutClosed ? "your worktree in `.worktrees/` (a fleet claim's is `.worktrees/<id>/`), or your scratch directory" : "the directory it is to run in";
   const refuse = (why) => ({
     block: true,
     reason: `member-write-guard: refused bash — ${why} Start the command with \`cd <dir> && \`, <dir> ${where}, written out literally: quotes and \`~\` are fine, \`$\`, backticks, globs and \`~user\` are not.`,

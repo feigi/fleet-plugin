@@ -864,13 +864,14 @@ token, row}]}`:
   no `omp` process found above the rotation): every `in-progress` claim is
   `report`, and nothing is resumed.
 - Whatever `prior` says — every implementer claim on the disk, a worktree
-  `.worktrees/<N>-impl-<N>[-x]` or a local branch
-  `implementer/<N>-impl-<N>[-x]`, whose issue is open and carries no
+  `.worktrees/<N>` or `.worktrees/<N>-impl-<N>[-x]`, or a local branch
+  `implementer/<N>` or `implementer/<N>-impl-<N>[-x]`, whose issue is open and carries no
   `in-progress` label and no open PR: `report`, never `resume`. Without
   the label no member of the claim is live. A bail that left commits behind
   cannot release its claim — `release-ticket.sh` refuses a branch ahead of
   origin/main — so nothing else names it. Its `why` is the blocker list of
-  a read-only `release-ticket.sh <N> impl-<N>[-x] implementer` dry run (for
+  a read-only `release-ticket.sh --fleet <N>` dry run, or
+  `release-ticket.sh <N> impl-<N>[-x] implementer` for an `-impl-` name (for
   example `1 commit(s) ahead of origin/main`), then the two ways out: push
   the branch and open a PR, or release the claim by hand. A dry run or an
   issue read that does not answer still lists the claim, naming why. Under

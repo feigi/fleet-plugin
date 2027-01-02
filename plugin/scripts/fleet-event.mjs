@@ -33,7 +33,7 @@
 //         detail opens with the cause the Pull's answer names (`external
 //         access`, `manual testing`, `judgment`) and goes on with the line —
 //         skipped when the issue already carries that comment;
-//         `release-ticket.sh <N> impl-<N> implementer --apply`, only once the
+//         `release-ticket.sh --fleet <N> --apply`, only once the
 //         label is in place, since the release drops `in-progress` itself.
 //         It runs on a second run too: it measures the claim again and
 //         writes nothing when nothing is left to release. A refusal prints
@@ -261,6 +261,7 @@ import { FleetDirUnresolvable, fleetFile } from "./fleet-dir.mjs";
 import { gitEnv } from "./git-env.mjs";
 import { isCLI } from "./is-cli.mjs";
 import { LabelMapUnreadable, readLabelMap } from "./label-map.mjs";
+import { LOCAL_UNSUPPORTED, isLocalTicket } from "./ticket-id.mjs";
 import { BRIEFS, REVIEW, REVIEWED, REVIEWER, REVIEW_FIX_KINDS, ciToken, dispositionsToken, memberTokens, nextReviewerName, parseDispatchedEntry, parseMember, parseToken, readRetired, rowNums } from "./ledger-grammar.mjs";
 import { LedgerError, NO_TRANSCRIPT_AFTER_DEFAULT, PARKS, awaitedContext, controllerState, foldLedger, latestFinisherAttempts, parkedToken, standingPark } from "./fleet-tick.mjs";
 import { completedNames, headContexts } from "./status-contexts.mjs";
@@ -598,7 +599,7 @@ function bailed(ev, member) {
     ? fixed(ev, ticket, detail)
     : demote(ev, ticket, ev.labels[BAILS[cause].role], cause, () => rendered(ev, ticket, cause, detail, "relabel-comment"));
   if (!moved) return;
-  const release = run("sh", [join(SCRIPTS, "release-ticket.sh"), String(ticket), `impl-${ticket}`, "implementer", "--apply"]);
+  const release = run("sh", [join(SCRIPTS, "release-ticket.sh"), "--fleet", String(ticket), "--apply"]);
   if (release.status === 0) ev.note(`released #${ticket}`);
   else ev.need(`hand-release #${ticket} ${blocker(release)}`);
 }
@@ -1266,6 +1267,8 @@ function main() {
   if (spec.family !== undefined) {
     const m = parseMember(args[0]);
     if (m === null || m.family !== spec.family) die(`${kind} takes a member of the ${spec.family} family, not '${args[0]}'`);
+    // A report's handling comments on, relabels or reads the PR of its ticket on GitHub.
+    if (kind === "impl-report" && isLocalTicket(m.number)) die(`${kind} ${args[0]}: ${LOCAL_UNSUPPORTED} — nothing written`);
   } else if (spec.pr) {
     const digits = args[0].replace(/^#/, "");
     if (!isDigits(digits) || Number(digits) < 1) die(`${kind}: '${args[0]}' is not a PR number`);

@@ -19,6 +19,8 @@
 // written by `ledger.mjs review`, a result by `ledger.mjs review --result`,
 // and `ledger.mjs row` checks a write against it before it lands.
 
+import { TICKET_ID, isLocalTicket, ticketOf } from "./ticket-id.mjs";
+
 // How an archive beside the ledger is named. `ledger.mjs rotate` files the
 // ledger as `ledger.<stamp>.md`, the two run receipts, the phase-0 one as
 // `phase0.<stamp>.json` and the end-of-run one as `closeout.<stamp>.json`,
@@ -50,6 +52,8 @@ export const REVIEW_FIX_KINDS = new Set(["review", "dispositions-retry"]);
 // except the three that carry a value, which match OUTCOME_PATTERNS below.
 // `role` is the dispatch-prompt.mjs template a member of the family is
 // rendered from, the one its brief's sidecar must name.
+const ROW_KEY = new RegExp(`^#${TICKET_ID}$`);
+
 const FAMILIES = {
   impl: { label: "impl-N", bound: "ticket", role: "implementer", outcomes: ["PR#M", "bailed", "released", "killed", "tier-mismatch", "blocked"] },
   "fix-pr": { label: "fix-pr-M", bound: "pr", role: "fix-applier", outcomes: ["applied:<head>", "no-op", "failed", "killed"] },
@@ -77,15 +81,16 @@ const OUTCOME_PATTERNS = {
 // suffix (`impl-<N>-b` — member-record.mjs has -b, -c and -d observed);
 // merge bots take none, because a replacement for a dead bot gets a new n.
 // Attempts on one number order by it: no suffix first, then by letter.
-const MEMBER = new RegExp(`^(${MEMBER_FAMILIES.join("|")})-([1-9][0-9]*)(-[a-z])?$`);
+const MEMBER = new RegExp(`^(${MEMBER_FAMILIES.join("|")})-(${TICKET_ID})(-[a-z])?$`);
 
 /** `{name, family, number, retry, bound}` for a member name, else null.
  * `retry` is the suffix letter (`"b"` for `impl-412-b`), null for none.
  * `bound` is "ticket", "pr", or null for a merge bot, which works neither. */
 export function parseMember(name) {
   const m = MEMBER.exec(name);
-  if (!m || (m[1] === "merge-bot" && m[3])) return null;
-  return { name, family: m[1], number: Number(m[2]), retry: m[3] ? m[3].slice(1) : null, bound: FAMILIES[m[1]].bound };
+  // Only a ticket-bound member can work a local ticket: a PR number is digits.
+  if (!m || (m[1] === "merge-bot" && m[3]) || (FAMILIES[m[1]].bound !== "ticket" && isLocalTicket(m[2]))) return null;
+  return { name, family: m[1], number: ticketOf(m[2]), retry: m[3] ? m[3].slice(1) : null, bound: FAMILIES[m[1]].bound };
 }
 
 /**
@@ -253,8 +258,9 @@ export function rowPr(text) {
 // GitHub's one number space, so a ticket's key never names an open PR.
 export function rowNums(text) {
   const key = text.split(/\s/)[0];
-  const keyNum = /^#[0-9]+$/.test(key) ? Number(key.slice(1)) : null;
-  return { keyNum, pr: rowPr(text) ?? keyNum };
+  const keyNum = ROW_KEY.test(key) ? ticketOf(key.slice(1)) : null;
+  // A local ticket's key is never a PR number.
+  return { keyNum, pr: rowPr(text) ?? (isLocalTicket(keyNum) ? null : keyNum) };
 }
 
 // A PR's review is not a member, so it carries its own pair of row tokens.
@@ -909,7 +915,7 @@ export function retiredOnTranscripts(stems, rows, dispatched) {
 // text's first word — `impl-N · … excluded …` is a row about something else.
 // `#N excluded · behind-pr:#M` / `behind-issue:#M`: `#M` is an issue or PR
 // number, or the branch name recorded before that PR existed.
-const EXCLUDED_ROW = /^#[0-9]+[ \t]+excluded(?=[ \t]|$)([\s\S]*)$/;
+const EXCLUDED_ROW = new RegExp(`^#${TICKET_ID}[ \\t]+excluded(?=[ \\t]|$)([\\s\\S]*)$`);
 const PREMISE = /\bbehind-(pr|issue):#?([^\s,;]+)/g;
 
 /** The `{kind, target}` premises an Exclusion row names, in row order and

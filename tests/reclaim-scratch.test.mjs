@@ -2351,3 +2351,20 @@ test("(12) an OPEN PR's run root idle 8 d is removed whole and never named as ev
   assert.deepEqual(r.out.failed, []);
   assert.ok(!existsSync(old.run));
 });
+
+test("impl-L<n>/ is never judged by GitHub issue <n>: kept while its claim worktree stands, aged out without one, and gh is not asked", (t) => {
+  const f = fixture(t);
+  f.ledger();
+  // Issue 7 is CLOSED: judged by it, both partitions would go at once.
+  f.states({ 7: ISSUE("CLOSED"), 8: ISSUE("CLOSED") });
+  worktree(f, "L7", "implementer/L7");
+  const standing = f.dir("impl-L7", 8);
+  const idle = f.dir("impl-L8", 8);
+  const young = f.dir("impl-L9", 1);
+  const r = f.run(["--root", f.root, "--apply"]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(paths(r.out.removed), [idle]);
+  assert.equal(reasonOf(r.out.kept, standing), "claim worktree stands");
+  assert.match(reasonOf(r.out.kept, young), /^L9: local tickets are not supported yet, so its state is unread; modified within 7 days$/);
+  assert.deepEqual(r.gh, []);
+});

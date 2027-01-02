@@ -27,6 +27,7 @@ import { join, basename, relative, isAbsolute, sep } from "node:path";
 
 import { classifyRole, canonicalMemberName, CANONICAL_MEMBER_NAME_PREFIXES } from "./compute-spend.mjs";
 import { isOmpSessionDirName } from "./ledger-grammar.mjs";
+import { TICKET_ID } from "./ticket-id.mjs";
 
 // ---------------------------------------------------------------------------
 // cwd encoder
@@ -150,7 +151,7 @@ export function parseMemberName(name) {
   if (m) return { ticket: "", pr: m[1] };
   m = /^finish(?:er)?-(\d+)$/.exec(s);
   if (m) return { ticket: "", pr: m[1] };
-  m = /^impl-(\d+)$/.exec(s);
+  m = new RegExp(`^impl-(${TICKET_ID})$`).exec(s);
   if (m) return { ticket: m[1], pr: "" };
   return { ticket: "", pr: specialistPr(name) };
 }

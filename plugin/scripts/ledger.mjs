@@ -84,6 +84,7 @@ import { fileURLToPath } from "node:url";
 import { spawnSync, execFileSync } from "node:child_process";
 import { makeDie, isFlagLike, hasEqualsForm, isDigits, writeAll } from "./arg.mjs";
 import { fleetFile, FleetDirUnresolvable } from "./fleet-dir.mjs";
+import { LOCAL_UNSUPPORTED, TICKET_ID, isLocalTicket, isTicketId, ticketOf } from "./ticket-id.mjs";
 import { gitEnv } from "./git-env.mjs";
 import { readReceipt } from "./phase0-receipt.mjs";
 import { parseMember, parseToken, memberTokens, nextMergeBot, sessionMemberNames, priorUse, replacementName, liveOnLedger, settledOnLedger, retiredOnLedger, retiredOnTranscripts, transcriptStems, retiredName, readRetired, agentDefinition, expectedDefinition, CELL, BARE_ROW_CELL, tierValues, cellValues, decidingCell, rowPr, rowNums, rowWriteRefusal, isReviewToken, addedReviewToken, isDispositionsWord, gateVerdictWriter, gateVerdictRefusal, settledMemberRefusal, newSplitRow, splitRowClause, added, premisesOf, MEMBER_FAMILIES, HALT_CAUSES, ROWS, DISPATCHED, ROUTED, FILED, RULED, DRAIN, RETIRED, RECEIPT, archiveStamp, receiptArchiveName, CLOSEOUT_RECEIPT, closeoutArchiveName, BRIEFS, REVIEW_FIX_KINDS, briefsArchiveName, memberRole, parseDispatchedEntry, dispatchedEntry, DISPATCHED_HEAD, parseRoutedEntry, headerRe, escapeText, ledgerSection, nextReviewerName, isOmpSessionDirName } from "./ledger-grammar.mjs";
@@ -872,12 +873,12 @@ if (cmd === "read") {
   refuseStrayInId(issue, "an issue number");
   const subject = subjectParts.join(" ");
   const id = issue.replace(/^#/, "");
-  // isDigits() gates id the same way runDispatch's `keyNum` check gates the
-  // ticket/PR key: left unvalidated, a non-digit id becomes a `#<id> ` prefix
-  // subjectOf()'s digits-only regex cannot strip, so a near-duplicate
+  // The id is gated as runDispatch's `keyNum` check gates the row key, by the
+  // one grammar subjectOf() strips by: a word outside it
+  // becomes a `#<id> ` prefix that stays in the subject, so a near-duplicate
   // `check` against that row silently degrades from the hard "already
   // filed" block to a soft near-miss suggestion instead.
-  if (!isDigits(id)) die(`'${issue}' is not an issue number`);
+  if (!isTicketId(id)) die(`'${issue}' is not a ticket id`);
   const { row, alreadyRecorded } = recordFiled(id, subject);
   if (alreadyRecorded) {
     console.error(`    already recorded: ${row}`);
@@ -1050,7 +1051,7 @@ function runCheck() {
   // finding's subject. Left in, it becomes a stray token the checked subject
   // never carries, so a filed row can never be a subset of a longer check
   // subject — the >=4-token rule silently never fires and duplicates get filed.
-  const subjectOf = (filedRow) => filedRow.replace(/^#\d+\s+/, "");
+  const subjectOf = (filedRow) => filedRow.replace(new RegExp(`^#${TICKET_ID}\\s+`), "");
   const match = data.filed.find((f) => isMatch(tokenSet(subjectOf(f))));
   if (match) {
     console.error(`${NAME}: ALREADY FILED — ${match}`);
@@ -2370,9 +2371,15 @@ async function closingRefusals(member, tickets) {
   const { recordTitle } = await import("./dispositions-check.mjs");
   const { CLAIM_BRANCH } = await import("./stranded.mjs");
   const { prViewClosing, prCommitClosing, issueRead, claimedElsewhere } = checkReaders(where);
+  const refuseLocal = (ns) => {
+    const local = ns.find(isLocalTicket);
+    if (local !== undefined) die(`${where}: PR #${pr} is ${local}'s — ${LOCAL_UNSUPPORTED}; nothing written`);
+  };
+  refuseLocal(tickets);
   const { view, numbers: refs } = prViewClosing(pr, "closingIssuesReferences,url,headRefName");
   const claim = CLAIM_BRANCH.exec(view.headRefName);
-  const ownTickets = [...new Set(claim === null ? tickets : [...tickets, Number(claim[1])])];
+  const ownTickets = [...new Set(claim === null ? tickets : [...tickets, ticketOf(claim[1])])];
+  refuseLocal(ownTickets);
   const failures = [];
   for (const n of ownTickets) {
     if (!refs.includes(n)) failures.push(`PR #${pr} does not close #${n}, its own ticket — add "Closes #${n}" to its body (gh pr edit ${pr} --body-file …)`);
@@ -2578,7 +2585,7 @@ async function runDispatch() {
     die(`${member.name} works a ticket or PR — ${usage}`);
   }
   const keyNum = key === null ? null : key.replace(/^#/, "");
-  if (keyNum !== null && !isDigits(keyNum)) die(`'${key}' is not a ticket or PR number`);
+  if (keyNum !== null && !isDigits(keyNum) && !isTicketId(keyNum)) die(`'${key}' is not a ticket or PR number`);
 
   // Draining stops supply and nothing else: fix-appliers, finishers and merge
   // bots keep going until the open PRs are merged. Read from
@@ -2617,14 +2624,14 @@ async function runDispatch() {
 
   let i = -1;
   if (member.bound === "ticket") {
-    if (Number(keyNum) !== member.number) die(`${member.name} works ticket #${member.number}, not #${keyNum}`);
+    if (ticketOf(keyNum) !== member.number) die(`${member.name} works ticket #${member.number}, not #${keyNum}`);
     i = memberRowIndex(member);
   } else if (member.bound === "pr") {
-    if (Number(keyNum) === member.number) {
+    if (ticketOf(keyNum) === member.number) {
       i = memberRowIndex(member);
     } else {
       // `<ticket|pr>`: the ticket whose row carries this PR names it as well.
-      i = data.rows.findIndex((r) => rowKey(r) === `#${Number(keyNum)}`);
+      i = data.rows.findIndex((r) => rowKey(r) === `#${ticketOf(keyNum)}`);
       if (i === -1 || rowPr(data.rows[i]) !== member.number) {
         die(`${member.name} works PR #${member.number}, and row #${keyNum} carries no PR#${member.number}`);
       }
@@ -3052,7 +3059,7 @@ function settleMember(parsed) {
 // prefix test, which would dedupe issue 8 against issue 80. The existing row
 // wins, subject and all — a retry reworded is still the same filing.
 function recordFiled(id, subject) {
-  const existing = data.filed.find((row) => Number(row.match(/^#(\S+)/)?.[1]) === Number(id));
+  const existing = data.filed.find((row) => ticketOf(row.match(/^#(\S+)/)?.[1] ?? "") === ticketOf(id));
   if (existing !== undefined) return { row: existing, alreadyRecorded: true };
   const row = `#${id} ${subject}`;
   data.filed.push(row);
@@ -3069,7 +3076,8 @@ function recordFiled(id, subject) {
 // from it, and an outcome that asserts a git or GitHub state has that state
 // checked before anything is written:
 //
-//   impl-N=PR#M               the report's branch is implementer/N-impl-N; PR M
+//   impl-N=PR#M               the report's branch is a claim branch of N,
+//                             implementer/N or implementer/N-impl-N; PR M
 //                             reads OPEN and its closingIssuesReferences in its
 //                             own repository name N; no other closing
 //                             reference there is a ticket another claim holds,
@@ -3078,7 +3086,7 @@ function recordFiled(id, subject) {
 //                             keyword is one either — commits read by gh pr
 //                             view --json commits, a list that fills gh's cap
 //                             on it could not look (exit 2); its head branch
-//                             is implementer/N-impl-N. Last, and only when
+//                             is the report's. Last, and only when
 //                             every other check passed: verify-sha.sh <branch>
 //                             <head> exits 0, and the Check-step record
 //                             (below) holds for <head>
@@ -3257,15 +3265,19 @@ async function runSettleFromReport() {
       if (report.pr === null) invalid('$.pr: null is not a PR number, with outcome "pr"');
       if (report.head === null) invalid('$.head: null, with outcome "pr"');
       outcome = `PR#${report.pr}`;
-      // The claim's branch comes from the ticket: the Pull claims with member
-      // impl-N, so its branch is implementer/N-impl-N, and close-out releases
-      // impl-N. Never from the settling member's name or its report — a
-      // replacement impl-N-x holds the same claim as impl-N — and the report's
-      // `branch` must name it: the head verified below is then the head of the
-      // branch the PR is checked to be on. This check reads nothing, so a report
-      // naming another branch is refused whatever origin holds.
-      const claimBranch = `implementer/${live.number}-impl-${live.number}`;
-      check(`the report's branch is ${claimBranch} (report: ${report.branch})`, report.branch === claimBranch);
+      // The claim's branch comes from the ticket: implementer/N, or the older
+      // implementer/N-impl-N. Never from the settling member's name or its
+      // report — a replacement impl-N-x holds the same claim as impl-N — and
+      // the report's `branch` must name one of the two: the head verified below
+      // is then the head of the branch the PR is checked to be on. This check
+      // reads nothing, so a report naming another branch is refused whatever
+      // origin holds. A local ticket has no PR on GitHub to check.
+      if (isLocalTicket(live.number)) die(`${where}: ${live.number} — ${LOCAL_UNSUPPORTED}; nothing written`);
+      const { claimNames } = await import("./stranded.mjs");
+      const claimBranches = claimNames(live.number).map((name) => `implementer/${name}`);
+      const reported = claimBranches.includes(report.branch);
+      const claimBranch = reported ? report.branch : claimBranches.join(" or ");
+      check(`the report's branch is ${claimBranch} (report: ${report.branch})`, reported);
       const { view: pr, numbers } = prViewClosing(report.pr, "state,closingIssuesReferences,url,headRefName");
       check(`PR #${report.pr} reads OPEN`, pr.state === "OPEN");
       check(`PR #${report.pr} closes #${live.number}`, numbers.includes(live.number));
@@ -3288,13 +3300,13 @@ async function runSettleFromReport() {
           check(`PR #${report.pr}'s commit ${c.oid.slice(0, 7)} closes #${c.number}, which another claim holds (in-progress) — reword that commit to "Refs #${c.number}"`, false);
         }
       }
-      check(`PR #${report.pr}'s head is ${claimBranch} (GitHub: ${pr.headRefName})`, pr.headRefName === claimBranch);
+      check(`PR #${report.pr}'s head is ${claimBranch} (GitHub: ${pr.headRefName})`, reported ? pr.headRefName === report.branch : claimBranches.includes(pr.headRefName));
       // git is read last, and only once every check above has passed: a
       // branch origin lacks, or a PR that is closed with its branch gone, is
       // a refusal of the claim, never a verify-sha.sh that could not look.
       if (checks.every((c) => c.ok)) {
-        const sha = verifyShaOf(claimBranch, report.head);
-        check(`verify-sha.sh ${claimBranch} ${report.head} exits 0`, sha.status === 0);
+        const sha = verifyShaOf(report.branch, report.head);
+        check(`verify-sha.sh ${report.branch} ${report.head} exits 0`, sha.status === 0);
         recipeGate(report.head);
       }
     } else if (report.outcome === "blocked") {
@@ -3683,7 +3695,7 @@ async function runDispositions() {
   }
   const oldRow = data.rows[i];
   const key = rowKey(oldRow);
-  if (!/^#[0-9]+$/.test(key)) die(`dispositions: the row carrying ${result.member} has no #<n> key to be rewritten by: ${oldRow}`);
+  if (!new RegExp(`^#${TICKET_ID}$`).test(key)) die(`dispositions: the row carrying ${result.member} has no #<n> key to be rewritten by: ${oldRow}`);
   const text = oldRow.slice(key.length).trim();
   const answerTokens = result.recorded.map(([a, answer]) => `escalation-answer=${run}:${a}:${answer}`);
   const updated = withVerdict([text, ...answerTokens].join(" · "), token);
@@ -3750,7 +3762,7 @@ function runnableCell(rowText) {
 // Not settled is live and not yet dispatched alike: a bare token on the row
 // binds as a bare `## Dispatched` entry does.
 function unsettledImplementer(rowText) {
-  const ticket = Number(rowKey(rowText).slice(1));
+  const ticket = ticketOf(rowKey(rowText).slice(1));
   const newest = [...memberTokens(rowText), ...data.dispatched.map(parseToken)]
     .filter((t) => t !== null && t.error === null && t.family === "impl" && t.number === ticket)
     .map((t) => ({ name: t.name, attempt: t.retry ?? "a" }))
@@ -3856,7 +3868,8 @@ function runToken() {
   const usage = "usage: ledger.mjs token <ticket|pr> <token>…";
   const [keyArg, ...tokens] = rest;
   if (!keyArg || tokens.length === 0) die(usage);
-  const num = numberArg(keyArg, "a ticket or PR number", usage);
+  const local = keyArg.replace(/^#/, "");
+  const num = isLocalTicket(local) && isTicketId(local) ? local : numberArg(keyArg, "a ticket or PR number", usage);
   const i = prRowIndex(num);
   const created = i === -1;
   const oldLine = created ? null : data.rows[i];

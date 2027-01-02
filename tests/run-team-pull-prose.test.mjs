@@ -74,6 +74,16 @@ const ALREADY_IN_REFERENCES = new Set([
 // What a later change corrected in the reference file's wording of a removed sentence, as [removed text, as now worded].
 // The fixture is the text as it was removed and is never rewritten, so each correction is owed here.
 const CORRECTED_SINCE = [
+  // The claim is named off the ticket alone, so no `<slug> <type>` pair is passed.
+  ["claim-ticket.sh <N> impl-<N> implementer --apply", "claim-ticket.sh --fleet <N> --apply"],
+  [
+    "The two arguments are always that literal pair — `impl-<N>` as `<slug>`, `implementer` as `<type>` — so the claim is branch `implementer/<N>-impl-<N>`, worktree `.worktrees/<N>-impl-<N>`.",
+    "`--fleet` names the claim off the ticket alone — branch `implementer/<N>`, worktree `.worktrees/<N>` — so nothing is read off `git branch -r` or `git worktree list`.",
+  ],
+  [
+    "Never read them off `git branch -r` or `git worktree list`: human branches on origin (`fix/…`, `docs/…`) have another shape, and the script takes both arguments as free text, so a pair copied from one claims under that shape at exit 0.",
+    "A claim named `implementer/<N>-impl-<N>` still stands where one exists, and refuses a new claim of its ticket.",
+  ],
   // The Routing line no longer names an objective.
   [" SIZED=… OBJECTIVE=… TRIPPED=…", " SIZED=… TRIPPED=…"],
   // No router reads the Pull's one read of the ticket.

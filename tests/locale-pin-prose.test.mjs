@@ -124,14 +124,10 @@ export function localeSensitive(source) {
 // Keyed by script, values are the exact source lines. Absent means the
 // comment's "none" is the whole inventory.
 //
-// The two `*[!0-9]*` entries are what this guard found on its first run: both
-// scripts' comments said they used a `[a-z]` range NOWHERE while each held a
-// digit range in its issue-number guard — the shipped-false shape again, live
-// on `main`, in two more scripts than #612 knew about. Measured inert and the
-// comments corrected to say so, rather than deleted: under `C`, `en_US.UTF-8`,
-// `de_DE.UTF-8` and `tr_TR.UTF-8` the range matches the ASCII digits and
-// nothing else — superscript `²`, Arabic-Indic digits and `½` are excluded in
-// all four, so no locale reachable here reads the guard differently.
+// inflight.sh and release-ticket.sh hold no such line of their own: their
+// issue-number guard is ticket-id.sh's, whose `*[!0-9]*` range matches the
+// ASCII digits and nothing else under `C`, `en_US.UTF-8`, `de_DE.UTF-8` and
+// `tr_TR.UTF-8`, and each script's comment names that range.
 //
 // derive-testcmd.sh's four are the reason its pin exists (ADR 0015's cache
 // reader): two shell `case` ranges that pick a Recipe command's leading word
@@ -139,8 +135,8 @@ export function localeSensitive(source) {
 // guarantees — one range inside the inline `node -e` validator, which the
 // shell locale cannot reach at all (JS regex classes are code-point ranges)
 // and is listed only because this scan is line-based, and one more of the
-// same digit-only shape as inflight.sh's and release-ticket.sh's own
-// issue-number guards below (#2217's byte-count-from-node check).
+// same digit-only shape as ticket-id.sh's guard (#2217's byte-count-from-node
+// check).
 const ALLOWED = {
   "derive-testcmd.sh": [
     'if (typeof r.derivedAt !== "string" || !/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(r.derivedAt))',
@@ -148,13 +144,7 @@ const ALLOWED = {
     "[A-Za-z_]*=*)",
     "case ${1%%=*} in *[!A-Za-z0-9_]*) break ;; esac",
   ],
-  "inflight.sh": [
-    `case "$n" in ''|*[!0-9]*|0?*) die "issue must be a number, got '$n'";; esac`,
-  ],
   "no-undo-audit.sh": ['back=${back%"${back##*[![:space:]]}"}'],
-  "release-ticket.sh": [
-    `case "$issue" in ''|*[!0-9]*|0?*) die "issue must be a number, got '$issue'";; esac`,
-  ],
 };
 
 for (const f of PINNED) {

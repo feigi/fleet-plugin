@@ -1093,7 +1093,7 @@ export function deriveRun({ rows, dispatched, drain, retired = [] }, prs, queued
   const keyed = new Set(latestPr.map((m) => m.name));
   const replacementHeld = new Set(newest.filter((m) => tierMismatch.includes(m.name) && !keyed.has(m.name)).map((m) => m.number));
   const prKeyed = latestPr.filter((m) => !replacementHeld.has(m.number)).map((m) => ({ n: m.number, pr: settledPr(m) }))
-    .filter((k) => !open.has(k.pr)).sort((a, b) => a.n - b.n);
+    .filter((k) => !open.has(k.pr)).sort((a, b) => compareTickets(a.n, b.n));
   const prSurfaced = prKeyed.filter((k) => !closed.has(k.n));
   // Who on PR M is live: an unsettled fix-applier or finisher bound to it, and
   // a live merge bot when M's latest finisher attempt settled `labelled` with
@@ -1672,6 +1672,7 @@ import { readRunReceipt, phase0Gate, mergingOf, IN_FLIGHT_DEFAULT } from "./phas
 import { judgeRecord, ProcUnreadable } from "./proc.mjs";
 import { reportFamily, readReport, reportPath, reportsDir } from "./report-files.mjs";
 import { ownClosingIssues } from "./closing-refs.mjs";
+import { LOCAL_UNSUPPORTED, compareTickets, isLocalTicket } from "./ticket-id.mjs";
 import { GH_LOGIN_ARGS, isOwnedPr, loginOf, ownershipReadable } from "./owned-pr.mjs";
 import { completedNames, headContexts, STATUS_MISSING } from "./status-contexts.mjs";
 
@@ -2006,6 +2007,10 @@ function closedTickets(mismatched, owed, surfacing) {
       : owedNumbers.has(number)
         ? `replacement owed on #${number} unconfirmed closed, ticket stays counted`
         : `#${number} unconfirmed closed, its closed-PR line stands`;
+    if (isLocalTicket(number)) {
+      console.error(`${NAME}: ${LOCAL_UNSUPPORTED}, gh is not asked — ${unconfirmed}`);
+      continue;
+    }
     const r = spawnSync("gh", ["issue", "view", String(number), "--json", "state"], { encoding: "utf8", timeout: GH_TIMEOUT_MS, env: gitEnv() });
     if (r.error || r.status !== 0) {
       console.error(`${NAME}: ${failure(r, `gh issue view ${number}`)} — ${unconfirmed}`);

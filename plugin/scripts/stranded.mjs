@@ -33,13 +33,15 @@
 //             `report`
 //
 // A claim with no `in-progress` label is listed whatever `prior` says, for no
-// member of it is live without one. Each implementer claim on the disk — a
-// worktree `.worktrees/<N>-impl-<N>[-x]` or a local branch
-// `implementer/<N>-impl-<N>[-x]` — whose issue is open, has no `in-progress`
-// label and no open PR is `report`, never `resume`: a bail that left commits
-// behind cannot release its claim, and nothing else names it once the run that
-// made it is gone. Its `why` is the blockers of a read-only `release-ticket.sh
-// <N> impl-<N>[-x] implementer` dry run, then the two ways out: push the
+// member of it is live without one. Each implementer claim on the disk - a
+// worktree `.worktrees/<id>` or a local branch `implementer/<id>`, or either
+// under the older name `<N>-impl-<N>[-x]` - whose issue is open, has no
+// `in-progress` label and no open PR is `report`, never `resume`: a bail that
+// left commits behind cannot release its claim, and nothing else names it once
+// the run that made it is gone. A local ticket's claim is `report` too, with
+// why it was not judged, and gh is not asked about it. Otherwise its `why` is
+// the blockers of a read-only `release-ticket.sh --fleet <id>` dry run, or
+// `release-ticket.sh <N> impl-<N>[-x] implementer` for the older name, then the two ways out: push the
 // branch and open a PR, or release the claim by hand. A dry run or an issue
 // read that does not answer still lists the claim, naming why. Under
 // `ancestor` an issue read that does not answer names neither way out: no
@@ -87,6 +89,7 @@ import { readState, stateFileIn } from "./fleet-state.mjs";
 import { isCLI } from "./is-cli.mjs";
 import { resolveMainCheckout } from "./main-checkout.mjs";
 import { liveOnLedger } from "./ledger-grammar.mjs";
+import { LOCAL_UNSUPPORTED, TICKET_ID, compareTickets, isLocalTicket, ticketOf } from "./ticket-id.mjs";
 
 const NAME = "stranded";
 const die = makeDie(NAME);
@@ -201,13 +204,20 @@ const real = (p) => {
 };
 
 // A claim's names, off claim-ticket.sh's shapes for an implementer:
-// `.worktrees/<N>-impl-<N>` and `implementer/<N>-impl-<N>`. Both also accept a
-// `-x` retry letter that no fleet path writes — a replacement works in the
-// first implementer's claim and never claims again — so a claim made by hand
-// under such a name is still reported. Each captures the number and the slug
-// release-ticket.sh takes. evict.mjs judges its candidates by the same two.
-export const CLAIM_WORKTREE = /^([1-9][0-9]*)-(impl-\1(?:-[a-z])?)$/;
-export const CLAIM_BRANCH = /^implementer\/([1-9][0-9]*)-(impl-\1(?:-[a-z])?)$/;
+// `.worktrees/<id>` and `implementer/<id>`, and the older
+// `<N>-impl-<N>` under the same two roots. The older one also accepts a `-x`
+// retry letter that no fleet path writes — a replacement works in the first
+// implementer's claim and never claims again — so a claim made by hand under
+// such a name is still reported. Each captures the ticket id and, for the older
+// name alone, the slug release-ticket.sh takes: which matched is whether the
+// second group is there. evict.mjs judges its candidates by the same two.
+export const CLAIM_WORKTREE = new RegExp(`^(${TICKET_ID})(?:-(impl-\\1(?:-[a-z])?))?$`);
+export const CLAIM_BRANCH = new RegExp(`^implementer/(${TICKET_ID})(?:-(impl-\\1(?:-[a-z])?))?$`);
+
+/** The two names an implementer's claim of `ticket` can go by: its branch is
+ * `implementer/<name>` and its worktree `.worktrees/<name>`. */
+export const claimNames = (ticket) => [String(ticket), `${ticket}-impl-${ticket}`];
+
 const WAYS_OUT = "push the branch and open a PR, or release the claim by hand";
 
 // Every local branch under `implementer/`.
@@ -219,14 +229,15 @@ function implementerBranches(cwd) {
   return r.stdout.split("\n").filter(Boolean);
 }
 
-// The implementer claims the disk holds, one per member name: its worktree
+// The implementer claims the disk holds, one per claim name: its worktree
 // under this checkout's `.worktrees/` and its local branch, each null when
 // the disk holds none.
 function diskClaims(all, home, branches) {
   const claims = new Map();
-  const slot = (m) => {
-    if (!claims.has(m[2])) claims.set(m[2], { n: Number(m[1]), slug: m[2], worktree: null, branch: null });
-    return claims.get(m[2]);
+  const slot = ([, id, slug]) => {
+    const name = slug === undefined ? id : `${id}-${slug}`;
+    if (!claims.has(name)) claims.set(name, { n: ticketOf(id), name, slug: slug ?? null, worktree: null, branch: null });
+    return claims.get(name);
   };
   for (const w of all) {
     const m = w.prunable ? null : CLAIM_WORKTREE.exec(basename(w.path));
@@ -241,7 +252,7 @@ function diskClaims(all, home, branches) {
     const c = slot(m);
     c.branch ??= b;
   }
-  return [...claims.values()].sort((a, b) => a.n - b.n || a.slug.localeCompare(b.slug));
+  return [...claims.values()].sort((a, b) => compareTickets(a.n, b.n) || a.name.localeCompare(b.name));
 }
 
 // One issue, as `gh issue view` shows it: `{issue}`, or `{failed}` — why it
@@ -269,9 +280,9 @@ function viewIssue(n) {
 // without `--apply`: `{blockers}`, what stands in the way of releasing it
 // joined, empty when nothing does; or `{failed}`, why the dry run did not
 // answer.
-function releaseDryRun(cwd, n, slug) {
+function releaseDryRun(cwd, args) {
   const script = join(dirname(fileURLToPath(import.meta.url)), "release-ticket.sh");
-  const r = spawnSync("sh", [script, String(n), slug, "implementer"], {
+  const r = spawnSync("sh", [script, ...args], {
     cwd, encoding: "utf8", maxBuffer: MAX_BUFFER, timeout: RELEASE_TIMEOUT_MS, env: gitEnv(),
   });
   let receipt = null;
@@ -402,16 +413,23 @@ function main() {
   const views = new Map();
   const live = new Set(issues.map((i) => i.number));
   for (const c of diskClaims(all, home, implementerBranches(checkout))) {
+    if (isLocalTicket(c.n)) {
+      const why = `${LOCAL_UNSUPPORTED} — gh is not asked about ${c.n}`;
+      claims.push({ n: c.n, t: null, action: "report", worktree: c.worktree, branch: c.branch, why });
+      log(`    #${c.n} report — ${why}`);
+      continue;
+    }
     if (live.has(c.n)) continue;
     if (!views.has(c.n)) views.set(c.n, viewIssue(c.n));
     const { issue, failed } = views.get(c.n);
+    const member = c.slug ?? `impl-${c.n}`;
     let why;
     let mentioned = [];
     if (failed) {
-      why = `gh issue view ${c.n} did not answer (${failed}) — whether ${c.slug}'s ticket is open, unlabelled and without a PR is unknown`;
+      why = `gh issue view ${c.n} did not answer (${failed}) — whether ${member}'s ticket is open, unlabelled and without a PR is unknown`;
       // No in-progress list is read under ancestor, so nothing has ruled out
       // that this is the earlier run's live member: never point at a release.
-      if (ancestor) why += `, and so is whether ${c.slug} is the earlier run's live member — check it against carried`;
+      if (ancestor) why += `, and so is whether ${member} is the earlier run's live member — check it against carried`;
     } else {
       if (issue.state !== "OPEN") continue;
       if (issue.labels.some((l) => l.name === label)) continue;
@@ -421,8 +439,9 @@ function main() {
         continue;
       }
       mentioned = found.mentioned;
-      const probe = releaseDryRun(checkout, c.n, c.slug);
-      if (probe.failed) why = `release-ticket.sh ${c.n} ${c.slug} implementer did not answer (${probe.failed}) — what stands in the way of releasing the claim is unknown`;
+      const args = c.slug === null ? ["--fleet", String(c.n)] : [String(c.n), c.slug, "implementer"];
+      const probe = releaseDryRun(checkout, args);
+      if (probe.failed) why = `release-ticket.sh ${args.join(" ")} did not answer (${probe.failed}) — what stands in the way of releasing the claim is unknown`;
       else if (probe.blockers) why = probe.blockers;
       else why = "release-ticket.sh finds nothing in the way of releasing the claim";
     }

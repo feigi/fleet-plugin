@@ -70,6 +70,7 @@ import { makeDie, defineFlags } from "./arg.mjs";
 import { canonicalMemberName } from "./compute-spend.mjs";
 import { isCLI } from "./is-cli.mjs";
 import { CELL } from "./ledger-grammar.mjs";
+import { TICKET_ID } from "./ticket-id.mjs";
 import { resolveMainCheckout } from "./main-checkout.mjs";
 import { isImplementer, parseTsv as parseMemberTsv } from "./member-outcomes.mjs";
 import { parseMemberName } from "./member-record.mjs";
@@ -92,7 +93,8 @@ const key = (session, agent) => `${session}\0${agent}`;
 const mean = (sum, n) => (n === 0 ? null : sum / n);
 
 // An implementer leaf's retry suffix: "" for `impl-<N>`, "b" for `impl-<N>-b`.
-const retryOf = (row) => /^impl-\d+(?:-([a-z0-9]+))?$/.exec(String(row.member).split("/").pop())?.[1] ?? "";
+const IMPL_RETRY = new RegExp(`^impl-${TICKET_ID}(?:-([a-z0-9]+))?$`);
+const retryOf = (row) => IMPL_RETRY.exec(String(row.member).split("/").pop())?.[1] ?? "";
 // Implementer rows in dispatch order: by session (an omp session id opens with its start time), then the bare
 // name before its retries, a shorter suffix before a longer one.
 const dispatchOrder = (rows) => [...rows].sort((a, b) => {

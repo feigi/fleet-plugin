@@ -17,7 +17,9 @@ is evicted too — a review run's snapshot and copies lose their installed
 dependencies when the review ends, and nothing restores them. Amended by #4274:
 a fix-applier's round copies, a dead review runner's run root and a dead
 finisher's tree are evicted too, by the root sweep, once no member of their
-kind is live on the PR.
+kind is live on the PR. Amended by #4760: a claim tree is also `.worktrees/<id>`
+on `implementer/<id>`, the name new fleet claims take; decision 1's
+`<N>-impl-<N>[-x]` shape stays one.
 
 ## Context
 

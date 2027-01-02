@@ -16,6 +16,11 @@
 #
 # Dry-run by default; --apply mutates the tracker, the remote and the filesystem.
 #
+# The claim is named by `<issue> <slug> <type>`, branch `<type>/<issue>-<slug>`,
+# or by `--fleet <id>`: the ticket's fleet claim, `implementer/<id>` or the
+# older `implementer/<id>-impl-<id>`, whichever exists. With both, `--fleet`
+# changes nothing and names them.
+#
 # reap.sh will not do this: no merge happened, so no remote branch was ever
 # deleted, so the branch is not [gone] and reap's for-each-ref filter never
 # selects it. (Having no unique commits is not a second reason — in reap that is
@@ -60,8 +65,8 @@ set -eu
 # confident answer.
 #
 # Safe as a global: nothing in this script sorts, folds case, or holds a POSIX
-# class. It does use ONE collation range — `*[!0-9]*`, the issue-number guard
-# below — and a range IS locale-sensitive by spec, its members drawn from the
+# class. It does reach ONE collation range — `*[!0-9]*`, in ticket-id.sh's
+# issue-number guard, sourced below — and a range IS locale-sensitive by spec, its members drawn from the
 # collation sequence rather than the codepoint order. Measured inert here:
 # `0-9` matches the ASCII digits and nothing else under `C`,
 # `en_US.UTF-8`, `de_DE.UTF-8` and `tr_TR.UTF-8` alike, with superscript `²`,
@@ -216,24 +221,47 @@ net_lib="$(dirname "$0")/net.sh"
 # shellcheck source=net.sh
 . "$net_lib" || die "$net_lib failed to load"
 
-[ $# -ge 3 ] && [ $# -le 4 ] || die "usage: release-ticket.sh <issue> <slug> <type> [--apply]"
-issue=$1
-slug=$2
-type=$3
+# The ticket id grammar, sourced for is_issue_number() and is_local_ticket().
+id_lib="$(dirname "$0")/ticket-id.sh"
+[ -r "$id_lib" ] || die "cannot read $id_lib — refusing to act without the ticket id grammar"
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=ticket-id.sh
+. "$id_lib" || die "$id_lib failed to load"
+
+# The fleet form is told apart by its FIRST argument: the other form's first is
+# an issue number, which `--fleet` never is.
+usage="usage: release-ticket.sh <issue> <slug> <type> [--apply] | release-ticket.sh --fleet <id> [--apply]"
+if [ "${1:-}" = --fleet ]; then
+  [ $# -ge 2 ] && [ $# -le 3 ] || die "$usage"
+  fleet=true
+  issue=$2
+  option=${3:-}
+else
+  [ $# -ge 3 ] && [ $# -le 4 ] || die "$usage"
+  fleet=false
+  issue=$1
+  slug=$2
+  type=$3
+  option=${4:-}
+fi
 # Exact match, and nothing else tolerated in the slot: `--aply` silently became a
 # dry run that still reported "released":true, so a caller keying on that field
 # marked the claim released while every artefact survived — the silent queue
 # shrink this script exists to undo, produced by a typo.
-case "${4:-}" in
+case "$option" in
   ''|--apply) ;;
-  *) die "unknown argument '$4' — the only option is --apply";;
+  *) die "unknown argument '$option' — the only option is --apply";;
 esac
 apply=false
-[ "${4:-}" = "--apply" ] && apply=true
+[ "$option" = "--apply" ] && apply=true
 
-case "$issue" in ''|*[!0-9]*|0?*) die "issue must be a number, got '$issue'";; esac
+if is_local_ticket "$issue"; then die "$issue: local tickets are not supported yet"; fi
+is_issue_number "$issue" || die "issue must be a number, got '$issue'"
 
-branch="$type/$issue-$slug"
+# The fleet form learns its claim's name below, off what exists; both names it
+# can go by are refused as a BASE_REF here.
+branch=
+[ "$fleet" = true ] || branch="$type/$issue-$slug"
 base=${BASE_REF:-origin/main}
 
 # The fleet harness is exactly the caller that sets BASE_REF, and pointing it at
@@ -250,8 +278,9 @@ esac
 # upstream, whatever it carries. The compare-and-swap delete then removes a
 # commit that exists nowhere else at exit 0. Name-based, not a rev-parse
 # comparison: a pristine claim's tip equals origin/main's — the normal case.
-case "$base" in
-  */"$branch") die "BASE_REF must not name the claim's own branch, got '$base'";;
+case "$fleet:$base" in
+  true:*/implementer/"$issue" | true:*/implementer/"$issue-impl-$issue" | false:*/"$branch")
+    die "BASE_REF must not name the claim's own branch, got '$base'";;
 esac
 
 # Neither guard above can see the third route to a vacuous $base, because the
@@ -347,6 +376,98 @@ fi
 # same sentence cannot be written about them and why their guard is not this one.
 main_branch=$(printf '%s\n' "$wt_list" | awk '/^worktree /{n++} n==1&&/^branch /{print $2; exit}') ||
   die "could not read the main checkout's branch from git's listing for #$issue"
+# The main checkout's work tree, and the anchor the orphan probe below reconstructs a
+# claim's directory from. Off git's own listing rather than $PWD: this script is
+# routinely run from inside a member's worktree, where a cwd-relative
+# ".worktrees/..." names nothing. The listing's first record is the work tree's
+# path, except in a submodule, where it is the git dir: `wt_main_tree` names the
+# work tree `.worktrees/` is in.
+main_wt=$(printf '%s\n' "$wt_list" | awk '/^worktree /{print substr($0,10); exit}') ||
+  die "could not read the main checkout's path from git's listing for #$issue"
+main_wt=$(wt_main_tree "$main_wt")
+
+# The budget of every `ls-remote`, `push` and re-read this script makes. 30s:
+# `ls-remote` moves refs and no objects, so this is generous for the work, and it
+# is the budget inflight.sh's own `ls-remote` runs on. `FLEET_NET_TIMEOUT` is the
+# shorten-only override these share with the fleet's fetches — but NOT with
+# inflight.sh's `ls-remote`, which reads `INFLIGHT_LS_REMOTE_TIMEOUT` and nothing
+# else, so shortening this one does not shorten that one. The rule is
+# net_budget's, in net.sh.
+ls_budget=$(net_budget 30 "${FLEET_NET_TIMEOUT:-}")
+tab=$(printf '\t')
+nl='
+'
+
+# --- which name the fleet claim goes by -------------------------------------
+#
+# `implementer/<id>` in `.worktrees/<id>`, or the older
+# `implementer/<id>-impl-<id>` in `.worktrees/<id>-impl-<id>`. A name exists
+# when anything read below shows it: its branch, here or on origin, a linked
+# worktree or a directory under its name. Exactly one is released; with both,
+# nothing is touched and both are named. A `-<x>` retry letter is not looked
+# for: the three-argument form releases such a claim.
+#
+# The bare `<id>` is an ordinary directory name, so a linked worktree counts for
+# it only under a `.worktrees/`.
+if [ "$fleet" = true ]; then
+  old="$issue-impl-$issue"
+  ls_rc=0
+  heads=$(net_git "" "$ls_budget" ls-remote --heads origin "refs/heads/implementer/$issue" "refs/heads/implementer/$old") || ls_rc=$?
+  if [ "$ls_rc" -ne 0 ]; then
+    if net_stalled "$ls_rc"; then
+      die "git ls-remote did not finish within ${ls_budget}s and was killed, so which claim #$issue holds is unknown"
+    fi
+    die "git ls-remote failed, so which claim #$issue holds is unknown"
+  fi
+
+  # Does claim $1 show? $2 is what the path of its linked worktree ends with.
+  claim_shows() {
+    git rev-parse --verify --quiet "refs/heads/implementer/$1" >/dev/null && return 0
+    show_rc=0
+    printf '%s\n' "$wt_list" |
+      D="$2" awk '/^worktree /{n++; p=substr($0,10); d=ENVIRON["D"]
+        if (n>1 && substr(p, length(p)-length(d)+1) == d) f=1} END{exit !f}' || show_rc=$?
+    case $show_rc in
+      0) return 0 ;;
+      1) ;;
+      *) die "could not scan git's listing for the worktree of #$issue" ;;
+    esac
+    wt_occupied "$main_wt/.worktrees/$1" && return 0
+    gone "$main_wt/.worktrees/$1" ||
+      die "cannot tell whether a worktree directory is at $main_wt/.worktrees/$1, so which claim #$issue holds is unknown"
+    # Whole refs only: each line ends the ref it names.
+    case "$heads$nl" in *"${tab}refs/heads/implementer/$1$nl"*) return 0 ;; esac
+    return 1
+  }
+  has_short=false
+  has_old=false
+  claim_shows "$issue" "/.worktrees/$issue" && has_short=true
+  claim_shows "$old" "/$old" && has_old=true
+  # The older name is specific enough that git's registry entry for it counts
+  # too: it is what is left of a claim whose worktree was moved.
+  [ -e "$wt_root/$old" ] && has_old=true
+  case $has_short:$has_old in
+    true:false)
+      claim=$issue
+      claim_end="/.worktrees/$issue" ;;
+    false:true)
+      claim=$old
+      claim_end="/$old" ;;
+    true:true)
+      both="#$issue is claimed under both names, implementer/$issue and implementer/$old — release one by its own name: release-ticket.sh $issue impl-$issue implementer releases implementer/$old"
+      both_j=$(jstr "$both") || die "could not escape the blocker for #$issue"
+      printf '%s: #%s NOT released — nothing was touched\n BLOCKED: %s\n' "$NAME" "$issue" "$both" >&2
+      printf '{"issue":%s,"branch":null,"branchRewritten":false,"worktree":null,"worktreeRewritten":false,"label":null,"released":false,"applied":%s,"blockers":["%s"]}\n' \
+        "$issue" "$apply" "$both_j"
+      exit 1 ;;
+    *) die "no fleet claim for #$issue: no branch implementer/$issue or implementer/$old, here or on origin, and no .worktrees/ directory for either" ;;
+  esac
+  branch="implementer/$claim"
+else
+  claim="$issue-$slug"
+  claim_end="/$claim"
+fi
+
 # Only a LINKED worktree is ours, and `wt_find_branch` answers for every record
 # the main checkout included, one path per line in listing order. The main
 # checkout is always the first record, so when it holds the branch its path is
@@ -362,15 +483,6 @@ if [ "$main_branch" = "refs/heads/$branch" ]; then
     *) wt= ;;
   esac
 fi
-# The main checkout's work tree, and the anchor the orphan probe below reconstructs a
-# claim's directory from. Off git's own listing rather than $PWD: this script is
-# routinely run from inside a member's worktree, where a cwd-relative
-# ".worktrees/..." names nothing. The listing's first record is the work tree's
-# path, except in a submodule, where it is the git dir: `wt_main_tree` names the
-# work tree `.worktrees/` is in.
-main_wt=$(printf '%s\n' "$wt_list" | awk '/^worktree /{print substr($0,10); exit}') ||
-  die "could not read the main checkout's path from git's listing for #$issue"
-main_wt=$(wt_main_tree "$main_wt")
 
 # claim-ticket.sh creates the worktree on this branch, but it does not stay
 # there: an interrupted rebase leaves it detached, and a member can switch it.
@@ -408,7 +520,7 @@ main_wt=$(wt_main_tree "$main_wt")
 # whole job is to catch a claim whose branch moved. ENVIRON does no such
 # processing.
 stray=$(printf '%s\n' "$wt_list" |
-        D="/$issue-$slug" awk '/^worktree /{n++; p=substr($0,10); d=ENVIRON["D"]
+        D="$claim_end" awk '/^worktree /{n++; p=substr($0,10); d=ENVIRON["D"]
           if (n>1 && substr(p, length(p)-length(d)+1) == d) {print p; exit}}') ||
   die "could not scan git's listing for a stray worktree for #$issue"
 
@@ -656,7 +768,7 @@ fi
 # and rewrites the entry's `gitdir` file to follow it, but never renames the
 # ENTRY (both measured, git 2.50.1) — so a moved claim whose HEAD git cannot
 # resolve, invisible to `wt` and to the suffix key alike, is still reachable
-# through `$wt_root/$issue-$slug/gitdir`. That file holds `<worktree path>/.git`,
+# through `$wt_root/$claim/gitdir`. That file holds `<worktree path>/.git`,
 # and the path git prints in the porcelain is its content with `/.git` stripped,
 # echoed VERBATIM with no canonicalisation of its own (measured: a hand-written
 # `gitdir` naming a path through a symlink is printed back through the symlink),
@@ -694,7 +806,7 @@ fi
 # `entry_stray` is empty and the suffix key alone answers, exactly as before.
 # Not a fail-open — an entry git could not read is one git drops from the
 # listing, and the listed-vs-registered count above refuses first.
-stray_own="matches this claim's directory name $issue-$slug"
+stray_own="matches this claim's directory name $claim"
 
 # $1 single-quoted for pasting into a shell, answered in `$shq`, with every
 # embedded `'` emitted as `'\''` — the only way to carry a quote through a
@@ -769,7 +881,7 @@ shquote() {
 # wrapping it in quotes: the one character that defeats a quoted string is the
 # quote, and git accepts one in a worktree directory name.
 #
-# Empty on the entry key, which read `$wt_root/$issue-$slug/gitdir` itself and
+# Empty on the entry key, which read `$wt_root/$claim/gitdir` itself and
 # puts that name in `$stray_own`: searching for what it already measured would
 # be the step backwards. Assigned before that key can answer, so `$stray` here
 # is the suffix key's or nothing.
@@ -777,9 +889,9 @@ shquote "$stray/.git"
 stray_needle=$shq
 shquote "$wt_root"
 stray_find="; find that entry with: grep -Fxl $stray_needle $shq/*/gitdir"
-if [ -z "$wt" ] && [ -z "$stray" ] && [ -r "$wt_root/$issue-$slug/gitdir" ]; then
-  entry_wt=$(cat "$wt_root/$issue-$slug/gitdir") ||
-    die "could not read the worktree registry entry $wt_root/$issue-$slug/gitdir for #$issue"
+if [ -z "$wt" ] && [ -z "$stray" ] && [ -r "$wt_root/$claim/gitdir" ]; then
+  entry_wt=$(cat "$wt_root/$claim/gitdir") ||
+    die "could not read the worktree registry entry $wt_root/$claim/gitdir for #$issue"
   entry_wt=${entry_wt%/.git}
   entry_stray=$(printf '%s\n' "$wt_list" |
                 E="$entry_wt" awk '/^worktree /{n++; p=substr($0,10)
@@ -787,7 +899,7 @@ if [ -z "$wt" ] && [ -z "$stray" ] && [ -r "$wt_root/$issue-$slug/gitdir" ]; the
     die "could not scan git's listing for a stray worktree for #$issue"
   if [ -n "$entry_stray" ] && unresolved_head "$entry_stray"; then
     stray="$entry_stray"
-    stray_own="holds this claim's registry entry name $issue-$slug"
+    stray_own="holds this claim's registry entry name $claim"
     stray_find=
   fi
 fi
@@ -877,13 +989,6 @@ fi
 # stderr stays on stderr, never folded into the value: the emptiness of $remote
 # IS the answer, so an SSH host-key notice on a successful query used to read as
 # a branch that exists. git's own message is more useful on the terminal anyway.
-# 30s: `ls-remote` moves refs and no objects, so this is generous for the work,
-# and it is the budget inflight.sh's own `ls-remote` runs on. `FLEET_NET_TIMEOUT`
-# is the shorten-only override this lookup shares with the fleet's fetches — but
-# NOT with inflight.sh's `ls-remote`, which reads `INFLIGHT_LS_REMOTE_TIMEOUT`
-# and nothing else, so shortening this one does not shorten that one. The rule
-# is net_budget's, in net.sh.
-ls_budget=$(net_budget 30 "${FLEET_NET_TIMEOUT:-}")
 ls_rc=0
 remote=$(net_git "" "$ls_budget" ls-remote --heads origin "refs/heads/$branch") || ls_rc=$?
 if [ "$ls_rc" -ne 0 ]; then
@@ -901,7 +1006,6 @@ fi
 # construct under the `export LC_ALL=C` paragraph above that says there is none.
 # Whether this pushed branch is the one that releases is a tracker question,
 # asked below once nothing local blocks.
-tab=$(printf '\t')
 remote_sha=
 if [ -n "$remote" ]; then
   remote_sha=${remote%%"$tab"*}
@@ -919,7 +1023,7 @@ fi
 #
 # So probe the path directly instead of through the registry, reconstructed from
 # the same `<issue>-<slug>` pairing `stray` matches on. Anchored at the main
-# checkout, since claim-ticket.sh writes `.worktrees/$issue-$slug` relative to
+# checkout, since claim-ticket.sh writes it under `.worktrees/` relative to
 # its own cwd — a claim made from anywhere but the repo root is outside this
 # probe's reach, which is a miss and never a false refusal.
 #
@@ -943,7 +1047,7 @@ fi
 # the reason the dirty check gives: read as "no orphan", a `.worktrees` this
 # script may not search would release the claim over one.
 if [ -z "$wt" ] && [ -z "$stray" ]; then
-  orphan="$main_wt/.worktrees/$issue-$slug"
+  orphan="$main_wt/.worktrees/$claim"
   if wt_occupied "$orphan"; then
     block "worktree directory $orphan is this claim's and has no registration — inspect it and remove the directory by hand"
   elif ! gone "$orphan"; then

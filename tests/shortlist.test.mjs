@@ -46,7 +46,7 @@ const HERE = fileURLToPath(new URL("../plugin/scripts", import.meta.url));
 // Every file the copied shortlist.mjs reaches at run time: its own imports,
 // and the two sibling scripts it spawns for real. A missing import is a
 // MODULE_NOT_FOUND at startup, so add a row whenever any of these gains one.
-const COPIED = ["shortlist.mjs", "candidates.mjs", "ledger.mjs", "ledger-grammar.mjs", "arg.mjs", "fleet-dir.mjs", "git-env.mjs", "is-cli.mjs",
+const COPIED = ["shortlist.mjs", "candidates.mjs", "ledger.mjs", "ledger-grammar.mjs", "ticket-id.mjs", "arg.mjs", "fleet-dir.mjs", "git-env.mjs", "is-cli.mjs",
   // ledger.mjs reads the tick's conflict hold for the finisher gate off fleet-tick.mjs's deriveRun (#2299).
   "fleet-tick.mjs", "gh-aliased-read.mjs", "gh-host.mjs", "fleet-state.mjs", "main-checkout.mjs", "phase0-receipt.mjs", "pid-lock.mjs", "proc.mjs", "status-contexts.mjs", "json-shape.mjs",
   // phase0-receipt.mjs reads the Baseline Cell the run saved, which reads what the install runs through tier-roles.mjs,

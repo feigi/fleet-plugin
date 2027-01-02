@@ -2360,14 +2360,10 @@ test("accumulate: a zero-padded issue is refused before any probe runs, with no 
   }
 });
 
-test("accumulate: a bare 0 clears the numeric guard", (t) => {
-  // `0?*`, not `0*`: #121 lists `sh inflight.sh 0 -> parses` among its PASSING
-  // cases, beside `42`. A bare `0` is a valid RFC 8259 number and `$((0))` is
-  // `0`, so neither hazard the guard exists to close applies to it. Widening
-  // the arm would refuse a value the ticket's own worked example shows working.
+test("accumulate: a bare 0 is no ticket id", (t) => {
   const r = inflight(0, {}, t);
-  assert.equal(r.code, 0);
-  assert.equal(r.json.issue, 0, "emitted as a JSON number, and the payload parses");
+  assert.equal(r.code, 2);
+  assert.match(r.stderr, /issue must be a number, got '0'/);
 });
 
 test("accumulate: an unpadded issue number still reaches a parseable verdict", (t) => {

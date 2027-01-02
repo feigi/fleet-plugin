@@ -54,7 +54,7 @@ Settings ([ADR 0011](adr/0011-omp-tier-routes-through-roles.md), [ADR 0014](adr/
 Check: the tier check in README's Installation section covers `modelRoles`; phase 0's `recursion-depth` step reads `task.maxRecursionDepth` live and holds the run below 2, and its `effort-cap` step reads `task.capEffortAtParent` and holds the run unless it is `false`; behind a proxy, every name `env | cut -d= -f1 | grep -i '_proxy$'` prints appears in `omp config get eval.envPassthrough.names`
 
 ### 1.4 Disk layout — SOFT
-- `<repo>/.worktrees/<issue>-<slug>/` — one worktree per claimed ticket
+- `<repo>/.worktrees/<id>/` — one worktree per ticket the fleet claims (a solo claim's is `.worktrees/<issue>-<slug>/`)
 - `<repo>/.fleet/` — ledger, heartbeat, shortlist, board, instruments
 - `.worktrees/` and `.fleet/` must be writable and git-ignored (§2.5)
 
@@ -191,7 +191,7 @@ Admitted: open, labelled `ready-for-agent`, no excluded labels (§2.4), unassign
 - **Triage is a human job:** the fleet never promotes `needs-triage` → `ready-for-agent`.
 
 ### 3.2 Claims and branches — HARD
-- Fleet marks claim: `in-progress` + assignee + worktree `.worktrees/<issue>-<slug>` on branch `<type>/<issue>-<slug>`.
+- Fleet marks claim: `in-progress` + assignee + worktree `.worktrees/<id>` on branch `implementer/<id>`.
 - Ticket with open PR saying `Closes #N` is treated as worked; name the issue in PR body.
 - Don't create branches under `.worktrees/` or delete fleet worktrees mid-run.
 

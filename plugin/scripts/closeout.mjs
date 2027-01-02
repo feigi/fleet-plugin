@@ -16,8 +16,8 @@
 //   drain     `ledger.mjs drain "<reason>"`. A second drain is answered with the
 //             standing marker at exit 0, so a run already draining is `ok`.
 //   release   every ticket row that carries a live or `bailed` `impl-` member
-//             token and no PR: `release-ticket.sh <N> impl-<N> implementer
-//             --apply`, then `ledger.mjs settle <member>=released` for each of
+//             token and no PR: `release-ticket.sh --fleet <N> --apply`,
+//             then `ledger.mjs settle <member>=released` for each of
 //             its live tokens (a `bailed` token is settled already). A claim the
 //             script refuses is printed `NEED hand-release #<N> <blocker>` and
 //             the loop goes on to the next claim; the step is then pending.
@@ -298,7 +298,7 @@ function stepRelease({ cwd }) {
     const members = memberTokens(text).filter((t) => t.family === "impl" && t.error === null && (t.outcome === null || t.outcome === "bailed"));
     if (members.length === 0) continue;
     const ticket = members[0].number;
-    const release = sh("release-ticket.sh", [String(ticket), `impl-${ticket}`, "implementer", "--apply"], { cwd });
+    const release = sh("release-ticket.sh", ["--fleet", String(ticket), "--apply"], { cwd });
     if (release.status !== 0) {
       need(`NEED hand-release #${ticket} ${blocker(release)}`);
       continue;

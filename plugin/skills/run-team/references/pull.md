@@ -245,7 +245,7 @@ terminating in exactly one dispatch or an empty shortlist:
    scope` `#N` refs as candidates: `clear`; `behind-pr:#M`, an open PR or a
    branch with no PR yet by its name; `behind-issue:#M`, an open issue that
    section sequences this one after; or `paths <p>…`, which scans again.
-6. **Claim** — `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run claim-ticket.sh <N> impl-<N> implementer
+6. **Claim** — `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run claim-ticket.sh --fleet <N>
    --apply` (below). Exit 2 → treat it as taken, next entry.
 7. **Row, then dispatch** — `ledger.mjs row <N> "<member>[ · cell=<CELL>]"`,
    `<member>` the name the Pull printed and `<CELL>` the run's Baseline Cell as its
@@ -332,14 +332,13 @@ read that way: `gh pr view` finds no PR for the branch, so it is exit 2, not a
 
 ## Claiming
 
-**Claiming.** `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run claim-ticket.sh <N> impl-<N> implementer --apply` does
+**Claiming.** `~/.omp/plugins/node_modules/@feigi/fleet-ctl/scripts/fleet-run claim-ticket.sh --fleet <N> --apply` does
 the label, worktree, branch, the Recipe's Install step, the clean-tree assertion, and the
-isolation runner in one serial pass. The two arguments are always that literal
-pair — `impl-<N>` as `<slug>`, `implementer` as `<type>` — so the claim is
-branch `implementer/<N>-impl-<N>`, worktree `.worktrees/<N>-impl-<N>`. Never
-read them off `git branch -r` or `git worktree list`: human branches on origin
-(`fix/…`, `docs/…`) have another shape, and the script takes both arguments as
-free text, so a pair copied from one claims under that shape at exit 0.
+isolation runner in one serial pass. `--fleet` names the claim off the ticket
+alone — branch `implementer/<N>`, worktree `.worktrees/<N>` — so nothing is read
+off `git branch -r` or `git worktree list`. A claim named
+`implementer/<N>-impl-<N>` still stands where one exists, and refuses a new claim
+of its ticket.
 
 **The Install step comes from the Recipe cache — never pass or infer one.** The
 claim reads it through `derive-testcmd.sh . install --at origin/main`, and the Test entrypoint
@@ -592,8 +591,7 @@ usage mistake, or an answer the question does not take, and records nothing.
 The record is `<scratch>/impl-<N>/pull.json`.
 
 **The Pull's member is named before anything is claimed, and the claim keeps the
-pair.** The claim, the worktree and the branch always take the `impl-<N>` pair,
-because the claim belongs to the ticket; only the member that works it is
+ticket's name.** The claim belongs to the ticket; only the member that works it is
 named, from `ledger.mjs read`, the way `ledger.mjs dispatch` names a
 replacement. When this omp session has not used `impl-<N>` — not dispatched,
 not a settled token on a row, not under `## Retired` — the member is `impl-<N>`.

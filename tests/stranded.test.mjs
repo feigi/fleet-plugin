@@ -787,3 +787,20 @@ test("an unlabelled claim acts on nothing: no write reaches gh, and the claim's 
   assert.equal(git(f.repo, "worktree", "list", "--porcelain"), before);
   assert.match(git(f.repo, "branch", "--list", "implementer/12-impl-12"), /implementer\/12-impl-12/);
 });
+
+test("claims under both name shapes are each reported with their own release check, and a local ticket's with no gh call", (t) => {
+  // `worktrees` names are claim names: the branch is `implementer/<name>`, the directory `.worktrees/<name>`.
+  const f = fixture(t, { controller: RECORD("dead"), worktrees: ["7-impl-7", "8", "9", "L7"] });
+  commitIn(f, "7-impl-7");
+  commitIn(f, "8");
+  const r = f.run({ views: { 7: view(7), 8: view(8), 9: view(9) } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.out.claims.map((c) => [c.n, c.branch]), [[7, "implementer/7-impl-7"], [8, "implementer/8"], [9, "implementer/9"], ["L7", "implementer/L7"]]);
+  const why = Object.fromEntries(r.out.claims.map((c) => [c.n, c.why]));
+  assert.match(why[7], /1 commit\(s\) ahead of origin\/main/);
+  assert.match(why[8], /1 commit\(s\) ahead of origin\/main/);
+  assert.match(why[9], /finds nothing in the way/);
+  assert.match(why.L7, /local tickets are not supported yet/);
+  assert.deepEqual(r.gh.filter((l) => l.includes("L7")), []);
+  assert.deepEqual(r.gh.filter((l) => l.startsWith("issue view") && l.endsWith(VIEW_ARGV)).map((l) => l.split(" ")[2]), ["7", "8", "9"]);
+});

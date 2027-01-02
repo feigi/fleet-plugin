@@ -129,6 +129,7 @@ import { latestImplReport, readReport, reportsDir, defaultScratch } from "./repo
 import { FleetDirUnresolvable } from "./fleet-dir.mjs";
 import { ownClosingIssues } from "./closing-refs.mjs";
 import { gitEnv } from "./git-env.mjs";
+import { ticketOf } from "./ticket-id.mjs";
 
 const NAME = "tier-outcomes";
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
@@ -243,7 +244,7 @@ export function tierFromLedger(ledger, ticket, pr) {
   if (!text) return null;
   const ours = (name) => {
     const m = parseMember(name);
-    return m?.family === "impl" && m.number === Number(ticket);
+    return m?.family === "impl" && m.number === ticketOf(String(ticket));
   };
   const tokens = [...(ledger.dispatched ?? []).map(parseToken), ...memberTokens(text)].filter((t) => t && ours(t.name));
 
