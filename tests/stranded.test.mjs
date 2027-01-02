@@ -196,7 +196,7 @@ test("prior dead resumes only a worktree on the implementer branch type; any oth
   for (const [n, branch] of Object.entries(branches)) git(f.repo, "worktree", "add", "-q", "-b", branch, wt(f, n));
   const r = f.run({ issues: Object.keys(branches).map((n) => issue(Number(n))) });
   assert.equal(r.status, 0, r.stderr);
-  const foreign = (n) => [n, "report", `not a fleet claim: its worktree is on branch ${branches[n]}, not an implementer/ one`];
+  const foreign = (n) => [n, "report", `not a fleet claim: its worktree .worktrees/${n} is on branch ${branches[n]}, not an implementer/ one`];
   assert.deepEqual(r.out.claims.map((c) => [c.n, c.action, c.why]), [
     foreign(12),
     foreign(13),
@@ -209,12 +209,13 @@ test("prior dead resumes only a worktree on the implementer branch type; any oth
 test("a branch that is no fleet claim is reported as one whatever its PRs are, still naming a PR that mentions the number", (t) => {
   const f = fixture(t, { controller: RECORD("dead") });
   git(f.repo, "worktree", "add", "-q", "-b", "fix/12-solo", wt(f, "12-solo"));
-  const why = "not a fleet claim: its worktree is on branch fix/12-solo, not an implementer/ one";
+  const why = "not a fleet claim: its worktree .worktrees/12-solo is on branch fix/12-solo, not an implementer/ one";
   const closed = { "fix/12-solo": [{ number: 40, state: "CLOSED" }] };
   for (const [what, opts] of [["closed unmerged", { heads: closed }], ["no answer", { env: { GH_HEAD_FAIL: "1" } }]]) {
     const r = f.run({ issues: [issue(12)], ...opts });
     assert.equal(r.status, 0, `${what}: ${r.stderr}`);
     assert.deepEqual(r.out.claims.map((c) => [c.action, c.why]), [["report", why]], what);
+    assert.deepEqual(r.gh.filter((call) => call.includes("--head")), [], `${what}: its PRs are not asked about`);
   }
   const mentioned = f.run({ issues: [issue(12)], prs: [pr(91, "chore/bump-node-12")] });
   assert.equal(mentioned.status, 0, mentioned.stderr);

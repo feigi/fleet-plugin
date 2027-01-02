@@ -378,10 +378,11 @@ function main() {
     const outside = mine.filter((w) => !inside.includes(w));
     const one = inside.length === 1 ? inside[0] : null;
     // Only a branch of the `implementer` type is a fleet claim. Any other may
-    // be a solo session still at work, so it is never resumed and its PRs are
-    // not asked about: they would word a fleet claim's ways out.
-    const branch = prior === "dead" ? (one?.branch ?? null) : null;
-    const fleet = branch?.startsWith("implementer/") === true;
+    // be a solo session still at work, so it is never resumed. Its PRs are not
+    // asked about: a `PR #<M> closed unmerged` why invites `replace #<N>` or
+    // `release #<N>`, which act on a fleet claim only.
+    const branch = one?.branch ?? null;
+    const fleet = prior === "dead" && branch?.startsWith("implementer/");
     // A dead claim's branch that opened a PR: every one CLOSED unmerged is
     // reported in place of the resume, and so is a branch whose PRs cannot be
     // listed — or cannot be asked about at all, its worktree detached. A
@@ -390,7 +391,7 @@ function main() {
     let why;
     if (prior !== "dead") why = "no record proves the previous run dead, so nothing is resumed";
     else if (one && !one.branch) why = "its worktree is detached, so whether its branch opened a PR cannot be told — nothing is resumed";
-    else if (branch && !fleet) why = `not a fleet claim: its worktree is on branch ${branch}, not an implementer/ one`;
+    else if (branch && !fleet) why = `not a fleet claim: its worktree .worktrees/${basename(one.path)} is on branch ${branch}, not an implementer/ one`;
     else if (head?.failed) why = `gh pr list --head ${branch} did not answer (${head.failed}) — whether its branch opened a PR is unknown, so nothing is resumed`;
     else if (head?.closed) why = `PR #${head.closed} closed unmerged`;
     else if (one) why = "its worktree is in this checkout";
@@ -400,7 +401,7 @@ function main() {
     const action = fleet && mentioned.length === 0 && !head?.failed && !head?.closed ? "resume" : "report";
     // Not taken for its PR — but never resumed past one that might be.
     why += mentionedNote(mentioned);
-    claims.push({ n: issue.number, t: issue.title, action, worktree: one?.path ?? null, branch: one?.branch ?? null, why });
+    claims.push({ n: issue.number, t: issue.title, action, worktree: one?.path ?? null, branch, why });
     log(`    #${issue.number} ${action} — ${why}`);
   }
 
