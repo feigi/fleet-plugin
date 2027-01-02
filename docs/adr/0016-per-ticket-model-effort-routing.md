@@ -48,6 +48,8 @@ speed Objective retires; one row set, judged on Spend per merged PR. The guard's
 `minutes` reason and the per-Objective exclusion retire with it, and a tripped Cell
 is excluded. This retires #3680's run Objective and #4463's `minutes` reason and
 per-Objective exclusion. Amended by #4577: the Router retires; the implementer Cell is the Baseline Cell.
+Amended by #4762: the price table named in Consequences, `docs/metrics/pricing.json`,
+is deleted, because its only shipped reader went with the cost guard.
 
 ## Context
 

@@ -138,9 +138,8 @@
 #
 # THE PRICED COLUMNS — `tokens_in`, `tokens_cache_read`, `tokens_cache_write_1h`,
 # `cost` — are omp's per-turn usage, summed. `cost` is Σ usage.cost.total, the
-# provider's own TTL-aware figure and the $ of record; pricing.json beside this
-# file only cross-checks it from the token columns and never produces a $ of its
-# own. `tokens_cache_write_1h` is the 1h-TTL share of `tokens_cache_create`
+# provider's own TTL-aware figure and the $ of record.
+# `tokens_cache_write_1h` is the 1h-TTL share of `tokens_cache_create`
 # (usage.cttl.ephemeral1h); the 5m share is the difference. All four are blank
 # on every `harness=claude` row, which no reader re-scrapes, and blank on an omp
 # row whose transcript recorded no such figure.

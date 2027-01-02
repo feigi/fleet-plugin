@@ -411,6 +411,7 @@ cross-check `cost` from the token columns; it never itself produces a
 published $. **Backfill:** all 37 omp sessions currently in the TSV are
 still on disk under `~/.omp/agent/sessions/**`; `mergeRows` is
 replace-by-key, so one re-scrape fills history.
+*Amended (#4762): `docs/metrics/pricing.json` is deleted, because its only shipped reader went with the cost guard.*
 
 **Booking.** Charged to a PR:
 - every `impl-*` attempt for its ticket, including superseded re-dispatches
