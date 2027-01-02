@@ -184,6 +184,44 @@ test("the classification reads prior, never the record: a record naming a live a
   assert.deepEqual(r.out.claims.map((c) => [c.n, c.action]), [[12, "resume"]]);
 });
 
+test("prior dead resumes only a worktree on the implementer branch type; any other branch is reported as not a fleet claim", (t) => {
+  const f = fixture(t, { controller: RECORD("dead") });
+  const branches = {
+    12: "fix/12-solo",
+    13: "feat/implementer/13",
+    14: "implementers/14-impl-14",
+    15: "implementer/15",
+    16: "implementer/16-impl-16",
+  };
+  for (const [n, branch] of Object.entries(branches)) git(f.repo, "worktree", "add", "-q", "-b", branch, wt(f, n));
+  const r = f.run({ issues: Object.keys(branches).map((n) => issue(Number(n))) });
+  assert.equal(r.status, 0, r.stderr);
+  const foreign = (n) => [n, "report", `not a fleet claim: its worktree is on branch ${branches[n]}, not an implementer/ one`];
+  assert.deepEqual(r.out.claims.map((c) => [c.n, c.action, c.why]), [
+    foreign(12),
+    foreign(13),
+    foreign(14),
+    [15, "resume", "its worktree is in this checkout"],
+    [16, "resume", "its worktree is in this checkout"],
+  ]);
+});
+
+test("a branch that is no fleet claim is reported as one whatever its PRs are, still naming a PR that mentions the number", (t) => {
+  const f = fixture(t, { controller: RECORD("dead") });
+  git(f.repo, "worktree", "add", "-q", "-b", "fix/12-solo", wt(f, "12-solo"));
+  const why = "not a fleet claim: its worktree is on branch fix/12-solo, not an implementer/ one";
+  const closed = { "fix/12-solo": [{ number: 40, state: "CLOSED" }] };
+  for (const [what, opts] of [["closed unmerged", { heads: closed }], ["no answer", { env: { GH_HEAD_FAIL: "1" } }]]) {
+    const r = f.run({ issues: [issue(12)], ...opts });
+    assert.equal(r.status, 0, `${what}: ${r.stderr}`);
+    assert.deepEqual(r.out.claims.map((c) => [c.action, c.why]), [["report", why]], what);
+  }
+  const mentioned = f.run({ issues: [issue(12)], prs: [pr(91, "chore/bump-node-12")] });
+  assert.equal(mentioned.status, 0, mentioned.stderr);
+  assert.equal(mentioned.out.claims[0].action, "report");
+  assert.ok(mentioned.out.claims[0].why.startsWith(`${why}; open PR #91 (branch chore/bump-node-12)`), mentioned.out.claims[0].why);
+});
+
 test("prior dead + no worktree for the claim in this checkout → report; nothing dispatched, no label touched", (t) => {
   const f = fixture(t, { controller: RECORD("dead"), worktrees: ["129-impl-129", "16-impl-16", "16-retry", "15-impl-15"] });
   // A worktree registered here but placed outside `.worktrees/`, and one whose

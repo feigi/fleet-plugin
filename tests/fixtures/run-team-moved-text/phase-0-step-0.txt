@@ -337,7 +337,8 @@
 
    - `prior: dead` — every open `in-progress` issue with no open PR (one with
      an open PR is the fold-in's): `resume` when exactly one worktree for it
-     sits under this checkout's `.worktrees/`, `report` otherwise.
+     sits under this checkout's `.worktrees/`, on a branch of the `implementer`
+     type (`implementer/...`), `report` otherwise.
    - `prior: ancestor` — this session's own earlier run: no `in-progress` claim is listed.
      `carried` lists every live token rotate carried — its member or runner
      `name` (a `review=wf:` launch's runId), the `token` as the ledger holds

@@ -18,8 +18,12 @@
 // be read, is `none`.
 //   dead      every open in-progress issue with no open PR: `resume` when
 //             exactly one worktree for it sits under this checkout's
-//             `.worktrees/` and its directory is there, `report` otherwise.
-//             That worktree's branch is listed first, every PR state: every
+//             `.worktrees/`, its directory is there and its branch is of the
+//             `implementer` type (`implementer/...`), `report` otherwise.
+//             That type marks a fleet claim: a worktree on any other branch —
+//             a solo session's, say — is `report` with a `why` saying it is
+//             not a fleet claim and naming the branch, whatever its PRs are.
+//             An `implementer/...` branch is listed first, every PR state: every
 //             one CLOSED unmerged — none OPEN, none MERGED — is `report` with
 //             `why` `PR #<M> closed unmerged` — an unmerged close is the
 //             maintainer's to rule on — and a list that does not answer, or a
@@ -373,21 +377,27 @@ function main() {
     const inside = mine.filter((w) => real(dirname(w.path)) === home);
     const outside = mine.filter((w) => !inside.includes(w));
     const one = inside.length === 1 ? inside[0] : null;
+    // Only a branch of the `implementer` type is a fleet claim. Any other may
+    // be a solo session still at work, so it is never resumed and its PRs are
+    // not asked about: they would word a fleet claim's ways out.
+    const branch = prior === "dead" ? (one?.branch ?? null) : null;
+    const fleet = branch?.startsWith("implementer/") === true;
     // A dead claim's branch that opened a PR: every one CLOSED unmerged is
     // reported in place of the resume, and so is a branch whose PRs cannot be
     // listed — or cannot be asked about at all, its worktree detached. A
     // branch that never opened one resumes as before.
-    const head = prior === "dead" && one?.branch ? closedHeadPr(one.branch) : null;
+    const head = fleet ? closedHeadPr(branch) : null;
     let why;
     if (prior !== "dead") why = "no record proves the previous run dead, so nothing is resumed";
     else if (one && !one.branch) why = "its worktree is detached, so whether its branch opened a PR cannot be told — nothing is resumed";
-    else if (head?.failed) why = `gh pr list --head ${one.branch} did not answer (${head.failed}) — whether its branch opened a PR is unknown, so nothing is resumed`;
+    else if (branch && !fleet) why = `not a fleet claim: its worktree is on branch ${branch}, not an implementer/ one`;
+    else if (head?.failed) why = `gh pr list --head ${branch} did not answer (${head.failed}) — whether its branch opened a PR is unknown, so nothing is resumed`;
     else if (head?.closed) why = `PR #${head.closed} closed unmerged`;
     else if (one) why = "its worktree is in this checkout";
     else if (inside.length > 1) why = `several worktrees for it in this checkout: ${inside.map((w) => w.path).join(", ")}`;
     else if (outside.length > 0) why = `its worktree is outside this checkout's .worktrees/: ${outside.map((w) => w.path).join(", ")}`;
     else why = "no worktree for it in this checkout";
-    const action = prior === "dead" && one?.branch && mentioned.length === 0 && !head?.failed && !head?.closed ? "resume" : "report";
+    const action = fleet && mentioned.length === 0 && !head?.failed && !head?.closed ? "resume" : "report";
     // Not taken for its PR — but never resumed past one that might be.
     why += mentionedNote(mentioned);
     claims.push({ n: issue.number, t: issue.title, action, worktree: one?.path ?? null, branch: one?.branch ?? null, why });

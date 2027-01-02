@@ -17,8 +17,11 @@ to review and merge later, out of session.
 3. **Suggest and wait.** Present three to five survivors oldest-first
    and wait for the maintainer's answer — the one hard synchronous gate
    in the flow; nothing here claims unilaterally.
-4. **Claim** exactly the way [Pull & Claim](pull-and-claim.md) does —
-   `in-progress` label, branch, worktree, install, baseline tests.
+4. **Claim** the way [Pull & Claim](pull-and-claim.md) does —
+   `in-progress` label, branch, worktree, install, baseline tests. The one
+   difference is the branch type: `implementer` is reserved for fleet
+   claims, and it is how a later run's phase 0 tells a claim it may resume
+   from a solo session's.
 5. **Size** via [`sizing-a-ticket`](sizing-a-ticket.md) to decide how
    much process the ticket needs.
 6. **Implement, rebase, open the PR** with `Closes #N`. The session
