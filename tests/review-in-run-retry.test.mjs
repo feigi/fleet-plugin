@@ -227,7 +227,7 @@ for (const [name, run] of COPIES) {
     });
     const result = await run(host, ARGS);
     assert.deepEqual(DIGEST_KEYS, ["pr", "head", "resume", "testEnvironment", "suiteVerdict", "dimensionsRun", "dimensionsUnrun", "cwdAudit", "counts"]);
-    assert.deepEqual(Object.keys(result), [...DIGEST_KEYS, "snapshot", "survived", "refuted", "unverified"]);
+    assert.deepEqual(Object.keys(result), [...DIGEST_KEYS, "snapshot", "install", "survived", "refuted", "unverified"]);
     // The consumer-visible property, not the key list: the pre-cutover
     // harness hands the controller the FIRST ~8 KB of the serialized result,
     // so every digest field has to be serialized before the first byte of a

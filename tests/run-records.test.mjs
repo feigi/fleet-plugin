@@ -9,7 +9,8 @@ import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "./support/temp-dir.mjs";
-import { gather, holdRecords, isRunRecord, recordChanges, RECIPE_WITHHELD, reviewEvidence, reviewTargets, runArchives, unclosedRecords } from "../plugin/scripts/run-records.mjs";
+import { installFinding } from "../plugin/scripts/review-core.mjs";
+import { gather, holdRecords, INSTALL_WITHHELD, isRunRecord, recordChanges, RECIPE_WITHHELD, reviewEvidence, reviewTargets, runArchives, unclosedRecords } from "../plugin/scripts/run-records.mjs";
 
 const STAMP = "2026-11-01T172207Z";
 const RUN = "run-a1B2c3D4";
@@ -105,7 +106,49 @@ test("reviewTargets puts each review.json under its run and each Charges file un
   assert.deepEqual(got.copies.map((c) => c.to).sort(), [`docs/metrics/reviews/41/${RUN}/dispositions-fix-pr-41.json`, `docs/metrics/reviews/41/${RUN}/review.json`, "docs/metrics/reviews/41/run-b2C3d4E5/review.json"]);
   assert.equal(got.notes.length, 2);
   assert.ok(got.notes.every((n) => /names no review run/.test(n)), got.notes.join("\n"));
-  assert.deepEqual(reviewEvidence(join(scratch, "absent")), { copies: [], notes: [] });
+  assert.deepEqual(reviewEvidence(join(scratch, "absent")), { copies: [], writes: [], notes: [] });
+});
+
+test("gather withholds the Install command and its log's end from a committed review.json, and copies a review that holds neither byte for byte", () => {
+  const scratch = tempDir("run-records-scratch-");
+  const cwd = tempDir("run-records-cwd-");
+  const put = (run, text) => {
+    mkdirSync(join(scratch, "pr41", run), { recursive: true });
+    writeFileSync(join(scratch, "pr41", run, "review.json"), text);
+  };
+  const command = "NPM_TOKEN=s3cret-cmd npm ci";
+  const filed = installFinding({ repoVerified: true, installExit: 3, installCmd: command, head: "abc123", path: "/s/snapshot-abc123", runRoot: "/s" });
+  const other = { dimension: "tests", claim: "a claim", evidence: "evidence" };
+  const review = {
+    suiteVerdict: { usable: false, reason: `the Install step \`${command}\` exited 3 in the snapshot` },
+    install: { command, exit: 3, listed: 1, missing: null, missingAt: null, logTail: "token s3cret-log\n" },
+    survived: [filed, other],
+  };
+  put(RUN, JSON.stringify(review));
+  const plain = '{"install":{"command":null,"exit":null,"logUnread":"ENOENT"},  "survived":[]}';
+  put("run-b2C3d4E5", plain);
+  put("run-c3D4e5F6", "{not json s3cret-cmd");
+  // A copy held before the command was withheld.
+  const fleetDir = tempDir("run-records-fleet-");
+  const held = join(fleetDir, "held-records/docs/metrics/reviews/41", RUN);
+  mkdirSync(held, { recursive: true });
+  writeFileSync(join(held, "review.json"), JSON.stringify(review));
+  const git = () => ({ status: 128, stdout: "", stderr: "no origin/main" });
+  const said = gather({ git, cwd, fleetDir, scratch });
+  const committed = (run) => join(cwd, "docs/metrics/reviews/41", run, "review.json");
+
+  const text = readFileSync(committed(RUN), "utf8");
+  assert.equal(text.includes("s3cret"), false, "a secret in the Install command or its log reaches the committed review");
+  assert.equal(readFileSync(join(held, "review.json"), "utf8"), text, "the held copy still holds what was withheld");
+  const got = JSON.parse(text);
+  assert.deepEqual(got.install, { ...review.install, command: INSTALL_WITHHELD, logTail: INSTALL_WITHHELD }, "everything else in the install record is kept");
+  assert.equal(got.suiteVerdict.reason, `the Install step \`${INSTALL_WITHHELD}\` exited 3 in the snapshot`);
+  assert.deepEqual(got.survived[1], other);
+  assert.equal(readFileSync(committed("run-b2C3d4E5"), "utf8"), plain);
+  assert.equal(lstatSync(committed("run-c3D4e5F6"), { throwIfNoEntry: false }), undefined, "a review nothing can be withheld from was committed");
+  assert.match(said.join("\n"), /2 review evidence file\(s\)/);
+  assert.match(said.join("\n"), /run-c3D4e5F6\/review\.json not committed: it is not JSON/);
+  assert.equal(said.join("\n").includes("s3cret"), false, "a note quotes the unreadable review");
 });
 
 test("gather replaces a symlink at a destination rather than writing through it", () => {
