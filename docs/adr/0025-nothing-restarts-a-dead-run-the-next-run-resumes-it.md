@@ -89,6 +89,12 @@ ancestor. The Consequences on the record's single writer and on `omp --resume`
 change with it: a resumed session's phase 0 adopts the record rather than
 rotating, and the controller alarm wakes such a controller while the run's
 marks are not stalled.
+Amended by #4765: on `dead`, the stranded-claim step of Decision 4 resumes a
+claim only where its worktree's branch is of the `implementer` type, which
+marks a fleet claim. A claim on a branch of any other type — a solo
+`/next-ticket` session's, which may still be at work — is reported as not a
+fleet claim, naming the branch, whatever the branch's PRs are, and solo
+`/next-ticket` never uses that type.
 
 ## Context
 

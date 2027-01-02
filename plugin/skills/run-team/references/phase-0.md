@@ -833,8 +833,12 @@ token, row}]}`:
 
 - `prior: dead` — every open `in-progress` issue with no open PR (one with
   an open PR is the fold-in's): `resume` when exactly one worktree for it
-  sits under this checkout's `.worktrees/`, `report` otherwise. That
-  worktree's branch is asked `gh pr list --state all --head <branch>` first:
+  sits under this checkout's `.worktrees/`, on a branch of the `implementer`
+  type (`implementer/...`), `report` otherwise. That type marks a fleet
+  claim: a worktree on any other branch — a solo session's, say — is
+  `report` with a `why` saying it is not a fleet claim and naming the branch,
+  whatever its PRs are. An `implementer/...` branch is asked
+  `gh pr list --state all --head <branch>` first:
   PRs that all read CLOSED unmerged — none OPEN, none MERGED — make it
   `report` with `why` `PR #<M> closed unmerged`, and so does a list that
   does not answer, or a detached worktree whose branch cannot be asked
@@ -902,7 +906,8 @@ maintainer as `#<N> — <why>` and nothing else: no dispatch, no label change,
 no release. One whose `why` reads `PR #<M> closed unmerged` waits on the
 maintainer's `replace #<N>` or `release #<N>`, the two words the tick's
 `ESCALATE pr-closed` line takes (references/tick-rows.md), and on nothing
-else. Exit 2 is a list that did not answer — a `gh` or `git`
+else. One whose `why` says it is not a fleet claim is the maintainer's to
+release, and neither word applies to it. Exit 2 is a list that did not answer — a `gh` or `git`
 failure, a list at its cap, a worktree whose presence cannot be told, or,
 after `ancestor`, a ledger that cannot be read — and is never nothing
 stranded.

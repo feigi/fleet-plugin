@@ -539,8 +539,9 @@ _Avoid_: pid file, lock, owner
 **Stranded claim**:
 A Claim a dead run left without a PR: its label and worktree outlive the run,
 and nothing else holds it. Phase 0 resumes it under a new member when the
-record's `prior` is dead and its worktree is in this checkout, and reports it
-otherwise. A Claim with an open PR is not stranded — the fold-in owns it.
+record's `prior` is dead and its worktree is in this checkout, on a branch of
+the `implementer` type, and reports it otherwise. A Claim with an open PR is
+not stranded — the fold-in owns it.
 _Avoid_: orphan, abandoned ticket
 
 **Stall report**:
